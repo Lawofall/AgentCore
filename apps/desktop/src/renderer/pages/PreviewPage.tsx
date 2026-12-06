@@ -8,7 +8,7 @@ import {
   replayFixtureStreamed,
 } from "@/preview/replay";
 import { getRuntime, useConversationStore } from "@/stores/conversation";
-import { type TurnDetailView, turnDetailPath } from "@/stores/ui";
+import { turnDetailPath } from "@/stores/ui";
 import { Play, Radio } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -51,10 +51,9 @@ export function PreviewPage() {
   // URL collapses back to the canonical terminal form the harness screenshots.
   const total = current?.events.length ?? 0;
 
-  // Deep-link into a full-screen turn-detail view (`#/preview?s=…&zoom=<view>`):
-  // after the fixture replays, navigate to `turnDetailPath` so a zoomed view that is
-  // otherwise only reachable by clicking is deep-linkable + shoot-gatable.
-  // `zoom=debate` / `zoom=graph` → that tab; any other truthy value → the turn's default.
+  // Deep-link into the full-screen turn detail (`#/preview?s=…&zoom=1`): after the
+  // fixture replays, navigate to `turnDetailPath` so the 放大态 is deep-linkable +
+  // shoot-gatable instead of only reachable by clicking.
   const zoom = searchParams.get("zoom");
 
   const stopStreamed = () => {
@@ -139,8 +138,6 @@ export function PreviewPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: frame is an intentional re-run key — re-focus after each replay frame lands.
   useEffect(() => {
     if (!zoom || !selected) return;
-    const focusView: TurnDetailView | undefined =
-      zoom === "debate" ? "debate" : zoom === "graph" ? "graph" : undefined;
     const t = setTimeout(() => {
       const cid = convIdFor(selected);
       const msgs = getRuntime(cid).messages;
@@ -148,7 +145,7 @@ export function PreviewPage() {
         [...msgs].reverse().find((m) => m.executionId != null) ??
         [...msgs].reverse().find((m) => m.role === "assistant");
       if (turn) {
-        navigate(turnDetailPath(cid, turn.id, focusView), { replace: true });
+        navigate(turnDetailPath(cid, turn.id), { replace: true });
       }
     }, 120);
     return () => clearTimeout(t);

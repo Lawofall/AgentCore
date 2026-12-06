@@ -31,7 +31,6 @@ import {
 import {
   type Execution,
   elapsedMs,
-  isDebate,
   useActiveExecField,
   useExecutionScope,
 } from "@/stores/execution";
@@ -42,7 +41,6 @@ import {
   ChevronUp,
   Loader2,
   Maximize2,
-  MessagesSquare,
   Pause,
   Square,
 } from "lucide-react";
@@ -232,14 +230,6 @@ function RunningOrBackgroundStrip(props: StatusStripProps) {
   return <RunningStrip {...props} />;
 }
 
-function DebateTag() {
-  return (
-    <Badge tone="primary" pill className="align-middle font-medium">
-      辩论
-    </Badge>
-  );
-}
-
 function LifeIcon({
   label,
   children,
@@ -285,8 +275,6 @@ function StripControls({
   onToggle,
   onMaximize,
 }: StatusStripProps) {
-  const debate = isDebate(execution);
-
   return (
     <>
       <StripIconButton
@@ -294,15 +282,14 @@ function StripControls({
         title={expanded ? "收起协作图" : "展开协作图"}
         onClick={onToggle}
       />
-      {/* 入口：辩论回合给醒目「打开辩论室」CTA，其余给通用「在画布打开」；
-          二者同去处（放大态 Route A），辩论默认落群聊。 */}
+      {/* 入口：放大态 Route A（全屏回合详情）。 */}
       <Button
         variant="ghost"
         className="ml-0.5 shrink-0 bg-primary/10 text-primary hover:bg-primary/20"
-        icon={debate ? <MessagesSquare size={13} /> : <Maximize2 size={13} />}
+        icon={<Maximize2 size={13} />}
         onClick={onMaximize}
       >
-        {debate ? "打开辩论室" : "在画布打开"}
+        在画布打开
       </Button>
     </>
   );
@@ -348,7 +335,7 @@ function RunningStrip({
           <Loader2 size={14} className="animate-spin text-primary" />
         </LifeIcon>
         {stopping ? <span className="font-medium">停止中</span> : null}
-        {isDebate(execution) && <DebateTag />}
+        
         {backgroundBadge ? (
           <Badge
             tone="primary"
@@ -399,7 +386,7 @@ function PausedStrip({
         <LifeIcon label="已暂停">
           <Pause size={14} className="text-primary" />
         </LifeIcon>
-        {isDebate(execution) && <DebateTag />}
+        
         {continueAction ? (
           <PausedContinueSurface
             compact
@@ -442,7 +429,7 @@ function IdleStrip({
   return (
     <div className="px-3 py-1.5" data-testid="status-strip-idle">
       <div className="flex items-center gap-2">
-        {isDebate(execution) && <DebateTag />}
+        
         <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-foreground">
           <span className="text-muted-foreground">
             {`${completed}/${total}${duration ? ` · 用时 ${duration}` : ""}`}
@@ -487,11 +474,7 @@ function CompletedStrip({
           </LifeIcon>
         )}
         <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-foreground">
-          {stopped ? (
-            <span className="font-medium">已停止</span>
-          ) : (
-            isDebate(execution) && <DebateTag />
-          )}
+          {stopped ? <span className="font-medium">已停止</span> : null}
           <span className="text-muted-foreground">
             {`${completed}/${total}${duration ? ` · 用时 ${duration}` : ""}`}
           </span>
@@ -571,7 +554,7 @@ function FailureStrip({
               后台
             </Badge>
           ) : null}
-          {isDebate(execution) && <DebateTag />}
+          
           <span className="text-muted-foreground">
             {`${completed}/${total}${duration ? ` · 用时 ${duration}` : ""}`}
           </span>

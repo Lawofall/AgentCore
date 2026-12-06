@@ -4,13 +4,12 @@
  * A single pure function ({@link buildGraphScene}) sits between the protocol-fold
  * {@link Execution} and the ReactFlow projection / ELK layout. It is the ONE
  * place the graph's structural rules are decided: unit fold, continuation-chain
- * attribution, sub-team compounds, act membership, debate-beat folding, and the
- * three band families (wave / delegate batch / act, plus debate stages).
+ * attribution, sub-team compounds, act membership, and the three band families
+ * (wave / delegate batch / act).
  *
  * Downstream (ELK layout, ReactFlow projection, band rendering) consumes the
  * scene's conclusions — it must NOT re-derive them:
  *   - 「接续链归哪个子队盒」→ {@link GraphScene.nodeGroup} / {@link GraphScene.layoutHints}
- *   - 「辩论 beat 折进哪个宿主」→ {@link GraphScene.beatFoldsByHost}
  *   - 「同人续写折进哪个座位」→ {@link GraphScene.seatFoldsByHost}
  *   - 分带归属 → {@link GraphScene.bands} (structural membership; pixels via
  *     {@link projectSceneBands}, never node-AABB reverse-derivation)
@@ -24,7 +23,6 @@
  */
 
 import type {
-  ActAuthorizedBy,
   ActKind,
   Execution,
   ExecutionStatus,
@@ -38,17 +36,13 @@ import {
   NODE_WIDTH,
   computeLayoutHints,
 } from "@agentcore/graph-layout";
-import { formatActBandLabel } from "./actAuthLabels";
+import { formatActBandLabel } from "./actBandLabel";
 import {
   type GraphFoldInfo,
   type GraphRunLike,
   type SubTeam,
   buildGraphStructure,
   computeGraphFold,
-  debateStatementHostId,
-  isDebateClosingRun,
-  isDebateFoldedBeatRun,
-  isDebateParticipantRun,
   outermostFoldUnit,
   resolveCaptainSinkId,
   workerRunsOf,
@@ -56,7 +50,6 @@ import {
 import { INPUT_ID } from "./ids";
 
 const WAVE_PAD = 8;
-const STAGE_PAD = 16;
 const ACT_BAND_PAD = 20;
 
 /** A background band rect in flow coordinates (rendered via ViewportPortal). */
@@ -75,12 +68,10 @@ export interface WaveBand {
 
 /** One layout unit (a top-level graph node) with the members folded inside it. */
 export interface SceneUnit {
-  /** Layout-unit root run id (worker root / debate moderator / chain head). */
+  /** Layout-unit root run id (worker root / chain head). */
   id: string;
   /** Act the unit belongs to (旧 run_plan → 合成 act-1). */
   actId: string;
-  /** Debate moderator compound (always layout-expanded). */
-  debate: boolean;
   /** Compound group id when the unit renders as a sub-team box; else null. */
   groupId: string | null;
   /** Folded descendant run ids that render inside the box (empty = bare node). */
@@ -98,11 +89,10 @@ export interface SceneAct {
   actId: string;
   kind: ActKind | null;
   title: string | null;
-  authorizedBy: ActAuthorizedBy | null;
   anchorRunId: string | null;
   /** Top-level unit ids in this act, in graph order. */
   unitIds: string[];
-  /** All member run ids in this act (excl. captain + folded debate beats). */
+  /** All member run ids in this act (excl. captain). */
   memberRunIds: string[];
   /** Aggregate lifecycle status of the act (running > failed > cancelled > completed > planning). */
   status: ExecutionStatus;
@@ -119,7 +109,7 @@ export interface SceneAct {
   pendingDecisions: number;
 }
 
-export type SceneBandKind = "act" | "wave" | "delegate" | "debateStage";
+export type SceneBandKind = "act" | "wave" | "delegate";
 
 /**
  * A structural band: which runs it spans + how it labels itself, decided once
@@ -137,8 +127,6 @@ export interface SceneBand {
 export interface GraphSceneBands {
   /** The WaveLanes layer: act bands (≥2 acts) OR wave/delegate bands, or []. */
   lanes: SceneBand[];
-  /** The DebateStageBands layer (第 N 轮 / 结辩). */
-  debateStages: SceneBand[];
 }
 
 export interface GraphScene {
@@ -154,13 +142,11 @@ export interface GraphScene {
   nodeIds: string[];
   /** Sub-team compounds (incl. nesting). */
   subTeams: SubTeam[];
-  /** Fold info (folded / unitOf / debateUnits / descendants). */
+  /** Fold info (folded / unitOf / descendants). */
   fold: GraphFoldInfo;
   /** run id → innermost compound groupId it renders in (null = top-level) —
    * the single「接续链归盒」conclusion the projection reads. */
   nodeGroup: Map<string, string | null>;
-  /** 折进拍宿主 run id → 被折 beat run ids（质询/复攻/crux）——唯一结论。 */
-  beatFoldsByHost: Map<string, string[]>;
   /** 现场根 → 折进该座位的同人续写 run ids（非辩论）。 */
   seatFoldsByHost: Map<string, string[]>;
   /** ELK compound-build hints (continuation descendants + edge ownership). */
@@ -264,7 +250,7 @@ export function computeTopologicalRunWaves(
  * Top-level worker runs that participate in lane banding (exclude captain +
  * folded nested sub-workers — those live inside a sub-team box). Continuations
  * (`continuesRunId != null`) do not enter 委派/波次 strips — hotfix seats are
- * already hidden, debate rounds stay as graph nodes but still skip 委派 lanes.
+ * already hidden, continuation runs stay as graph nodes but still skip 委派 lanes.
  * Structural: every such unit is positioned by ELK, so it needs no position
  * filter here.
  */
@@ -369,10 +355,6 @@ export function projectSceneBands(
       .map((id) => positions[id])
       .filter((p): p is { x: number; y: number } => p != null);
     if (pts.length === 0) continue;
-    if (band.kind === "debateStage") {
-      out.push(aabbBand(band.id, band.label, pts, STAGE_PAD, "center"));
-      continue;
-    }
     if (band.kind === "act") {
       if (hasBbox && bbox) {
         const b = bandFromMembers(
@@ -423,15 +405,13 @@ function buildActBands(
   const bands: SceneBand[] = [];
   for (const act of acts) {
     const ids = workerRunsOf(execution.runs)
-      .filter(
-        (r) => (r.actId ?? "act-1") === act.actId && !isDebateFoldedBeatRun(r),
-      )
+      .filter((r) => (r.actId ?? "act-1") === act.actId)
       .map((r) => r.id);
     if (ids.length === 0) continue;
     bands.push({
       id: `act-band-${act.actId}`,
       kind: "act",
-      label: formatActBandLabel(act.title, act.actId, act.authorizedBy),
+      label: formatActBandLabel(act.title, act.actId),
       memberRunIds: ids,
     });
   }
@@ -496,47 +476,6 @@ function buildWaveOrDelegateBands(
   });
 }
 
-/**
- * 辩论阶段（第 N 轮 / 结辩）：只含辩手可见列（陈词/结辩），质询折进轮节点不单独成段。
- * 主持人开场不参与（避免第 1 轮标签悬在主持与辩手之间）。
- */
-function buildDebateStageBands(execution: Execution): SceneBand[] {
-  const CLOSING_ORDER = Number.MAX_SAFE_INTEGER;
-  const stages = new Map<number, { label: string; ids: string[] }>();
-  const ensure = (order: number, label: string) => {
-    let s = stages.get(order);
-    if (!s) {
-      s = { label, ids: [] };
-      stages.set(order, s);
-    }
-    return s;
-  };
-  for (const r of execution.runs) {
-    if (!isDebateParticipantRun(r)) continue;
-    if (isDebateFoldedBeatRun(r)) continue;
-    if (isDebateClosingRun(r)) {
-      ensure(CLOSING_ORDER, "结辩").ids.push(r.id);
-      continue;
-    }
-    const round =
-      r.continuesRunId == null ? 1 : r.round && r.round > 1 ? r.round : 2;
-    ensure(round, `第 ${round} 轮`).ids.push(r.id);
-  }
-  if (stages.size === 0) return [];
-  const bands: SceneBand[] = [];
-  for (const order of [...stages.keys()].sort((a, b) => a - b)) {
-    const s = stages.get(order);
-    if (!s) continue;
-    bands.push({
-      id: `debate-stage-${order}`,
-      kind: "debateStage",
-      label: s.label,
-      memberRunIds: s.ids,
-    });
-  }
-  return bands;
-}
-
 // ── The IR builder ──────────────────────────────────────────────────────────
 
 /**
@@ -560,19 +499,9 @@ export function buildGraphScene(
   } = buildGraphStructure(runs as GraphRunLike[], inputId, expandedUnits);
   const layoutHints = computeLayoutHints(subTeams, edges);
 
-  // 辩论 beat 折进宿主（唯一结论；下游投影据此取被折 run 数据）。
   const workerRuns = workerRunsOf(runs) as GraphRunLike[];
   const workerIds = new Set(workerRuns.map((r) => r.id));
   const workerById = new Map(workerRuns.map((r) => [r.id, r]));
-  const beatFoldsByHost = new Map<string, string[]>();
-  for (const r of workerRuns) {
-    if (!isDebateFoldedBeatRun(r)) continue;
-    const hostId = debateStatementHostId(r, workerRuns, workerIds);
-    if (!hostId) continue;
-    const arr = beatFoldsByHost.get(hostId) ?? [];
-    arr.push(r.id);
-    beatFoldsByHost.set(hostId, arr);
-  }
 
   const seatFoldsByHost = new Map<string, string[]>();
   for (const r of workerRuns) {
@@ -601,7 +530,6 @@ export function buildGraphScene(
     units.push({
       id: r.id,
       actId: r.actId ?? "act-1",
-      debate: foldInfo.debateUnits.has(r.id),
       groupId: st?.groupId ?? null,
       memberIds: st ? [...st.memberIds] : [],
     });
@@ -613,18 +541,16 @@ export function buildGraphScene(
     (execution.acts?.length ?? 0) >= 2
       ? buildActBands(execution, captainId)
       : buildWaveOrDelegateBands(execution, foldInfo, captainId);
-  const debateStages = buildDebateStageBands(execution);
 
   return {
     acts,
     units,
     edges,
-    bands: { lanes, debateStages },
+    bands: { lanes },
     nodeIds,
     subTeams,
     fold: foldInfo,
     nodeGroup: layoutHints.nodeGroup,
-    beatFoldsByHost,
     seatFoldsByHost,
     layoutHints,
     captainId,
@@ -634,7 +560,7 @@ export function buildGraphScene(
 
 // ── Act-level derived state (批 R2 幕级 LOD, pure) ───────────────────────────
 
-/** All display-visible member runs of an act (excl. captain + folded debate beats). */
+/** All display-visible member runs of an act (excl. captain + seat continuations). */
 function actMemberRuns(
   execution: Execution,
   actId: string,
@@ -642,10 +568,7 @@ function actMemberRuns(
 ): RunNode[] {
   void captainId;
   return workerRunsOf(execution.runs).filter(
-    (r) =>
-      (r.actId ?? "act-1") === actId &&
-      !isDebateFoldedBeatRun(r as GraphRunLike) &&
-      !isSeatFoldedContinuation(r),
+    (r) => (r.actId ?? "act-1") === actId && !isSeatFoldedContinuation(r),
   );
 }
 
@@ -757,7 +680,6 @@ function buildActs(
         actId: "act-1",
         kind: null,
         title: null,
-        authorizedBy: null,
         anchorRunId: null,
         unitIds: units.map((u) => u.id),
         ...derived,
@@ -770,7 +692,6 @@ function buildActs(
     actId: string;
     kind: ActKind | null;
     title: string | null;
-    authorizedBy: ActAuthorizedBy | null;
     anchorRunId: string | null;
   }): SceneAct => {
     const derived = computeActDerived(
@@ -787,7 +708,6 @@ function buildActs(
       actId: a.actId,
       kind: a.kind,
       title: a.title,
-      authorizedBy: a.authorizedBy,
       anchorRunId: a.anchorRunId,
     });
   }
@@ -798,7 +718,6 @@ function buildActs(
         actId: u.actId,
         kind: null,
         title: null,
-        authorizedBy: null,
         anchorRunId: null,
       });
     sa.unitIds.push(u.id);
@@ -844,19 +763,4 @@ export function computeActBands(
   return projectSceneBands(actBands, positions, bbox ?? null, layoutKind);
 }
 
-/**
- * 辩论阶段标签（协作图）。非辩论 / 无坐标 → []。
- */
-export function computeDebateStageBands(
-  execution: Execution,
-  positions: Record<string, { x: number; y: number }>,
-  _captainId: string | null,
-): WaveBand[] {
-  const scene = buildGraphScene(execution);
-  return projectSceneBands(
-    scene.bands.debateStages,
-    positions,
-    null,
-    "leftright",
-  );
-}
+

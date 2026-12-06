@@ -145,9 +145,6 @@ class EventType(StrEnum):
     # DURABLE——落宿主 turn journal；前端 v1 静态「后台运行中」/完成后刷新（实时通道二期）。
     EXECUTION_DETACHED = "execution_detached"
     EXECUTION_COMPLETED = "execution_completed"
-    DEBATE_RESULT = "debate_result"
-    DEBATE_ROUND_STARTED = "debate_round_started"
-    DEBATE_ROUND = "debate_round"
     # 提问确认交互统一：热路 pending 交互失效（假卡消灭）。payload={interaction_id, kind}。
     INTERACTION_ORPHANED = "interaction_orphaned"
     # BYOK soft gate (开放主流AI模型接入 §4.5): preflight hint when probe says the

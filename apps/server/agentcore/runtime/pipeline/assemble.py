@@ -49,7 +49,6 @@ class AssembledTurn:
     approval_gate: ApprovalGate | None
     permission_axes: WorkspaceBoundary
     delegate_tool: Any
-    debate_tool: Any
     chat_tools: ToolRegistry
     chat_system_prompt: str
     chat_system_in_history: str
@@ -215,7 +214,7 @@ async def _assemble_ceo_wired(
     # ChannelProfile is orthogonal to workspace location (no local lift).
     channel = resolve_channel_profile(x_client_platform).for_turn(member_turn=prepared.member_turn)
     prefer_delegate = bool(prefer_delegate)
-    delegate_tool, debate_tool, chat_tools = run_mod._assemble_ceo_toolset(
+    delegate_tool, chat_tools = run_mod._assemble_ceo_toolset(
         llm=prepared.llm,
         sink=sink,
         base_system_prompt=prepared.worker_base_prompt,
@@ -330,7 +329,6 @@ async def _assemble_ceo_wired(
         approval_gate=approval_gate,
         permission_axes=permission_axes,
         delegate_tool=delegate_tool,
-        debate_tool=debate_tool,
         chat_tools=chat_tools,
         chat_system_prompt=chat_system_prompt,
         chat_system_in_history=in_history,

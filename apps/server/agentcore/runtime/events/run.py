@@ -132,24 +132,11 @@ def run_started(
     parent_run_id: str | None = None,
     kind: str = "agent",
     continues_run_id: str | None = None,
-    stance: str | None = None,
-    group: str | None = None,
-    round_no: int = 0,
-    side_key: str | None = None,
     replaces_run_id: str | None = None,
 ) -> SSEEvent:
-    """A run began. A 续写 (CEO 续派 / redirect 热修 / 辩手后续轮 / 证人答问) carries
+    """A run began. A 续写 (CEO 续派 / redirect 热修续派) carries
     ``continues_run_id`` pointing at the session root (星型), while ``parent_run_id``
-    stays the true delegation parent (captain / moderator). Debate continuations
-    additionally carry ``stance``/``group`` + TRUE ``round`` + ``side_key`` so every
-    fold projects 第几轮/哪一方 from the wire (no run_id regex). Optional fields
-    ride the payload ONLY when set.
-
-    ``group`` 权威分流：计划内节点（取证员 / 首轮辩手 / …）以 ``run_plan.runs[].group``
-    为准——``execute_agent_node`` 的首跑 ``run_started`` **不**重复携带；仅
-    ``continue_run`` 路径（后轮辩手 / 质询 / 结辩 / 证人）在 ``run_started`` 上带
-    ``group``，供未入 plan 的续写出生。三端 fold 对计划内 run 不从 ``run_started``
-    覆盖 ``group``。
+    stays the true delegation parent. Optional fields ride the payload ONLY when set.
 
     ``replaces_run_id`` (冷回落接手): a mid-flight ``_redir`` spawn that takes over a
     redirected worker — orthogonal to continuation."""
@@ -161,14 +148,6 @@ def run_started(
     }
     if continues_run_id:
         payload["continues_run_id"] = continues_run_id
-    if stance:
-        payload["stance"] = stance
-    if group:
-        payload["group"] = group
-    if round_no:
-        payload["round"] = round_no
-    if side_key:
-        payload["side_key"] = side_key
     if replaces_run_id:
         payload["replaces_run_id"] = replaces_run_id
     return SSEEvent(type=EventType.RUN_STARTED, payload=payload)

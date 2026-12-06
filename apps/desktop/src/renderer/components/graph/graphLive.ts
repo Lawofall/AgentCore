@@ -7,10 +7,6 @@
  */
 
 import {
-  challengePreviewFromContext,
-  debateFacePrimaryFromContext,
-} from "@/components/chat/debate/debateFaceCopy";
-import {
   coordinationWaitCaptainCaption,
   waitingWorkerRoles,
   workerProgress,
@@ -32,7 +28,6 @@ import {
   type Execution,
   type RunNode,
   type RunStatus,
-  debateBeatFromContext,
   execRuntime,
   projectRuntime,
   useActiveExecField,
@@ -43,7 +38,6 @@ import { createContext, useCallback, useContext, useMemo } from "react";
 import type { ActSummaryData } from "./ActSummaryNode";
 import {
   type AgentNodeData,
-  isDebateAgentNode,
   pickEscalationKind,
   revisionFeedbackSummary,
 } from "./agentNode/shared";
@@ -51,14 +45,9 @@ import { INPUT_ID } from "./constants";
 import { useGraphActions } from "./graphActions";
 import { useGraphLivePreviewTick } from "./graphLivePreviewTick";
 import {
-  aggregateDebateRoundStatus,
   captainSinkPreview,
-  debateRoundActiveBeat,
-  debateRoundPhaseLabel,
-  debateRoundSettledMark,
   deriveArtifacts,
   deriveCaptainStatus,
-  pickDebateCrossExamActivateId,
   workerRunsOf,
 } from "./helpers";
 import { stripNamespace } from "./ids";
@@ -197,7 +186,7 @@ function runFaceSig(run: RunNode): string {
 
 /**
  * Per-agent Live signature — stable under other agents' delta floods.
- * Includes host + folded debate beats' status/chunk meta (no full-text join).
+ * Includes host + folded seat continuations' status/chunk meta (no full-text join).
  */
 export function agentNodeLiveSig(
   execution: Execution | null,
@@ -315,8 +304,8 @@ function useLiveExecutionGetter(): () => Execution | null {
 }
 
 /**
- * Live face fields for one agent (or debate-round host) run.
- * Pure over Execution + scene beat folds — safe for hooks / tests.
+ * Live face fields for one agent run.
+ * Pure over Execution + scene seat folds — safe for hooks / tests.
  */
 export function deriveAgentNodeLive(
   execution: Execution,
@@ -336,48 +325,22 @@ export function deriveAgentNodeLive(
   const workerIdSet = new Set(workerRunsOf(execution.runs).map((r) => r.id));
   const runById = new Map(execution.runs.map((r) => [r.id, r]));
   const foldInfo = opts.scene?.fold;
-  const foldedCx = (opts.scene?.beatFoldsByHost.get(run.id) ?? [])
-    .map((id) => runById.get(id))
-    .filter((r): r is RunNode => r != null);
   const seatFolded = (opts.scene?.seatFoldsByHost.get(run.id) ?? [])
     .map((id) => runById.get(id))
     .filter((r): r is RunNode => r != null)
     .sort((a, b) => a.continuationIndex - b.continuationIndex);
   const seatMode = seatFolded.length > 0;
-  const overlay = seatMode ? seatFolded : foldedCx;
-  const roundRuns = overlay.length > 0 ? [run, ...overlay] : [run];
+  const roundRuns = seatMode ? [run, ...seatFolded] : [run];
   const seatTail = seatFolded[seatFolded.length - 1] ?? null;
-  const aggregatedStatus: RunStatus = seatMode
-    ? (seatTail?.status ?? run.status)
-    : foldedCx.length > 0
-      ? aggregateDebateRoundStatus(roundRuns.map((r) => r.status))
-      : run.status;
-  const activeBeat =
-    !seatMode && foldedCx.length > 0
-      ? debateRoundActiveBeat(
-          run.status,
-          foldedCx.map((r) => r.status),
-        )
-      : "statement";
-  const phaseLabel = debateRoundPhaseLabel(
-    aggregatedStatus,
-    activeBeat,
-    !seatMode && foldedCx.length > 0,
-  );
-  const faceRun = seatTail
-    ? seatTail
-    : activeBeat === "cross_exam"
-      ? (foldedCx.find((r) => r.status === "running") ??
-        foldedCx[foldedCx.length - 1] ??
-        run)
-      : run;
+  const aggregatedStatus: RunStatus = seatTail?.status ?? run.status;
+  const faceRun = seatTail ?? run;
   const agent = execution.agents.find((a) => a.id === faceRun.agentId);
   const hostAgent = execution.agents.find((a) => a.id === run.agentId);
   const outputChunks = agent?.outputChunks ?? [];
   const reasoningChunks = agent?.reasoningChunks ?? [];
   const outputChars = sumChunkChars(outputChunks);
   const focused =
-    opts.litRunId === run.id || overlay.some((r) => r.id === opts.litRunId);
+    opts.litRunId === run.id || seatFolded.some((r) => r.id === opts.litRunId);
   const isContinuation = seatMode || run.continuesRunId != null;
   const isSubtask =
     !isContinuation &&
@@ -385,8 +348,7 @@ export function deriveAgentNodeLive(
     run.parentRunId !== run.id &&
     workerIdSet.has(run.parentRunId);
   const foldedChildCount = foldInfo?.descendants.get(run.id)?.length ?? 0;
-  const durationMs =
-    overlay.length > 0 ? sumDurationMs(roundRuns) : run.durationMs;
+  const durationMs = seatMode ? sumDurationMs(roundRuns) : run.durationMs;
   // 无 FX：同一节点内各 run 同凭据来源 → 同价卡表 → 同币种；混合来源拆积分 / ¥。
   const roundCost = sumSplitCosts(roundRuns.map((r) => r.cost));
   const realTokens = roundRuns.reduce(
@@ -398,17 +360,6 @@ export function deriveAgentNodeLive(
     : aggregatedStatus === "running" && faceRun.id !== run.id
       ? faceRun.id
       : run.id;
-  const cxActivateId =
-    foldedCx.length > 0 ? pickDebateCrossExamActivateId(foldedCx) : null;
-  const settledMark =
-    foldedCx.length > 0
-      ? debateRoundSettledMark(
-          aggregatedStatus,
-          true,
-          foldedCx.map((r) => r.status),
-          foldedCx.map((r) => debateBeatFromContext(r.receivedContext)),
-        )
-      : null;
   const activate = opts.activateNode;
   const toggle = opts.toggleUnitExpand;
 
@@ -434,18 +385,6 @@ export function deriveAgentNodeLive(
           run.productLanded)
         : run.productLanded,
     outputPreview: chunksTailText(outputChunks),
-    debateFacePrimary: isDebateAgentNode({
-      stance: run.stance,
-      group: run.group,
-    })
-      ? debateFacePrimaryFromContext(run.receivedContext)
-      : null,
-    challengePreview: isDebateAgentNode({
-      stance: run.stance,
-      group: run.group,
-    })
-      ? challengePreviewFromContext(run.receivedContext)
-      : null,
     reasoningPreview: chunksTailText(reasoningChunks),
     toolProgress: agent?.toolProgress ?? null,
     toolExecutionLive: agent?.toolExecutionLive ?? null,
@@ -466,24 +405,11 @@ export function deriveAgentNodeLive(
     isRevision: isContinuation,
     continuationIndex: seatTail?.continuationIndex ?? run.continuationIndex,
     continuesRunId: run.continuesRunId,
-    round: run.round,
-    debateBeat:
-      !seatMode && isContinuation
-        ? debateBeatFromContext(run.receivedContext)
-        : null,
-    debateRoundPhase: phaseLabel,
-    debateCrossExamMark: settledMark,
-    onActivateCrossExam:
-      settledMark && cxActivateId && activate
-        ? () => activate(cxActivateId)
-        : undefined,
-    group: run.group,
     revisionSummary: isContinuation
       ? revisionFeedbackSummary(faceRun.receivedContext)
       : null,
     revised: run.revised,
     replacesRunId: run.replacesRunId,
-    stance: run.stance,
     checkpoint: run.checkpoint,
     escalationPending: roundRuns.reduce(
       (n, r) => n + r.escalations.filter((e) => e.status === "pending").length,
@@ -494,10 +420,7 @@ export function deriveAgentNodeLive(
       0,
     ),
     escalationKind: pickEscalationKind(roundRuns.flatMap((r) => r.escalations)),
-    foldedChildCount:
-      foldedChildCount > 0 && !foldInfo?.debateUnits.has(run.id)
-        ? foldedChildCount
-        : undefined,
+    foldedChildCount: foldedChildCount > 0 ? foldedChildCount : undefined,
     unitExpanded: opts.unitExpanded,
     onToggleUnitExpand: toggle ? () => toggle(run.id) : undefined,
     enterIndex: opts.enterIndex,
@@ -520,16 +443,12 @@ export type AgentNodeShell = {
   isRevision?: boolean;
   continuationIndex?: number;
   continuesRunId?: string | null;
-  round?: number;
-  group?: string | null;
-  stance?: AgentNodeData["stance"];
   replacesRunId?: string | null;
   revised?: AgentNodeData["revised"];
   enterIndex?: number;
   nodeWidth?: number;
   unitExpanded?: boolean;
   foldedChildCount?: number;
-  debateBeat?: AgentNodeData["debateBeat"];
 };
 
 export function agentNodeToShell(d: AgentNodeData): AgentNodeShell {
@@ -543,16 +462,12 @@ export function agentNodeToShell(d: AgentNodeData): AgentNodeShell {
     isRevision: d.isRevision,
     continuationIndex: d.continuationIndex,
     continuesRunId: d.continuesRunId,
-    round: d.round,
-    group: d.group,
-    stance: d.stance,
     replacesRunId: d.replacesRunId,
     revised: d.revised,
     enterIndex: d.enterIndex,
     nodeWidth: d.nodeWidth,
     unitExpanded: d.unitExpanded,
     foldedChildCount: d.foldedChildCount,
-    debateBeat: d.debateBeat,
   };
 }
 
@@ -576,9 +491,7 @@ export function useAgentNodeLive(shell: AgentNodeShell): AgentNodeData {
   const actions = useGraphActions();
   const scene = useGraphScene();
   const foldedRunIds =
-    scene?.seatFoldsByHost.get(shell.runId) ??
-    scene?.beatFoldsByHost.get(shell.runId) ??
-    EMPTY_FOLDED;
+    scene?.seatFoldsByHost.get(shell.runId) ?? EMPTY_FOLDED;
   const liveSig = useActiveExecField((rt) =>
     agentNodeLiveInstantSig(projectRuntime(rt), shell.runId, foldedRunIds),
   );

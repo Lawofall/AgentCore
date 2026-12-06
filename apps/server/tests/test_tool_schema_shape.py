@@ -5,10 +5,6 @@ from __future__ import annotations
 from agentcore.runtime.events import EventSink
 from agentcore.tools.builtin.ask_user.tool import AskUserTool
 from agentcore.tools.builtin.browser import BrowserTool
-from agentcore.tools.builtin.debate.schema import (
-    DEBATE_DESCRIPTION,
-    DEBATE_PARAMETERS,
-)
 from agentcore.tools.builtin.delegate.schema import (
     DELEGATE_DESCRIPTION,
     DELEGATE_DESCRIPTION_PREFER,
@@ -86,14 +82,10 @@ def test_run_description_is_one_command_face():
 
 
 def test_on_demand_faces_point_how_to_consult():
-    """同名手册不在按钮复指；debate 入口合同写在 description。"""
+    """同名手册不在按钮复指。"""
     assert "HOW→consult(host)" not in HostTool().schema.description
     assert "HOW→consult(run)" not in RunTool().schema.description
     assert "HOW→consult(browser)" not in BrowserTool().schema.description
-    assert DEBATE_DESCRIPTION == "不主动启动仅推荐：结构化正反辩论。"
-    assert "HOW→consult" not in DEBATE_DESCRIPTION
-    assert "决策简报" not in DEBATE_DESCRIPTION
-    assert "非终结" not in DEBATE_DESCRIPTION
     assert "HOW→consult" not in DELEGATE_DESCRIPTION
     assert "HOW→consult" not in DELEGATE_DESCRIPTION_PREFER
     from agentcore.tools.builtin.delegate.schema import (
@@ -168,19 +160,6 @@ def test_on_demand_faces_point_how_to_consult():
         "action",
         "process_id",
     }
-    assert set(DEBATE_PARAMETERS["properties"]) == {
-        "motion",
-        "sides",
-        "cross_model",
-        "background",
-        "moderator_model",
-    }
-    assert set(DEBATE_PARAMETERS["properties"]["sides"]["items"]["properties"]) == {
-        "key",
-        "name",
-        "stance",
-        "model",
-    }
     wait_desc = RunTool().schema.parameters["properties"]["wait_for"]["description"]
     assert "省略" in wait_desc
     assert "默认就绪" not in wait_desc
@@ -202,13 +181,6 @@ def test_on_demand_faces_point_how_to_consult():
         "可选"
     )
     assert not _REPLAN_PARAMETERS["properties"]["stop"]["description"].startswith("可选")
-    key_desc = DEBATE_PARAMETERS["properties"]["sides"]["items"]["properties"]["key"][
-        "description"
-    ]
-    assert not key_desc.startswith("可选")
-    assert not DEBATE_PARAMETERS["properties"]["background"]["description"].startswith(
-        "可选"
-    )
     from agentcore.tools.builtin.grep import GrepTool
 
     glob_desc = GrepTool().schema.parameters["properties"]["glob"]["description"]

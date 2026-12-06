@@ -2,7 +2,6 @@ import { Badge } from "@/components/ui/badge";
 import { agentColorVar, agentGlyph } from "@/lib/agentIdentity";
 import { formatDuration } from "@/lib/format";
 import type {
-  ActAuthorizedBy,
   ActKind,
   ExecutionStatus,
 } from "@/stores/execution";
@@ -16,7 +15,6 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
-import { actAuthorizedByLabel } from "./actAuthLabels";
 import { useGraphActions } from "./graphActions";
 import { useActSummaryLive, useGraphDocumentMode } from "./graphLive";
 
@@ -28,7 +26,6 @@ export interface ActSummaryData {
   actId: string;
   kind: ActKind | null;
   title: string | null;
-  authorizedBy: ActAuthorizedBy | null;
   status?: ExecutionStatus;
   /** Distinct participant roles, first-seen order — drives the identity avatars. */
   roles: string[];
@@ -79,7 +76,6 @@ const STATUS_STYLES: Record<
 
 const KIND_LABEL: Record<ActKind, string> = {
   multi_agent: "多智能体",
-  debate: "辩论",
 };
 
 const AVATAR_CAP = 5;
@@ -112,8 +108,6 @@ export function ActSummaryNode({ data }: NodeProps) {
   const title = shell.title?.trim() || kindLabel || `幕 ${shell.index}`;
   const eyebrowParts = [`幕 ${shell.index}`];
   if (kindLabel) eyebrowParts.push(kindLabel);
-  const auth = actAuthorizedByLabel(shell.authorizedBy);
-  if (auth) eyebrowParts.push(auth);
   const shown = roles.slice(0, AVATAR_CAP);
   const overflow = roles.length - shown.length;
   const pct = total > 0 ? (completed / total) * 100 : 0;

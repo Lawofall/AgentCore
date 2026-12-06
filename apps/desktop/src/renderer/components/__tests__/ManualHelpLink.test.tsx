@@ -63,9 +63,9 @@ afterEach(cleanup);
 
 describe("ManualHelpLink", () => {
   it("renders a discreet help button with aria-label", () => {
-    renderHelp(MANUAL_HELP.debate);
+    renderHelp(MANUAL_HELP.control);
     const btn = screen.getByRole("button", { name: "看手册说明" });
-    expect(btn.getAttribute("data-manual-help")).toBe(MANUAL_HELP.debate);
+    expect(btn.getAttribute("data-manual-help")).toBe(MANUAL_HELP.control);
   });
 
   it("navigates to the manual deep-link on click", () => {
@@ -94,12 +94,12 @@ describe("ManualHelpLink", () => {
 
 describe("ManualHelpTextLink", () => {
   it("renders label and navigates on click", () => {
-    renderTextHelp(MANUAL_HELP.debate, "手册·辩论");
-    const btn = screen.getByRole("button", { name: "手册·辩论" });
-    expect(btn.getAttribute("data-manual-help")).toBe(MANUAL_HELP.debate);
+    renderTextHelp(MANUAL_HELP.control, "手册·干预");
+    const btn = screen.getByRole("button", { name: "手册·干预" });
+    expect(btn.getAttribute("data-manual-help")).toBe(MANUAL_HELP.control);
     fireEvent.click(btn);
     expect(screen.getByTestId("loc").textContent).toBe(
-      "/toolbox/manual/collaboration?s=debate",
+      "/toolbox/manual/collaboration?s=control",
     );
   });
 });

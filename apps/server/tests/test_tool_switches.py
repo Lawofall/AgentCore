@@ -97,7 +97,7 @@ def test_ceo_roster_skips_delegate_and_ask_user():
 
     token = bind_disabled_tool_groups(["delegate", "ask_user"])
     try:
-        _delegate, _debate, chat_tools = _assemble_ceo_toolset(
+        _delegate, chat_tools = _assemble_ceo_toolset(
             llm=object(),
             sink=EventSink(),
             base_system_prompt="SYS",
@@ -126,49 +126,8 @@ def test_ceo_roster_skips_delegate_and_ask_user():
     assert "replan" not in names
     assert "cancel_worker" not in names
     assert "ask_user" not in names
-    assert "debate" in names
 
 
-def test_debate_and_look_leave_the_table_when_their_switches_are_off():
-    from agentcore.llm.profiles import default_turn_profiles
-    from agentcore.runtime.events import EventSink
-    from agentcore.runtime.skills import build_system_skill_registry
-    from agentcore.tools.ceo_toolset import _assemble_ceo_toolset
-
-    token = bind_disabled_tool_groups(["debate", "look", "folders"])
-    try:
-        _delegate, _debate, chat_tools = _assemble_ceo_toolset(
-            llm=object(),
-            sink=EventSink(),
-            base_system_prompt="SYS",
-            user_message="原始请求",
-            history=[],
-            worker_tools=ToolRegistry(),
-            base_tool_context=None,  # type: ignore[arg-type]
-            profiles=default_turn_profiles(),
-            approval_gate=None,
-            session_store=None,
-            session_saver=None,
-            session_loader=None,
-            conversation_id="c",
-            captain_run_id="cap",
-            checkpoint_enabled=True,
-            message_id="m",
-            suspension_saver=None,
-            suspension_deleter=None,
-            backend_location="cloud",
-            skill_registry=build_system_skill_registry(),
-        )
-        worker = set(build_worker_registry().names)
-    finally:
-        reset_disabled_tool_groups(token)
-    names = set(chat_tools.names)
-    assert "debate" not in names
-    assert "folders" not in names
-    assert "read" not in worker
-    assert "grep" not in worker
-    assert "write" in worker
-    assert "file_list" not in worker
 
 
 def test_chats_off_skips_wire_and_default_still_wires():

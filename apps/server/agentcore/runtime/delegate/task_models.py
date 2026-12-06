@@ -2,7 +2,7 @@
 
 空身份 = 跟组合 Worker 槽（合法）；非空须目录身份（``@`` 句柄或可消歧提及）+ 目录校验，非法硬失败。
 校验通过后把身份编成路由键写入 ``item["model"]``（builder 只透传该字符串）。
-跨 provider 经 :func:`ensure_debate_route_extras` 窄接注册 router extras。
+跨 provider 经 :func:`ensure_route_extras` 窄接注册 router extras。
 
 → 见设计: docs/03-AI核心/编排器与CEO主Agent.md §Per-worker 模型覆盖
 """
@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING, Any
 
 from agentcore.llm.model_ref import parse_model_input
 from agentcore.llm.turn_catalog import DELEGATE_CATALOG_UNAVAILABLE
-from agentcore.runtime.debate.models import (
+from agentcore.runtime.model_identity import (
     ModelIdentity,
     coerce_identity,
-    ensure_debate_route_extras,
+    ensure_route_extras,
     identity_shape_error,
     needs_mention_resolve,
     resolve_model_mention,
@@ -194,7 +194,7 @@ async def ensure_delegate_route_extras(
     """多 identity 跨 provider：复用辩论 extras 注册（窄接，不搬辩论整锅）。"""
     if not identities:
         return
-    await ensure_debate_route_extras(llm, identities, user_id=user_id)
+    await ensure_route_extras(llm, identities, user_id=user_id)
 
 
 def inherit_model_from_tool(tool: Any, continue_from_run_id: str) -> str:

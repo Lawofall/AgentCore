@@ -5,7 +5,6 @@ exports[`buildGraphScene · golden > continuation chain → folded into one seat
   "acts": [
     {
       "actId": "act-1",
-      "authorizedBy": null,
       "kind": null,
       "title": null,
       "unitIds": [
@@ -13,14 +12,11 @@ exports[`buildGraphScene · golden > continuation chain → folded into one seat
       ],
     },
   ],
-  "beatFoldsByHost": {},
-  "debateStages": [],
   "edges": [
     "dep:__input__->w1",
     "dep:w1->captain",
   ],
   "fold": {
-    "debateUnits": [],
     "descendants": {},
     "folded": [],
     "unitOf": {
@@ -41,161 +37,9 @@ exports[`buildGraphScene · golden > continuation chain → folded into one seat
   "units": [
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "w1",
       "memberIds": [],
-    },
-  ],
-}
-`;
-
-exports[`buildGraphScene · golden > debate multibeat → beat folds into round hosts, closing stays column 1`] = `
-{
-  "acts": [
-    {
-      "actId": "act-1",
-      "authorizedBy": null,
-      "kind": null,
-      "title": null,
-      "unitIds": [
-        "mod",
-      ],
-    },
-  ],
-  "beatFoldsByHost": {
-    "mod_r1_con": [
-      "mod_r1_cx_con",
-    ],
-    "mod_r1_pro": [
-      "mod_r1_cx_pro",
-    ],
-    "mod_r2_con": [
-      "mod_r2_cx_con",
-    ],
-    "mod_r2_pro": [
-      "mod_r2_cx_pro",
-    ],
-  },
-  "debateStages": [
-    {
-      "id": "debate-stage-1",
-      "label": "第 1 轮",
-      "memberRunIds": [
-        "mod_r1_pro",
-        "mod_r1_con",
-      ],
-    },
-    {
-      "id": "debate-stage-2",
-      "label": "第 2 轮",
-      "memberRunIds": [
-        "mod_r2_pro",
-        "mod_r2_con",
-      ],
-    },
-    {
-      "id": "debate-stage-9007199254740991",
-      "label": "结辩",
-      "memberRunIds": [
-        "mod_closing_pro",
-        "mod_closing_con",
-      ],
-    },
-  ],
-  "edges": [
-    "continuation:mod_r1_con->mod_r2_con",
-    "continuation:mod_r1_pro->mod_r2_pro",
-    "continuation:mod_r2_con->mod_closing_con",
-    "continuation:mod_r2_pro->mod_closing_pro",
-    "delegate:mod->mod_r1_con",
-    "delegate:mod->mod_r1_pro",
-    "dep:__input__->mod",
-    "dep:mod->captain",
-  ],
-  "fold": {
-    "debateUnits": [
-      "mod",
-    ],
-    "descendants": {
-      "mod": [
-        "mod_r1_pro",
-        "mod_r1_cx_pro",
-        "mod_r2_pro",
-        "mod_r2_cx_pro",
-        "mod_closing_pro",
-        "mod_r1_con",
-        "mod_r1_cx_con",
-        "mod_r2_con",
-        "mod_r2_cx_con",
-        "mod_closing_con",
-      ],
-    },
-    "folded": [
-      "mod_closing_con",
-      "mod_closing_pro",
-      "mod_r1_con",
-      "mod_r1_cx_con",
-      "mod_r1_cx_pro",
-      "mod_r1_pro",
-      "mod_r2_con",
-      "mod_r2_cx_con",
-      "mod_r2_cx_pro",
-      "mod_r2_pro",
-    ],
-    "unitOf": {
-      "mod": "mod",
-      "mod_closing_con": "mod",
-      "mod_closing_pro": "mod",
-      "mod_r1_con": "mod",
-      "mod_r1_cx_con": "mod",
-      "mod_r1_cx_pro": "mod",
-      "mod_r1_pro": "mod",
-      "mod_r2_con": "mod",
-      "mod_r2_cx_con": "mod",
-      "mod_r2_cx_pro": "mod",
-      "mod_r2_pro": "mod",
-    },
-  },
-  "lanes": [],
-  "nodeGroup": {
-    "mod": "__group__mod",
-    "mod_closing_con": "__group__mod",
-    "mod_closing_pro": "__group__mod",
-    "mod_r1_con": "__group__mod",
-    "mod_r1_pro": "__group__mod",
-    "mod_r2_con": "__group__mod",
-    "mod_r2_pro": "__group__mod",
-  },
-  "seatFoldsByHost": {},
-  "subTeams": [
-    {
-      "groupId": "__group__mod",
-      "memberIds": [
-        "mod_r1_pro",
-        "mod_r2_pro",
-        "mod_closing_pro",
-        "mod_r1_con",
-        "mod_r2_con",
-        "mod_closing_con",
-      ],
-      "parentId": "mod",
-    },
-  ],
-  "units": [
-    {
-      "actId": "act-1",
-      "debate": true,
-      "groupId": "__group__mod",
-      "id": "mod",
-      "memberIds": [
-        "mod_r1_pro",
-        "mod_r2_pro",
-        "mod_closing_pro",
-        "mod_r1_con",
-        "mod_r2_con",
-        "mod_closing_con",
-      ],
     },
   ],
 }
@@ -206,7 +50,6 @@ exports[`buildGraphScene · golden > multi-act (≥2) → act bands + acts→uni
   "acts": [
     {
       "actId": "act-1",
-      "authorizedBy": null,
       "kind": "multi_agent",
       "title": "多视角调研",
       "unitIds": [
@@ -216,28 +59,14 @@ exports[`buildGraphScene · golden > multi-act (≥2) → act bands + acts→uni
     },
     {
       "actId": "act-2",
-      "authorizedBy": "auto",
-      "kind": "debate",
-      "title": "辩论对抗",
+      "kind": "multi_agent",
+      "title": "第二轮协作",
       "unitIds": [
         "mod",
       ],
     },
   ],
-  "beatFoldsByHost": {},
-  "debateStages": [
-    {
-      "id": "debate-stage-1",
-      "label": "第 1 轮",
-      "memberRunIds": [
-        "mod_r1_pro",
-        "mod_r1_con",
-      ],
-    },
-  ],
   "edges": [
-    "delegate:mod->mod_r1_con",
-    "delegate:mod->mod_r1_pro",
     "dep:__input__->lens_0",
     "dep:lens_0->synthesizer",
     "dep:mod->captain",
@@ -245,9 +74,6 @@ exports[`buildGraphScene · golden > multi-act (≥2) → act bands + acts→uni
     "dep:synthesizer->mod",
   ],
   "fold": {
-    "debateUnits": [
-      "mod",
-    ],
     "descendants": {
       "mod": [
         "mod_r1_pro",
@@ -279,7 +105,7 @@ exports[`buildGraphScene · golden > multi-act (≥2) → act bands + acts→uni
     {
       "id": "act-band-act-2",
       "kind": "act",
-      "label": "辩论对抗 · 自动开辩",
+      "label": "第二轮协作",
       "memberRunIds": [
         "mod",
         "mod_r1_pro",
@@ -287,46 +113,27 @@ exports[`buildGraphScene · golden > multi-act (≥2) → act bands + acts→uni
       ],
     },
   ],
-  "nodeGroup": {
-    "mod": "__group__mod",
-    "mod_r1_con": "__group__mod",
-    "mod_r1_pro": "__group__mod",
-  },
+  "nodeGroup": {},
   "seatFoldsByHost": {},
-  "subTeams": [
-    {
-      "groupId": "__group__mod",
-      "memberIds": [
-        "mod_r1_pro",
-        "mod_r1_con",
-      ],
-      "parentId": "mod",
-    },
-  ],
+  "subTeams": [],
   "units": [
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "lens_0",
       "memberIds": [],
     },
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "synthesizer",
       "memberIds": [],
     },
     {
       "actId": "act-2",
-      "debate": true,
-      "groupId": "__group__mod",
+      "groupId": null,
       "id": "mod",
-      "memberIds": [
-        "mod_r1_pro",
-        "mod_r1_con",
-      ],
+      "memberIds": [],
     },
   ],
 }
@@ -337,7 +144,6 @@ exports[`buildGraphScene · golden > multi-delegate → two 委派 lane bands, n
   "acts": [
     {
       "actId": "act-1",
-      "authorizedBy": null,
       "kind": null,
       "title": null,
       "unitIds": [
@@ -348,8 +154,6 @@ exports[`buildGraphScene · golden > multi-delegate → two 委派 lane bands, n
       ],
     },
   ],
-  "beatFoldsByHost": {},
-  "debateStages": [],
   "edges": [
     "dep:__input__->a",
     "dep:__input__->c",
@@ -359,7 +163,6 @@ exports[`buildGraphScene · golden > multi-delegate → two 委派 lane bands, n
     "dep:d->captain",
   ],
   "fold": {
-    "debateUnits": [],
     "descendants": {},
     "folded": [],
     "unitOf": {
@@ -395,28 +198,24 @@ exports[`buildGraphScene · golden > multi-delegate → two 委派 lane bands, n
   "units": [
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "a",
       "memberIds": [],
     },
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "b",
       "memberIds": [],
     },
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "c",
       "memberIds": [],
     },
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": null,
       "id": "d",
       "memberIds": [],
@@ -430,7 +229,6 @@ exports[`buildGraphScene · golden > nested sub-team → nested compounds + node
   "acts": [
     {
       "actId": "act-1",
-      "authorizedBy": null,
       "kind": null,
       "title": null,
       "unitIds": [
@@ -438,8 +236,6 @@ exports[`buildGraphScene · golden > nested sub-team → nested compounds + node
       ],
     },
   ],
-  "beatFoldsByHost": {},
-  "debateStages": [],
   "edges": [
     "delegate:lead->eng1",
     "delegate:lead->eng2",
@@ -448,7 +244,6 @@ exports[`buildGraphScene · golden > nested sub-team → nested compounds + node
     "dep:mpm->captain",
   ],
   "fold": {
-    "debateUnits": [],
     "descendants": {
       "lead": [
         "eng1",
@@ -498,7 +293,6 @@ exports[`buildGraphScene · golden > nested sub-team → nested compounds + node
   "units": [
     {
       "actId": "act-1",
-      "debate": false,
       "groupId": "__group__mpm",
       "id": "mpm",
       "memberIds": [

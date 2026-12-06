@@ -8,7 +8,6 @@ import {
   replaceTrailingContentStep,
   replaceTrailingReasoningStep,
 } from "@/lib/processTimeline";
-import type { DebateNarrativeRound, DebateResultPayload } from "@/types/events";
 import type { RunFrame } from "./frames";
 import {
   type AgentState,
@@ -87,10 +86,6 @@ function runFromPlan(plan: ExecutionPlan, id: string): RunNode | null {
     reasoningEffort: null,
     usage: null,
     cost: null,
-    stance: spec.stance ?? null,
-    group: spec.group ?? null,
-    round: spec.round ?? 0,
-    sideKey: null,
     continuesRunId: null,
     continuationIndex: 0,
     revised: null,
@@ -198,7 +193,7 @@ export function applyFrame(s: FoldState, f: RunFrame): void {
               maxIdx = Math.max(maxIdx, r.continuationIndex);
             }
           }
-          run = {
+          const created: RunNode = {
             id: f.runId,
             agentId: f.agentId,
             task: original.task,
@@ -219,11 +214,6 @@ export function applyFrame(s: FoldState, f: RunFrame): void {
             reasoningEffort: null,
             usage: null,
             cost: null,
-            // 乙 wire 携 round/stance/side_key (单一轮次投影): debate 续写从 frame wire 读取。
-            stance: f.stance ?? null,
-            group: f.group ?? null,
-            round: f.round ?? 0,
-            sideKey: f.sideKey ?? null,
             continuesRunId: continuesRoot,
             continuationIndex: maxIdx + 1,
             revised: null,
@@ -234,7 +224,8 @@ export function applyFrame(s: FoldState, f: RunFrame): void {
             escalations: [],
             process: [],
           };
-          addRun(s, run);
+          addRun(s, created);
+          run = created;
         }
       }
       if (!run) ensureRun(s, f.runId);
@@ -263,7 +254,6 @@ export function applyFrame(s: FoldState, f: RunFrame): void {
         }
         // 冷回落接手: mid-flight `_redir` carries replaces_run_id on the wire.
         if (f.replacesRunId) run.replacesRunId = f.replacesRunId;
-        if (f.sideKey) run.sideKey = f.sideKey;
       }
       const agent = s.agentIndex.get(f.agentId);
       if (agent) {
@@ -653,10 +643,6 @@ export function applyFrame(s: FoldState, f: RunFrame): void {
 export function finalizeFold(
   s: FoldState,
   status: ExecutionStatus,
-  debate: DebateResultPayload | null = null,
-  debateRounds: DebateNarrativeRound[] = [],
-  crossExamEnabled = false,
-  debateOpening: string | null = null,
 ): Execution {
   // Plan-declared nodes not yet touched by frames stay visible as pending/idle
   // (replay playhead before their run_started) — appended after started nodes so
@@ -731,10 +717,9 @@ export function finalizeFold(
           : [
               {
                 actId: "act-1",
-                kind: s.plan.planType === "debate" ? "debate" : "multi_agent",
+                kind: "multi_agent",
                 title: null,
                 anchorRunId: null,
-                authorizedBy: null,
               },
             ],
     // Derived (not from run_progress): count terminal-completed nodes over the
@@ -744,13 +729,6 @@ export function finalizeFold(
       total: finalRuns.length,
     },
     batches: s.batches,
-    debate,
-    debateRounds,
-    crossExamEnabled,
-    debateOpening,
-    evidenceLedger: Array.isArray(debate?.evidence_ledger)
-      ? debate.evidence_ledger
-      : [],
   };
 }
 
@@ -766,21 +744,10 @@ export function projectExecution(
   plan: ExecutionPlan,
   frames: RunFrame[],
   status: ExecutionStatus,
-  debate: DebateResultPayload | null = null,
-  debateRounds: DebateNarrativeRound[] = [],
-  crossExamEnabled = false,
-  debateOpening: string | null = null,
 ): Execution {
   const state = initFold(plan);
   for (const f of frames) applyFrame(state, f);
-  return finalizeFold(
-    state,
-    status,
-    debate,
-    debateRounds,
-    crossExamEnabled,
-    debateOpening,
-  );
+  return finalizeFold(state, status);
 }
 
 /** Human-readable label for a frame, used by the timeline scrubber. */

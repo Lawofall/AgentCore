@@ -56,7 +56,6 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
     ),
     EventType.RUN_PROGRESS: (Disposition.DURABLE, "run 阶段进度里程碑——重放过程节拍"),
     EventType.BATCH_METRICS: (Disposition.DURABLE, "调度埋点量化——journal 重放；产品不展示"),
-    EventType.DEBATE_RESULT: (Disposition.DURABLE, "辩论最终裁决——重放结论"),
     EventType.TOOL_USE_START: (Disposition.DURABLE, "工具调用开始——重放工具时间线条目"),
     EventType.TOOL_USE_END: (Disposition.DURABLE, "工具调用结束（结果）——重放工具结果"),
     EventType.CHECKPOINT_REQUIRED: (Disposition.DURABLE, "检查点挂起（耐久帧）——reload 重现待裁决卡"),
@@ -75,14 +74,6 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
     EventType.INTERACTION_ORPHANED: (
         Disposition.DURABLE,
         "热路交互失效——reload 翻「已失效」不可点态（提问确认交互统一 P1）",
-    ),
-    EventType.DEBATE_ROUND_STARTED: (
-        Disposition.DURABLE,
-        "辩论轮次开场——hydrateFromJournal / fold 重建辩论室进行态（P2 处置重对账）",
-    ),
-    EventType.DEBATE_ROUND: (
-        Disposition.DURABLE,
-        "辩论单轮叙事——hydrateFromJournal / fold 重建逐轮焦点/小结/裁判（P2）",
     ),
     EventType.TURN_WARNING: (
         Disposition.DURABLE,

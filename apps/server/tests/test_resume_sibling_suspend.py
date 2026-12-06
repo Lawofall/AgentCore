@@ -172,7 +172,6 @@ async def test_recover_single_ask_continues(monkeypatch):
             history=None,
             sink=EventSink(),
             delegate_tool=AsyncMock(),
-            debate_tool=None,
             execution_id="e1",
             captain_run_id="cap",
         )
@@ -214,7 +213,6 @@ async def test_recover_legacy_parallel_asks_raises_not_re_pause(monkeypatch):
                 history=None,
                 sink=EventSink(),
                 delegate_tool=AsyncMock(),
-                debate_tool=None,
                 execution_id="e1",
                 captain_run_id="cap",
             )

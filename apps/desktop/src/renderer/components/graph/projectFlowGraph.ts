@@ -1,8 +1,4 @@
-﻿import {
-  challengePreviewFromContext,
-  debateFacePrimaryFromContext,
-} from "@/components/chat/debate/debateFaceCopy";
-import type { InjectGraphOverlay } from "@/lib/causalInject";
+﻿import type { InjectGraphOverlay } from "@/lib/causalInject";
 import {
   estimateTokens,
   formatCostBill,
@@ -15,10 +11,7 @@ import {
   traceGraphProjection,
 } from "@/services/graphTrace";
 import type { Execution, RunNode, RunStatus } from "@/stores/execution";
-import {
-  debateBeatFromContext,
-  isSeatFoldedContinuation,
-} from "@/stores/execution";
+import { isSeatFoldedContinuation } from "@/stores/execution";
 import type { GraphEdge } from "@/stores/graph";
 import {
   type GroupLayout,
@@ -27,23 +20,13 @@ import {
 } from "@agentcore/graph-layout";
 import type { Edge, Node } from "@xyflow/react";
 import { type ActCardLayout, actCardDataFromScene } from "./actLod";
-import {
-  isDebateAgentNode,
-  pickEscalationKind,
-  revisionFeedbackSummary,
-} from "./agentNode/shared";
+import { pickEscalationKind, revisionFeedbackSummary } from "./agentNode/shared";
 import { INPUT_ID } from "./constants";
 import { agentNodeToShell } from "./graphLive";
 import {
-  aggregateDebateRoundStatus,
   captainSinkPreview,
-  debateRoundActiveBeat,
-  debateRoundPhaseLabel,
-  debateRoundSettledMark,
   deriveArtifacts,
-  isDebateFoldedBeatRun,
   isRunFoldVisible,
-  pickDebateCrossExamActivateId,
   workerRunsOf,
 } from "./helpers";
 import type { GraphScene } from "./scene";
@@ -254,17 +237,13 @@ export function projectFlowNodes({
         parentRole: parentAgent?.role ?? st.parentId,
         memberCount: st.memberIds.length + 1,
         handleDirection,
-        ...(foldInfo.debateUnits.has(st.parentId)
-          ? { variant: "debate" as const }
-          : {}),
       },
       zIndex: -1,
     } as Node);
   }
 
   for (const [i, run] of workerRuns.entries()) {
-    // 质询/复攻/crux 折进同轮宿主，不独立成图节点。
-    if (isDebateFoldedBeatRun(run) || isSeatFoldedContinuation(run)) {
+    if (isSeatFoldedContinuation(run)) {
       foldedIds.push(run.id);
       continue;
     }
@@ -300,49 +279,21 @@ export function projectFlowNodes({
       continue;
     }
 
-    // Debate beats (质询/复攻/crux) folded into this round host — the scene's
-    // single conclusion; we only resolve ids → run data here.
-    const foldedCx = (scene.beatFoldsByHost.get(run.id) ?? [])
-      .map((id) => runById.get(id))
-      .filter((r): r is RunNode => r != null);
     const seatFolded = (scene.seatFoldsByHost.get(run.id) ?? [])
       .map((id) => runById.get(id))
       .filter((r): r is RunNode => r != null)
       .sort((a, b) => a.continuationIndex - b.continuationIndex);
     const seatMode = seatFolded.length > 0;
-    const overlay = seatMode ? seatFolded : foldedCx;
-    const roundRuns = overlay.length > 0 ? [run, ...overlay] : [run];
+    const roundRuns = seatMode ? [run, ...seatFolded] : [run];
     const seatTail = seatFolded[seatFolded.length - 1] ?? null;
-    const aggregatedStatus: RunStatus = seatMode
-      ? (seatTail?.status ?? run.status)
-      : foldedCx.length > 0
-        ? aggregateDebateRoundStatus(roundRuns.map((r) => r.status))
-        : run.status;
-    const activeBeat =
-      !seatMode && foldedCx.length > 0
-        ? debateRoundActiveBeat(
-            run.status,
-            foldedCx.map((r) => r.status),
-          )
-        : "statement";
-    const phaseLabel = debateRoundPhaseLabel(
-      aggregatedStatus,
-      activeBeat,
-      !seatMode && foldedCx.length > 0,
-    );
-    const faceRun = seatTail
-      ? seatTail
-      : activeBeat === "cross_exam"
-        ? (foldedCx.find((r) => r.status === "running") ??
-          foldedCx[foldedCx.length - 1] ??
-          run)
-        : run;
+    const aggregatedStatus: RunStatus = seatTail?.status ?? run.status;
+    const faceRun = seatTail ?? run;
     const agent = execution.agents.find((a) => a.id === faceRun.agentId);
     const hostAgent = execution.agents.find((a) => a.id === run.agentId);
     const output = agent ? agent.outputChunks.join("") : "";
     const reasoning = agent ? agent.reasoningChunks.join("") : "";
     const focused =
-      litRunId === run.id || overlay.some((r) => r.id === litRunId);
+      litRunId === run.id || seatFolded.some((r) => r.id === litRunId);
     const isContinuation = seatMode || run.continuesRunId != null;
     const isSubtask =
       !isContinuation &&
@@ -351,8 +302,7 @@ export function projectFlowNodes({
       workerIdSet.has(run.parentRunId);
     const foldedChildCount = foldInfo.descendants.get(run.id)?.length ?? 0;
     const size = nodeSizes[run.id];
-    const durationMs =
-      overlay.length > 0 ? sumDurationMs(roundRuns) : run.durationMs;
+    const durationMs = seatMode ? sumDurationMs(roundRuns) : run.durationMs;
     // 轮节点聚合口径与 durationMs 一致：成本 / token 计入折进的质询作答。
     // 平台积分、BYOK ¥；遗留 USD 仍 ≈$。face 不显钱，peek 用 costText。
     const roundCost = sumSplitCosts(roundRuns.map((r) => r.cost));
@@ -365,17 +315,6 @@ export function projectFlowNodes({
       : aggregatedStatus === "running" && faceRun.id !== run.id
         ? faceRun.id
         : run.id;
-    const cxActivateId =
-      foldedCx.length > 0 ? pickDebateCrossExamActivateId(foldedCx) : null;
-    const settledMark =
-      foldedCx.length > 0
-        ? debateRoundSettledMark(
-            aggregatedStatus,
-            true,
-            foldedCx.map((r) => r.status),
-            foldedCx.map((r) => debateBeatFromContext(r.receivedContext)),
-          )
-        : null;
     const agentData = {
       agentId: run.agentId,
       role: (hostAgent ?? agent)?.role ?? run.agentId,
@@ -398,18 +337,6 @@ export function projectFlowNodes({
             run.productLanded)
           : run.productLanded,
       outputPreview: tailText(output),
-      debateFacePrimary: isDebateAgentNode({
-        stance: run.stance,
-        group: run.group,
-      })
-        ? debateFacePrimaryFromContext(run.receivedContext)
-        : null,
-      challengePreview: isDebateAgentNode({
-        stance: run.stance,
-        group: run.group,
-      })
-        ? challengePreviewFromContext(run.receivedContext)
-        : null,
       reasoningPreview: tailText(reasoning),
       toolProgress: agent?.toolProgress ?? null,
       toolExecutionLive: agent?.toolExecutionLive ?? null,
@@ -431,24 +358,11 @@ export function projectFlowNodes({
       isRevision: isContinuation,
       continuationIndex: seatTail?.continuationIndex ?? run.continuationIndex,
       continuesRunId: run.continuesRunId,
-      round: run.round,
-      debateBeat:
-        !seatMode && isContinuation
-          ? debateBeatFromContext(run.receivedContext)
-          : null,
-      debateRoundPhase: phaseLabel,
-      debateCrossExamMark: settledMark,
-      onActivateCrossExam:
-        settledMark && cxActivateId
-          ? () => activateNode(cxActivateId)
-          : undefined,
-      group: run.group,
       revisionSummary: isContinuation
         ? revisionFeedbackSummary(faceRun.receivedContext)
         : null,
       revised: run.revised,
       replacesRunId: run.replacesRunId,
-      stance: run.stance,
       checkpoint: run.checkpoint,
       escalationPending: roundRuns.reduce(
         (n, r) =>
@@ -462,10 +376,7 @@ export function projectFlowNodes({
       escalationKind: pickEscalationKind(
         roundRuns.flatMap((r) => r.escalations),
       ),
-      foldedChildCount:
-        foldedChildCount > 0 && !foldInfo.debateUnits.has(run.id)
-          ? foldedChildCount
-          : undefined,
+      foldedChildCount: foldedChildCount > 0 ? foldedChildCount : undefined,
       unitExpanded: expandedUnits.has(run.id),
       onToggleUnitExpand: () => onToggleUnitExpand?.(run.id),
       enterIndex: i + 1,
@@ -612,7 +523,6 @@ export function projectActCardNodes(
             actId: full.actId,
             kind: full.kind,
             title: full.title,
-            authorizedBy: full.authorizedBy,
             roles: full.roles,
             handleDirection,
             index: full.index,

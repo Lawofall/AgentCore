@@ -2,9 +2,9 @@
 // into Layout / Recalculate Style / Paint / JS / GC, and name the JS frames.
 //
 // Complements the other graph-perf probes:
-//   shoot:graph-perf       offline #/preview (≤9 nodes, never hits ELK)
-//   shoot:graph-perf-live  real app FPS / longtask counts (not "what ran")
-//   shoot:graph-perf-trace THIS — answers "what ran inside those long tasks"
+//   shoot:graph perf       offline #/preview (≤9 nodes, never hits ELK)
+//   shoot:graph perf-live  real app FPS / longtask counts (not "what ran")
+//   shoot:graph trace THIS — answers "what ran inside those long tasks"
 //
 // A V8 CPU profile alone cannot do this: everything non-JS collapses into
 // "(program)". This script uses Chrome Tracing so Layout / Style / Paint / GC
@@ -17,10 +17,10 @@
 //   (or a production build launched with the same remoteDebuggingPort)
 //
 // Usage:
-//   pnpm -C apps/desktop shoot:graph-perf-trace
-//   pnpm -C apps/desktop shoot:graph-perf-trace -- 60
-//   pnpm -C apps/desktop shoot:graph-perf-trace -- --port 9222 --duration 90
-//   pnpm -C apps/desktop shoot:graph-perf-trace -- --cid <uuid> [--cid <uuid>...]
+//   pnpm -C apps/desktop shoot:graph trace
+//   pnpm -C apps/desktop shoot:graph trace -- 60
+//   pnpm -C apps/desktop shoot:graph trace -- --port 9222 --duration 90
+//   pnpm -C apps/desktop shoot:graph trace -- --cid <uuid> [--cid <uuid>...]
 //
 // Args / flags:
 //   [durationSec]     record length (default 60); positional or --duration
@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const desktopDir = resolve(here, "..");
+const desktopDir = resolve(here, "..", "..", "..");
 const outDir = resolve(desktopDir, "shoot-out-graph-perf");
 
 function parseArgs(argv) {
@@ -88,15 +88,15 @@ function printHelp() {
   console.log(`Live CDP Chrome-trace attribution probe (real running Electron app).
 
 Breaks main-thread long tasks into Layout / Style / Paint / GC / JS and names
-the JS frames — what shoot:graph-perf-live cannot answer.
+the JS frames — what shoot:graph perf-live cannot answer.
 
 Start the app with CDP:
   pnpm -C apps/desktop exec electron-vite dev --remoteDebuggingPort=9222
 
 Then:
-  pnpm -C apps/desktop shoot:graph-perf-trace
-  pnpm -C apps/desktop shoot:graph-perf-trace -- 90
-  pnpm -C apps/desktop shoot:graph-perf-trace -- --port 9222 --cid <uuid>
+  pnpm -C apps/desktop shoot:graph trace
+  pnpm -C apps/desktop shoot:graph trace -- 90
+  pnpm -C apps/desktop shoot:graph trace -- --port 9222 --cid <uuid>
 
 See script header for all flags. Output → shoot-out-graph-perf/trace-*.json`);
 }

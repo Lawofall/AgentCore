@@ -3,15 +3,11 @@ import type {
   CheckpointDecision,
   ContextBlockWire,
   CostBreakdown,
-  DebateNarrativeRound,
-  DebateResultPayload,
-  EvidenceLedgerEntry,
   PlanRevisionKind,
   ProcessStep,
   RunDebrief,
   RunKind,
   SSEEvent,
-  Stance,
   ToolDisplay,
   UsageBreakdown,
   WorkerRunPhase,
@@ -20,10 +16,6 @@ import type {
 // Re-exported so run-detail components render the「收到的上下文」blocks from the store's
 // contract (上下文传递可视化) without reaching into the wire types directly.
 export type { ContextBlockWire } from "@/types/events";
-
-// Re-exported so graph/detail components import the debate display contract from
-// the store without reaching into the wire types.
-export type { Stance } from "@/types/events";
 
 // Re-exported so the graph node renders the「计划已调整」轻痕迹 (设计 §7.2) from the
 // store's contract without reaching into the wire types directly.
@@ -47,11 +39,8 @@ export type ExecutionStatus =
   | "failed"
   | "cancelled";
 
-/** 幕类型 = 能力档取用键（首批 multi_agent / debate）。 */
-export type ActKind = "multi_agent" | "debate";
-
-/** 幕授权来源：auto=新开默认。未知/旧戳不认。 */
-export type ActAuthorizedBy = "auto";
+/** 幕类型 = 能力档取用键。 */
+export type ActKind = "multi_agent";
 
 /** One act in an execution's act sequence (批 A1 幕契约). */
 export interface ExecutionAct {
@@ -60,16 +49,7 @@ export interface ExecutionAct {
   title: string | null;
   /** 本幕从宿主图哪个节点后长出；首幕 / 合成幕为 null。 */
   anchorRunId: string | null;
-  /** 辩论幕授权来源；调研幕 / 旧流缺省 null。 */
-  authorizedBy: ActAuthorizedBy | null;
 }
-
-/** Display labels for a 辩论/审查 side — debate-room copy and custom-name peek.
- * Graph nodes use 阵营色 + 头像字 for the default 正方/反方 names. */
-export const STANCE_META: Record<Stance, { label: string; short: string }> = {
-  pro: { label: "正方", short: "正" },
-  con: { label: "反方", short: "反" },
-};
 
 /** Tool name → English action label, shared by the team graph's live composing
  * progress line (AgentNode) and the run-detail tool rows. A label-only twin of
@@ -107,7 +87,6 @@ export const TOOL_LABELS: Record<string, string> = {
   // CEO captain tools (surfaced by the bubble's tool_progress / process timeline).
   delegate: "Delegate",
   replan: "Replan",
-  debate: "Debate",
   ask_user: "Ask you",
   consult_skill: "Consult skill",
   consult_memory: "Consult memory",
@@ -216,7 +195,7 @@ export interface AgentState {
    * name + the chars of arguments streamed so far. Non-null only during active
    * argument assembly — set on each progress tick, cleared once the call starts
    * executing (tool_use_start) or the run ends. Drives the node/detail's live
-   * write-family / delegate / debate「{tool} · N 字」heartbeat so a long assemble
+   * write-family / delegate「{tool} · N 字」heartbeat so a long assemble
    * never looks frozen. */
   toolProgress: { toolName: string; chars: number } | null;
   /** Coarse EXECUTION phase for this worker's currently-running tool (`tool_use_progress`
@@ -347,18 +326,7 @@ export interface RunNode {
   /** This run's priced cost in nano. Live `run_spend` fills it after each call.
    * All-zero `total` renders as「—」(§7.5). */
   cost: CostBreakdown | null;
-  /** 辩论/审查 呈现标记 (前端UX设计.md §四, display-only): this run's side in an
-   * opposing batch (`pro`/`con`), the `group` it is paired in, and its `round`
-   * (真·多轮辩论 turn, 1-based; 0 = not multi-round); null/0 for ordinary parallel/
-   * DAG work. The only client signal that differentiates a debate from普通并行 — the
-   * DAG shape + SSE are identical (守住「形状是数据不是模式」). Drives the node side
-   * badge, the「辩论」strip title, the graph 分列, and the逐轮 layout. */
-  stance: Stance | null;
-  group: string | null;
-  round: number;
-  /** 辩论续写语义方 key（质询 / 结辩 / 续轮）；缺字段（老 journal）→ null，投影回退 stance / sides。 */
-  sideKey: string | null;
-  /** 同人接续（续派 / 热修 / 辩论续写）：现场根 run id（星型），null = 冷开局。
+  /** 同人接续（续派 / 热修续写）：现场根 run id（星型），null = 冷开局。
    * 未进 plan 的续写由 `run_started` 合成；计划内续派节点亦在 started 时写入本字段。 */
   continuesRunId: string | null;
   /** 接续序号（同根链上第几次续写，1-based）；0 = 非接续。座位角标「续 ×N」据此派生。 */
@@ -445,7 +413,7 @@ export interface BatchMetricsSnapshot {
 
 export interface Execution {
   id: string;
-  planType: "single_agent" | "multi_agent" | "debate";
+  planType: "single_agent" | "multi_agent";
   taskSummary: string;
   status: ExecutionStatus;
   /**
@@ -463,24 +431,6 @@ export interface Execution {
    * scheduler reports. 采集仍在、产品不展示 — a desktop-local field, kept out of the
    * conformance ProjectedTurn. */
   batches: BatchMetricsSnapshot[];
-  /** 辩论收场产物（`debate_result`）：决策简报 + 交锋叙事线，verbatim 承载；null = 非
-   * 辩论回合。与 {@link runs} 互补——辩手发言全文在对应辩手节点，本字段是主持人的逐轮
-   * 裁判/小结 + 决策简报（{@link DebateView} 据此渲染）。 */
-  debate: DebateResultPayload | null;
-  /** 辩论进行中的逐轮叙事（`debate_round_started` / `debate_round` 折叠累积）：让进行中就叠
-   * 出主持人逐轮焦点 / 小结 / 裁判，而非干等 {@link debate} 收场。P2 DURABLE——落 journal，
-   * 刷新后 hydrateFromJournal 重建；收场后全量叙事线亦在 {@link debate}。非辩论恒 `[]`。 */
-  debateRounds: DebateNarrativeRound[];
-  /** 本场是否开启质询（`debate_round_started.cross_exam_enabled`）。缺字段 → false。 */
-  crossExamEnabled: boolean;
-  /** 主持人开场白（`debate_round_started.opening`）：仅首轮携带；sticky 取第一个非空。
-   * 收场 {@link debate}.opening 仍是权威。缺字段 / 老 journal → null。 */
-  debateOpening: string | null;
-  /** 场级证据台账（`debate_round` 的
-   * `evidence_ledger_delta` 累积 / `debate_result.evidence_ledger`
-   * 权威覆盖）：辩论徽章 `#rN` 溯源。桌面 UI 态——不进 conformance ProjectedTurn（oracle 经
-   * `debate.evidence_ledger` 承载收场权威；live delta 同路径累积）。非辩论 / 旧 fixture 可缺省。 */
-  evidenceLedger?: EvidenceLedgerEntry[];
 }
 
 /** Mid-flight user interjection (`user_interjection` · 经典 steer + 协调共用).
@@ -525,7 +475,7 @@ export interface UserInterjection {
  */
 export interface ExecutionPlan {
   id: string;
-  planType: "single_agent" | "multi_agent" | "debate";
+  planType: "single_agent" | "multi_agent";
   taskSummary: string;
   /**
    * 上一张协作图的 execution_id（`run_plan.prev_execution_id`）。
@@ -554,14 +504,6 @@ export interface ExecutionPlan {
     /** Declared node kind (default `agent`). `captain` marks the CEO root 汇聚点;
      * also re-confirmed by the run_started frame. */
     kind?: RunKind;
-    /** 辩论/审查 呈现标记 (前端UX设计.md §四, display-only): opposing-side tag,
-     * pairing group, and 真·多轮辩论 turn (`round`). Declared at plan time so the
-     * strip can show a「辩论」title and the graph can band正/反 + 逐轮 from the plan
-     * alone, before any run frame folds in.
-     * ``group`` 权威 = ``run_plan``（计划内节点）；续写才从 ``run_started.group`` 出生。 */
-    stance?: Stance;
-    group?: string;
-    round?: number;
     /** 回落换人：接手的原 worker run_id。 */
     replacesRunId?: string | null;
     /** 幕归属：该 run 所属幕的 actId。缺省按 act-1。 */

@@ -2,7 +2,7 @@
 
 Replaces the journal-era "fresh re-export" check (that layer is retired): fidelity
 is now asserted on BOTH the tape file (content/reasoning byte-equal vs the oracle
-conversation in the DB, ordering/debate-structure invariants, monotonic t_ms) and an
+conversation in the DB, ordering invariants, monotonic t_ms) and an
 actual in-process REPLAY through the player (leftover team_preview_* skip — no
 kickoff pause / no persist; play-through complete; replayed captain
 content/reasoning byte-equal).
@@ -84,47 +84,6 @@ def _check_tape_order(events: list[dict]) -> list[str]:
             errs.append(f"run_context without run_started: {rid}")
         elif si > ci:
             errs.append(f"run_context before run_started: {rid} (ctx@{ci} > started@{si})")
-    return errs
-
-
-def _check_debate_structure(events: list[dict]) -> list[str]:
-    errs: list[str] = []
-    started = [e for e in events if event_type(e) == "run_started"]
-    # moderator id is debate_<uuid> with a single underscore after "debate"
-    mods = [
-        e
-        for e in started
-        if (p := e.get("payload") or {})
-        and str(p.get("run_id", "")).startswith("debate_")
-        and "_r" not in str(p.get("run_id"))
-        and "_closing" not in str(p.get("run_id"))
-        and "_cx_" not in str(p.get("run_id"))
-        and p.get("kind") == "agent"
-    ]
-    if len(mods) < 1:
-        errs.append("missing moderator run_started")
-    closings = [e for e in started if "closing" in str((e.get("payload") or {}).get("run_id", ""))]
-    if len(closings) < 2:
-        errs.append(f"expected 2 closing run_started, got {len(closings)}")
-    cx_ctx = 0
-    closing_ctx = 0
-    for e in events:
-        if event_type(e) != "run_context":
-            continue
-        ch = [b.get("channel") for b in ((e.get("payload") or {}).get("blocks") or [])]
-        if "cross_exam" in ch:
-            cx_ctx += 1
-        if "closing" in ch:
-            closing_ctx += 1
-    # Existence lower bounds — recorded round counts vary per re-recording, so we assert
-    # the debate projection is present/complete rather than pinning an exact round count.
-    if cx_ctx < 1:
-        errs.append(f"expected >=1 cross_exam run_context, got {cx_ctx}")
-    if closing_ctx < 2:
-        errs.append(f"expected 2 closing run_context, got {closing_ctx}")
-    rounds = sum(1 for e in events if event_type(e) == "debate_round_started")
-    if rounds < 1:
-        errs.append(f"expected >=1 debate_round_started, got {rounds}")
     return errs
 
 
@@ -274,10 +233,6 @@ async def main() -> int:
     order_errs = _check_tape_order(events)
     report["checks"]["started_before_context"] = not order_errs
     report["errors"].extend(order_errs)
-
-    struct_errs = _check_debate_structure(events)
-    report["checks"]["debate_structure"] = not struct_errs
-    report["errors"].extend(struct_errs)
 
     mono_errs = _check_monotonic(events)
     report["checks"]["t_ms_monotonic"] = not mono_errs

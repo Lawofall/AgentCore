@@ -371,7 +371,6 @@ async def run_chat_pipeline(
             captain_run_id=captain_run_id,
             captain_state=captain_state,
             delegate_tool=assembled.delegate_tool,
-            debate_tool=assembled.debate_tool,
             profile=profile,
             citations=citations,
             sink=sink,

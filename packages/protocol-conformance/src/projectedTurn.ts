@@ -22,14 +22,11 @@
 import type {
   ContextBlockWire,
   CostBreakdown,
-  DebateNarrativeRound,
-  DebateResultPayload,
   DeliveryStatusPayload,
   PlanRevisionKind,
   ProcessStep,
   RunDebrief,
   RunKind,
-  Stance,
   UsageBreakdown,
   WorkerRunPhase,
 } from "@agentcore/contract-types";
@@ -41,8 +38,6 @@ import {
 export type {
   ContextBlockWire,
   CostBreakdown,
-  DebateNarrativeRound,
-  DebateResultPayload,
   DeliveryStatusPayload,
   PlanRevisionKind,
   ProcessStep,
@@ -166,11 +161,8 @@ export interface RunEscalation {
   source?: string;
 }
 
-/** 幕类型 = 能力档取用键（首批 multi_agent / debate）。 */
-export type ActKind = "multi_agent" | "debate";
-
-/** 幕授权来源：现行只写 auto。旧戳不当 live 成员。 */
-export type ActAuthorizedBy = "auto";
+/** 幕类型 = 能力档取用键（现存 multi_agent）。 */
+export type ActKind = "multi_agent";
 
 /** One act in an execution's act sequence (批 A1 幕契约). */
 export interface ProjectedAct {
@@ -179,8 +171,6 @@ export interface ProjectedAct {
   title: string | null;
   /** 本幕从宿主图哪个节点后长出；首幕 / 合成幕为 null。 */
   anchorRunId: string | null;
-  /** 辩论幕授权来源；调研幕 / 旧向量缺省为 null。 */
-  authorizedBy: ActAuthorizedBy | null;
 }
 
 /** One node in the team graph (mirrors desktop RunNode — stores/execution.ts). The
@@ -209,10 +199,7 @@ export interface ProjectedRun {
   model: string | null;
   usage: UsageBreakdown | null;
   cost: CostBreakdown | null;
-  stance: Stance | null;
-  group: string | null;
-  round: number;
-  /** 同人续派 / 热修 / 辩论续写：现场根 run id（星型）；null = 冷开局. */
+  /** 同人续派 / 热修续写：现场根 run id（星型）；null = 冷开局. */
   continuesRunId: string | null;
   /**「计划已调整」轻痕迹 (设计 §7.2): set by `plan_revised` to "bind" (a late-bound
    * placeholder finalised from upstream evidence) or "steer" (a not-yet-run node re-steered
@@ -372,21 +359,6 @@ export interface ProjectedTurn {
   /** Turn total from message_end.cost (回合总账); null until the turn ends or when no
    * turn ran (error/not-found paths). */
   cost: CostBreakdown | null;
-  /** The structured product of a 辩论 that concluded this turn (the `debate_result`
-   * event), carried VERBATIM (snake_case kept) — the decision brief + clash
-   * narrative the debate view renders, keyed to the graph's debater runs by
-   * `run_id`. Null for a turn that ran no debate. */
-  debate: DebateResultPayload | null;
-  /** 辩论进行中的逐轮叙事（`debate_round_started` / `debate_round` 折叠累积）：让前端进行中
-   * 就叠出主持人逐轮焦点 / 小结 / 裁判，而非干等 {@link debate} 收场。P2 DURABLE——落 journal，
-   * 刷新后 hydrate/fold 重建；收场后全量叙事线亦在 {@link debate}。非辩论恒 `[]`。 */
-  debateRounds: DebateNarrativeRound[];
-  /** 本场是否开启质询（`debate_round_started.cross_exam_enabled`）：首轮开场即达。缺字段 /
-   * 老 journal → `false`（UI 回退「正在小结…」）。 */
-  crossExamEnabled: boolean;
-  /** 主持人开场白（`debate_round_started.opening`）：仅首轮携带；sticky 取第一个非空，不被后续
-   * 覆盖。收场 {@link debate}.opening 仍是权威。缺字段 / 老 journal → `null`。 */
-  debateOpening: string | null;
   /** 交付状态（`delivery_status`，同 execution_id 保最新）：delegate 批次收尾的结构化交付
    * 对账——已交付文件 / 缺口 / 待用户操作（能力闸门与交付诚实性）。DURABLE，刷新后交付状态卡
    * 重建。null 当无（纯 prose 成功批次保持无声）。 */

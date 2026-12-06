@@ -161,7 +161,7 @@ async def _build_ceo_context(
         backend=backend,
         user_id="eval-playbook-routing",
     )
-    _delegate, _debate, chat_tools = _assemble_ceo_toolset(
+    _delegate, chat_tools = _assemble_ceo_toolset(
         llm=provider,
         sink=EventSink(),
         base_system_prompt=base,

@@ -401,7 +401,6 @@ async def test_recover_window_skips_tool_result_on_suspend(monkeypatch):
         history=None,
         sink=EventSink(),
         delegate_tool=MagicMock(),
-        debate_tool=MagicMock(),
         execution_id="e1",
         captain_run_id="cap1",
     )
@@ -467,7 +466,6 @@ async def test_recover_window_stop_skips_continuity_steer(monkeypatch):
         history=None,
         sink=EventSink(),
         delegate_tool=MagicMock(),
-        debate_tool=MagicMock(),
         execution_id="e1",
         captain_run_id="cap1",
         pre_pause_override="已交付前半段分析。",
@@ -500,7 +498,6 @@ async def test_resume_pipeline_suspend_skips_ceo(monkeypatch):
 
     wired = SimpleNamespace(
         delegate_tool=MagicMock(),
-        debate_tool=MagicMock(),
         chat_tools=[],
         base_tool_context=SimpleNamespace(execution_id="e1"),
         approval_gate=MagicMock(),

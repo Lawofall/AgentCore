@@ -320,7 +320,6 @@ async def continue_ceo_pipeline(
             captain_state=captain_state,
             pre_pause_content=pre_pause,
             delegate_tool=wired.delegate_tool,
-            debate_tool=wired.debate_tool,
             profile=profile,
             citations=citations,
             sink=sink,

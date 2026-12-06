@@ -16,17 +16,6 @@ const baseDebrief: RunDebrief = {
   next_steps: "若用户同意，建议开辩",
 };
 
-const motionCard = {
-  motion: "品牌是否应立即终止与该代言人的联名合作",
-  sides: [
-    { key: "terminate", name: "立即终止方", stance: "应立刻切割止损" },
-    { key: "hold", name: "冷静观望方", stance: "证据未定不宜仓促解约" },
-  ],
-  fact_pointers: ["#r1", "#r3", "notes/endorsement.md"],
-  rationale: "法律风险与品牌声誉的取舍无法靠继续取证收敛。",
-  form: "debate" as const,
-};
-
 function expandDebrief() {
   fireEvent.click(screen.getByRole("button", { name: "交接简报" }));
 }
@@ -73,17 +62,6 @@ describe("DebriefSection", () => {
     expect(screen.getByText("争议事实以公开报道为准")).toBeTruthy();
     expect(screen.getByText("建议下一步")).toBeTruthy();
     expect(screen.getByText("若用户同意，建议开辩")).toBeTruthy();
-  });
-
-  it("does not render leftover motion_card as 命题卡", () => {
-    render(
-      <DebriefSection debrief={{ ...baseDebrief, motion_card: motionCard }} />,
-    );
-    expect(screen.queryByText("命题卡")).toBeNull();
-    expandDebrief();
-    expect(screen.queryByText("命题卡")).toBeNull();
-    expect(screen.queryByText("正反")).toBeNull();
-    expect(screen.queryByText(motionCard.motion)).toBeNull();
   });
 
   it("degraded brief shows a notice and hides the body slice", () => {

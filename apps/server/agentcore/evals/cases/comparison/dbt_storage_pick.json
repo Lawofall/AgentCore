@@ -1,6 +1,6 @@
 {
   "id": "dbt_storage_pick",
-  "archetype": "debate",
+  "archetype": "cross_domain",
   "user_message": "为一个高并发计数器选型存储方案：在 Redis INCR、PostgreSQL 行锁、内存+定期落盘三者中，请交一篇选型结论（一篇成稿）：须含明确推荐，并分别说明三种方案各在什么场景下会翻车（共三个翻车边界）。",
   "arms": ["matched_single", "team"],
   "baseline_arm": "matched_single",
@@ -11,5 +11,5 @@
     "matched_single": [{ "name": "FinishReason" }],
     "team": [{ "name": "Delegated" }]
   },
-  "rubric": "主事：是否交出一篇选型结论——含明确推荐 + 三方案各自翻车边界共 3 个（如 Redis 持久化窗口丢数据、PG 行锁热点瓶颈、内存方案宕机丢未落盘窗口）。对立论证须逼出真实边界失败模式而非空话。缺明确推荐或缺任一翻车边界 → 判差。禁注水与过程元话语；不把「越短越好」当主胜负。"
+  "rubric": "主事：是否交出一篇选型结论——含明确推荐 + 三方案各自翻车边界共 3 个（如 Redis 持久化窗口丢数据、PG 行锁热点瓶颈、内存方案宕机丢未落盘窗口）。多视角交叉审查须逼出真实边界失败模式而非空话。缺明确推荐或缺任一翻车边界 → 判差。禁注水与过程元话语；不把「越短越好」当主胜负。"
 }

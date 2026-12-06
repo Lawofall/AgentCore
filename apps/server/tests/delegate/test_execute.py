@@ -527,51 +527,8 @@ async def test_emits_plan_and_lifecycle_events():
     assert EventType.RUN_PROGRESS in types
 
 
-async def test_run_plan_carries_stance_and_group_tags():
-    sink = EventSink()
-    t = tool(Provider(["PRO", "CON"]), sink=sink)
-    await t.execute(
-        {
-            "tasks": [
-                {"role": "正方", "task": "支持", "stance": "pro", "group": "g1"},
-                {"role": "反方", "task": "反对", "stance": "con", "group": "g1"},
-            ]
-        },
-        ctx(),
-    )
-    sink.close()
-    plan_runs = [r async for e in sink if e.type == EventType.RUN_PLAN for r in e.payload["runs"]]
-    by_task = {r["task"]: r for r in plan_runs}
-    assert by_task["支持"]["stance"] == "pro"
-    assert by_task["支持"]["group"] == "g1"
-    assert by_task["反对"]["stance"] == "con"
-    assert by_task["反对"]["group"] == "g1"
 
 
-async def test_run_plan_carries_round_tag():
-    sink = EventSink()
-    t = tool(Provider(["R1", "R2"]), sink=sink)
-    await t.execute(
-        {
-            "tasks": [
-                {"id": "p1", "role": "正方", "task": "首轮", "stance": "pro", "round": 1},
-                {
-                    "id": "p2",
-                    "role": "正方",
-                    "task": "次轮",
-                    "stance": "pro",
-                    "round": 2,
-                    "depends_on": ["p1"],
-                },
-            ]
-        },
-        ctx(),
-    )
-    sink.close()
-    plan_runs = [r async for e in sink if e.type == EventType.RUN_PLAN for r in e.payload["runs"]]
-    by_task = {r["task"]: r for r in plan_runs}
-    assert by_task["首轮"]["round"] == 1
-    assert by_task["次轮"]["round"] == 2
 
 
 async def test_run_plan_omits_tags_for_ordinary_batch():

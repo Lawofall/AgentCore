@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 __all__ = [
     "BUDGET_EXHAUSTED_FEEDBACK",
     "DEFAULT_RETRIEVAL_BUDGET",
-    "DEFAULT_RETRIEVAL_BUDGET_DEBATER_WITH_DOSSIER",
     "RETRIEVAL_BUDGET_AWARENESS_PREFIX",
     "RETRIEVAL_BUDGET_CRITICAL_REMAINING",
     "RETRIEVAL_TOOL_NAMES",
@@ -56,11 +55,6 @@ RETRIEVAL_TOOL_NAMES: frozenset[str] = frozenset({"web_search", "web_fetch"})
 # 统一阀（原 RESEARCH 档复用；已删 prose→0 / ROOT/DOWNSTREAM / 透镜 base/gap /
 # CEO 显式覆盖）。不做批级共享池 / 按 worker 数缩放——接受 N×线性税。
 DEFAULT_RETRIEVAL_BUDGET = 14
-# 辩手有幕1 约定文档时：约定文档已覆盖底料，只留残搜槽位补漏。原 4 → 2026-07-22 复测：
-# 约定文档充分时残搜 3 次几乎全是噪声域名，正文引用几乎全来自约定文档 → 校准为 2。
-# 窄硬例外（内部 writer 写入 RunSpec，非 CEO 可配置），不是结构猜档。无约定文档路径不动。
-DEFAULT_RETRIEVAL_BUDGET_DEBATER_WITH_DOSSIER = 2
-
 # 同轮超订：剩余槽位 ≤ 此值时埋点 ``critical=true``（不再注入 reflection）。
 RETRIEVAL_BUDGET_CRITICAL_REMAINING = 2
 
@@ -69,7 +63,7 @@ RETRIEVAL_BUDGET_CRITICAL_REMAINING = 2
 RETRIEVAL_BUDGET_AWARENESS_PREFIX = "[系统提示] 检索余额"
 
 BUDGET_EXHAUSTED_FEEDBACK = (
-    "检索预算已尽：请基于证据台账中现有材料交付，并在交接（handoff）中如实标注检索缺口"
+    "检索预算已尽：请基于现有材料交付，并在交接（handoff）中如实标注检索缺口"
     "（缺什么、为何没补上）。不要再调用 web_search / web_fetch。"
 )
 
@@ -77,8 +71,7 @@ BUDGET_EXHAUSTED_FEEDBACK = (
 def parse_retrieval_budget(raw: Any) -> int | None:
     """Normalise an internal ``retrieval_budget`` int; ``None`` = omit / invalid.
 
-    Not a CEO/delegate config path — schema 已不暴露该字段；仅供辩论等内部 writer
-    在 plan 建成后补写窄例外时规范化。
+    Not a CEO/delegate config path — schema 已不暴露该字段；供内部调用方规范化。
     """
     if raw is None or isinstance(raw, bool):
         return None

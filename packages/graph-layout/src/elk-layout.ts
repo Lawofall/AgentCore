@@ -1,4 +1,3 @@
-import { isDebateTaggedRun } from "./debateTag";
 import { getElk } from "./elkClient";
 import { NODE_HEIGHT, NODE_WIDTH, type NodeSizeMap } from "./graphMetrics";
 import { type LayoutHints, computeLayoutHints } from "./layoutHints";
@@ -114,7 +113,7 @@ export interface SubTeamInput {
  * ELK then drops the sink into the *same* column as the sub-workers instead of
  * after them. Pinning the sink to LAST_SEPARATE forces it past every worker,
  * restoring the 用户输入 → 团队波次 → 子团队 → CEO 汇聚点 reading order. Inert for a
- * flat / debate / DAG turn (the sink is already last there).
+ * flat / DAG turn (the sink is already last there).
  */
 export interface LayoutBookends {
   source?: string;
@@ -150,9 +149,9 @@ export async function computeLayout(
 
   // Continuation-chain co-location + edge/compound ownership are the scene's job
   // now ({@link computeLayoutHints}): a member's continuation rounds share the
-  // SAME compound as their source so the box wraps the whole debate matrix (else
-  // ELK lays each round in a top-level layer OUTSIDE the box, drawing an escape
-  // edge + phantom gap). ELK only consumes the conclusion. The isolated geometry
+  // SAME compound as their source (else ELK lays each round in a top-level layer
+  // OUTSIDE the box, drawing an escape edge + phantom gap). ELK only consumes the
+  // conclusion. The isolated geometry
   // test builds graphs by hand and passes no hints, so we derive them here from
   // the same shared function — never a second algorithm.
   const layoutHints = hints ?? computeLayoutHints(subTeams, edges);
@@ -266,9 +265,9 @@ export async function computeLayout(
       ...elkRootOptions(layout, nodeSpacing),
       "elk.padding": "[top=24,left=24,bottom=24,right=24]",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-      // Order nodes within a layer by model (declaration) order: gives the debate
-      // 正/反 banding and the deterministic first-child-left / second-child-right
-      // wing order that BK's symmetric placement alone doesn't fix.
+      // Order nodes within a layer by model (declaration) order: gives a
+      // deterministic first-child-left / second-child-right wing order that BK's
+      // symmetric placement alone doesn't fix.
       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
     },
     children: topLevelChildren,
@@ -323,7 +322,7 @@ export async function computeLayout(
   centerLoneEndpoints(positions, edges, layout, sizeOf);
 
   // Always pin the placed-node origin to ELK padding. INCLUDE_CHILDREN compounds
-  // (esp. debate grids) often stamp a root size far larger than the cluster and
+  // (esp. large compounds) often stamp a root size far larger than the cluster and
   // park every node hundreds/thousands of px below y=0. Trusting that stamp made
   // embed fit-to-width and canvas turn-group height treat phantom bands as real
   // content (聊天内联空白 / 画布沉底). Fit hosts assume content starts near (0,0).
@@ -758,18 +757,7 @@ export interface GraphShape {
   /** Widest layer — the count of nodes laid out across the flow (what actually
    * drives height in the left-right default). */
   parallelism: number;
-  /**
-   * Debate compound only: participant lanes stacked inside the always-expanded
-   * box (正/反 = 2, 旧多方磁带 = N). When set, {@link estimateBbox} sizes height from
-   * the compound chrome + lane stack instead of treating the whole debate as a
-   * single NODE_HEIGHT unit (which underestimates and flickers on measure).
-   */
-  compoundLanes?: number;
 }
-
-/** Mirrors buildGroupElkNode padding — must stay in lockstep for first-paint. */
-const COMPOUND_PAD_TOP = 32;
-const COMPOUND_PAD_BOTTOM = 12;
 
 type ShapeRun = {
   id: string;
@@ -778,93 +766,9 @@ type ShapeRun = {
   kind?: string;
   continuationIndex?: number;
   continuesRunId?: string | null;
-  stance?: string | null;
-  group?: string | null;
-  /** 辩论 beat 折叠：有 channel=cross_exam 的列不计入首帧深度。 */
-  receivedContext?: ReadonlyArray<{ channel: string }> | null;
 };
 
-function isDebateRun(r: ShapeRun): boolean {
-  return isDebateTaggedRun(r);
-}
-
-function isCrossExamShapeRun(r: ShapeRun): boolean {
-  return (
-    isDebateRun(r) &&
-    (r.receivedContext?.some((b) => b.channel === "cross_exam") ?? false)
-  );
-}
-
 /**
- * Debate grids are always-expanded compounds (参与者 × 轮次列). Collapsing them
- * to parallelism=1 (the compound unit) was the first-paint under-estimate; derive
- * lane count + round columns from revision roots (质询折进轮节点，不计独立列).
- */
-function debateGraphShape(
-  workers: ShapeRun[],
-  ids: Set<string>,
-): GraphShape | null {
-  if (!workers.some(isDebateRun)) return null;
-
-  const byId = new Map(workers.map((r) => [r.id, r]));
-  const revisionRootOf = (id: string): string => {
-    let cur = id;
-    const seen = new Set<string>();
-    while (!seen.has(cur)) {
-      seen.add(cur);
-      const r = byId.get(cur);
-      if (!r?.continuesRunId || !ids.has(r.continuesRunId)) break;
-      cur = r.continuesRunId;
-    }
-    return cur;
-  };
-
-  const laneRoots = new Set<string>();
-  for (const w of workers) {
-    if (!isDebateRun(w)) continue;
-    if (w.continuesRunId) continue;
-    // Moderator carries debate: group too, but is the compound parent — not a lane.
-    // Only count as mod when it parents *original* debaters (not continuation chains).
-    const isModerator = workers.some((c) => {
-      if (c.parentRunId !== w.id || c.id === w.id) return false;
-      if (c.continuesRunId) return false;
-      return isDebateRun(c);
-    });
-    if (isModerator) continue;
-    laneRoots.add(w.id);
-  }
-  // Untagged / leftover multi-side originals under the moderator still form lanes.
-  let modId: string | null = null;
-  for (const rootId of laneRoots) {
-    const root = byId.get(rootId);
-    const parent = root?.parentRunId;
-    if (parent && ids.has(parent)) {
-      modId = parent;
-      break;
-    }
-  }
-  if (modId) {
-    for (const w of workers) {
-      if (w.id === modId) continue;
-      if (w.parentRunId !== modId) continue;
-      if (w.continuesRunId) continue;
-      laneRoots.add(w.id);
-    }
-  }
-
-  const lanes = Math.max(1, laneRoots.size);
-  let beatCols = 1;
-  for (const rootId of laneRoots) {
-    const colCount = workers.filter(
-      (w) => revisionRootOf(w.id) === rootId && !isCrossExamShapeRun(w),
-    ).length;
-    beatCols = Math.max(beatCols, colCount);
-  }
-
-  // Layers: input + optional moderator column + round columns + captain.
-  const depth = 2 + (modId ? 1 : 0) + beatCols;
-  return { depth, parallelism: 1, compoundLanes: lanes };
-}
 
 /**
  * Derive the worker DAG's {depth, parallelism} from run dependencies — the two
@@ -874,22 +778,15 @@ function debateGraphShape(
  * parent link counts as a dependency so a sub-team sits a layer deeper, and +2
  * layers stand in for the synthetic input root + CEO captain sink.
  *
- * Debate compounds take a dedicated path ({@link debateGraphShape}): the box is
- * a 参与者×轮次 grid, not a single collapsed parallel unit.
  */
 export function workerGraphShape(runs: ShapeRun[]): GraphShape {
-  // Non-debate same-person continuations fold into one graph seat.
+  // Same-person continuations fold into one graph seat.
   const workers = runs.filter(
-    (r) =>
-      r.kind !== "captain" &&
-      !(r.continuesRunId != null && !isDebateTaggedRun(r)),
+    (r) => r.kind !== "captain" && r.continuesRunId == null,
   );
   if (workers.length === 0) return { depth: 1, parallelism: 1 };
   const ids = new Set(workers.map((r) => r.id));
   const byId = new Map(workers.map((r) => [r.id, r]));
-
-  const debate = debateGraphShape(workers, ids);
-  if (debate) return debate;
 
   const subTeamRoots = new Set<string>();
   const subTeamMembers = new Set<string>();
@@ -962,7 +859,7 @@ export function estimateBbox(
   layout: GraphLayout,
   nodeSpacing: number = NODE_SPACING_EMBED,
 ): { width: number; height: number } {
-  const { depth, parallelism, compoundLanes } = shape;
+  const { depth, parallelism } = shape;
   const within = (n: number, size: number) =>
     n * size + (n - 1) * nodeSpacing + 2 * PADDING;
   const across = (
@@ -970,32 +867,14 @@ export function estimateBbox(
     size: number,
     gap: number = LAYER_SPACING[layout],
   ) => n * size + (n - 1) * gap + 2 * PADDING;
-  // Debate compound: root pad + box (compound chrome + lane stack). Matches
-  // computeLayout's INCLUDE_CHILDREN group height, not a flat NODE_HEIGHT slot.
-  const compoundCross =
-    compoundLanes != null && compoundLanes > 0
-      ? 2 * PADDING +
-        COMPOUND_PAD_TOP +
-        COMPOUND_PAD_BOTTOM +
-        compoundLanes * NODE_HEIGHT +
-        (compoundLanes - 1) * NODE_SPACING_EMBED
-      : null;
   if (layout === "leftright") {
-    // Compound internals use the compound layer gap; only the two bookend gaps stay at 80.
-    const debateAcross =
-      compoundLanes != null && depth >= 3
-        ? depth * NODE_WIDTH +
-          2 * LAYER_SPACING.leftright +
-          Math.max(0, depth - 3) * COMPOUND_LAYER_SPACING +
-          2 * PADDING
-        : null;
     return {
-      width: debateAcross ?? across(depth, NODE_WIDTH),
-      height: compoundCross ?? within(parallelism, NODE_HEIGHT),
+      width: across(depth, NODE_WIDTH),
+      height: within(parallelism, NODE_HEIGHT),
     };
   }
   return {
-    width: compoundCross ?? within(parallelism, NODE_WIDTH),
+    width: within(parallelism, NODE_WIDTH),
     height: across(depth, NODE_HEIGHT),
   };
 }

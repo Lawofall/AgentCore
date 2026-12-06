@@ -6,8 +6,6 @@ re-export the same symbol from historical import paths.
 
 from __future__ import annotations
 
-from typing import Any
-
 from agentcore.config import settings
 from agentcore.llm.profiles import TurnProfiles as ProfileSet
 from agentcore.runtime.approvals import ApprovalGate
@@ -100,12 +98,12 @@ def _assemble_ceo_toolset(
     worker_envelope: str = "",
     prefer_delegate: bool = False,
     materials_body: str = "",
-) -> tuple[DelegateTool, Any, ToolRegistry]:
+) -> tuple[DelegateTool, ToolRegistry]:
     """Wire the CEO coordinator's toolset (delegate + read/retrieval + consult + …).
 
     ``consult`` is registered asynchronously by the caller via
     :func:`wire_ceo_consult` after this sync assemble (needs ``user_id`` + await
-    the merged source). Returns ``(delegate_tool, debate_tool, chat_tools)``.
+    the merged source). Returns ``(delegate_tool, chat_tools)``.
     """
     delegate_tool = DelegateTool(
         llm=llm,
@@ -146,32 +144,6 @@ def _assemble_ceo_toolset(
     mount_delegate = not switch_blocks("delegate")
     if mount_delegate:
         chat_tools.register(delegate_tool)
-    from agentcore.tools.builtin.debate import DebateTool
-
-    debate_tool = DebateTool(
-        llm=llm,
-        sink=sink,
-        system_prompt=base_system_prompt,
-        user_message=user_message,
-        tools=worker_tools,
-        base_tool_context=base_tool_context,
-        profile_set=profiles,
-        captain_run_id=captain_run_id,
-        approval_gate=approval_gate,
-        conversation_id=conversation_id,
-        ambient_armed=checkpoint_enabled,
-        message_id=message_id,
-        suspension_saver=suspension_saver,
-        suspension_deleter=suspension_deleter,
-        folder_id=folder_id,
-        permission_axes=permission_axes,
-        registry=default_interaction_registry(),
-        session_store=session_store,
-        session_loader=session_loader,
-        materials_body=materials_body,
-    )
-    if not switch_blocks("debate"):
-        chat_tools.register(debate_tool)
     from agentcore.runtime.resolve.ceo_surface import register_coordination_surface
 
     if mount_delegate:
@@ -202,7 +174,7 @@ def _assemble_ceo_toolset(
                 workspace_location=backend_location,
             )
         )
-    return delegate_tool, debate_tool, chat_tools
+    return delegate_tool, chat_tools
 
 
 async def wire_ceo_consult(

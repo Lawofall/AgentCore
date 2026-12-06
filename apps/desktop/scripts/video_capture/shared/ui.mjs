@@ -15,22 +15,6 @@ export async function dismissOnboarding(page) {
   return true;
 }
 
-export async function ensureDebateRoom(page) {
-  const debateTab = page.getByRole("button", { name: /^辩论室$/ });
-  if (await debateTab.isVisible().catch(() => false)) {
-    await debateTab.click();
-    await page.waitForTimeout(700);
-    return true;
-  }
-  const open = page.getByRole("button", { name: /打开辩论室/ });
-  if (await open.first().isVisible().catch(() => false)) {
-    await open.first().click();
-    await page.waitForTimeout(1200);
-    return true;
-  }
-  return false;
-}
-
 export async function ensureCollabGraph(page) {
   const graphTab = page.getByRole("button", { name: /^协作图$/ });
   if (await graphTab.isVisible().catch(() => false)) {
@@ -39,15 +23,6 @@ export async function ensureCollabGraph(page) {
     return true;
   }
   return false;
-}
-
-export async function expandDebateFullText(page) {
-  const expand = page.getByRole("button", { name: /展开全文/ });
-  const n = await expand.count();
-  for (let j = 0; j < Math.min(n, 16); j++) {
-    await expand.nth(j).click().catch(() => {});
-  }
-  if (n > 0) await page.waitForTimeout(400);
 }
 
 export async function hardReloadConversation(page, base, cid) {
@@ -68,8 +43,6 @@ export async function landAfterSeek(page, base, cid) {
   });
   await page.waitForTimeout(1500);
   await dismissOnboarding(page);
-  await ensureDebateRoom(page);
-  await expandDebateFullText(page);
 }
 
 export async function loginIfNeeded(page, { user, pass }) {
@@ -112,9 +85,6 @@ export async function captureProbe(page) {
       streaming: /停止生成/.test(full),
       authorize: /授权开赛|授权并开工/.test(full),
       waitKickoff: /等待开工确认|开工卡/.test(full),
-      debate:
-        (/主持人/.test(text) && /立论|辩题|正方|反方/.test(text)) ||
-        (/打开辩论室|辩论室/.test(full) && /第\s*\d+\s*轮/.test(text)),
       reactFlow: document.querySelectorAll(".react-flow").length,
       reactFlowNodes: document.querySelectorAll(".react-flow__node").length,
       hasDevBadge: /\bDEV\b/.test(document.body?.innerText?.slice(0, 400) ?? ""),

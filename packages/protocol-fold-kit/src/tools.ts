@@ -9,7 +9,6 @@
 /** Tools that hand the turn to a sub-team: captain call is stood in by a `team` marker. */
 export const ORCHESTRATION_TOOLS: ReadonlySet<string> = new Set([
   "delegate",
-  "debate",
 ]);
 
 /** Whether a tool name hands the turn to a sub-team (see {@link ORCHESTRATION_TOOLS}). */
@@ -19,7 +18,7 @@ export function isOrchestrationTool(toolName: string): boolean {
 
 /**
  * CEO self-calls whose inline-timeline slot is stood in for by a dedicated marker
- * (no captain `tool` step): delegate/debate → `team`; ask_user → `checkpoint`/`ask`.
+ * (no captain `tool` step): delegate → `team`; ask_user → `checkpoint`/`ask`.
  * Superset of {@link ORCHESTRATION_TOOLS}.
  */
 export const MARKER_STANDIN_TOOLS: ReadonlySet<string> = new Set([

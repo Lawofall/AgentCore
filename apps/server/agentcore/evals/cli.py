@@ -60,28 +60,6 @@ from agentcore.evals.comparison import (
     load_comparison_cases,
     run_comparison_suite,
 )
-from agentcore.evals.debate_converge import (
-    SCENARIOS,
-    _debate_provider_and_model,
-    debate_converge_to_dict,
-    format_debate_converge_report,
-    lint_scenarios,
-    run_debate_converge,
-)
-from agentcore.evals.debate_speech_format import (
-    SAMPLES as SPEECH_FORMAT_SAMPLES,
-)
-from agentcore.evals.debate_speech_format import (
-    _debate_provider_and_model as _speech_format_provider_and_model,
-)
-from agentcore.evals.debate_speech_format import (
-    debate_speech_format_to_dict,
-    format_debate_speech_format_report,
-    run_debate_speech_format,
-)
-from agentcore.evals.debate_speech_format import (
-    lint_samples as lint_speech_format_samples,
-)
 from agentcore.evals.judge import build_default_judge, build_default_milestone_judge
 from agentcore.evals.observe import format_observe, observe_report
 from agentcore.evals.report import format_report, report_to_dict
@@ -122,7 +100,7 @@ ON_DEMAND_SUITES: tuple[str, ...] = (
     "product_rules",
     "rules_memory",
 )
-PROMPT_KINDS: tuple[str, ...] = ("speech-format", "compaction", "converge")
+PROMPT_KINDS: tuple[str, ...] = ("compaction",)
 LINT_TARGETS: tuple[str, ...] = JSON_SUITES + ("compare", "prompt", "gold")
 _CHECKS_DEFAULT: frozenset[str] = frozenset({"probe", "routing", "style"})
 
@@ -191,7 +169,7 @@ def _add_shared_run_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--plan-only",
         action="store_true",
-        help="只规划不执行（跳过 worker/辩论）；报告只看形状。按需套件 collab_shapes 用",
+        help="只规划不执行（跳过 worker）；报告只看形状。按需套件 collab_shapes 用",
     )
     p.add_argument(
         "--samples",
@@ -283,20 +261,9 @@ def _lint_playbook() -> str:
 
 
 def _lint_prompt() -> list[str]:
-    from agentcore.evals.debate_speech_format import (
-        NOTES_DRAFT_SAMPLES,
-        lint_notes_draft_samples,
-    )
-
-    lint_speech_format_samples(SPEECH_FORMAT_SAMPLES)
-    lint_notes_draft_samples(NOTES_DRAFT_SAMPLES)
     lint_compaction_fidelity_samples(COMPACTION_FIDELITY_SAMPLES)
-    lint_scenarios(SCENARIOS)
     return [
-        f"[lint] OK — {len(SPEECH_FORMAT_SAMPLES)} 个成稿样本 + "
-        f"{len(NOTES_DRAFT_SAMPLES)} 个笔记→成稿样本",
         f"[lint] OK — {len(COMPACTION_FIDELITY_SAMPLES)} 个摘要保真样本",
-        f"[lint] OK — {len(SCENARIOS)} 个辩论收敛场景",
     ]
 
 
@@ -547,36 +514,13 @@ async def _run_calibrate(args: argparse.Namespace) -> int:
 
 
 async def _run_prompt(args: argparse.Namespace) -> int:
-    kind = args.kind
-    if kind == "speech-format":
-        from agentcore.evals.debate_speech_format import (
-            NOTES_DRAFT_SAMPLES,
-            lint_notes_draft_samples,
-        )
-
-        lint_speech_format_samples(SPEECH_FORMAT_SAMPLES)
-        lint_notes_draft_samples(NOTES_DRAFT_SAMPLES)
-        provider, model = _speech_format_provider_and_model(args.judge_mode)
-        speech = await run_debate_speech_format(provider, model, SPEECH_FORMAT_SAMPLES)
-        print(format_debate_speech_format_report(speech))
-        if args.out:
-            _write_json(Path(args.out), debate_speech_format_to_dict(speech))
-        return 0
-    if kind == "compaction":
-        samples = select_compaction_fidelity_samples(COMPACTION_FIDELITY_SAMPLES, args.keys)
-        lint_compaction_fidelity_samples(COMPACTION_FIDELITY_SAMPLES)
-        provider, model = _compaction_fidelity_provider_and_model(args.judge_mode)
-        compact = await run_compaction_fidelity(provider, model, samples)
-        print(format_compaction_fidelity_report(compact))
-        if args.out:
-            _write_json(Path(args.out), compaction_fidelity_to_dict(compact))
-        return 0
-    lint_scenarios(SCENARIOS)
-    provider, model = _debate_provider_and_model(args.judge_mode)
-    converge = await run_debate_converge(provider, model, SCENARIOS)
-    print(format_debate_converge_report(converge))
+    samples = select_compaction_fidelity_samples(COMPACTION_FIDELITY_SAMPLES, args.keys)
+    lint_compaction_fidelity_samples(COMPACTION_FIDELITY_SAMPLES)
+    provider, model = _compaction_fidelity_provider_and_model(args.judge_mode)
+    compact = await run_compaction_fidelity(provider, model, samples)
+    print(format_compaction_fidelity_report(compact))
     if args.out:
-        _write_json(Path(args.out), debate_converge_to_dict(converge))
+        _write_json(Path(args.out), compaction_fidelity_to_dict(compact))
     return 0
 
 

@@ -9,7 +9,7 @@ describe("capabilityFromProfile", () => {
     const cap = capabilityFromProfile(testAssemblyProfile("asm-standard"));
     expect(cap).toEqual({
       assemblyId: "asm-standard",
-      disabledTools: ["browser", "debate", "folders", "chats"],
+      disabledTools: ["browser", "folders", "chats"],
       omittedProjections: [],
       omittedFactorySkills: [],
       omitDeskRules: false,

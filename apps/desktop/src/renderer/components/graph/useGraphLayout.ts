@@ -78,7 +78,6 @@ function expandedUnitsFromFold(
   const foldInfo = computeGraphFold(runs, captainId);
   const expanded = new Set<string>();
   for (const unit of foldInfo.descendants.keys()) {
-    if (foldInfo.debateUnits.has(unit)) continue;
     if (!collapsedSubtrees.has(unit)) expanded.add(unit);
   }
   return expanded;

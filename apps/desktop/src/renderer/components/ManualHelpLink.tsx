@@ -12,7 +12,6 @@ import { useNavigate } from "react-router-dom";
  * 节 ID 来自 sectionIds.ts，禁止手写 path 字符串。
  */
 export const MANUAL_HELP = {
-  debate: manualHref("collaboration", MANUAL_SECTION_IDS.collaboration.debate),
   checkpoint: manualHref(
     "collaboration",
     MANUAL_SECTION_IDS.collaboration.checkpoint,

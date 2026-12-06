@@ -106,13 +106,6 @@ ignore = ["B008", "A002", "E402"]
 # reflowing them would change what the planner model receives.
 "agentcore/runtime/planner.py" = ["E501"]
 "agentcore/runtime/resolve/prompt/*.py" = ["E501"]
-# Debate orchestration + tool packages: dense Chinese design commentary (主持人循环 /
-# 质询·记分·举证·结辩 各阶段的 why) + verbatim LLM feedback templates. Same reason-to-exempt as
-# the vectors glob below — reflowing the CJK prose hurts readability/diff, and E501 counts CJK
-# width×2 so ~50-char comment lines trip it. Glob the whole packages (not just prompt.py) so
-# sibling modules (moderator/types/rounds/tool/schema) stay consistent as the feature grows.
-"agentcore/runtime/debate/*.py" = ["E501"]
-"agentcore/tools/builtin/debate/*.py" = ["E501"]
 # Conformance vectors embed long Chinese fixture strings; reflowing hurts diff readability.
 # (vectors became a package — match every vector module, not just the old single file.)
 "agentcore/conformance/vectors/*.py" = ["E501"]
@@ -243,7 +236,6 @@ module = [
     "agentcore.billing.call_meter",
     "agentcore.billing.gate",
     "agentcore.billing.proxy_spend_queue",
-    "agentcore.conformance.mlr_golden_rings",
     "agentcore.conformance.projection",
     "agentcore.conversation.common",
     "agentcore.conversation.handoff_jobs",
@@ -271,8 +263,6 @@ module = [
     "agentcore.demo_tape.player",
     "agentcore.demo_tape.recordings_index",
     "agentcore.evals.comparison",
-    "agentcore.evals.debate_converge",
-    "agentcore.evals.debate_speech_format",
     "agentcore.evals.harness",
     "agentcore.evals.judge",
     "agentcore.evals.seed_lint",
@@ -293,13 +283,10 @@ module = [
     "agentcore.runtime.audit.projector",
     "agentcore.runtime.browser.registry",
     "agentcore.runtime.context.workspace_profile",
-    "agentcore.runtime.debate.rounds",
-    "agentcore.runtime.debate.speech_pipeline",
     "agentcore.runtime.delegate.ceo_format",
     "agentcore.runtime.delegate.drive",
     "agentcore.runtime.delegate.drive_redirect",
     "agentcore.runtime.delegate.supervised",
-    "agentcore.runtime.engine.debate_commitment",
     "agentcore.runtime.engine.directive_apply",
     "agentcore.runtime.engine.loop",
     "agentcore.runtime.engine.round",
@@ -331,7 +318,6 @@ module = [
     "agentcore.sidecar.server_pkg.result",
     "agentcore.sidecar.server_pkg.turns",
     "agentcore.tools.builtin.ask_user.tool",
-    "agentcore.tools.builtin.debate.tool",
     "agentcore.tools.builtin.delegate.tool",
     "agentcore.tools.registration",
     "agentcore.tools.sandbox.browser.driver",

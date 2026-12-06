@@ -22,7 +22,6 @@ from agentcore.runtime.runs.builder import build_run_plan
 from agentcore.runtime.runs.retrieval_budget import (
     BUDGET_EXHAUSTED_FEEDBACK,
     DEFAULT_RETRIEVAL_BUDGET,
-    DEFAULT_RETRIEVAL_BUDGET_DEBATER_WITH_DOSSIER,
     RETRIEVAL_BUDGET_AWARENESS_PREFIX,
     RETRIEVAL_BUDGET_CRITICAL_REMAINING,
     RETRIEVAL_TOOL_NAMES,
@@ -81,12 +80,6 @@ def test_structured_default_unified_for_all_workers():
         default_retrieval_budget(_spec(deps=["up"], form="prose"))
         == DEFAULT_RETRIEVAL_BUDGET
     )
-
-
-def test_debate_dossier_narrow_exception_constant():
-    """有约定文档辩手残搜 2：窄硬例外，不是结构猜档。"""
-    assert DEFAULT_RETRIEVAL_BUDGET_DEBATER_WITH_DOSSIER == 2
-    assert DEFAULT_RETRIEVAL_BUDGET_DEBATER_WITH_DOSSIER < DEFAULT_RETRIEVAL_BUDGET
 
 
 def test_retrieval_budget_critical_helpers():

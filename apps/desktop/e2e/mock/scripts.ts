@@ -175,7 +175,6 @@ function browserActivityCard(): ScriptPlan {
 const PLANS: Record<string, () => ScriptPlan> = {
   single_agent_text: () => complete("single_agent_text"),
   multi_agent_delegate: () => complete("multi_agent_delegate"),
-  multi_agent_debate: () => complete("multi_agent_debate"),
   browser_activity_card: () => browserActivityCard(),
   approval_resolved_continue: () =>
     splitHot(loadFixture("approval_resolved_continue")),

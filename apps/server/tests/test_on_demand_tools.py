@@ -525,7 +525,7 @@ def test_ceo_chat_tools_after_assemble_wire_include_work_tools():
         backend=ServerWorkspace(root=Path("."), sandbox=SubprocessSandbox()),
         user_id="u",
     )
-    _, _, chat_tools = _assemble_ceo_toolset(
+    _, chat_tools = _assemble_ceo_toolset(
         llm=object(),
         sink=EventSink(),
         base_system_prompt="SYS",
@@ -561,7 +561,6 @@ def test_ceo_chat_tools_after_assemble_wire_include_work_tools():
     offered = _def_names(chat_tools)
     assert mcp_names <= offered
     assert {"search_conversations", "read_conversation"} <= offered
-    assert "debate" in offered
 
 
 async def test_mcp_directory_omits_assembled_tools_already_on_table():

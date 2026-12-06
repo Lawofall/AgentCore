@@ -71,7 +71,6 @@ def test_resolve_verbosity_policy_by_archetype():
     assert resolve_verbosity_policy(archetype="simple") == "concise"
     assert resolve_verbosity_policy(archetype="cross_domain") == "coverage"
     assert resolve_verbosity_policy(archetype="parallel_research") == "coverage"
-    assert resolve_verbosity_policy(archetype="debate") == "coverage"
     assert resolve_verbosity_policy() == "concise"  # 缺省向后兼容
 
 

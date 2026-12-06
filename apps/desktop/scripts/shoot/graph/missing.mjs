@@ -2,9 +2,9 @@
 // 开 graphTrace → 快速 scrub #/preview 中间帧 → 收集 projection/layout/dom_clip 异常。
 //
 // Usage:
-//   pnpm -C apps/desktop shoot:graph-missing
-//   pnpm -C apps/desktop shoot:graph-missing -- multi_agent_multi_lens_research
-//   pnpm -C apps/desktop shoot:graph-missing -- multi_agent_coordination_wait 40
+//   pnpm -C apps/desktop shoot:graph missing
+//   pnpm -C apps/desktop shoot:graph missing -- multi_agent_multi_lens_research
+//   pnpm -C apps/desktop shoot:graph missing -- multi_agent_coordination_wait 40
 //
 // Args: [scenario] [maxFrame]
 // Output: shoot-out-graph-missing/<scenario>-report.json
@@ -16,7 +16,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const desktopDir = resolve(here, "..");
+const desktopDir = resolve(here, "..", "..", "..");
 const outDir = resolve(desktopDir, "shoot-out-graph-missing");
 const SCENARIO = process.argv[2] || "multi_agent_multi_lens_research";
 const MAX_FRAME = Math.max(1, Number(process.argv[3] ?? 48) | 0);

@@ -235,7 +235,7 @@ def _result_from_sink(
 def _attach_turn_followups(
     result: dict[str, Any], act: dict[str, Any]
 ) -> dict[str, Any]:
-    """No-op: CEO→user followups chips are offline (stage_card is the open-debate path).
+    """No-op: CEO→user followups chips are offline (stage_card carries next steps).
 
     Older tapes may still carry ``act.followups`` / ``meta.followups``; they are ignored
     on replay so persist never set_followups / emit ``followups_generated``.

@@ -16,7 +16,6 @@ const EMPTY: FaceBadgeSignals = {
   checkpointReleased: false,
   revision: false,
   handoff: false,
-  crossExamSuffix: false,
 };
 
 function signals(extra: Partial<FaceBadgeSignals>): FaceBadgeSignals {
@@ -86,25 +85,25 @@ describe("buildFaceBadgeDescriptors", () => {
 describe("pickFaceBadges", () => {
   it("keeps every badge when at or under budget", () => {
     const picked = visibleFaceBadgeKeys(
-      signals({ checkpointStopped: true, crossExamSuffix: true }),
+      signals({ checkpointStopped: true, revision: true }),
     );
-    expect(picked).toEqual(new Set(["checkpoint", "crossExam"]));
+    expect(picked).toEqual(new Set(["checkpoint", "revision"]));
   });
 
   it("caps at 2 and prefers 待拍板 > 异常 > 过程性", () => {
-    // decision (escalation) + anomaly (checkpointStopped) + process (revision, crossExam)
+    // decision (escalation) + anomaly (checkpointStopped) + process (revision, handoff)
     const picked = visibleFaceBadgeKeys(
       signals({
         escalationPending: 1,
         checkpointStopped: true,
         revision: true,
-        crossExamSuffix: true,
+        handoff: true,
       }),
     );
     expect(picked).toEqual(new Set(["escalation", "checkpoint"]));
     expect(picked.size).toBe(FACE_BADGE_BUDGET);
     expect(picked.has("revision")).toBe(false);
-    expect(picked.has("crossExam")).toBe(false);
+    expect(picked.has("handoff")).toBe(false);
   });
 
   it("keeps two decisions over lower buckets", () => {
@@ -123,7 +122,7 @@ describe("pickFaceBadges", () => {
       signals({
         checkpointStopped: true,
         revision: true,
-        crossExamSuffix: true,
+        handoff: true,
       }),
     );
     // anomaly (checkpoint 已停止) wins the first slot, then first process (revision).

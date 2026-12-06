@@ -280,15 +280,6 @@ def test_delegate_tools_package_is_thin_adapter() -> None:
     assert present <= allowed, f"unexpected delegate tool modules: {present - allowed}"
 
 
-def test_debate_tools_package_is_thin_adapter() -> None:
-    """``tools.builtin.debate`` hosts schema + thin execute only；域逻辑在 runtime.debate。"""
-    allowed = {"__init__.py", "schema.py", "tool.py"}
-    present = {p.name for p in _py_files("tools/builtin/debate")}
-    assert present <= allowed, f"unexpected debate tool modules: {present - allowed}"
-    # 域驱动不得回留在 tools 包（rounds/prompt/events 已上收 runtime.debate）。
-    assert not (present & {"rounds.py", "prompt.py", "events.py"})
-
-
 def test_engine_stream_uses_public_retry_constants() -> None:
     """``engine.stream`` takes retry/backoff from ``llm.provider.protocol``, not privates."""
     stream = _PKG_ROOT / "runtime" / "engine" / "stream.py"
@@ -325,9 +316,6 @@ _RUNTIME_OVERSIZE_EXEMPT: frozenset[str] = frozenset(
         # Grandfathered at P3-A land (do not grow this set casually).
         "coordination/host.py",
         "coordination/session.py",
-        "debate/models.py",
-        "debate/rounds.py",
-        "debate/types.py",
         "delegate/delivery_status.py",
         "engine/loop.py",
         "engine/tool_exec_call.py",

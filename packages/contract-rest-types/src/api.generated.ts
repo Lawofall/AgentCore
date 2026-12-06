@@ -1852,33 +1852,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/conversations/{conversation_id}/debate-steer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit Debate Steer
-         * @description Queue an ambient steer for the live debate (下一轮边界非阻塞生效).
-         *
-         *     The Moderator never hard-stops for the user — this fire-and-forget channel is the
-         *     boss直控 path (同 ``run-redirect`` 模式). Applied at the next round boundary via
-         *     existing ``pending_interjections`` / ``focus_override`` / ``CONCLUDE`` mechanisms.
-         *
-         *     ``ok=False`` = 该 execution 的掌舵窗口已关（辩论没在跑，或已过末轮边界、正在结辩 /
-         *     出简报）：**没有**下一轮边界来捞它，故如实拒收，前端据此改口不说「已发送·下一轮生效」。
-         */
-        post: operations["submit_debate_steer_v1_conversations__conversation_id__debate_steer_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/conversations/{conversation_id}/duplicate": {
         parameters: {
             query?: never;
@@ -12141,54 +12114,6 @@ export interface components {
             workspace_path?: string | null;
         };
         /**
-         * SubmitDebateSteerRequest
-         * @description Ambient debate steer — fire-and-forget boss intervention (辩论编排设计.md §六).
-         *
-         *     Queued while ``debate`` drives; the Moderator drains at the next round boundary
-         *     (non-blocking). ``decision=continue`` (+ optional ``focus``/``ask``) folds into the
-         *     existing pending_interjections / focus_override path; ``conclude`` stops at that
-         *     boundary (current round finishes first — never mid-generation).
-         */
-        SubmitDebateSteerRequest: {
-            /**
-             * Ask
-             * @default
-             */
-            ask: string;
-            /**
-             * Ask Target
-             * @default
-             */
-            ask_target: string;
-            /**
-             * Decision
-             * @default continue
-             * @enum {string}
-             */
-            decision: "continue" | "conclude";
-            /** Execution Id */
-            execution_id: string;
-            /**
-             * Focus
-             * @default
-             */
-            focus: string;
-        };
-        /** SubmitDebateSteerResponse */
-        SubmitDebateSteerResponse: {
-            /**
-             * Ok
-             * @description False = 掌舵窗口已关（辩论没在跑，或已过末轮边界、正在结辩/出简报），没有下一轮边界来捞它 —— 客户端须如实回执，不得显示「已发送·下一轮生效」。
-             * @default true
-             */
-            ok: boolean;
-            /**
-             * Queued
-             * @description Pending steer count for this execution after enqueue.
-             */
-            queued: number;
-        };
-        /**
          * SubmitRunRedirectRequest
          * @description User mid-flight steer for one running worker (中间可见性 Phase 2a).
          *
@@ -16791,45 +16716,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationCost"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    submit_debate_steer_v1_conversations__conversation_id__debate_steer_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitDebateSteerRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmitDebateSteerResponse"];
                 };
             };
             /** @description Validation Error */

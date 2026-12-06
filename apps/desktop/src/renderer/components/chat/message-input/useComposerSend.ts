@@ -38,7 +38,6 @@ import {
   provisionalConversationTitle,
   requestAutoTitle,
 } from "@/services/conversations";
-import { submitDebateSteer } from "@/services/debate";
 import { ensureDefaultContainerRoot } from "@/services/defaultWorkspace";
 import { loadLatestWindow } from "@/services/messages";
 import { type ModelCatalog, getLastUsedProfileId } from "@/services/models";
@@ -96,7 +95,6 @@ import {
   isCurrentComposerFolderWriteBlocked,
 } from "./composerFolderWrite";
 import { dispatchBackgroundTask } from "./dispatchBackgroundTask";
-import { liveDebateSteerTarget } from "./liveDebateSteer";
 import { settleAttachments } from "./settleAttachments";
 
 export type ComposerSendOpts = {
@@ -284,7 +282,6 @@ export function useComposerSend({
       const preview = plainText(value).trim();
       const activeConvId = paneIdRef.current;
       const sliceKey = activeConvId ?? DRAFT_KEY;
-      const liveDebate = liveDebateSteerTarget(activeConvId);
 
       if (!composerHasSendableDraft(value, attachments, agentMentions)) {
         return;
@@ -304,39 +301,6 @@ export function useComposerSend({
 
       const draftKey = draftKeyFor(activeConvId);
 
-      // 辩论进行中：主框对这场说话，走 debate-steer continue（轮边界非阻塞）。
-      // 禁止 sendTurn / mid-flight——那会进 CEO 插话或排队，主持人捞不到。
-      // 产品面不发 conclude：收场靠裁判收敛；勿扫正文猜「够了收」。
-      if (liveDebate) {
-        if (attachments.length > 0) {
-          notifyError("辩论进行中不能带附件，请去掉后再对这场说话");
-          return;
-        }
-        if (!preview) return;
-        if (!acquireComposerSendLatch(draftKey, "sending")) return;
-        clearComposerSendError(draftKey);
-        try {
-          const accepted = await submitDebateSteer(liveDebate.conversationId, {
-            executionId: liveDebate.executionId,
-            decision: {
-              kind: "continue",
-              focus: "",
-              ask: preview,
-              askTarget: "",
-            },
-          });
-          if (accepted) {
-            clearComposer();
-          } else {
-            notifyError("未生效，辩论已停止接收");
-          }
-        } catch (err) {
-          notifyError(err, "提交失败");
-        } finally {
-          releaseComposerSendLatch(draftKey);
-        }
-        return;
-      }
 
       // 挂起弱提示：有待确认卡时先二次确认（同会话确认一次后不再弹）；正规续跑/
       // 提交卡不受影响。本机还在写 / 生成中再发走 mid-flight，不套本确认。

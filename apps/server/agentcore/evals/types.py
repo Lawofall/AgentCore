@@ -286,7 +286,7 @@ class Harness(Protocol):
 # 本段仍是纯类型（不 import runtime/LLM），故可随 __init__ 静态暴露。
 # ---------------------------------------------------------------------------
 
-EvalArchetype = Literal["parallel_research", "debate", "cross_domain", "simple"]
+EvalArchetype = Literal["parallel_research", "cross_domain", "simple"]
 
 
 @dataclass

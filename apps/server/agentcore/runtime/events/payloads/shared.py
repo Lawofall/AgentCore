@@ -6,7 +6,6 @@ from typing import Any
 
 from pydantic import Field
 
-from agentcore.runtime.debate.types import DebateForm
 from agentcore.runtime.events.payloads._base import WirePayload, absent
 
 
@@ -46,24 +45,6 @@ class CostBreakdown(WirePayload):
     estimated_currency: str | None = absent()
 
 
-class MotionCardSide(WirePayload):
-    """One participant on a handoff ``motion_card`` (thin stance, not an argument list)."""
-
-    key: str
-    name: str
-    stance: str
-
-
-class MotionCard(WirePayload):
-    """Worker-authored「建议开辩」命题卡 — optional on ``RunDebrief``; omitted when absent."""
-
-    motion: str
-    sides: list[MotionCardSide]
-    fact_pointers: list[str]
-    rationale: str
-    form: DebateForm
-
-
 class RunDebrief(WirePayload):
     """完工交接简报 — every field optional; absent when the worker did not call `handoff`."""
 
@@ -71,8 +52,6 @@ class RunDebrief(WirePayload):
     key_points: list[str] | None = None
     assumptions: str | None = None
     next_steps: str | None = None
-    # Leftover on historical debrief JSON; new handoff rounds do not harvest this.
-    motion_card: MotionCard | None = absent()
 
 
 class Vec3(WirePayload):

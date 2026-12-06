@@ -6,7 +6,7 @@ import {
   ToolLine,
   ToolLineGroup,
 } from "@/components/chat/ToolLine";
-import { shouldShowTeamGraph } from "@/components/chat/debatePreviewPlacement";
+import { shouldShowTeamGraph } from "@/components/chat/teamGraphGate";
 import { absorbHandoffBriefContent } from "@/components/chat/handoffBrief";
 import { executionGraphCapabilities } from "@/components/graph/planCapabilities";
 import {
@@ -268,7 +268,7 @@ export function graphSlotExecutionId(
  * In-stream fallback: generic Thinking… when the tail has no live node.
  * Live chrome = running tool, streaming reasoning/content,
  * composing tool, visible collaboration graph (StatusStrip) at the tail, or a
- * pending user gate. Markers are not live by themselves — delegate/debate omit
+ * pending user gate. Markers are not live by themselves — delegate omits
  * tool steps (isMarkerStandinTool) and stand in as `team` / interaction markers.
  */
 export function shouldShowThinkingTail(args: {

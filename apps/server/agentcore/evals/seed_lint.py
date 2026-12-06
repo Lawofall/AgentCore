@@ -223,7 +223,7 @@ def lint_suite(
 
 # --- 对比评估用例校验（团队 vs 单体）—— 现状见 docs/02-架构/后端架构.md §五 ---
 
-_ARCHETYPES = {"parallel_research", "debate", "cross_domain", "simple"}
+_ARCHETYPES = {"parallel_research", "cross_domain", "simple"}
 _ARMS = {"single", "team", "matched_single"}
 _COMPARISON_REQUIRED = ("id", "archetype", "user_message")
 

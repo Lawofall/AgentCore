@@ -2,10 +2,6 @@
 
 Covers ratchet scenarios: resolved-reload / orphaned / approval sibling sweep.
 Also lifts P1 DURABLE_VECTOR_WAIVERS.
-
-Debate ambient steer is fire-and-forget (no blocking interaction / no
-``debate_round_decision_*`` events) — covered by moderator unit tests +
-``multi_agent_debate_followup`` (user_interjections on debate_result).
 """
 
 from __future__ import annotations

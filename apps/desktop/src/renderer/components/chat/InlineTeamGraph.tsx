@@ -1,5 +1,5 @@
 import { StatusStrip } from "@/components/chat/StatusStrip";
-import { shouldShowTeamGraph } from "@/components/chat/debatePreviewPlacement";
+import { shouldShowTeamGraph } from "@/components/chat/teamGraphGate";
 import { GraphView } from "@/components/graph/GraphView";
 import { shouldMountInlineGraphHost } from "@/components/graph/graphHost";
 import {
@@ -13,7 +13,6 @@ import { useStreamAwareDisclosure } from "@/stores/disclosure";
 import {
   type ExecutionJournal,
   ExecutionScopeContext,
-  isDebate,
   projectRuntime,
   useExecutionStore,
   useMessageExecution,
@@ -34,7 +33,7 @@ import { useNavigate } from "react-router-dom";
 export {
   shouldShowTeamGraph,
   teamHasStartedRuns,
-} from "@/components/chat/debatePreviewPlacement";
+} from "@/components/chat/teamGraphGate";
 
 /**
  * The multi-agent turn's primary surface, embedded in the assistant message
@@ -87,14 +86,11 @@ export function InlineTeamGraph({
   ]);
 
   const execution = useMessageExecution(messageId);
-  // 「打开辩论室」/「在画布打开」→ 全屏回合详情；辩论回合传 view=debate
-  //（与右坞 RunDetailBody 顶栏深链一致）。
+  // 「在画布打开」→ 全屏回合详情（与右坞 RunDetailBody 顶栏深链一致）。
   const openInCanvas = useCallback(() => {
     if (!conversationId) return;
-    const view =
-      execution && isDebate(execution) ? ("debate" as const) : undefined;
-    navigate(turnDetailPath(conversationId, messageId, view));
-  }, [conversationId, messageId, navigate, execution]);
+    navigate(turnDetailPath(conversationId, messageId));
+  }, [conversationId, messageId, navigate]);
   const [measured, setMeasured] = useState<{
     height: number;
     overflowing: boolean;

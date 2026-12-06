@@ -136,19 +136,8 @@ export const mechanismChapter: ManualChapterContent = {
       blocks: [
         {
           type: "lead",
-          text: "并行、串行、辩论、嵌套、带现场续派——下面都是与对话同源的协作图，滚到才加载。",
+          text: "并行、串行、嵌套、带现场续派——下面都是与对话同源的协作图，滚到才加载。",
         },
-        {
-          type: "paragraph",
-          text: "辩论时的顶栏与终审",
-          emphasis: true,
-        },
-        {
-          type: "paragraph",
-          text: "辩题、轮次、双方身份——和辩论室顶栏同一套；终审简报也是真组件。",
-        },
-        { type: "embed", key: "ManualDebateScoreboardPreview" },
-        { type: "embed", key: "ManualDebateFinalePreview" },
         { type: "embed", key: "MechanismScenarios" },
       ],
     },

@@ -46,8 +46,6 @@ describe("ManualMechanism", () => {
       "GraphLegend",
       "ManualCheckpointCardPreview",
       "ManualApprovalCardPreview",
-      "ManualDebateScoreboardPreview",
-      "ManualDebateFinalePreview",
       "MechanismScenarios",
     ]);
   });

@@ -35,6 +35,10 @@ function renderPage(
 
 afterEach(cleanup);
 
+// Seat expiry copy only renders for a *live* seat; keep the fixture in the
+// future so the test does not rot as the wall clock moves.
+const SEAT_UNTIL = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
 describe("SubscriptionSettings", () => {
   it("lists three paid seats in a row and the redeem field, without a payment QR", () => {
     renderPage();
@@ -76,7 +80,7 @@ describe("SubscriptionSettings", () => {
   it("marks the matching published seat as 当前 and turns its CTA into 续费", () => {
     renderPage({
       currentPlanId: "plus",
-      seatUntil: "2026-11-17T00:00:00Z",
+      seatUntil: SEAT_UNTIL,
     });
     expect(screen.getByText("当前")).toBeTruthy();
     expect(
@@ -85,7 +89,7 @@ describe("SubscriptionSettings", () => {
     expect(screen.getAllByRole("link", { name: "去购买" })).toHaveLength(2);
     expect(
       screen.getByText(
-        new RegExp(`至 ${formatSeatUntil("2026-11-17T00:00:00Z")}`),
+        new RegExp(`至 ${formatSeatUntil(SEAT_UNTIL)}`),
       ),
     ).toBeTruthy();
   });
@@ -93,13 +97,13 @@ describe("SubscriptionSettings", () => {
   it("names a queued downgrade on the current card", () => {
     renderPage({
       currentPlanId: "flagship",
-      seatUntil: "2026-11-17T00:00:00Z",
+      seatUntil: SEAT_UNTIL,
       pendingPlanId: "plus",
     });
     expect(
       screen.getByText(
         new RegExp(
-          `至 ${formatSeatUntil("2026-11-17T00:00:00Z")}，其后改为高级版`,
+          `至 ${formatSeatUntil(SEAT_UNTIL)}，其后改为高级版`,
         ),
       ),
     ).toBeTruthy();

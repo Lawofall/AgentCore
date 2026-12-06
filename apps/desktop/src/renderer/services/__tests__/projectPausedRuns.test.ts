@@ -1,7 +1,7 @@
 /**
  * projectPausedRuns: fill assistant.runs from local pause-frame display_runs.
  */
-import { teamHasStartedRuns } from "@/components/chat/debatePreviewPlacement";
+import { teamHasStartedRuns } from "@/components/chat/teamGraphGate";
 import {
   assistantProjectionId,
   getRuntime,

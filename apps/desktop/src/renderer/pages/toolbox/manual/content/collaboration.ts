@@ -262,57 +262,6 @@ export const collaborationChapter: ManualChapterContent = {
       ],
     },
     {
-      id: MANUAL_SECTION_IDS.collaboration.debate,
-      title: "辩论室",
-      icon: "Swords",
-      blocks: [
-        {
-          type: "lead",
-          text: "你要正反交锋时直接说——点了名就开跑，过程在辩论室里看。",
-        },
-        {
-          type: "paragraph",
-          text: "界面速览",
-          emphasis: true,
-        },
-        {
-          type: "bullets",
-          items: [
-            {
-              title: "顶栏",
-              desc: "辩题、双方身份与轮次。",
-            },
-            {
-              title: "剧本主列",
-              desc: "逐轮发言、主持人小结与质询。",
-            },
-            {
-              title: "终审舞台",
-              desc: "裁决倾向与交接清单。",
-            },
-          ],
-        },
-        {
-          type: "callout",
-          variant: "info",
-          text: [
-            "入口：协作图状态条出现「辩论」时点「打开辩论室」；或在全屏回合详情切「辩论室」tab。图上符号见 ",
-            {
-              text: "看懂协作图",
-              link: {
-                kind: "go",
-                to: manualHref(
-                  "mechanism",
-                  MANUAL_SECTION_IDS.mechanism.legend,
-                ),
-              },
-            },
-            "。收场后还想再辩？直接对 CEO 说话——会重开一场，而不是复活上一场。",
-          ],
-        },
-      ],
-    },
-    {
       id: MANUAL_SECTION_IDS.collaboration.control,
       title: "中途插手",
       icon: "Hand",

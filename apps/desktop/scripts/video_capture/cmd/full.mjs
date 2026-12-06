@@ -3,8 +3,7 @@
  *
  * Invoked via: node scripts/video_capture.mjs full --tape <id> [--out]
  *
- * Structural stills (best-effort): user-prompt, debate-opening,
- * collab-graph. Plus one still per director chapter id.
+ * Structural stills (best-effort): user-prompt, collab-graph. Plus one still per director chapter id.
  */
 
 import { mkdir, rm, writeFile, access } from "node:fs/promises";
@@ -15,7 +14,6 @@ import { desktopDir, distWeb, resolveCapturePaths, loadCreds, captureEnv } from 
 import { authHeaders, director } from "../shared/director.mjs";
 import {
   dismissOnboarding,
-  ensureDebateRoom,
   ensureCollabGraph,
   captureProbe,
   waitUi,
@@ -271,33 +269,12 @@ async function main() {
     });
 
     await composer.press("Enter");
-    console.log("sent; waiting debate…");
+    console.log("sent; waiting for collaboration graph…");
 
-    try {
-      await waitUi(page, (p) => p.debate, {
-        timeoutMs: 120_000,
-        label: "debate room",
-      });
-    } catch (e) {
-      report.missing.push({ id: "debate-opening", reason: String(e.message || e) });
-    }
-
-    for (let i = 0; i < 40; i++) {
-      await ensureDebateRoom(page);
-      const p = await captureProbe(page);
-      if (p.debate) break;
-      await page.waitForTimeout(500);
-    }
-    {
-      const ui = await captureProbe(page);
-      if (ui.debate) {
-        await markStill(page, report, {
-          id: "debate-opening",
-          file: "debate-opening.png",
-          label: "辩论室开场",
-        });
-      }
-    }
+    await waitUi(page, (p) => p.reactFlow > 0, {
+      timeoutMs: 120_000,
+      label: "collab graph",
+    });
 
     if (await ensureCollabGraph(page)) {
       const g = await captureProbe(page);

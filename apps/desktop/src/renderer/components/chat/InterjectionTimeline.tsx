@@ -1,7 +1,7 @@
 import {
   CollapsibleSpeech,
   USER_BUBBLE_COLLAPSED_MAX_H,
-} from "@/components/chat/debate/CollapsibleSpeech";
+} from "@/components/chat/CollapsibleSpeech";
 import {
   INTERJECTION_TONE_CLASS,
   interjectionStatusLabel,

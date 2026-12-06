@@ -30,7 +30,6 @@ from agentcore.runtime.turn.state import TurnState
 from agentcore.tools.builtin.ask_user.schema import option_label
 
 if TYPE_CHECKING:
-    from agentcore.tools.builtin.debate import DebateTool
     from agentcore.tools.builtin.delegate import DelegateTool
 
 logger = get_logger(__name__)
@@ -65,7 +64,6 @@ async def recover_turn(
     decision: CheckpointDecision | None = None,
     note: str = "",
     selected: list[str] | None = None,
-    debate_tool: DebateTool | None = None,
 ) -> SettledSuspension:
     """Settle a resume decision or CONTINUE-redrive unfinished DAG from ``state``.
 
@@ -88,7 +86,6 @@ async def recover_turn(
             selected=selected or [],
             sink=sink,
             delegate_tool=delegate_tool,
-            debate_tool=debate_tool,
             execution_id=execution_id,
         )
 
@@ -134,7 +131,6 @@ async def _settle_resume(
     selected: list[str],
     sink: EventSink,
     delegate_tool: DelegateTool,
-    debate_tool: DebateTool | None,
     execution_id: str,
 ) -> SettledSuspension:
     """Kind-specific resume settle, projecting exclusively via ``state``."""
@@ -143,8 +139,6 @@ async def _settle_resume(
         consecutive_checkpoint_stops,
         is_repeated_checkpoint_stop,
     )
-
-    _ = debate_tool
 
     # Same-turn consecutive STOP → terminal INTERACT (no further CEO round).
     # Streak is journal-derived so it survives suspend/resume; first STOP unchanged.

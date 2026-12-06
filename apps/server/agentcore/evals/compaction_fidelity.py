@@ -657,8 +657,6 @@ def _fidelity_provider_and_model(mode: str = "quality") -> tuple[LLMProvider, st
     provider = build_provider(_eval_credentials())
     model = os.environ.get("EVAL_COMPACTION_FIDELITY_MODEL", "").strip()
     if not model:
-        model = os.environ.get("EVAL_DEBATE_MODEL", "").strip()
-    if not model:
         model = (settings.platform_model or "").strip()
     if not model:
         profiles = resolve_profile_set(mode, custom_modes={}, ceiling=_EVAL_CEILING)

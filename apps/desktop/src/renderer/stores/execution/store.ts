@@ -1,13 +1,7 @@
-import { mergeEvidenceLedger } from "@/lib/evidenceLedger";
 import { isGraphPerfEnabled, markGraphPerf } from "@/services/graphPerf";
 import type {
   CoordinationWaitPayload,
-  DebateNarrativeRound,
-  DebateResultPayload,
-  DebateRoundPayload,
-  DebateRoundStartedPayload,
   DeliveryStatusPayload,
-  EvidenceLedgerEntry,
   ExecutionDetachedPayload,
   ProcessStep,
   RunPlanPayload,
@@ -15,7 +9,6 @@ import type {
 } from "@/types/events";
 import { turnStatusFromFinish } from "@agentcore/protocol-fold-kit";
 import { create } from "zustand";
-import { upsertDebateRound } from "./debate";
 import { type RunFrame, frameFromEvent } from "./frames";
 import {
   ensureDelegateBatchStamps,
@@ -40,19 +33,11 @@ function runsAllSettled(
   plan: ExecutionPlan,
   frames: RunFrame[],
   status: ExecutionStatus,
-  debate: DebateResultPayload | null,
-  debateRounds: DebateNarrativeRound[],
-  crossExamEnabled: boolean,
-  debateOpening: string | null,
 ): boolean {
   const exec = projectExecution(
     plan,
     frames,
     status,
-    debate,
-    debateRounds,
-    crossExamEnabled,
-    debateOpening,
   );
   const workers = exec.runs.filter((r) => r.kind !== "captain");
   if (workers.length === 0) return false;
@@ -72,21 +57,6 @@ export interface ExecutionRuntime {
   /** Number of frames to project. `null` = follow the live tail. */
   playhead: number | null;
   status: ExecutionStatus;
-  /** 辩论收场产物（`debate_result` —— 回合级单事件，非 plan/非 frame）：到达即存此，
-   * {@link projectExecution} 透传到 {@link Execution.debate}。null = 非辩论/未收场。 */
-  debate: DebateResultPayload | null;
-  /** 辩论逐轮叙事（`debate_round_started` / `debate_round` —— 回合级单事件，非 frame）：
-   * 折叠累积于此，{@link projectExecution} 透传到 {@link Execution.debateRounds}。`[]` =
-   * 非辩论/无逐轮事件。P2 起事件 DURABLE：重载由 hydrateFromJournal 以同一 fold 重建。 */
-  debateRounds: DebateNarrativeRound[];
-  /** 本场是否开启质询（`debate_round_started.cross_exam_enabled`，sticky OR）。缺字段 → false。 */
-  crossExamEnabled: boolean;
-  /** 主持人开场白（`debate_round_started.opening`，sticky 首个非空）。缺字段 → null。 */
-  debateOpening: string | null;
-  /** 场级证据台账（`debate_round` 的
-   * `evidence_ledger_delta` 累积；收场由 `debate.evidence_ledger`
-   * 权威覆盖）。驱动辩论徽章 `#rN` 溯源；不进 ProjectedTurn。 */
-  evidenceLedger: EvidenceLedgerEntry[];
   /** Worker-scoped `tool_use_progress` (run_id present), keyed by run id. Transport-only —
    * merged onto agents at projection time; never journaled or replayed. */
   workerToolPhases: Record<string, { phase: string; toolName: string }>;
@@ -145,25 +115,6 @@ interface ExecutionState {
    * buffers a frame's worth of `run_*_delta` and flushes them here so a token storm
    * triggers ≤60 store writes/projections per second instead of one per token. */
   recordFrames: (frames: RunFrame[], messageId: string) => void;
-  /** Store a turn's debate 收场产物 (`debate_result`) on its slot; a no-plan slot
-   * ignores it (stray fact). Sibling of {@link recordFrame} — one accrues the frame
-   * stream, the other the debate brief/narrative (a回合级 one-shot, not a frame). */
-  recordDebateResult: (debate: DebateResultPayload, messageId: string) => void;
-  /** Fold one 逐轮叙事 update (`debate_round_started` → focus only; `debate_round` →
-   * full) into the slot's {@link ExecutionRuntime.debateRounds} via {@link
-   * upsertDebateRound}; a no-plan slot ignores it. Drives the进行中 per-round overlay
-   * before {@link recordDebateResult}'s 收场 product lands. */
-  recordDebateRound: (round: DebateNarrativeRound, messageId: string) => void;
-  /** Merge one `debate_round` `evidence_ledger_delta`
-   * into the slot's live evidence ledger. */
-  recordEvidenceLedgerDelta: (
-    delta: EvidenceLedgerEntry[],
-    messageId: string,
-  ) => void;
-  /** Sticky-OR 本场质询开关（`debate_round_started.cross_exam_enabled`）。 */
-  recordCrossExamEnabled: (enabled: boolean, messageId: string) => void;
-  /** Sticky 首个非空主持人开场白（`debate_round_started.opening`）；后续空串不覆盖。 */
-  recordDebateOpening: (opening: string, messageId: string) => void;
   /** Stamp a delegated worker's running-tool EXECUTION phase (`tool_use_progress` with
    * `run_id`). Transport-only — not a frame. */
   setWorkerToolPhase: (
@@ -217,11 +168,6 @@ const EMPTY_EXEC: ExecutionRuntime = {
   frames: [],
   playhead: null,
   status: "planning",
-  debate: null,
-  debateRounds: [],
-  crossExamEnabled: false,
-  debateOpening: null,
-  evidenceLedger: [],
   workerToolPhases: {},
   runProcesses: null,
   coordinationWait: null,
@@ -263,19 +209,11 @@ function journalSettlesLiveWorker(
     curPlan,
     cur.frames,
     cur.status,
-    cur.debate,
-    cur.debateRounds,
-    cur.crossExamEnabled,
-    cur.debateOpening,
   );
   const fromJournal = projectExecution(
     journalPlan,
     journalFrames,
     "running",
-    cur.debate,
-    cur.debateRounds,
-    cur.crossExamEnabled,
-    cur.debateOpening,
   );
   const liveById = new Map(live.runs.map((r) => [r.id, r]));
   for (const jr of fromJournal.runs) {
@@ -391,10 +329,6 @@ function workersUnsettledInProjection(
     runtime.plan,
     runtime.frames,
     status,
-    runtime.debate,
-    runtime.debateRounds,
-    runtime.crossExamEnabled,
-    runtime.debateOpening,
   );
   return exec.runs.some(
     (r) =>
@@ -431,10 +365,6 @@ function maybeCompleteIfWorkersSettled(
         rt.plan,
         rt.frames,
         rt.status,
-        rt.debate,
-        rt.debateRounds,
-        rt.crossExamEnabled,
-        rt.debateOpening,
       )
     ) {
       get().setStatus("completed", messageId);
@@ -469,11 +399,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
         frames: [],
         playhead: null,
         status: "running",
-        debate: null,
-        debateRounds: [],
-        crossExamEnabled: false,
-        debateOpening: null,
-        evidenceLedger: [],
         workerToolPhases: {},
         runProcesses: null,
         coordinationWait: null,
@@ -534,51 +459,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
         });
       }
     },
-
-    recordDebateResult: (debate, messageId) =>
-      patchExec(messageId, (cur) =>
-        cur.plan
-          ? {
-              debate,
-              // 收场全量权威；缺字段（老 journal）保留 live 累积。
-              ...(Array.isArray(debate.evidence_ledger)
-                ? { evidenceLedger: debate.evidence_ledger }
-                : {}),
-            }
-          : null,
-      ),
-
-    recordDebateRound: (round, messageId) =>
-      patchExec(messageId, (cur) =>
-        cur.plan
-          ? { debateRounds: upsertDebateRound(cur.debateRounds, round) }
-          : null,
-      ),
-
-    recordEvidenceLedgerDelta: (delta, messageId) =>
-      patchExec(messageId, (cur) =>
-        cur.plan && delta.length
-          ? {
-              evidenceLedger: mergeEvidenceLedger(cur.evidenceLedger, delta),
-            }
-          : null,
-      ),
-
-    /** Sticky-OR the场级质询开关（来自 debate_round_started.cross_exam_enabled）。 */
-    recordCrossExamEnabled: (enabled, messageId) =>
-      patchExec(messageId, (cur) =>
-        cur.plan && enabled && !cur.crossExamEnabled
-          ? { crossExamEnabled: true }
-          : null,
-      ),
-
-    /** Sticky 首个非空主持人开场白（来自 debate_round_started.opening）；后续空串不覆盖。 */
-    recordDebateOpening: (opening, messageId) =>
-      patchExec(messageId, (cur) => {
-        const trimmed = opening.trim();
-        if (!cur.plan || !trimmed || cur.debateOpening) return null;
-        return { debateOpening: trimmed };
-      }),
 
     setWorkerToolPhase: (payload, messageId) => {
       if (!payload.run_id) return;
@@ -707,11 +587,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
       set((state) => {
         let plan: ExecutionPlan | null = null;
         const frames: RunFrame[] = [];
-        let debate: DebateResultPayload | null = null;
-        let debateRounds: DebateNarrativeRound[] = [];
-        let crossExamEnabled = false;
-        let debateOpening: string | null = null;
-        let evidenceLedger: EvidenceLedgerEntry[] = [];
         let deliveryStatus: DeliveryStatusPayload | null = null;
         /** journal 内 `execution_completed.status`（若有）→ 覆盖 finishReason 投影。 */
         let fromExecutionCompleted: ExecutionStatus | null = null;
@@ -724,12 +599,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
             plan = plan
               ? mergePlanInto(plan, next)
               : ensureDelegateBatchStamps(next);
-          } else if (event.type === "debate_result") {
-            // 回合级单事件（非 frame）：直接捕获，回放与直播经同一 slot 渲染辩论视图。
-            debate = event.payload as DebateResultPayload;
-            if (Array.isArray(debate.evidence_ledger)) {
-              evidenceLedger = debate.evidence_ledger;
-            }
           } else if (event.type === "user_interjection") {
             const leaf = userInterjectionFromPayload(event.payload);
             if (!leaf) continue;
@@ -742,40 +611,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
               userInterjections.push(leaf);
             } else {
               userInterjections[idx] = leaf;
-            }
-          } else if (event.type === "debate_round_started") {
-            // P2 DURABLE：刷新后从 journal 重建辩论进行态（与 live recordDebateRound 同 fold）。
-            const p = event.payload as DebateRoundStartedPayload;
-            if (p.cross_exam_enabled === true) crossExamEnabled = true;
-            const rawOpening = (p.opening ?? "").trim();
-            if (rawOpening && !debateOpening) debateOpening = rawOpening;
-            debateRounds = upsertDebateRound(debateRounds, {
-              round_no: p.round_no,
-              focus: p.focus,
-              summary: "",
-              verdict: null,
-              sides: [],
-              clashes: [],
-              cross_exam: [],
-              witness_exam: [],
-            });
-          } else if (event.type === "debate_round") {
-            const p = event.payload as DebateRoundPayload;
-            debateRounds = upsertDebateRound(debateRounds, {
-              round_no: p.round_no,
-              focus: p.focus,
-              summary: p.summary,
-              verdict: p.verdict,
-              sides: p.sides,
-              clashes: p.clashes,
-              cross_exam: p.cross_exam ?? [],
-              witness_exam: p.witness_exam ?? [],
-            });
-            if (p.evidence_ledger_delta?.length) {
-              evidenceLedger = mergeEvidenceLedger(
-                evidenceLedger,
-                p.evidence_ledger_delta,
-              );
             }
           } else if (event.type === "delivery_status") {
             // DURABLE：同 execution_id 保最新（后写覆盖）；刷新后交付卡可读。
@@ -840,10 +675,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
           plan,
           frames,
           status: "running",
-          debate,
-          debateRounds,
-          crossExamEnabled,
-          debateOpening,
         };
         // Only hold running+detached when healing a live background drive.
         // Finished-turn reload (no detached stamp) still follows finishReason /
@@ -861,11 +692,6 @@ export const useExecutionStore = create<ExecutionState>((set, get) => {
               frames,
               playhead: null,
               status: graphStatus,
-              debate,
-              debateRounds,
-              crossExamEnabled,
-              debateOpening,
-              evidenceLedger,
               workerToolPhases: {},
               runProcesses: hasUnsettledRuns({
                 ...provisional,

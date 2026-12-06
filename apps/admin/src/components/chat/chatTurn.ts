@@ -68,7 +68,6 @@ export type NormalizedProjected = {
   runs: NormalizedRun[];
   progress: { completed: number; total: number };
   interactions: NormalizedInteraction[];
-  debate: { form: string; motion: string } | null;
   deliveryStatus: { state: string } | null;
   error: { code: string; message: string } | null;
   turnWarning: string | null;
@@ -88,7 +87,6 @@ export type ResolvedChatTurn = {
   runs: NormalizedRun[];
   progress: { completed: number; total: number };
   interactions: NormalizedInteraction[];
-  debate: { form: string; motion: string } | null;
   deliveryStatus: { state: string } | null;
 };
 
@@ -215,7 +213,6 @@ export function normalizeProjected(raw: unknown): NormalizedProjected | null {
       : runs.filter((r) => r.status === "completed").length;
   const total =
     typeof progressRaw?.total === "number" ? progressRaw.total : runs.length;
-  const debate = asRecord(o.debate);
   const delivery = asRecord(o.deliveryStatus);
   const err = asRecord(o.error);
   return {
@@ -235,12 +232,6 @@ export function normalizeProjected(raw: unknown): NormalizedProjected | null {
           .map(normalizeInteraction)
           .filter((i): i is NormalizedInteraction => i !== null)
       : [],
-    debate: debate
-      ? {
-          form: asString(debate.form) ?? "",
-          motion: asString(debate.motion) ?? "",
-        }
-      : null,
     deliveryStatus: delivery
       ? { state: asString(delivery.state) ?? "" }
       : null,
@@ -294,7 +285,6 @@ export function resolveChatTurn(input: ChatTurnInput): ResolvedChatTurn {
     runs: projected?.runs ?? [],
     progress: projected?.progress ?? { completed: 0, total: 0 },
     interactions: projected?.interactions ?? [],
-    debate: projected?.debate ?? null,
     deliveryStatus: projected?.deliveryStatus ?? null,
   };
 }

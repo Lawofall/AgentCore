@@ -61,7 +61,6 @@ const TOOL_LABEL: Record<string, string> = {
   code_diagnostics: "Check types",
   delegate: "Delegate",
   replan: "Replan",
-  debate: "Debate",
   ask_user: "Ask you",
   consult_skill: "Consult skill",
   consult_memory: "Consult memory",

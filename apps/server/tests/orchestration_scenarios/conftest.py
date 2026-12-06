@@ -135,10 +135,10 @@ def patch_orchestration_seams(monkeypatch, provider: RoleScriptedProvider) -> No
     real_assemble = pipeline._assemble_ceo_toolset
 
     def _assemble_keeping_delegate(**kwargs):
-        delegate, debate, chat_tools = real_assemble(**kwargs)
+        delegate, chat_tools = real_assemble(**kwargs)
         assert isinstance(delegate, DelegateTool)
         assert chat_tools.get("delegate") is delegate
-        return delegate, debate, chat_tools
+        return delegate, chat_tools
 
     monkeypatch.setattr(
         "agentcore.runtime.pipeline.run._assemble_ceo_toolset",

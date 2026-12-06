@@ -1332,40 +1332,6 @@ class HandlerMixin:
         )
         await self._reply(request_id, {"ok": True, **_intervene_ack_fields(ack)})
 
-    async def _on_debate_steer(self, request_id: Any, params: dict[str, Any]) -> None:
-        from agentcore.runtime.debate.steer_queue import enqueue_steer, peek_steer_count
-
-        execution_id = str(params.get("executionId") or "").strip()
-        conversation_id = str(params.get("conversationId") or "").strip()
-        decision = str(params.get("decision") or "continue").strip()
-        focus = str(params.get("focus") or "").strip()
-        ask = str(params.get("ask") or "").strip()
-        ask_target = str(params.get("askTarget") or "").strip()
-        if not execution_id or not conversation_id or decision not in ("continue", "conclude"):
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.INVALID_PARAMS,
-                    "debateSteer requires executionId, conversationId, decision∈continue|conclude",
-                )
-            )
-            return
-        # ok=False = 掌舵窗口已关（辩论没在跑 / 已过末轮边界）：没有边界来捞它，如实拒收。
-        accepted = (
-            enqueue_steer(
-                execution_id=execution_id,
-                conversation_id=conversation_id,
-                decision=decision,  # type: ignore[arg-type]
-                focus=focus,
-                ask=ask,
-                ask_target=ask_target,
-            )
-            is not None
-        )
-        await self._reply(
-            request_id, {"ok": accepted, "queued": peek_steer_count(execution_id)}
-        )
-
     async def _on_list_browser_sessions(self, request_id: Any, params: dict[str, Any]) -> None:
         """Local hydrate: list live BrowserSessions from this process's Registry.
 

@@ -17,7 +17,6 @@ import { useGraphStore } from "@/stores/graph";
 import type { EndpointKind } from "@/stores/sidePanel";
 import { Background, type Edge, type Node, ReactFlow } from "@xyflow/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DebateStageBands } from "./DebateStageBands";
 import { GraphActionBar } from "./GraphActionBar";
 import { GraphContextMenu } from "./GraphContextMenu";
 import { GraphLayoutError } from "./GraphLayoutError";
@@ -490,7 +489,6 @@ export const GraphView = memo(function GraphView({
     return [...docEdges, ...injectGapEdges];
   }, [docEdges, injectGapEdges]);
   const laneBands = projected?.lanes ?? [];
-  const debateBands = projected?.debateStages ?? [];
 
   const interactionProps = !interactive
     ? {
@@ -551,7 +549,6 @@ export const GraphView = memo(function GraphView({
                             >
                               <Background gap={20} size={1} />
                               <WaveLanes waves={laneBands} />
-                              <DebateStageBands bands={debateBands} />
                             </ReactFlow>
                             {!layoutReady && (
                               <div

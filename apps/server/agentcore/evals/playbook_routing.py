@@ -59,7 +59,7 @@ _COLLOQUIAL_BAN = frozenset(
 
 _INTENSITIES = frozenset({"lean", "full", "solo", "standard"})
 _NONE_PLAYBOOK = frozenset({"", "none"})
-_ACTIONS = frozenset({"ASK", "DELEGATE", "DEBATE", "DIRECT"})
+_ACTIONS = frozenset({"ASK", "DELEGATE", "DIRECT"})
 _HISTORY_ROLES = frozenset({"user", "assistant"})
 
 _STRONG_PLAYBOOK = re.compile(
@@ -96,7 +96,7 @@ class RoutingScenario:
     workspace: str  # empty | codebase
     code_execute: bool = False
     browser: bool = False
-    expect_action: str = ""  # ASK|DELEGATE|DEBATE|DIRECT，可用 | 表示可接受集合
+    expect_action: str = ""  # ASK|DELEGATE|DIRECT，可用 | 表示可接受集合
     expect_max_workers: int | None = None
     expect_min_workers: int | None = None
     expect_max_recon_rounds: int | None = None

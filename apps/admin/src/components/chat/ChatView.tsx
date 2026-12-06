@@ -90,14 +90,7 @@ export function ChatView({
           <p className="text-muted-foreground text-sm italic">（无正文）</p>
         ) : null}
         <SourceCards citations={turn.citations} />
-        {turn.debate && (
-          <p className="text-sm text-muted-foreground">
-            辩论
-            {turn.debate.form ? ` · ${turn.debate.form}` : ""}
-            {turn.debate.motion ? ` · ${turn.debate.motion}` : ""}
-          </p>
-        )}
-        {turn.deliveryStatus?.state && (
+          {turn.deliveryStatus?.state && (
           <p className="text-xs text-muted-foreground">
             交付 {turn.deliveryStatus.state}
           </p>

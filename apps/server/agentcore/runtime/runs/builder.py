@@ -42,7 +42,6 @@ from agentcore.runtime.runs.types import (
 # Debate/review opposition markers (前端UX设计.md §四): a display-only side tag the
 # frontend pairs into a side-by-side comparison; anything else is dropped (lenient)
 # so a stray value never leaks onto the graph.
-_VALID_STANCES = frozenset({"pro", "con"})
 # DAG 节点可显式声明 timeout_ms；缺省不填 → ``policy.timeout_s`` 保持 None（无默认墙钟）。
 # Consumer-oriented phrasing only — bare 「上游」「前置」 false-fire on seed tasks
 # that *are* the upstream ("作为上游产出…"). Keep advisory; never a hard reject.
@@ -767,9 +766,6 @@ def _inline_spec(
     role = item["role"]
     thinking_raw = item.get("thinking")
     model_raw = item.get("model")
-    stance_raw = item.get("stance")
-    group_raw = item.get("group")
-    round_raw = item.get("round")
     return RunSpec(
         run_id=run_id,
         agent_id=run_id,
@@ -778,39 +774,12 @@ def _inline_spec(
         task=item["task"],
         role=role,
         system_prompt_supplement=item.get("system_prompt_supplement") or None,
-        research_then_draft=bool(item.get("research_then_draft")),
-        evidence_ledger_check=bool(item.get("evidence_ledger_check")),
-        side_key=(
-            item["side_key"].strip()
-            if isinstance(item.get("side_key"), str)
-            else ""
-        ),
-        draft_brief=(
-            item["draft_brief"].strip()
-            if isinstance(item.get("draft_brief"), str)
-            else ""
-        ),
-        draft_system=(
-            item["draft_system"].strip()
-            if isinstance(item.get("draft_system"), str)
-            else ""
-        ),
         tools=_tools(item.get("tools"), valid_tools),
         # Explicit model override：路由键字符串（真·多模型辩手 / per-worker 目录身份编码后）。
         # 普通 worker 省略 → 空 = 跟组合 Worker 槽；执行器覆写 profile 并经路由器分发。
         model=model_raw.strip() if isinstance(model_raw, str) else "",
         thinking=thinking_raw if isinstance(thinking_raw, bool) else None,
         deliverable=_parse_deliverable(item),
-        # 辩论/审查 呈现标记（display-only）：宽松解析，非法 stance 丢弃、group 取整后
-        # 字符串、round 仅收正整数（bool 不算，否则 0）。执行器从不读它们，仅透传给
-        # run_plan 供前端识别辩论 → 并排渲染 / 按轮次分层。
-        stance=stance_raw if stance_raw in _VALID_STANCES else "",
-        group=group_raw.strip() if isinstance(group_raw, str) else "",
-        round=(
-            round_raw
-            if isinstance(round_raw, int) and not isinstance(round_raw, bool) and round_raw > 0
-            else 0
-        ),
         depends_on=depends_on or [],
         parent_run_id=parent_run_id,
         depth=depth,
@@ -820,7 +789,7 @@ def _inline_spec(
         context_inject_files=_str_list(item.get("context_inject_files")),
         require_upstream=bool(item.get("require_upstream")),
         # 检索额度由 apply_retrieval_budgets 填统一默认；CEO/task 不可配置。
-        # 辩手有约定文档等内部窄例外在 build 后补写 RunSpec.retrieval_budget。
+        # 检索额度可在 build 后补写 RunSpec.retrieval_budget。
         retrieval_budget=None,
         search_policy=_parse_search_policy(item.get("search_policy")),
         verify_policy=_parse_verify_policy(item.get("verify_policy")),

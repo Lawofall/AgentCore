@@ -1,5 +1,5 @@
 /** Built-in tools that rely on LLM tool-calling (开放主流AI模型接入 §4.5). */
-export const TOOL_CALLING_TOOL_NAMES = new Set(["delegate", "debate"]);
+export const TOOL_CALLING_TOOL_NAMES = new Set(["delegate"]);
 
 /**
  * Soft hint when probe reported `supports_tools === false`.

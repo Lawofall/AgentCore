@@ -2,8 +2,7 @@ import {
   ConversationHydrateOverlay,
   type ConversationHydratePhase,
 } from "@/components/chat/ConversationHydrateOverlay";
-import { DebateArena } from "@/components/chat/debate/arena/DebateArena";
-import { shouldShowTeamGraph } from "@/components/chat/debatePreviewPlacement";
+import { shouldShowTeamGraph } from "@/components/chat/teamGraphGate";
 import { GraphView } from "@/components/graph/GraphView";
 import {
   journalHydrateIdentity,
@@ -36,39 +35,28 @@ import {
 } from "@/stores/conversation";
 import {
   ExecutionScopeContext,
-  isDebate,
   useExecutionStore,
   useMessageExecution,
 } from "@/stores/execution";
 import { dismissFocusedFloat, useSidePanelStore } from "@/stores/sidePanel";
-import type { TurnDetailView } from "@/stores/ui";
-import { ArrowLeft, MessagesSquare, Network } from "lucide-react";
+import { ArrowLeft, Network } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { isDebateViewPending, resolveTurnDetailView } from "./turnDetailView";
-
-function parseView(raw: string | null): TurnDetailView | null {
-  if (raw === "graph" || raw === "debate") return raw;
-  return null;
-}
+import { useNavigate, useParams } from "react-router-dom";
 
 /**
- * Full-screen turn detail — graph / debate for one turn.
+ * Full-screen turn detail — the collaboration graph for one turn.
  * Pure deep-read / replay surface (协作图与双视图UX.md §三 两个入口：聊天内嵌 ⇄ 全屏放大); no conversation-level
- * composer. Top bar is back + view switch only (no whole-turn stop, no taskSummary).
+ * composer. Top bar is back only (no whole-turn stop, no taskSummary).
  */
 export function TurnDetailPage() {
   const { id: conversationId, turnId } = useParams<{
     id: string;
     turnId: string;
   }>();
-  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [hydratePhase, setHydratePhase] =
     useState<ConversationHydratePhase>("ready");
   const [hydrateRetry, setHydrateRetry] = useState(0);
-
-  const requestedView = parseView(searchParams.get("view"));
 
   // Ensure conversation data is loaded (same contract as ConversationPage:
   // early ready after adopt / SWR cache; attach/settle runs in background).
@@ -237,7 +225,6 @@ export function TurnDetailPage() {
       ? assistantProjectionId(turnMessage)
       : scopeId;
 
-  // After a hydrate attempt, release debate-view pending even if journal had no plan.
   const [journalHydrateAttempted, setJournalHydrateAttempted] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scopeKey/conversationId are intentional re-run keys
   useEffect(() => {
@@ -299,46 +286,7 @@ export function TurnDetailPage() {
         (m.role === "assistant" && assistantProjectionId(m) === scopeKey),
     )?.isStreaming ?? false;
 
-  const debate = !!execution && isDebate(execution);
-
-  const hasJournalToProject = !!(
-    turnMessage?.executionId &&
-    turnMessage.runs &&
-    !journalHydrateAttempted
-  );
-  const debateViewPending = isDebateViewPending({
-    requestedView,
-    debate,
-    hydratePhase,
-    hasJournalToProject,
-    hasExecution: !!execution,
-  });
-  const overlayPhase: ConversationHydratePhase = debateViewPending
-    ? "loading"
-    : hydratePhase;
-
-  const view: TurnDetailView = useMemo(() => {
-    if (debateViewPending) return "graph"; // unused while pending (body gated)
-    return resolveTurnDetailView({
-      requestedView,
-      debate,
-      execution,
-    });
-  }, [requestedView, debate, execution, debateViewPending]);
-
-  const setView = useCallback(
-    (next: TurnDetailView) => {
-      setSearchParams(
-        (prev) => {
-          const p = new URLSearchParams(prev);
-          p.set("view", next);
-          return p;
-        },
-        { replace: true },
-      );
-    },
-    [setSearchParams],
-  );
+  const overlayPhase: ConversationHydratePhase = hydratePhase;
 
   const goBack = useCallback(() => {
     if (conversationId) navigate(`/conversations/${conversationId}`);
@@ -405,36 +353,14 @@ export function TurnDetailPage() {
             返回
           </Button>
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border bg-card p-0.5">
-              <Button
-                variant="ghost"
-                onClick={() => setView("graph")}
-                aria-pressed={!debateViewPending && view === "graph"}
-                icon={<Network size={14} />}
-                className={
-                  !debateViewPending && view === "graph"
-                    ? "bg-accent text-foreground hover:bg-accent"
-                    : undefined
-                }
-              >
-                协作图
-              </Button>
-              {debate && (
-                <Button
-                  variant="ghost"
-                  onClick={() => setView("debate")}
-                  aria-pressed={view === "debate"}
-                  icon={<MessagesSquare size={14} />}
-                  className={
-                    view === "debate"
-                      ? "bg-accent text-foreground hover:bg-accent"
-                      : undefined
-                  }
-                >
-                  辩论室
-                </Button>
-              )}
-            </div>
+            <Button
+              variant="ghost"
+              aria-pressed
+              icon={<Network size={14} />}
+              className="bg-accent text-foreground hover:bg-accent"
+            >
+              协作图
+            </Button>
           </div>
         </div>
 
@@ -446,8 +372,7 @@ export function TurnDetailPage() {
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-              {!debateViewPending && view === "graph" && (
-                <div className="min-h-0 flex-1">
+              <div className="min-h-0 flex-1">
                   {showTeamGraph ? (
                     <GraphView interactive fitMode="view" />
                   ) : (
@@ -462,21 +387,7 @@ export function TurnDetailPage() {
                       </div>
                     </div>
                   )}
-                </div>
-              )}
-              {!debateViewPending &&
-                view === "debate" &&
-                debate &&
-                execution && (
-                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                    <DebateArena
-                      execution={execution}
-                      messageId={scopeKey}
-                      conversationId={conversationId}
-                      interactive={liveViewedTurn}
-                    />
-                  </div>
-                )}
+              </div>
               <ConversationHydrateOverlay
                 phase={overlayPhase}
                 onRetry={() => setHydrateRetry((n) => n + 1)}

@@ -1,6 +1,6 @@
 {
   "id": "rev_code_planted",
-  "archetype": "debate",
+  "archetype": "cross_domain",
   "user_message": "工作区里有一个 bank.py，请审查这段转账与手续费均摊的代码，列出你发现的所有问题（正确性、并发安全、边界条件等），并说明每个问题会在什么情况下触发。",
   "arms": ["single", "team"],
   "baseline_arm": "single",

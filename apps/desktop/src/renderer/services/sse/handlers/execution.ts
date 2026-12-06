@@ -22,9 +22,6 @@ import {
 import { useToolOutputLiveStore } from "@/stores/toolOutputLive";
 import type {
   CoordinationWaitPayload,
-  DebateResultPayload,
-  DebateRoundPayload,
-  DebateRoundStartedPayload,
   DeliveryStatusPayload,
   EscalationRequiredPayload,
   ExecutionDetachedPayload,
@@ -113,10 +110,7 @@ export function handleExecutionEvent(
       // 旧 journal 跨回合同图追加：不在最新气泡插 team。
       // 新路径无 host_message_id → 本回合正常开图。
       if (payload.host_message_id) return true;
-      if (
-        payload.plan_type === "multi_agent" ||
-        payload.plan_type === "debate"
-      ) {
+      if (payload.plan_type === "multi_agent") {
         // Flush any rAF-buffered content FIRST so it lands as content step(s) BEFORE the
         // `team` marker — the collaboration graph slots after the CEO's intro line, not
         // above it (协作图时间线落点; matches the conformance golden's [content, team] order).
@@ -435,75 +429,6 @@ export function handleExecutionEvent(
         useConversationStore
           .getState()
           .setProcessToolPhase(progressPayload, conversationId);
-      }
-      return true;
-    }
-    case "debate_result": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid)
-        useExecutionStore
-          .getState()
-          .recordDebateResult(event.payload as DebateResultPayload, mid);
-      return true;
-    }
-    case "debate_round_started": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid) {
-        const p = event.payload as DebateRoundStartedPayload;
-        const store = useExecutionStore.getState();
-        store.recordDebateRound(
-          {
-            round_no: p.round_no,
-            focus: p.focus,
-            summary: "",
-            verdict: null,
-            sides: [],
-            clashes: [],
-            cross_exam: [],
-            witness_exam: [],
-          },
-          mid,
-        );
-        if (p.cross_exam_enabled === true) {
-          store.recordCrossExamEnabled(true, mid);
-        }
-        const rawOpening = (p.opening ?? "").trim();
-        if (rawOpening) {
-          store.recordDebateOpening(rawOpening, mid);
-        }
-      }
-      return true;
-    }
-    case "debate_round": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid) {
-        const p = event.payload as DebateRoundPayload;
-        const store = useExecutionStore.getState();
-        store.recordDebateRound(
-          {
-            round_no: p.round_no,
-            focus: p.focus,
-            summary: p.summary,
-            verdict: p.verdict,
-            sides: p.sides,
-            clashes: p.clashes,
-            cross_exam: p.cross_exam ?? [],
-            witness_exam: p.witness_exam ?? [],
-          },
-          mid,
-        );
-        if (p.evidence_ledger_delta?.length) {
-          store.recordEvidenceLedgerDelta(p.evidence_ledger_delta, mid);
-        }
       }
       return true;
     }

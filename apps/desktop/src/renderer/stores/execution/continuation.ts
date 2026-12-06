@@ -1,26 +1,20 @@
-import { isDebateTaggedRun } from "./debate";
 import type { Execution, RunNode } from "./types";
 
 /**
- * 同人续写（非辩论）在协作图上折进现场根座位，不另开节点。
- * 辩论续轮 / 质询仍走各自的列与 beat 折叠。
+ * 同人续写在协作图上折进现场根座位，不另开节点。
  */
 export function isSeatFoldedContinuation(r: {
   continuesRunId?: string | null;
-  stance?: string | null;
-  group?: string | null;
 }): boolean {
-  return r.continuesRunId != null && !isDebateTaggedRun(r);
+  return r.continuesRunId != null;
 }
 
-/** 座位脸跟链尾：热修 / 再派后看最新一截的状态。辩论续写返回自身。 */
+/** 座位脸跟链尾：热修 / 再派后看最新一截的状态。 */
 export function seatFaceRun<
   T extends {
     id: string;
     continuesRunId?: string | null;
     continuationIndex?: number;
-    stance?: string | null;
-    group?: string | null;
   },
 >(run: T, all: readonly T[]): T {
   if (isSeatFoldedContinuation(run)) return run;
@@ -31,8 +25,7 @@ export function seatFaceRun<
 }
 
 /**
- * 非辩论同人接续链。点座位根或任一续写 run 都返回整链；辩论链返回 null
- *（那边仍走轮次横轨）。
+ * 同人接续链。点座位根或任一续写 run 都返回整链。
  */
 export function hotfixSeatChain(
   execution: Execution,
@@ -42,7 +35,6 @@ export function hotfixSeatChain(
     c.versions.some((v) => v.run.id === runId),
   );
   if (!chain) return null;
-  if (chain.versions.some((v) => isDebateTaggedRun(v.run))) return null;
   return chain;
 }
 

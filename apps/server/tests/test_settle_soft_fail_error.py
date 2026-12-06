@@ -55,7 +55,6 @@ async def test_settle_soft_fail_persists_error_on_result_and_journal():
         user_continuation_count=0,
         dispose_open_supervised=AsyncMock(),
     )
-    debate = SimpleNamespace(usage={}, run_ledger=[], citations=[])
     profile = SimpleNamespace(max_rounds=20)
     audit = SimpleNamespace(drops=0, flush=AsyncMock())
     journal_writer = SimpleNamespace(flush=AsyncMock())
@@ -65,7 +64,6 @@ async def test_settle_soft_fail_persists_error_on_result_and_journal():
         captain_run_id="cap",
         captain_state=captain_state,
         delegate_tool=delegate,
-        debate_tool=debate,
         profile=profile,
         citations=[],
         sink=sink,
@@ -115,7 +113,6 @@ async def test_finish_resume_soft_fail_stamps_last_turn_error():
             user_continuation_count=0,
             dispose_open_supervised=AsyncMock(),
         ),
-        debate_tool=SimpleNamespace(usage={}, run_ledger=[], citations=[]),
         profile=make_profile_params(max_rounds=20),
         citations=[],
         sink=sink,
@@ -368,7 +365,6 @@ async def test_settle_salvages_delegate_reply_as_partial():
             user_continuation_count=0,
             dispose_open_supervised=AsyncMock(),
         ),
-        debate_tool=SimpleNamespace(usage={}, run_ledger=[], citations=[]),
         profile=SimpleNamespace(max_rounds=20),
         citations=[],
         sink=sink,
@@ -439,7 +435,6 @@ async def test_settle_refuses_ceo_audience_coordination_echo_on_degraded_rate_li
             user_continuation_count=0,
             dispose_open_supervised=AsyncMock(),
         ),
-        debate_tool=SimpleNamespace(usage={}, run_ledger=[], citations=[]),
         profile=SimpleNamespace(max_rounds=20),
         citations=[],
         sink=sink,
@@ -500,7 +495,6 @@ async def test_settle_stamps_turn_wall_on_result_and_message_end():
                 user_continuation_count=0,
                 dispose_open_supervised=AsyncMock(),
             ),
-            debate_tool=SimpleNamespace(usage={}, run_ledger=[], citations=[]),
             profile=SimpleNamespace(max_rounds=20),
             citations=[],
             sink=sink,

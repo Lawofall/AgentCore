@@ -21,12 +21,6 @@ def run_payload(node) -> dict[str, Any]:
         "depends_on": node.depends_on,
         "parent_run_id": node.parent_run_id,
     }
-    if node.stance:
-        payload["stance"] = node.stance
-    if node.group:
-        payload["group"] = node.group
-    if node.round:
-        payload["round"] = node.round
     if node.replaces_run_id:
         payload["replaces_run_id"] = node.replaces_run_id
     return payload

@@ -93,27 +93,17 @@ def _act_from_plan(p: dict[str, Any]) -> dict[str, Any]:
     """
     raw = p.get("act")
     if isinstance(raw, dict) and raw.get("act_id"):
-        kind = raw.get("kind") or "multi_agent"
-        if kind not in ("multi_agent", "debate"):
-            kind = "multi_agent"
-        auth = raw.get("authorized_by")
-        if auth != "auto":
-            auth = None
         return {
             "actId": str(raw["act_id"]),
-            "kind": kind,
+            "kind": "multi_agent",
             "title": raw.get("title"),
             "anchorRunId": raw.get("anchor_run_id"),
-            "authorizedBy": auth,
         }
-    plan_type = p.get("plan_type") or "multi_agent"
-    kind = plan_type if plan_type in ("multi_agent", "debate") else "multi_agent"
     return {
         "actId": "act-1",
-        "kind": kind,
+        "kind": "multi_agent",
         "title": None,
         "anchorRunId": None,
-        "authorizedBy": None,
     }
 
 
@@ -146,9 +136,6 @@ def _run_from_plan(s: dict[str, Any], *, act_id: str) -> dict[str, Any]:
         "model": None,
         "usage": None,
         "cost": None,
-        "stance": s.get("stance"),
-        "group": s.get("group"),
-        "round": s.get("round") or 0,
         "continuesRunId": None,
         # 「计划已调整」轻痕迹 (设计 §7.2): set by the plan_revised fact to "bind"/"steer" when
         # the CEO autonomously re-bound / re-steered this node mid-flight; None otherwise.
@@ -193,17 +180,6 @@ def project_turn(events: list[dict[str, Any]]) -> dict[str, Any]:
     turn_error: dict[str, str] | None = None
     # 跨回合流 vs 同回合 resume：仅 message_id 变化时清空气泡正文（见 message_start）。
     last_message_id: str | None = None
-    # 辩论编排收场产物（debate_result）：整段 payload verbatim 折入，与 run_plan 的辩手
-    # 节点互补（图承载执行/发言全文，本字段承载决策简报 + 交锋叙事线）。None=本回合无辩论。
-    debate: dict[str, Any] | None = None
-    # 本场是否开启质询（debate_round_started.cross_exam_enabled）：首轮开场即达；缺字段→False。
-    cross_exam_enabled = False
-    # 主持人开场白（debate_round_started.opening）：仅首轮携带；sticky 取第一个非空，不被后续覆盖。
-    # 收场 debate.opening 仍是权威。缺字段 / 老 journal → None。
-    debate_opening: str | None = None
-    # 辩论逐轮叙事（debate_round_started / debate_round）：进行中实时叠加，折叠累积按 round_no
-    # 升序。P2 DURABLE——落 journal，刷新后 hydrate/fold 重建；收场后全量叙事线亦在 debate。
-    debate_rounds: list[dict[str, Any]] = []
     # 交付状态（delivery_status，能力闸门与交付诚实性）：同 execution_id 保最新。DURABLE。
     delivery_status: dict[str, Any] | None = None
     # 预检警告（turn_warning）：P2 DURABLE。
@@ -224,17 +200,6 @@ def project_turn(events: list[dict[str, Any]]) -> dict[str, Any]:
         """Whether a positional marker (team / checkpoint / ask / plan_review) for
         ``value`` is already in the timeline (multi-batch / replay dedup)."""
         return any(s.get("kind") == kind and s.get(key) == value for s in process)
-
-    def upsert_round(entry: dict[str, Any]) -> None:
-        """Fold one 逐轮叙事 update by ``round_no`` (a later debate_round overwrites the
-        focus-only round_started entry — it carries focus too), kept ascending. Mirrors
-        the TS folds' ``upsertDebateRound`` (conformance pins them equal)."""
-        for i, r in enumerate(debate_rounds):
-            if r["round_no"] == entry["round_no"]:
-                debate_rounds[i] = entry
-                return
-        debate_rounds.append(entry)
-        debate_rounds.sort(key=lambda r: r["round_no"])
 
     for ev in events:
         etype = ev.get("type") or ""
@@ -465,10 +430,6 @@ def project_turn(events: list[dict[str, Any]]) -> dict[str, Any]:
                         "parentRunId": parent,
                         "kind": kind,
                         "continuesRunId": continues,
-                        # 乙 wire 携 round/stance：debate 续写从 wire 读身份与轮次。
-                        "stance": p.get("stance"),
-                        "group": p.get("group"),
-                        "round": p.get("round") or 0,
                     }
                     runs.append(run)
             if run is not None:
@@ -761,50 +722,6 @@ def project_turn(events: list[dict[str, Any]]) -> dict[str, Any]:
                     if "via_user" in p:
                         esc["via_user"] = bool(p.get("via_user"))
 
-        elif etype == "debate_result":
-            # 一场辩论收场：整段结构化产物（form/motion/rounds/brief/sides/各方 run_id）
-            # verbatim 存入，前端辩论视图据此取简报 + 叙事线，从执行图辩手节点取发言全文。
-            debate = p
-
-        elif etype == "debate_round_started":
-            # 一轮开场（发言前）：先给焦点，verdict=None 表示该轮进行中（仅定焦点未裁判，
-            # clashes 恒空——交锋边由裁判步产出；cross_exam 恒空——质询 beat 尚未开始）。
-            # 同事件权威声明本场是否开质询（缺字段→保持 False，向后兼容老 journal）。
-            # opening 仅首轮非空：sticky 取第一个非空，不被后续轮空串覆盖。
-            if p.get("cross_exam_enabled") is True:
-                cross_exam_enabled = True
-            raw_opening = (p.get("opening") or "").strip()
-            if raw_opening and not debate_opening:
-                debate_opening = raw_opening
-            upsert_round(
-                {
-                    "round_no": p.get("round_no", 0),
-                    "focus": p.get("focus", ""),
-                    "summary": "",
-                    "verdict": None,
-                    "sides": [],
-                    "clashes": [],
-                    "cross_exam": [],
-                    "witness_exam": [],
-                }
-            )
-
-        elif etype == "debate_round":
-            # 一轮收尾（裁判+小结后）：焦点/小结/裁判/各方→辩手 run_id 映射/L3 交锋边/质询问答
-            # + 证人答问（批 D1）。
-            upsert_round(
-                {
-                    "round_no": p.get("round_no", 0),
-                    "focus": p.get("focus", ""),
-                    "summary": p.get("summary", ""),
-                    "verdict": p.get("verdict"),
-                    "sides": list(p.get("sides") or []),
-                    "clashes": list(p.get("clashes") or []),
-                    "cross_exam": list(p.get("cross_exam") or []),
-                    "witness_exam": list(p.get("witness_exam") or []),
-                }
-            )
-
         elif etype in (
             "team_preview_required",
             "team_preview_resolved",
@@ -1009,10 +926,6 @@ def project_turn(events: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "interactions": interactions,
         "cost": cost,
-        "debate": debate,
-        "debateRounds": debate_rounds,
-        "crossExamEnabled": cross_exam_enabled,
-        "debateOpening": debate_opening,
         # 交付状态（delivery_status）：结构化交付对账（已交付/缺口/待操作），null 当无。
         "deliveryStatus": delivery_status,
         "turnWarning": turn_warning,

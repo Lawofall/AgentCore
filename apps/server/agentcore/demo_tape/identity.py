@@ -16,8 +16,8 @@ When to remint is a **consumer-dimension** policy (提案 §6 问题 6)：SINK (
 
 ``run_id`` / ``execution_id`` / ``tool_call_id`` intentionally stay AS RECORDED: every
 store scopes them per message (no cross-replay keying), and their strings carry
-structure (``debate_<exec>_r1_<side>``) that projection code parses — reminting them
-would break debate-beat folds for zero collision benefit.
+structure that projection code parses — reminting them would break beat folds for
+zero collision benefit.
 """
 
 from __future__ import annotations

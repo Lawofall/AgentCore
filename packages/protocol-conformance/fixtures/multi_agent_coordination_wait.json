@@ -231,9 +231,6 @@
           "currency": "CNY",
           "pricing_source": "curated"
         },
-        "stance": null,
-        "group": null,
-        "round": 0,
         "continuesRunId": null,
         "revised": null,
         "replacesRunId": null,
@@ -266,9 +263,6 @@
         "model": null,
         "usage": null,
         "cost": null,
-        "stance": null,
-        "group": null,
-        "round": 0,
         "continuesRunId": null,
         "revised": null,
         "replacesRunId": null,
@@ -284,8 +278,7 @@
         "actId": "act-1",
         "kind": "multi_agent",
         "title": null,
-        "anchorRunId": null,
-        "authorizedBy": null
+        "anchorRunId": null
       }
     ],
     "progress": {
@@ -294,10 +287,6 @@
     },
     "interactions": [],
     "cost": null,
-    "debate": null,
-    "debateRounds": [],
-    "crossExamEnabled": false,
-    "debateOpening": null,
     "deliveryStatus": null,
     "turnWarning": null,
     "autoFolder": null,

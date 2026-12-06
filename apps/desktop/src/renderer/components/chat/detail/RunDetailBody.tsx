@@ -1,6 +1,6 @@
 import { Markdown } from "@/components/chat/Markdown";
 import { ReceivedContextSection } from "@/components/chat/ReceivedContext";
-import { CollapsibleSpeech } from "@/components/chat/debate/CollapsibleSpeech";
+import { CollapsibleSpeech } from "@/components/chat/CollapsibleSpeech";
 import { RunDetailList } from "@/components/chat/detail/RunDetailList";
 import {
   absorbHandoffBriefContent,
@@ -27,12 +27,8 @@ import {
 import { useSidePanelStore } from "@/stores/sidePanel";
 import { turnDetailPath } from "@/stores/ui";
 import { isLiveRunStatus } from "@agentcore/protocol-fold-kit";
-import { MessagesSquare, Shield, Square } from "lucide-react";
+import { Shield, Square } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import {
-  isDebateModeratorRun,
-  isThinkingLivePlaceholder,
-} from "./debateModerator";
 import { receivedContextForList, selectRunTaskSection } from "./runTaskSection";
 import { ContinuationChainSection } from "./sections/RunContinuationChain";
 import { DebriefSection } from "./sections/RunDebrief";
@@ -86,6 +82,21 @@ function turnPresetSnapshot(
  * graph and the full-screen overlay. Chrome-free on purpose, so the drill-down
  * view is identical wherever it appears.
  */
+/** 是否渲染「思考中」空占位：声明 thinking=false 的 run 不占位；已有 reasoning 仍由调用方照常显示。 */
+function isThinkingLivePlaceholder(agent: {
+  thinking: boolean;
+  status: string;
+  outputChunks: readonly string[];
+  toolProgress: unknown;
+}): boolean {
+  if (!agent.thinking) return false;
+  return (
+    agent.status === "working" &&
+    agent.outputChunks.join("").length === 0 &&
+    !agent.toolProgress
+  );
+}
+
 export function RunDetailBody({
   messageId,
   runId,
@@ -152,8 +163,7 @@ export function RunDetailBody({
     conversationId != null && !isCaptainRun && isLiveRunStatus(run.status);
   const thinkingLive = isThinkingLivePlaceholder(agent);
 
-  const isModerator = isDebateModeratorRun(execution, origin.id);
-  const debateChain = seatChain
+  const versionChain = seatChain
     ? null
     : (continuationChains(execution).find((c) =>
         c.versions.some((v) => v.run.id === viewedRun.id),
@@ -168,12 +178,11 @@ export function RunDetailBody({
   const turnPresetLabel = rawTurnPreset;
 
   const process = run.process;
-  // 主持人 thinking 声明 false：working 且无 process 时不出空时间线；有 process 与其它 run 相同。
+  // thinking 声明 false 的 run：working 且无 process 时不出空时间线；有 process 照常。
   const showTimeline =
     process.length > 0 ||
     thinkingLive ||
-    (agent.toolProgress != null && agent.status === "working") ||
-    (agent.status === "working" && !isModerator);
+    (agent.toolProgress != null && agent.status === "working");
 
   const showDebrief =
     Boolean(run.debrief) && !processHasSuccessfulHandoff(process);
@@ -216,18 +225,6 @@ export function RunDetailBody({
           {turnPresetLabel}
         </Badge>
       )}
-      {isModerator && conversationId != null && (
-        <Button
-          variant="ghost"
-          className="h-auto shrink-0 px-0 py-0 text-xs text-primary hover:bg-transparent"
-          icon={<MessagesSquare size={12} />}
-          onClick={() => {
-            navigate(turnDetailPath(conversationId, messageId, "debate"));
-          }}
-        >
-          打开辩论室
-        </Button>
-      )}
       <ReceivedContextSection
         key={origin.id}
         blocks={contextBlocks}
@@ -265,9 +262,9 @@ export function RunDetailBody({
         </CollapsibleSpeech>
       </Section>
 
-      {debateChain && (
+      {versionChain && (
         <ContinuationChainSection
-          chain={debateChain}
+          chain={versionChain}
           currentRunId={viewedRun.id}
           agents={execution.agents}
           execution={execution}

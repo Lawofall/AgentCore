@@ -6,7 +6,6 @@ export * from "./types";
 export * from "./frames";
 export * from "./plan";
 export * from "./project";
-export * from "./debate";
 export * from "./continuation";
 export * from "./statusLabels";
 export * from "./userInterjection";

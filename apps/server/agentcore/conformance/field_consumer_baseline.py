@@ -29,14 +29,6 @@ FIELD_CONSUMER_BASELINE: tuple[FieldConsumerBaselineGroup, ...] = (
         leaves=frozenset({"audience"}),
     ),
     FieldConsumerBaselineGroup(
-        id="debate.witnesses_absent",
-        reason=(
-            "辩论结果证人席与缺席标记：witnesses 整段、lens_label、sides.absent "
-            "未进辩论卡渲染。brief.risk_severities 随比分退出产品面，界面不读。"
-        ),
-        leaves=frozenset({"witnesses", "lens_label", "absent", "risk_severities"}),
-    ),
-    FieldConsumerBaselineGroup(
         id="evidence_ledger.doc_kind",
         reason="回合台账 JSON 透传 doc_kind；徽章读 dossier_label 等，不读此叶。",
         leaves=frozenset({"doc_kind"}),
@@ -80,23 +72,6 @@ FIELD_CONSUMER_BASELINE: tuple[FieldConsumerBaselineGroup, ...] = (
             "唯一生产读点在已拆的手机 SPA。"
         ),
         leaves=frozenset({"gaps", "delivered_files"}),
-    ),
-    FieldConsumerBaselineGroup(
-        id="debate.moderator_provider_id",
-        reason=(
-            "辩论裁判选型：UI 读 moderator_model / moderator_origin / moderator_run_id；"
-            "BYOK provider_id 是机制字段，契约注明旧客户端忽略。"
-        ),
-        leaves=frozenset({"moderator_provider_id"}),
-    ),
-    FieldConsumerBaselineGroup(
-        id="run_debrief.motion_card",
-        reason=(
-            "handoff motion_card 已撤（开辩由用户点名，不靠交接卡催场）；"
-            "桌面简报只读 summary / key_points / assumptions / next_steps。"
-            "历史 debrief JSON 与 wire 仍可躺着 motion_card，契约字段保留。"
-        ),
-        leaves=frozenset({"motion_card", "fact_pointers"}),
     ),
     FieldConsumerBaselineGroup(
         id="ask_option.review_kind",

@@ -37,7 +37,6 @@ import {
   mergePlanInto,
   planFromRunPlan,
   projectExecution,
-  upsertDebateRound,
   userInterjectionFromPayload,
 } from "@/stores/execution";
 import {
@@ -52,10 +51,6 @@ import type {
   ContentDeltaPayload,
   ContentResetPayload,
   ContextBlockWire,
-  DebateNarrativeRound,
-  DebateResultPayload,
-  DebateRoundPayload,
-  DebateRoundStartedPayload,
   DeliveryStatusPayload,
   EvidenceLedgerPayload,
   MessageEndPayload,
@@ -134,10 +129,6 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
   let cost: CostBreakdown | null = null;
   // 跨回合流 vs 同回合 resume：仅 message_id 变化时清空气泡正文（见 message_start）。
   let lastMessageId: string | null = null;
-  let debate: DebateResultPayload | null = null;
-  let debateRounds: DebateNarrativeRound[] = [];
-  let crossExamEnabled = false;
-  let debateOpening: string | null = null;
   let deliveryStatus: DeliveryStatusPayload | null = null;
   /** journal 内最后一条 `execution_completed.status`（若有）→ 投影到 execution.status。 */
   let fromExecutionCompleted: ExecutionStatus | null = null;
@@ -317,44 +308,6 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
         if (frame) frames.push(frame);
         break;
       }
-      // 辩论收场产物（回合级单事件，非 frame）：verbatim 折入，与 oracle 一致。
-      case "debate_result": {
-        debate = ev.payload as DebateResultPayload;
-        break;
-      }
-      // 辩论逐轮增量（进行中实时叠加，非 frame）：折叠累积成 debateRounds，与 oracle / 手机
-      // fold 一致。round_started 先给焦点（verdict=null=进行中），round 补 summary/verdict/sides。
-      case "debate_round_started": {
-        const p = ev.payload as DebateRoundStartedPayload;
-        if (p.cross_exam_enabled === true) crossExamEnabled = true;
-        const rawOpening = (p.opening ?? "").trim();
-        if (rawOpening && !debateOpening) debateOpening = rawOpening;
-        debateRounds = upsertDebateRound(debateRounds, {
-          round_no: p.round_no,
-          focus: p.focus,
-          summary: "",
-          verdict: null,
-          sides: [],
-          clashes: [],
-          cross_exam: [],
-          witness_exam: [],
-        });
-        break;
-      }
-      case "debate_round": {
-        const p = ev.payload as DebateRoundPayload;
-        debateRounds = upsertDebateRound(debateRounds, {
-          round_no: p.round_no,
-          focus: p.focus,
-          summary: p.summary,
-          verdict: p.verdict,
-          sides: p.sides,
-          clashes: p.clashes,
-          cross_exam: p.cross_exam ?? [],
-          witness_exam: p.witness_exam ?? [],
-        });
-        break;
-      }
       case "approval_required":
       case "checkpoint_required": {
         maybeRecordInteractionFrame(ev.type, ev, frames);
@@ -514,15 +467,7 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
   const execStatus: ExecutionStatus =
     fromExecutionCompleted ?? (status === "running" ? "running" : status);
   const execution = plan
-    ? projectExecution(
-        plan,
-        frames,
-        execStatus,
-        debate,
-        debateRounds,
-        crossExamEnabled,
-        debateOpening,
-      )
+    ? projectExecution(plan, frames, execStatus)
     : null;
 
   // Conformance 裁判序 = plan 声明序（与 oracle / 手机 fold 一致）；continue_run 插回父
@@ -566,9 +511,6 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
     model: r.model,
     usage: r.usage,
     cost: r.cost,
-    stance: r.stance,
-    group: r.group,
-    round: r.round,
     continuesRunId: r.continuesRunId,
     revised: r.revised,
     replacesRunId: r.replacesRunId,
@@ -627,15 +569,10 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
       kind: a.kind,
       title: a.title,
       anchorRunId: a.anchorRunId,
-      authorizedBy: a.authorizedBy ?? null,
     })),
     progress: execution ? execution.progress : { completed: 0, total: 0 },
     interactions,
     cost,
-    debate,
-    debateRounds,
-    crossExamEnabled,
-    debateOpening,
     deliveryStatus,
     turnWarning,
     autoFolder,

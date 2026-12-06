@@ -19,67 +19,23 @@ class TapeChapter:
 def build_chapters(events: list[dict[str, Any]]) -> list[TapeChapter]:
     """Pre-generate chapters from structured tape events.
 
-    Rules (lv-molihua / debate tapes):
     - 开场检索 — index 0
-    - 第 N 轮·立论 — ``debate_round_started``
-    - 第 N 轮·质询 — first ``run_started`` with ``_cx_`` in ``run_id`` in that round
-    - 第 N 轮·打分 — ``debate_round`` (round verdict)
-    - 终审 — ``debate_result``
+    - 收尾 — last ``content_delta`` (the delivered answer)
     """
     chapters: list[TapeChapter] = [TapeChapter("opening", "开场检索", 0, 0)]
-    seen: set[str] = {"opening"}
-
-    current_round: int | None = None
-    cross_exam_marked: set[int] = set()
-
+    last_content: int | None = None
     for i, ev in enumerate(events):
-        et = event_type(ev)
-        payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
-        t_ms = int(ev.get("t_ms") or 0)
-
-        if et == "debate_round_started":
-            round_no = int(payload.get("round_no") or 0)
-            if round_no <= 0:
-                continue
-            current_round = round_no
-            cid = f"r{round_no}_argument"
-            if cid not in seen:
-                chapters.append(
-                    TapeChapter(cid, f"第{round_no}轮·立论", t_ms, i)
-                )
-                seen.add(cid)
-            continue
-
-        if et == "run_started" and current_round is not None:
-            run_id = str(payload.get("run_id") or "")
-            if "_cx_" in run_id and current_round not in cross_exam_marked:
-                cid = f"r{current_round}_cross"
-                if cid not in seen:
-                    chapters.append(
-                        TapeChapter(cid, f"第{current_round}轮·质询", t_ms, i)
-                    )
-                    seen.add(cid)
-                cross_exam_marked.add(current_round)
-            continue
-
-        if et == "debate_round":
-            round_no = int(payload.get("round_no") or current_round or 0)
-            if round_no <= 0:
-                continue
-            cid = f"r{round_no}_score"
-            if cid not in seen:
-                chapters.append(
-                    TapeChapter(cid, f"第{round_no}轮·打分", t_ms, i)
-                )
-                seen.add(cid)
-            continue
-
-        if et == "debate_result":
-            cid = "verdict"
-            if cid not in seen:
-                chapters.append(TapeChapter(cid, "终审", t_ms, i))
-                seen.add(cid)
-
+        if event_type(ev) == "content_delta":
+            last_content = i
+    if last_content is not None and last_content != 0:
+        chapters.append(
+            TapeChapter(
+                "finale",
+                "收尾",
+                int(events[last_content].get("t_ms") or 0),
+                last_content,
+            )
+        )
     chapters.sort(key=lambda c: (c.t_ms, c.event_index))
     return chapters
 

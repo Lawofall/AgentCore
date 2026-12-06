@@ -194,72 +194,6 @@ def test_single_agent_citations(projected):
     assert p["citations"][1]["tier"] == "media"
 
 
-def test_multi_agent_debate_tags(projected):
-    p = projected["multi_agent_debate"]
-    assert p["status"] == "completed"
-    # 进度含主持人节点 + 各方立论 + 质询续写（revision 合成为独立 run，与桌面 projectExecution
-    # 同口径）：1 主持人 + 2 辩手立论 + 2 质询作答 = 5/5
-    # （CEO 不进图，是主气泡）。新场不跑结辩。
-    assert p["progress"] == {"completed": 5, "total": 5}
-    mod = next(r for r in p["runs"] if r["id"] == "debate_mod1")
-    assert mod["status"] == "completed"
-    assert mod["role"] == "主持人"
-    pro = next(r for r in p["runs"] if r["id"] == "debate_mod1_r1_pro")
-    con = next(r for r in p["runs"] if r["id"] == "debate_mod1_r1_con")
-    # stance/group/round 从 plan 透传；辩手 parent = 主持人节点（CEO→主持人→辩手树）。
-    assert (pro["stance"], pro["group"], pro["round"]) == ("pro", "debate:debate", 1)
-    assert (con["stance"], con["group"], con["round"]) == ("con", "debate:debate", 1)
-    assert pro["parentRunId"] == "debate_mod1"
-
-
-def test_multi_agent_debate_products(projected):
-    """debate_result 折成 ProjectedTurn.debate：决策简报 + 交锋叙事线 verbatim，各方→辩手
-    run_id 映射回执行图（取发言全文）。"""
-    d = projected["multi_agent_debate"]["debate"]
-    assert d is not None
-    assert d["moderator_run_id"] == "debate_mod1"
-    assert d["form"] == "debate"
-    assert d["stop_reason"] == "converged"
-    assert d["narrative_first"] is False
-    # 决策简报（结论卡）。
-    assert d["brief"]["leaning"] == "倾向有条件采用"
-    assert d["brief"]["strongest_points"]["pro"] == "收益显著且可量化"
-    # 交锋叙事线（逐轮焦点 / 裁判 / 小结）+ 各方→辩手 run_id 映射。
-    rd = d["rounds"][0]
-    assert rd["round_no"] == 1
-    assert rd["verdict"]["converged"] is True
-    assert rd["sides"][0]["run_id"] == "debate_mod1_r1_pro"
-
-
-def test_multi_agent_debate_multibeat_channels(projected):
-    """多轮对抗 + 每轮质询：钉死 beat 列数与 run_context.channel（角标语义上游）。"""
-    p = projected["multi_agent_debate_multibeat"]
-    assert p["status"] == "completed"
-    # 1 主持人 + 2 首轮陈词 + 2×质询×2 轮 + 2 第2轮陈词 = 9
-    assert p["progress"] == {"completed": 9, "total": 9}
-    by_id = {r["id"]: r for r in p["runs"]}
-    mod = "debate_mb_mod1"
-
-    def _channels(run_id: str) -> list[str]:
-        return [b["channel"] for b in by_id[run_id]["receivedContext"]]
-
-    # 续写 beat：首块 task（真实指令）+ 环节通道块（presence / chip）
-    assert _channels(f"{mod}_r1_cx_pro")[0] == "task"
-    assert "cross_exam" in _channels(f"{mod}_r1_cx_pro")
-    assert _channels(f"{mod}_r2_cx_con")[0] == "task"
-    assert "cross_exam" in _channels(f"{mod}_r2_cx_con")
-    assert _channels(f"{mod}_r2_pro")[0] == "task"
-    assert "round_focus" in _channels(f"{mod}_r2_pro")
-    assert by_id[f"{mod}_r2_pro"]["round"] == 2
-    assert by_id[f"{mod}_r2_cx_pro"]["round"] == 2
-    d = p["debate"]
-    assert d is not None
-    assert len(d["rounds"]) == 2
-    assert len(d["rounds"][0]["cross_exam"]) == 2
-    assert len(d["rounds"][1]["cross_exam"]) == 2
-    assert d["closings"] == []
-
-
 def test_multi_agent_plan_revised_trace(projected):
     # 「计划已调整」轻痕迹 (设计 §7.2): plan_revised folds each affected node's kind onto its
     # run's `revised` — "bind" (a late-bound node finalised from upstream) / "steer" (a
@@ -389,30 +323,6 @@ def test_process_tool_result_cap_matches_sink():
     assert oracle_tool["result"] == sink_tool["result"]
 
 
-def test_multi_agent_mlr_debate_acts():
-    """批 A2：幕1 MLR + 幕2 debate 新图+prev；最终投影以幕2 为准。预览目录调研→开辩代表态。"""
-    from agentcore.conformance.projection import project_turn
-    from agentcore.conformance.vectors.multi_agent.mlr_debate_acts import (
-        _multi_agent_mlr_debate_acts,
-    )
-
-    events = _multi_agent_mlr_debate_acts()
-    p = project_turn(
-        [{"type": e.type.value, "payload": e.payload} for e in events]
-    )
-    assert len(p["acts"]) == 1
-    assert p["acts"][0]["actId"] == "act-2"
-    assert p["acts"][0]["kind"] == "debate"
-    assert p["acts"][0]["anchorRunId"] == "synthesizer"
-    assert p["acts"][0]["authorizedBy"] == "auto"
-    by_id = {r["id"]: r for r in p["runs"]}
-    assert "synthesizer" not in by_id
-    assert by_id["debate_mod_act2"]["actId"] == "act-2"
-    assert by_id["debate_mod_act2_r1_pro"]["actId"] == "act-2"
-    assert by_id["debate_mod_act2_r1_con"]["actId"] == "act-2"
-    assert by_id["debate_mod_act2"]["parentRunId"] == "c2"
-
-
 def _carrier_consult_events(name: str):
     from agentcore.runtime.events.types import EventType
 
@@ -466,14 +376,9 @@ def test_carrier_means_consult_smartart_boundary(projected):
 
 
 def test_mlr_vectors_stamp_authorized_by_auto():
-    """幕2 现行只 stamp auto；调研-only 向量没有辩论幕。"""
+    """调研-only 向量没有辩论幕。"""
     from agentcore.conformance.projection import project_turn
 
-    _description, builder = VECTORS["multi_agent_mlr_debate_acts"]
-    events = [{"type": e.type.value, "payload": e.payload} for e in builder()]
-    p = project_turn(events)
-    debate = next(a for a in p["acts"] if a["kind"] == "debate")
-    assert debate["authorizedBy"] == "auto"
     _research_desc, research = VECTORS["multi_agent_multi_lens_research"]
     research_p = project_turn(
         [{"type": e.type.value, "payload": e.payload} for e in research()]
@@ -481,22 +386,6 @@ def test_mlr_vectors_stamp_authorized_by_auto():
     assert not any(a["kind"] == "debate" for a in research_p["acts"])
 
 
-def test_preview_skip_writes_false_only():
-    from agentcore.conformance.vectors import PREVIEW_SKIP
-
-    assert frozenset({"multi_agent_legal_war_room"}) == PREVIEW_SKIP
-    assert PREVIEW_SKIP.issubset(VECTORS)
-    by_name = {fx["name"]: fx for fx in build_fixtures()}
-    for name in PREVIEW_SKIP:
-        assert by_name[name]["preview"] is False
-    for name, fx in by_name.items():
-        if name not in PREVIEW_SKIP:
-            assert "preview" not in fx
-
-
-# Vectors with no hand-verified assertion in any sentinel module. Ratchet: only down.
-# Raising it means a new vector shipped judged solely by "both folds agree with the
-# golden the oracle wrote" — legal, but it has to be an explicit line in the diff.
 _SENTINEL_UNCOVERED_BASELINE = 11
 
 

@@ -1,7 +1,7 @@
 import {
   CollapsibleSpeech,
   USER_BUBBLE_COLLAPSED_MAX_H,
-} from "@/components/chat/debate/CollapsibleSpeech";
+} from "@/components/chat/CollapsibleSpeech";
 import { Button, IconButton } from "@/components/ui";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useConversationFileSourceState } from "@/hooks/useConversationFileSource";

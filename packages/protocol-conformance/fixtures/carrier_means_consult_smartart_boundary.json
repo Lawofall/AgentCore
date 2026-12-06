@@ -118,10 +118,6 @@
       "currency": "CNY",
       "pricing_source": "curated"
     },
-    "debate": null,
-    "debateRounds": [],
-    "crossExamEnabled": false,
-    "debateOpening": null,
     "deliveryStatus": null,
     "turnWarning": null,
     "autoFolder": null,

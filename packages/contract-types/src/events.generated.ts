@@ -262,29 +262,24 @@ export interface RunPlanRunEntry {
   depends_on: string[];
   parent_run_id?: string;
   kind?: RunKind;
-  stance?: Stance;
-  group?: string;
-  round?: number;
   replaces_run_id?: string;
 }
 
-export type ActKind = "multi_agent" | "debate";
+export type ActKind = "multi_agent";
 
 /** 幕声明（批 A1）：一张 execution 图由 1..N 幕组成；本批仅首幕 act-1。
  * 
- * runs 归属 = 该 run_plan 声明的幕（``RunPlanRunEntry`` 不加字段）。
- * ``authorized_by``：辩论幕授权来源（现行 ``auto``）；调研幕缺省。 */
+ * runs 归属 = 该 run_plan 声明的幕（``RunPlanRunEntry`` 不加字段）。 */
 export interface RunPlanAct {
   act_id: string;
   kind: ActKind;
   title?: string;
   anchor_run_id?: string;
-  authorized_by?: "auto";
 }
 
 export interface RunPlanPayload {
   execution_id: string;
-  plan_type: "single_agent" | "multi_agent" | "debate";
+  plan_type: "single_agent" | "multi_agent";
   task_summary: string;
   agents: PlanAgentPayload[];
   runs: RunPlanRunEntry[];
@@ -295,18 +290,12 @@ export interface RunPlanPayload {
 
 export type RunKind = "captain" | "agent";
 
-export type Stance = "pro" | "con";
-
 export interface RunStartedPayload {
   run_id: string;
   agent_id: string;
   parent_run_id: string | null;
   kind: RunKind;
   continues_run_id?: string;
-  stance?: Stance;
-  group?: string;
-  round?: number;
-  side_key?: string;
   replaces_run_id?: string;
 }
 
@@ -461,10 +450,10 @@ export interface EscalationResolvedPayload {
   via_user?: boolean;
 }
 
-/** pending 交互失效（假卡消灭）。热路 kind + 辩论轮。 */
+/** pending 交互失效（假卡消灭）。热路 kind。 */
 export interface InteractionOrphanedPayload {
   interaction_id: string;
-  kind: "approval" | "escalation" | "debate_round";
+  kind: "approval" | "escalation";
   /** 可选失效原因；缺省不传，旧客户端忽略。 */
   reason?: string;
 }
@@ -784,32 +773,12 @@ export interface CostBreakdown {
   estimated_currency?: string;
 }
 
-/** 辩论形态成员集单源（``runtime.debate.types.DebateForm``）；wire / schema / 标签键同集。 */
-export type DebateForm = "debate";
-
-/** One participant on a handoff ``motion_card`` (thin stance, not an argument list). */
-export interface MotionCardSide {
-  key: string;
-  name: string;
-  stance: string;
-}
-
-/** Worker-authored「建议开辩」命题卡 — optional on ``RunDebrief``; omitted when absent. */
-export interface MotionCard {
-  motion: string;
-  sides: MotionCardSide[];
-  fact_pointers: string[];
-  rationale: string;
-  form: DebateForm;
-}
-
 /** 完工交接简报 — every field optional; absent when the worker did not call `handoff`. */
 export interface RunDebrief {
   summary?: string | null;
   key_points?: string[] | null;
   assumptions?: string | null;
   next_steps?: string | null;
-  motion_card?: MotionCard;
 }
 
 export interface RunCompletedPayload {
@@ -891,123 +860,6 @@ export interface BatchMetricsPayload {
   timeline: NodeTimingPayload[];
 }
 
-export interface DebateSideInfo {
-  key: string;
-  name: string;
-  stance: string;
-  is_subject: boolean;
-  /** 该方辩手模型 id。 */
-  model?: string;
-  /** 付款来源（行属性）。 */
-  origin?: "platform" | "byok";
-  /** BYOK 服务商 id。 */
-  provider_id?: string;
-}
-
-/** 辩手发言的一条结构化论点（后端 speech_parse 产出）。 */
-export interface DebateSpeechArgument {
-  id: string;
-  title: string;
-  body: string;
-}
-
-export interface DebateRoundSide {
-  key: string;
-  name: string;
-  run_id: string;
-  ok: boolean;
-  absent?: boolean;
-  arguments?: DebateSpeechArgument[];
-  beat?: "statement" | "attack" | "defense" | "rebuttal" | "thread" | "crux";
-}
-
-export interface DebateVerdict {
-  real_clash: boolean;
-  new_arguments: boolean;
-  converged: boolean;
-  stop_reason: string;
-  rationale: string;
-}
-
-export interface DebateClash {
-  from_key: string;
-  to_key: string;
-  point: string;
-}
-
-export interface DebateUserInterjection {
-  ask: string;
-  target_key: string;
-  answered: boolean;
-}
-
-export interface DebateCrossExamExchange {
-  question: string;
-  answer: string;
-}
-
-export interface DebateCrossExam {
-  target: string;
-  questioner: string;
-  exchanges: DebateCrossExamExchange[];
-  answer_run_id: string;
-}
-
-/** 批 D1 · 证人答问（additive）：主持人点名幕1 透镜证人的事实性问答。 */
-export interface DebateWitnessExam {
-  witness_key: string;
-  lens_run_id: string;
-  seat_run_id?: string;
-  name: string;
-  origin_caption?: string;
-  exchanges?: DebateCrossExamExchange[];
-  answer_run_id?: string;
-}
-
-/** 批 D1 · 本场证人席位花名册条目。 */
-export interface DebateWitnessSeat {
-  key: string;
-  name: string;
-  lens_run_id: string;
-  seat_run_id: string;
-  lens_label?: string;
-  origin_caption?: string;
-}
-
-export interface DebateClosing {
-  key: string;
-  name: string;
-  run_id: string;
-  ok: boolean;
-}
-
-export interface DebateRoundScore {
-  argument: number;
-  engagement: number;
-  evidence: number;
-  penalties: string[];
-  note: string;
-  total: number;
-}
-
-/** 场级证据台账条目（Citation ⊃ 台账字段 + 登记方 side_key）。
- * 
- * 约定文档预登记（批 D2）可选来源锚：``dossier_path`` / ``origin_id`` / ``dossier_label``；
- * 旧 journal / 旧向量缺字段 → 前端忽略，零回归。 */
-export interface EvidenceLedgerEntry {
-  id: string;
-  url?: string;
-  title?: string;
-  snippet?: string;
-  site?: string;
-  date?: string;
-  tier?: string;
-  side_key?: string;
-  dossier_path?: string;
-  origin_id?: string;
-  dossier_label?: string;
-}
-
 /** 回合调研台账条目（辩论 ``EvidenceLedgerEntry`` 超集）。
  * 
  * ``registrant`` ↔ 辩论 ``side_key``。``selected`` / ``doc_kind`` 随 ledger JSON 透传。 */
@@ -1036,88 +888,6 @@ export interface EvidenceLedgerPayload {
   delta?: TurnEvidenceLedgerEntry[];
   entries?: TurnEvidenceLedgerEntry[];
   cited_ids?: string[];
-}
-
-export interface DebateRoundInfo {
-  round_no: number;
-  focus: string;
-  summary: string;
-  verdict: DebateVerdict;
-  sides: DebateRoundSide[];
-  clashes: DebateClash[];
-  user_interjections?: DebateUserInterjection[];
-  cross_exam?: DebateCrossExam[];
-  witness_exam?: DebateWitnessExam[];
-  scores?: Record<string, DebateRoundScore>;
-  evidence_ledger_delta?: EvidenceLedgerEntry[];
-}
-
-export interface DebateNarrativeRound {
-  round_no: number;
-  focus: string;
-  summary: string;
-  verdict: DebateVerdict | null;
-  sides: DebateRoundSide[];
-  clashes: DebateClash[];
-  cross_exam: DebateCrossExam[];
-  witness_exam?: DebateWitnessExam[];
-}
-
-/** 交接清单条目：按解决路径分类（value / fact / question）。 */
-export interface DebateHandoffInfo {
-  kind: "value" | "fact" | "question";
-  text: string;
-}
-
-export interface DebateBriefInfo {
-  crux: string;
-  strongest_points: Record<string, string>;
-  risk_severities?: Record<string, string>;
-  handoffs?: DebateHandoffInfo[];
-  decisive?: string;
-  leaning: string;
-  confidence: string;
-  recommendation: string;
-}
-
-export interface DebateResultPayload {
-  execution_id: string;
-  moderator_run_id: string;
-  form: DebateForm;
-  motion: string;
-  stop_reason: string;
-  opening?: string;
-  narrative_first: boolean;
-  sides: DebateSideInfo[];
-  rounds: DebateRoundInfo[];
-  closings?: DebateClosing[];
-  witnesses?: DebateWitnessSeat[];
-  brief: DebateBriefInfo;
-  evidence_ledger?: EvidenceLedgerEntry[];
-  /** 裁判模型 id。 */
-  moderator_model?: string;
-  /** 裁判模型来源。 */
-  moderator_origin?: "platform" | "byok";
-  /** 裁判 BYOK provider_id。 */
-  moderator_provider_id?: string;
-  /** 同模型降级明示。 */
-  same_model_debate?: boolean;
-}
-
-export interface DebateRoundStartedPayload {
-  execution_id: string;
-  moderator_run_id: string;
-  round_no: number;
-  focus: string;
-  cross_exam_enabled?: boolean;
-  opening?: string;
-  /** Form signal for live status; absent on older wire. */
-  form?: DebateForm;
-}
-
-export interface DebateRoundPayload extends DebateRoundInfo {
-  execution_id: string;
-  moderator_run_id: string;
 }
 
 /** 协作质量: turn-level orchestration signals for 诊断模式. Omitted on single-agent
@@ -1414,9 +1184,6 @@ export type SSEPayloadMap = {
   resume_settled: ResumeSettledPayload;
   execution_detached: ExecutionDetachedPayload;
   execution_completed: ExecutionCompletedPayload;
-  debate_result: DebateResultPayload;
-  debate_round_started: DebateRoundStartedPayload;
-  debate_round: DebateRoundPayload;
   message_end: MessageEndPayload;
   window_prompt: WindowPromptPayload;
   error: ErrorPayload;

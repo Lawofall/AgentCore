@@ -86,20 +86,12 @@ interface UIState {
   setOsNotifications: (on: boolean) => void;
 }
 
-/** Full-screen turn detail view (`#/conversations/:id/turn/:turnId?view=`). */
-export type TurnDetailView = "graph" | "debate";
-
 /** Build the hash-route path for a turn's full-screen detail page. */
 export function turnDetailPath(
   conversationId: string,
   turnId: string,
-  view?: TurnDetailView,
 ): string {
-  const path = `/conversations/${conversationId}/turn/${turnId}`;
-  const params = new URLSearchParams();
-  if (view) params.set("view", view);
-  const qs = params.toString();
-  return qs ? `${path}?${qs}` : path;
+  return `/conversations/${conversationId}/turn/${turnId}`;
 }
 
 export const useUIStore = create<UIState>((set, get) => ({

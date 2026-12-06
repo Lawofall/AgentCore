@@ -5,7 +5,6 @@ from __future__ import annotations
 import time
 from dataclasses import asdict, replace
 
-from agentcore.config import settings
 from agentcore.core.log_context import log_context
 from agentcore.core.logging import get_logger
 from agentcore.llm.pricing import calculate_cost
@@ -13,10 +12,6 @@ from agentcore.llm.profiles import TurnProfiles as ProfileSet
 from agentcore.llm.profiles import default_turn_profiles as default_profile_set
 from agentcore.llm.provider.protocol import LLMMessage, LLMProvider, TokenUsage, llm_content_text
 from agentcore.runtime.approvals import ApprovalGate
-from agentcore.runtime.debate.speech_pipeline import (
-    research_continuation_message,
-    research_then_draft,
-)
 from agentcore.runtime.events import (
     EventSink,
     FinishReason,
@@ -110,37 +105,19 @@ async def continue_run(
     execution_id: str,
     profile_set: ProfileSet | None = None,
     approval_gate: ApprovalGate | None,
-    round_no: int = 0,
-    side_key: str | None = None,
     context_blocks: list[ContextBlock] | None = None,
     parent_run_id: str | None = None,
-    draft_brief: str | None = None,
-    draft_system: str | None = None,
-    allow_research: bool | None = None,
-    evidence_ledger: object | None = None,
-    check_evidence_ledger: bool = False,
-    allowed_ledger_ids: frozenset[str] | None = None,
     cost_role: str = "member",
 ) -> RunState:
     """续写 a saved worker session under the continuation's log scope.
 
     ``continues_run_id`` on the wire is always the session root (``session.run_id``);
-    ``parent_run_id`` is the true delegation parent (captain / moderator), not the
-    continued run. ``round_no`` / ``side_key`` (辩论逐轮) ride ``run_started`` so
-    every fold reads 第几轮/哪一方 from the wire (no run_id regex).
+    ``parent_run_id`` is the true delegation parent, not the continued run.
 
     ``context_blocks`` surface on ``run_context`` (用户看到的 == 结构化展示)；LLM 侧
     吃的是 ``feedback`` 经统一续干模板追加进 transcript 的内容。
 
-    辩手两阶段：当 ``session.spec.research_then_draft`` 且提供 ``draft_brief`` 时走
-    检索→成稿；``allow_research=False``（结辩）退化为单次成稿。
-    成稿证据台账 id 闸（见 speech_pipeline）：``check_evidence_ledger`` + ``evidence_ledger``
-    在立论续写 / 质询 / 结辩全 beat 启用；结辩经 ``allowed_ledger_ids`` 传入本方历轮已引用并集。
-    辩论检索 token 顶取统一 ``engine_worker_token_ceiling``（≤0 关闭；显式
-    ``spec.token_ceiling`` 优先）。
-
-    ``cost_role`` defaults to ``member`` (组队 revise / 续派); debate callers pass
-    ``arena`` so sidecar proxy + model fallback keep the turn main model.
+    ``cost_role`` defaults to ``member`` (组队 revise / 续派).
     """
     with log_context(
         run_id=continuation_run_id,
@@ -165,16 +142,8 @@ async def continue_run(
             execution_id=execution_id,
             profile_set=profile_set,
             approval_gate=approval_gate,
-            round_no=round_no,
-            side_key=side_key,
             context_blocks=context_blocks,
             parent_run_id=parent_run_id,
-            draft_brief=draft_brief,
-            draft_system=draft_system,
-            allow_research=allow_research,
-            evidence_ledger=evidence_ledger,
-            check_evidence_ledger=check_evidence_ledger,
-            allowed_ledger_ids=allowed_ledger_ids,
             cost_role=cost_role,
         )
 
@@ -191,16 +160,8 @@ async def _continue_run_scoped(
     execution_id: str,
     profile_set: ProfileSet | None = None,
     approval_gate: ApprovalGate | None,
-    round_no: int = 0,
-    side_key: str | None = None,
     context_blocks: list[ContextBlock] | None = None,
     parent_run_id: str | None = None,
-    draft_brief: str | None = None,
-    draft_system: str | None = None,
-    allow_research: bool | None = None,
-    evidence_ledger: object | None = None,
-    check_evidence_ledger: bool = False,
-    allowed_ledger_ids: frozenset[str] | None = None,
     cost_role: str = "member",
 ) -> RunState:
     """续写 a saved worker session: same author, extended transcript, new run id."""
@@ -218,10 +179,6 @@ async def _continue_run_scoped(
             parent_run_id=wire_parent,
             kind=spec.kind,
             continues_run_id=session.run_id,
-            stance=spec.stance or None,
-            group=spec.group or None,
-            round_no=round_no,
-            side_key=side_key,
         )
     )
     from agentcore.runtime.runs.run_phase_emit import emit_run_phase
@@ -294,83 +251,36 @@ async def _continue_run_scoped(
         tool_failures: list[dict] = []
         from agentcore.runtime.suspension import turn_evidence_ledger as _turn_ledger_var
 
-        use_two_phase = bool(
-            spec.research_then_draft and (draft_brief or "").strip()
+
+        messages.append(_continuation_message(feedback))
+        _record_continuation_run_head(
+            continuation_run_id, messages, from_context_blocks=bool(context_blocks)
         )
-        if use_two_phase:
-            do_research = True if allow_research is None else bool(allow_research)
-            if do_research:
-                messages.append(research_continuation_message(feedback))
-            else:
-                # 结辩等无检索 beat：transcript 仍记任务，成稿走干净上下文。
-                messages.append(LLMMessage(role="user", content=feedback))
-            _record_continuation_run_head(
-                continuation_run_id, messages, from_context_blocks=bool(context_blocks)
-            )
-            if settings.engine_worker_token_ceiling <= 0:
-                debate_budget = 0
-            elif spec.token_ceiling is not None and spec.token_ceiling > 0:
-                debate_budget = spec.token_ceiling
-            else:
-                debate_budget = settings.engine_worker_token_ceiling
-            content, reasoning, round_usage, round_rounds = await research_then_draft(
-                messages,
-                llm=llm,
-                tools=worker_tools,
-                sink=sink,
-                tool_ctx=tool_ctx,
-                profile=profile,
-                turn_model=request_model,
-                allowed_tools=allowed_tools if do_research else [],
-                run_id=continuation_run_id,
-                agent_id=agent_id,
-                citation_sink=citations,
-                approval_gate=approval_gate,
-                draft_system=(
-                    (draft_system or "").strip()
-                    or (spec.draft_system or "").strip()
-                    or (spec.system_prompt_supplement or "")
-                ),
-                draft_brief=(draft_brief or "").strip(),
-                allow_research=do_research,
-                usage_sink=inflight,
-                finish_override_sink=finish_override,
-                cutoff_reason_sink=cutoff_reasons,
-                evidence_ledger=evidence_ledger,  # type: ignore[arg-type]
-                side_key=side_key or "",
-                check_evidence_ledger=check_evidence_ledger,
-                allowed_ledger_ids=allowed_ledger_ids,
-                token_budget=debate_budget if do_research else 0,
-            )
-        else:
-            messages.append(_continuation_message(feedback))
-            _record_continuation_run_head(
-                continuation_run_id, messages, from_context_blocks=bool(context_blocks)
-            )
-            content, reasoning, round_usage, round_rounds = await _react_and_capture(
-                messages,
-                llm=llm,
-                tools=worker_tools,
-                sink=sink,
-                tool_ctx=tool_ctx,
-                profile=profile,
-                turn_model=request_model,
-                allowed_tools=allowed_tools,
-                run_id=continuation_run_id,
-                agent_id=agent_id,
-                citation_sink=citations,
-                approval_gate=approval_gate,
-                usage_sink=inflight,
-                finish_override_sink=finish_override,
-                cutoff_reason_sink=cutoff_reasons,
-                tool_failure_sink=tool_failures,
-                turn_evidence_ledger=_turn_ledger_var.get(),
-                ledger_registrant=f"worker:{agent_id}",
-                expects_landing=(
-                    spec.deliverable is not None
-                    and deliverable_expects_landing(spec.deliverable)
-                ),
-            )
+        content, reasoning, round_usage, round_rounds = await _react_and_capture(
+            messages,
+            llm=llm,
+            tools=worker_tools,
+            sink=sink,
+            tool_ctx=tool_ctx,
+            profile=profile,
+            turn_model=request_model,
+            allowed_tools=allowed_tools,
+            run_id=continuation_run_id,
+            agent_id=agent_id,
+            citation_sink=citations,
+            approval_gate=approval_gate,
+            usage_sink=inflight,
+            finish_override_sink=finish_override,
+            cutoff_reason_sink=cutoff_reasons,
+            tool_failure_sink=tool_failures,
+            turn_evidence_ledger=_turn_ledger_var.get(),
+            ledger_registrant=f"worker:{agent_id}",
+            expects_landing=(
+                spec.deliverable is not None
+                and deliverable_expects_landing(spec.deliverable)
+            ),
+        )
+
         duration_ms = int((time.monotonic() - start) * 1000)
         usage = round_usage.as_dict()
         cost = asdict(calculate_cost(priced_model, round_usage))

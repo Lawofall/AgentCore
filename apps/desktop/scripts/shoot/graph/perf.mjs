@@ -3,12 +3,11 @@
 // sample rAF frame gaps + longtasks, write JSON under shoot-out-graph-perf/.
 //
 // Usage:
-//   node scripts/shoot-graph-perf.mjs
-//   node scripts/shoot-graph-perf.mjs multi_agent_debate_multibeat
-//   pnpm -C apps/desktop exec node scripts/shoot-graph-perf.mjs multi_agent_debate_multibeat
+//   pnpm -C apps/desktop shoot:graph perf
+//   pnpm -C apps/desktop shoot:graph perf multi_agent_multi_lens_research
 //
 // Args: [scenario] [midframeK]
-//   scenario  — default multi_agent_debate_multibeat
+//   scenario  — default multi_agent_multi_lens_research
 //   midframeK — optional prefix frame count (default 22); use "full" for terminal
 
 import { mkdir, writeFile } from "node:fs/promises";
@@ -18,9 +17,9 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const desktopDir = resolve(here, "..");
+const desktopDir = resolve(here, "..", "..", "..");
 const outDir = resolve(desktopDir, "shoot-out-graph-perf");
-const SCENARIO = process.argv[2] || "multi_agent_debate_multibeat";
+const SCENARIO = process.argv[2] || "multi_agent_multi_lens_research";
 const FRAME_ARG = process.argv[3] || "22";
 const STRESS_MS = 3000;
 const BASELINE_MS = 1500;

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
-const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const outDir = resolve(desktopDir, "shoot-out-graph-perf");
 
 function summarize(gaps) {
@@ -40,10 +40,10 @@ async function main() {
 
   async function runAB(everyN) {
     const url = new URL("index.web.html", base);
-    url.hash = "/preview?s=multi_agent_debate_multibeat";
+    url.hash = "/preview?s=multi_agent_multi_lens_research";
     await page.goto(url.href, { waitUntil: "load", timeout: 60_000 });
     await page.waitForSelector(
-      '[data-preview-scenario="multi_agent_debate_multibeat"][data-preview-frame="full"]',
+      '[data-preview-scenario="multi_agent_multi_lens_research"][data-preview-frame="full"]',
       { timeout: 30_000 },
     );
     await page.waitForTimeout(2000);

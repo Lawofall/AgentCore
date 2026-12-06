@@ -16,7 +16,7 @@
 （``EvalHarness(provider=...)``），零成本验证 harness 本身。
 
 ``plan_only=True``：经 :func:`~agentcore.runtime.plan_only.use_plan_only` 打开默认关闭的
-delegate/debate 干跑开关——真实规划路径照走，首个 ``run_plan`` 后 HANDOFF 收束；CEO
+delegate 干跑开关——真实规划路径照走，首个 ``run_plan`` 后 HANDOFF 收束；CEO
 ``max_rounds`` 压到 :data:`~agentcore.runtime.plan_only.PLAN_ONLY_CEO_MAX_ROUNDS` 防 solo
 搜网页空转。
 """

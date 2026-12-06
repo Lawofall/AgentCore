@@ -584,7 +584,6 @@ async def test_continue_ceo_rebuilds_worker_base_not_chat_prompt(monkeypatch):
         base_tool_context=SimpleNamespace(),
         approval_gate=None,
         delegate_tool=None,
-        debate_tool=None,
     )
 
     async def _fake_wire(**kwargs):

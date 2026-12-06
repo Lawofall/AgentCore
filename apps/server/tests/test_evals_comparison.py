@@ -324,7 +324,7 @@ def test_comparison_report_serializes_and_breaks_down():
 def _raw(**over) -> dict:
     base = {
         "id": "x",
-        "archetype": "debate",
+        "archetype": "cross_domain",
         "user_message": "q",
         "arms": ["single", "team"],
         "baseline_arm": "single",

@@ -233,9 +233,8 @@ describe("groupToolRuns", () => {
 });
 
 describe("isOrchestrationTool", () => {
-  it("flags delegate and debate as team-handoff tools", () => {
+  it("flags delegate as a team-handoff tool", () => {
     expect(isOrchestrationTool("delegate")).toBe(true);
-    expect(isOrchestrationTool("debate")).toBe(true);
   });
 
   it("is false for ordinary read/write tools", () => {

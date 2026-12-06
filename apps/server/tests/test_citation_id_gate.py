@@ -337,7 +337,6 @@ async def test_settle_keeps_search_only_and_unregistered_body():
                 user_continuation_count=0,
                 dispose_open_supervised=AsyncMock(),
             ),
-            debate_tool=SimpleNamespace(usage={}, run_ledger=[], citations=[]),
             profile=SimpleNamespace(max_rounds=20),
             citations=[],
             sink=sink,

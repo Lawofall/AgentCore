@@ -337,10 +337,10 @@ def test_product_help_user_words_match_title_or_card():
     assert fetch_product_help_section("整理这个文件") == card
     assert fetch_product_help_section("用工具整理表") == card
     assert fetch_product_help_section("   ") == card
-    multi = fetch_product_help_section("检查点和辩论室")
-    assert multi.startswith("对上多节：检查点与审批、辩论室。")
+    multi = fetch_product_help_section("检查点和中途插手")
+    assert multi.startswith("对上多节：检查点与审批、中途插手。")
     assert "# 检查点与审批" not in multi
-    assert "# 辩论室" not in multi
+    assert "# 中途插手" not in multi
     assert "看进度" not in multi
 
 

@@ -118,9 +118,6 @@ function run(
     debrief: null,
     durationMs: null,
     startedAt: null,
-    stance: null,
-    group: null,
-    round: 0,
     continuesRunId: null,
     continuationIndex: 0,
     replacesRunId: null,
@@ -129,7 +126,6 @@ function run(
     receivedContext: [],
     escalations: [],
     process: [],
-    sideKey: null,
     ...partial,
   };
 }
@@ -167,10 +163,6 @@ describe("RunDetailBody seat continuation", () => {
       acts: [],
       progress: { completed: 1, total: 2 },
       batches: [],
-      debate: null,
-      debateRounds: [],
-      crossExamEnabled: false,
-      debateOpening: null,
     };
 
     render(

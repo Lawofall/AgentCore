@@ -9,7 +9,7 @@
  *
  * leftover team_preview journal（checkpoint_id=tp1, execution_id=exec1）。
  */
-import { shouldShowTeamGraph } from "@/components/chat/debatePreviewPlacement";
+import { shouldShowTeamGraph } from "@/components/chat/teamGraphGate";
 import {
   type Message,
   getRuntime,

@@ -20,7 +20,6 @@ from . import (
     browser_sessions,
     context_cut,
     crud,
-    debate_steer,
     external_grants,
     files,
     handoff,
@@ -49,7 +48,6 @@ router.include_router(llm_window.router)
 router.include_router(interactions.router)
 router.include_router(run_redirect.router)
 router.include_router(run_stop.router)
-router.include_router(debate_steer.router)
 router.include_router(binding.router)
 router.include_router(external_grants.router)
 router.include_router(handoff.router)

@@ -147,10 +147,6 @@ function computeProjection(
       plan,
       rt.frames.slice(0, upto),
       rt.status,
-      rt.debate,
-      rt.debateRounds,
-      rt.crossExamEnabled,
-      rt.debateOpening,
     );
   } else {
     // Live tail: advance the incremental accumulator to the current frame count, applying
@@ -163,18 +159,9 @@ function computeProjection(
     base = finalizeFold(
       fold.state,
       rt.status,
-      rt.debate,
-      rt.debateRounds,
-      rt.crossExamEnabled,
-      rt.debateOpening,
     );
   }
-  // 证据台账是 runtime 槽位态（非 frame 折叠）：投影时挂上；收场权威优先。
-  const evidenceLedger =
-    rt.debate && Array.isArray(rt.debate.evidence_ledger)
-      ? rt.debate.evidence_ledger
-      : rt.evidenceLedger;
-  return { ...base, evidenceLedger };
+  return base;
 }
 
 /** Project a specific message's execution at its current playhead — live tail

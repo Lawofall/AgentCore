@@ -26,8 +26,6 @@ export interface ProjectedTurnGraph {
   edges: Edge[];
   /** WaveLanes layer (act bands ≥2 acts, else wave / delegate bands). */
   lanes: WaveBand[];
-  /** DebateStageBands layer (第 N 轮 / 结辩). */
-  debateStages: WaveBand[];
 }
 
 /** Project one turn's scene + layout into ReactFlow nodes / edges / bands. */
@@ -69,14 +67,7 @@ export function projectTurnGraph(
     bbox,
     layoutKind,
   );
-  const debateStages = projectSceneBands(
-    base.scene.bands.debateStages,
-    base.positions,
-    null,
-    layoutKind,
-  );
-
-  const out = { nodes, edges, lanes, debateStages };
+  const out = { nodes, edges, lanes };
   if (perfOn) {
     let animated = 0;
     for (const e of edges) {

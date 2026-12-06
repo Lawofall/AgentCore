@@ -192,7 +192,6 @@ def _patch_resume_terminal(monkeypatch, *, pre_pause: str) -> EventSink:
         bound_execution_id="exec1",
         execution_id_token=None,  # skip current_execution_id.reset in finally
         delegate_tool=MagicMock(),
-        debate_tool=MagicMock(),
         chat_tools=MagicMock(),
         base_tool_context=SimpleNamespace(execution_id="exec1"),
         approval_gate=None,

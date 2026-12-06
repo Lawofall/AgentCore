@@ -27,9 +27,6 @@ function run(
     debrief: null,
     durationMs: null,
     startedAt: null,
-    stance: null,
-    group: null,
-    round: 0,
     continuesRunId: null,
     continuationIndex: 0,
     replacesRunId: null,
@@ -38,7 +35,6 @@ function run(
     receivedContext: [],
     escalations: [],
     process: [],
-    sideKey: null,
     ...partial,
   };
 }
@@ -93,10 +89,6 @@ function exec(partial: {
     },
     acts: [],
     batches: [],
-    debate: null,
-    debateRounds: [],
-    crossExamEnabled: false,
-    debateOpening: null,
   };
 }
 
@@ -316,10 +308,8 @@ describe("deriveAgentNodeLive", () => {
     if (!host) throw new Error("expected host");
     const scene = {
       seatFoldsByHost: new Map([["r1", ["r1b"]]]),
-      beatFoldsByHost: new Map(),
       fold: {
         descendants: new Map(),
-        debateUnits: new Set(),
         folded: new Set(),
         unitOf: new Map(),
       },

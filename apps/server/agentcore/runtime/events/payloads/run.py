@@ -11,13 +11,10 @@ from agentcore.runtime.events.payloads.chat import _REPLACE_DOC, ResetReason
 from agentcore.runtime.events.payloads.shared import CostBreakdown, RunDebrief, UsageBreakdown
 from agentcore.runtime.runs.types import RunKind
 
-Stance = Literal["pro", "con"]
 EscalationKind = Literal["wait", "adjust"]
 PlanRevisionKind = Literal["bind", "steer"]
-# 幕类型 = 能力档取用键（首批 multi_agent / debate；single_agent 不进幕序列）。
-ActKind = Literal["multi_agent", "debate"]
-# 幕授权来源：现行只写 auto。旧 journal 的 stage_card / preview 不当 live 成员。
-ActAuthorizedBy = Literal["auto"]
+# 幕类型 = 能力档取用键（现存 multi_agent；single_agent 不进幕序列）。
+ActKind = Literal["multi_agent"]
 # run_failed 可机读原因类：协作图脸优先按此类贴文案。
 # model=中断/停滞/降级交接→「模型中断」；call=LLM/超时→「调用失败」；
 # 缺省→「失败」/空 error「调用失败」。禁前端扫正文猜脸。
@@ -48,11 +45,6 @@ class RunPlanRunEntry(WirePayload):
     depends_on: list[str]
     parent_run_id: str | None = absent()
     kind: RunKind | None = absent(ts_type="RunKind")
-    stance: Stance | None = absent()
-    # 呈现分组权威：计划内节点的 ``group`` 以本字段为准（三端 fold 从 run_plan 物化）；
-    # 首跑 ``run_started``（``execute_agent_node``）不重复携带。续写身份见 ``RunStartedPayload``。
-    group: str | None = absent()
-    round: int | None = absent()
     replaces_run_id: str | None = absent()
 
 
@@ -60,7 +52,6 @@ class RunPlanAct(WirePayload):
     """幕声明（批 A1）：一张 execution 图由 1..N 幕组成；本批仅首幕 act-1。
 
     runs 归属 = 该 run_plan 声明的幕（``RunPlanRunEntry`` 不加字段）。
-    ``authorized_by``：辩论幕授权来源（现行 ``auto``）；调研幕缺省。
     """
 
     act_id: str
@@ -68,12 +59,11 @@ class RunPlanAct(WirePayload):
     title: str | None = absent()
     # 本幕从宿主图哪个节点后长出；首幕缺省。
     anchor_run_id: str | None = absent()
-    authorized_by: ActAuthorizedBy | None = absent()
 
 
 class RunPlanPayload(WirePayload):
     execution_id: str
-    plan_type: Literal["single_agent", "multi_agent", "debate"]
+    plan_type: Literal["single_agent", "multi_agent"]
     task_summary: str
     agents: list[PlanAgentPayload]
     runs: list[RunPlanRunEntry]
@@ -94,14 +84,6 @@ class RunStartedPayload(WirePayload):
     kind: RunKind
     # 同人续派 / 热修 / 辩论续写：恒指现场根（RunSession 键）；星型，前端铺链。
     continues_run_id: str | None = absent()
-    stance: Stance | None = absent()
-    # 仅续写路径（``continue_run`` / 证人答问）携带：未入 plan 的续写靠本字段出生身份。
-    # 计划内首跑（取证员 / 首轮辩手等经 ``execute_agent_node``）不带——
-    # ``group`` 权威 = ``run_plan``。
-    group: str | None = absent()
-    round: int | None = absent()
-    # 辩论续写语义方 key（质询 / 结辩 / 续轮）；缺字段（老 journal）→ 前端按 stance / sides 回退。
-    side_key: str | None = absent()
     replaces_run_id: str | None = absent()
 
 

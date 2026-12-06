@@ -91,7 +91,6 @@ describe("manual route / anchor gates", () => {
       "autonomy",
       "checkpoint",
       "control",
-      "debate",
     ]);
     expect(failures, failures.join("\n")).toEqual([]);
   });

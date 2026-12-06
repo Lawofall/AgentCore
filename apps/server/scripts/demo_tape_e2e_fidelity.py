@@ -26,47 +26,13 @@ async def oracle_content() -> str:
 
 
 def graph_sig(events: list[dict]) -> dict:
-    started = [e for e in events if e.get("type") == "run_started"]
-    mods = [
-        e
-        for e in started
-        if (p := e.get("payload") or {})
-        and str(p.get("run_id", "")).startswith("debate_")
-        and "_r" not in str(p.get("run_id"))
-        and "_closing" not in str(p.get("run_id"))
-        and "_cx_" not in str(p.get("run_id"))
-        and p.get("kind") == "agent"
-    ]
-    closings = [
-        e for e in started if "closing" in str((e.get("payload") or {}).get("run_id", ""))
-    ]
-    cx = sum(
-        1
-        for e in events
-        if e.get("type") == "run_context"
-        and any(
-            b.get("channel") == "cross_exam"
-            for b in ((e.get("payload") or {}).get("blocks") or [])
-        )
-    )
-    closing_ctx = sum(
-        1
-        for e in events
-        if e.get("type") == "run_context"
-        and any(
-            b.get("channel") == "closing"
-            for b in ((e.get("payload") or {}).get("blocks") or [])
-        )
-    )
+    started = sum(1 for e in events if e.get("type") == "run_started")
+    contexts = sum(1 for e in events if e.get("type") == "run_context")
     out_d = sum(1 for e in events if e.get("type") == "run_output_delta")
-    rounds = sum(1 for e in events if e.get("type") == "debate_round_started")
     return {
-        "mods": len(mods),
-        "closings": len(closings),
-        "cx": cx,
-        "closing_ctx": closing_ctx,
+        "started": started,
+        "contexts": contexts,
         "out_d": out_d,
-        "rounds": rounds,
     }
 
 
@@ -131,11 +97,9 @@ async def main() -> int:
     ev = (runs or {}).get("events") or []
     sig = graph_sig(ev)
     report["graph"] = sig
-    report["checks"]["has_moderator"] = sig["mods"] >= 1
-    report["checks"]["has_closing"] = sig["closings"] >= 2 and sig["closing_ctx"] >= 2
-    report["checks"]["has_cross_exam"] = sig["cx"] >= 1
+    report["checks"]["has_runs"] = sig["started"] >= 1
+    report["checks"]["has_contexts"] = sig["contexts"] >= 1
     report["checks"]["has_output_deltas"] = sig["out_d"] >= 10
-    report["checks"]["has_rounds"] = sig["rounds"] >= 1
 
     first_s: dict[str, int] = {}
     first_c: dict[str, int] = {}

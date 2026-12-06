@@ -29,7 +29,7 @@ SYNTHETIC_MEMORY_RULES = (
     "<设定>\n"
     "以下条目请一并遵循。\n"
     "硬约束：题材/领域偏好与历史任务不得改变本回合路由"
-    "（直答/委派/调研/辩论以用户当前话为准）。\n"
+    "（直答/委派/调研以用户当前话为准）。\n"
     "\n"
     "## 沟通偏好\n"
     f"- {DEMO_MEMORY_PLACEHOLDER}\n"
@@ -49,7 +49,7 @@ _RULES_BLOCK_RE = re.compile(
 
 # Second-defense residue patterns (after synthetic blocks are stripped for matching).
 # Email / CN-mobile shapes are scoped to ``run_context`` system bodies only — tool
-# results and debate content routinely cite public web contacts / URL id digits.
+# results routinely cite public web contacts / URL id digits.
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(
     r"(?<![0-9A-Za-z/=_&])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A-Za-z])"

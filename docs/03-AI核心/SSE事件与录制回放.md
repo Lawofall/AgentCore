@@ -24,7 +24,7 @@ skip_if:
 
 **接缝决策**：
 - **`run_escalation`**：worker 调 `escalate` 瞬间即可见（DURABLE + `escalation_id`）；工具经 `on_escalate` 回调，不碰事件词表。escalate 仍非阻塞。
-- **幕序列 `act`**：协作图 = 幕序列；旧 journal 无 `act` → fold 合成单幕。编排 → [辩论编排](/docs/03-AI核心/辩论编排设计.md)；渲染 → [协作图 UX](/docs/04-前端/协作图与双视图UX.md)。
+- **幕序列 `act`**：协作图 = 幕序列；旧 journal 无 `act` → fold 合成单幕。编排 → 辩论编排；渲染 → [协作图 UX](/docs/04-前端/协作图与双视图UX.md)。
 - **`run_phase`**（✅）：worker mid-flight 活动相位（`thinking` / `tool` / `waiting_children` / `winding_down`）——EPHEMERAL；投影 `run.phase` / `phaseTool`。`queued`=`status:pending`，`skipped`=`status:skipped`。→ 见代码：`runtime/events/run.py:run_phase`
 - **`turn_queued`**（✅ EPHEMERAL）：同对话 FIFO 排队确认（`queue_id` / `position` / `queue_depth`；已进入 accepting 窗口、又赶不上下一步而在收口升队时带 `degraded_from: "steer"`。从未进窗的是普通 FIFO，不带该字段。协调插话不带）。两条入队路（用户直接排队 / steer 收口回落）均经**对话信号道**广播给跟播该会话的各端，一条连接只收一份；内容权威仍是 `GET …/queued-turns`，本帧只作「变了」信号。
 - **`turn_queue_started`**（✅ EPHEMERAL）：FIFO 出队开跑，新回合 sink 首帧（`pop_next` 后、`stream_chat` 前，先于 `message_start`）。正文在帧上：`content` 必填；可选 `user_message_id` / `attachments` / `agent_mentions`。已经拿到该帧的连接用它提前插入同一用户行并清该 `queue_id`。入场权威是这一次开跑复用已落库用户行时，段首 `message_start` 上的同名点名；cursor 回放头从本 sink 的这一帧拷贝。裸 `message_start` 不得清条。**否决**靠裸帧猜出队。**否决**为此新增事件。队列能否跨进程重启见运行时三模型 · 队列耐久。reload 靠 REST。`turn_queued` / `turn_queue_cancelled` 仍只是「变了」信号。

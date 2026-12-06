@@ -85,7 +85,6 @@ export const REST_PATH_TEMPLATES = [
   "/v1/conversations/{conversation_id}/context-cut/preview",
   "/v1/conversations/{conversation_id}/context-cut/undo",
   "/v1/conversations/{conversation_id}/cost",
-  "/v1/conversations/{conversation_id}/debate-steer",
   "/v1/conversations/{conversation_id}/duplicate",
   "/v1/conversations/{conversation_id}/envelope-switches",
   "/v1/conversations/{conversation_id}/export",

@@ -36,7 +36,6 @@ const beats = {
   "1_enter_stream": false,
   "2_inline_graph": false,
   "2_canvas_graph": false,
-  "4_debate_room": false,
   "5_ceo_wrap": false,
   "6_navigate_back": false,
 };
@@ -62,7 +61,6 @@ async function probe(page) {
     return {
       reactFlow: document.querySelectorAll(".react-flow").length,
       reactFlowNodes: document.querySelectorAll(".react-flow__node").length,
-      openDebate: /打开辩论室/.test(text),
       waitKickoff: /等待开工确认|授权开赛|开工卡/.test(text),
       authorize: /授权开赛|授权并开工|开做/.test(text),
       continueBtn: /授权开赛/.test(text),
@@ -241,40 +239,13 @@ async function main() {
     console.log("beat2 inline graph", {
       reactFlow: p.reactFlow,
       nodes: p.reactFlowNodes,
-      openDebate: p.openDebate,
     });
 
-    // Open debate room (turn detail) then switch to 协作图 tab for canvas graph.
-    const debateCta = page.getByRole("button", { name: /打开辩论室|在画布打开/ });
-    if (await debateCta.first().isVisible().catch(() => false)) {
-      await debateCta.first().click();
+    // Open the collaboration canvas from the turn detail.
+    const canvasCta = page.getByRole("button", { name: /在画布打开/ });
+    if (await canvasCta.first().isVisible().catch(() => false)) {
+      await canvasCta.first().click();
       await page.waitForTimeout(2000);
-      p = await probe(page);
-      summary.shots.debateRoom = await shot(page, "05-debate-room");
-      summary.probeLog.push({ t: "debateRoom", ...p });
-      beats["4_debate_room"] =
-        /主持人|正方|反方|立论|交叉|结辩|质询|辩题/.test(p.textSnippet) ||
-        p.closing;
-      console.log("beat4 debate room", {
-        ok: beats["4_debate_room"],
-        snippet: p.textSnippet.slice(0, 200),
-      });
-
-      // Turn-detail header: 协作图 switches from debate room to the flow canvas.
-      const graphTab = page.getByRole("button", { name: /^协作图$/ });
-      if (await graphTab.isVisible().catch(() => false)) {
-        await graphTab.click();
-        await page.waitForTimeout(1500);
-      } else {
-        // Conversation page top tab
-        const canvasTab = page.getByRole("tab", { name: /画布/ }).or(
-          page.getByRole("button", { name: /^画布$/ }),
-        );
-        if (await canvasTab.first().isVisible().catch(() => false)) {
-          await canvasTab.first().click();
-          await page.waitForTimeout(1500);
-        }
-      }
       p = await probe(page);
       summary.shots.canvas = await shot(page, "05b-canvas-graph");
       summary.probeLog.push({ t: "canvas", ...p });
@@ -303,14 +274,6 @@ async function main() {
         { waitUntil: "load", timeout: 30_000 },
       );
       await page.waitForTimeout(1500);
-    } else {
-      for (let i = 0; i < 40; i++) {
-        p = await probe(page);
-        if (p.openDebate) break;
-        await page.waitForTimeout(500);
-      }
-      summary.shots.debateChat = await shot(page, "05-debate-chat");
-      beats["4_debate_room"] = !!p.openDebate;
     }
 
     // Wait for turn end (composer send enabled / no 停止生成) + CEO wrap text
@@ -329,10 +292,10 @@ async function main() {
       .getByRole("button", { name: "停止生成" })
       .isVisible()
       .catch(() => false));
-    // CEO wrap is post-debate; require debate evidence + settled stream.
+    // CEO wrap requires the graph evidence + settled stream.
     beats["5_ceo_wrap"] =
       stopGone &&
-      (beats["2_inline_graph"] || beats["4_debate_room"]) &&
+      beats["2_inline_graph"] &&
       /维持|改判|汇总|结论|一审|庭审/.test(p.textSnippet);
     summary.fidelity = {
       ...(summary.fidelity || {}),
@@ -366,30 +329,25 @@ async function main() {
     summary.shots.navBack = await shot(page, "07-nav-back");
     summary.probeLog.push({ t: "navBack", ...p });
     beats["6_navigate_back"] =
-      (p.reactFlow > 0 || p.openDebate) && p.userMsg;
+      p.reactFlow > 0 && p.userMsg;
     // If graph collapsed after hydrate, still count checkpoint/messages correct
     if (!beats["6_navigate_back"] && p.userMsg && /LV|茉莉|商标|维持|改判/.test(p.textSnippet)) {
       beats["6_navigate_back"] = true;
     }
     console.log("beat6 nav back", {
       reactFlow: p.reactFlow,
-      openDebate: p.openDebate,
       ok: beats["6_navigate_back"],
     });
 
     // If canvas graph not yet verified, try open from hydrated view
     if (!beats["2_canvas_graph"]) {
-      const cta = page.getByRole("button", { name: /打开辩论室|在画布打开/ });
+      const cta = page.getByRole("button", { name: /在画布打开/ });
       if (await cta.first().isVisible().catch(() => false)) {
         await cta.first().click();
         await page.waitForTimeout(2000);
         p = await probe(page);
         summary.shots.canvasHydrated = await shot(page, "08-canvas-hydrated");
         beats["2_canvas_graph"] = p.reactFlow > 0;
-        if (!beats["4_debate_room"]) {
-          beats["4_debate_room"] =
-            p.closing || /发言|交叉|结辩|主持人/.test(p.textSnippet);
-        }
       }
     }
 

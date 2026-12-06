@@ -12,7 +12,7 @@
 
 verbosity 准则按用例分流（:func:`resolve_verbosity_policy`）：负样本 / ``simple`` 走
 ``concise``（简洁正确、打堆砌）；跨域/成篇协作正样本（``cross_domain`` /
-``parallel_research`` / ``debate``）走 ``coverage``（覆盖与合成优先，不以更短为胜负主轴）。
+``parallel_research``）走 ``coverage``（覆盖与合成优先，不以更短为胜负主轴）。
 缺省 ``concise``，保持向后兼容。
 
 绝对分 / milestone / 成对裁判喂内容统一走 :func:`~agentcore.evals.types.judged_text`
@@ -53,12 +53,12 @@ from agentcore.llm.provider.protocol import LLMMessage, LLMProvider, LLMRequest
 # compare 正样本（跨域/成篇协作）与负样本（verbosity 校准）必须分流，否则全局硬编码
 # 「简洁正确优于冗长堆砌」会系统性惩罚团队正当长交付。
 # - concise：负样本 / simple / 默认——打 verbosity、过度堆砌（向后兼容，或更严）
-# - coverage：跨域/并行调研/辩论正样本——覆盖与合成优先；不因实质更长而扣分
+# - coverage：跨域/并行调研正样本——覆盖与合成优先；不因实质更长而扣分
 
 VerbosityPolicy = Literal["concise", "coverage"]
 
 # 成篇协作正样本 archetype：覆盖与合成优先，不以「更短」为胜负主轴。
-_COVERAGE_ARCHETYPES = frozenset({"cross_domain", "parallel_research", "debate"})
+_COVERAGE_ARCHETYPES = frozenset({"cross_domain", "parallel_research"})
 # verbosity 校准 / 负对照：继续（或更严）惩罚冗长堆砌。
 _CONCISE_ARCHETYPES = frozenset({"simple"})
 

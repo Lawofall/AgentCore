@@ -1,15 +1,11 @@
 import { statusPillSoft } from "@/components/ui/tone-presets";
 import { formatDuration, formatLiveElapsed } from "@/lib/format";
 import type {
-  DebateBeat,
   PlanRevisionKind,
   RunCheckpoint,
   RunStatus,
-  Stance,
 } from "@/stores/execution";
 import {
-  debateBeatLabel,
-  isDebateTaggedRun,
   runPhaseLabel,
   runStatusLabel,
   toolLabel,
@@ -17,7 +13,6 @@ import {
 import type { WorkerRunPhase } from "@/stores/execution";
 import { NODE_HEIGHT } from "@agentcore/graph-layout";
 import { Check, Loader2, X } from "lucide-react";
-import type { DebateGraphIdentity } from "./debateIdentity";
 import type { FaceBadgeKey } from "./faceBudget";
 
 export interface AgentNodeData {
@@ -32,7 +27,6 @@ export interface AgentNodeData {
    * 辩论续轮卡片主文：`round_focus` / 升格 task 块首句。
    * 完成态优先 {@link outputPreview}；无产出时用此替代开团 role 模板。
    */
-  debateFacePrimary?: string | null;
   /** 被驳命门一行副标题（`channel=challenge`）。 */
   challengePreview?: string | null;
   reasoningPreview?: string;
@@ -59,29 +53,6 @@ export interface AgentNodeData {
   /** 接续序号（1-based）；角标「续 ×N」。 */
   continuationIndex?: number;
   continuesRunId?: string | null;
-  /** 真·多轮辩论轮次（1-based；0 = 非多轮）。与侧栏接续链同源。 */
-  round?: number;
-  /**
-   * 辩论 continue_run 发言角色（陈词 / 质询 / 结辩）。来自 `run_context.channel`；
-   * 缺省按陈词。协作图质询已折进轮节点，角标仅陈词续轮「第 N 轮」/ 结辩「结辩」；
-   * 质询态见 {@link debateRoundPhase}。
-   */
-  debateBeat?: DebateBeat | null;
-  /**
-   * 轮节点折叠质询后的直播进度文案（「立论中」/「质询作答中」）；无折叠或非运行中为 null。
-   */
-  debateRoundPhase?: string | null;
-  /**
-   * 收场态质询标记：完成「含质询」后缀 / 质询失败整行归因；可点直达质询 run。
-   */
-  debateCrossExamMark?: {
-    label: string;
-    mode: "suffix" | "replace";
-  } | null;
-  /** 点击质询标记 → activateNode(质询 runId)；与整卡 onActivate 分路。 */
-  onActivateCrossExam?: () => void;
-  /** 辩论配对组（`debate:*`）；与 stance 一起判定辩手 / 续轮。 */
-  group?: string | null;
   /**
    * 热修 / 续派改点摘要：来自 `run_context` channel=`continuation` 的 body。
    * 缺省时卡片面回退到继承的原 task。
@@ -90,7 +61,6 @@ export interface AgentNodeData {
   revised?: PlanRevisionKind | null;
   /** 回落换人：接手的原 run id。 */
   replacesRunId?: string | null;
-  stance?: Stance | null;
   checkpoint?: RunCheckpoint | null;
   escalationPending?: number;
   escalationRaised?: number;
@@ -228,13 +198,6 @@ export function statusFaceLabel(
   status: RunStatus,
   durationMs: number | null | undefined,
   elapsedSec?: number,
-  /** 辩论轮节点折叠质询后的进度覆盖（立论中 / 质询作答中）。 */
-  debateRoundPhase?: string | null,
-  /**
-   * 证人席位根节点：开赛挂席、主持人点名才作答。
-   * pending→待命（非排队）；skipped→未传唤（整场/质询结束仍未点名）。
-   */
-  witnessSeat?: boolean,
   /** `run_failed.error` — humanizes the failed face line. */
   error?: string | null,
   /** Worker mid-flight activity phase — preferred over bare「执行中」when running. */
@@ -243,27 +206,6 @@ export function statusFaceLabel(
   /** `run_failed.failure_kind` — preferred over error-text heuristics. */
   failureKind?: import("@/types/events").RunFailureKind | null,
 ): { text: string; cls: string; tickElapsed: boolean } {
-  if (debateRoundPhase && status === "running") {
-    return {
-      text: `${debateRoundPhase}${liveElapsedSuffix(elapsedSec)}`,
-      cls: "text-primary/90",
-      tickElapsed: true,
-    };
-  }
-  if (witnessSeat && status === "pending") {
-    return {
-      text: "待命",
-      cls: "text-muted-foreground",
-      tickElapsed: false,
-    };
-  }
-  if (witnessSeat && status === "skipped") {
-    return {
-      text: "未传唤",
-      cls: "text-muted-foreground/70",
-      tickElapsed: false,
-    };
-  }
   switch (status) {
     case "pending":
       return {
@@ -322,13 +264,6 @@ export function revisionVersionBadge(
   return `续 ×${continuationIndex}`;
 }
 
-/** 与 {@link isDebateParticipantRun} 同判定：stance 或显式辩形态 / 证人席 group。 */
-export function isDebateAgentNode(
-  d: Pick<AgentNodeData, "stance" | "group">,
-): boolean {
-  return isDebateTaggedRun(d);
-}
-
 /** 从 `run_context` 的 continuation 通道抽出改点正文（唤回 / 续派指令）。 */
 export function revisionFeedbackSummary(
   blocks: ReadonlyArray<{ channel: string; body: string }> | null | undefined,
@@ -347,56 +282,27 @@ export function revisionFaceHint(
   return `按指示：${summary}`;
 }
 
-export type RevisionBadgeKind = "hotfix" | "debate";
-
+/** 角标可见文案：`续 ×1`。 */
 export interface RevisionBadgePresentation {
-  kind: RevisionBadgeKind;
-  /** 角标可见文案：`续 ×1` / `第 2 轮` / `结辩`。 */
   label: string;
   /** tooltip / title。 */
   title: string;
 }
 
 /**
- * 协作图接续角标：multi_agent = 「续 ×N」；辩论可见列按 beat——续轮陈词
- * 「第 N 轮」、结辩「结辩」。质询已折进轮节点，图上不再挂「第 N 轮·质询」。
- * 非接续不挂角标。
+ * 协作图接续角标：「续 ×N」。非接续不挂角标。
  */
 export function buildRevisionBadge(opts: {
   isRevision?: boolean;
   continuationIndex?: number;
-  round?: number;
-  isDebate: boolean;
-  beat?: DebateBeat | null;
 }): RevisionBadgePresentation | null {
   const idx =
     opts.continuationIndex && opts.continuationIndex > 0
       ? opts.continuationIndex
       : 0;
   if (!opts.isRevision || idx < 1) return null;
-  if (opts.isDebate) {
-    // 协作图节点不会是折叠拍；若误传入则不挂角标（态在轮内 phase）。
-    if (
-      opts.beat === "cross_exam" ||
-      opts.beat === "rebuttal" ||
-      opts.beat === "crux"
-    ) {
-      return null;
-    }
-    const label = debateBeatLabel({
-      round: opts.round,
-      continuationIndex: opts.continuationIndex,
-      beat: opts.beat,
-    });
-    return {
-      kind: "debate",
-      label,
-      title: label,
-    };
-  }
   const v = `续 ×${idx}`;
   return {
-    kind: "hotfix",
     label: v,
     title: `同人接续 ${v}`,
   };
@@ -490,17 +396,17 @@ export interface AgentNodePresentation {
   ariaLabel: string;
   peekActivity: { heading: string; text: string; italic?: boolean } | null;
   peekTags: string[];
-  identity: DebateGraphIdentity;
+  identity: { color: string; glyph: string; showRoleTitle: boolean };
   checkpointFace: { label: string; cls: string } | null;
   statusFace: { text: string; cls: string; tickElapsed: boolean };
-  /** 热修 vN / 辩论「第 N 轮」角标；null = 不挂。 */
+  /** 热修「续 ×N」角标；null = 不挂。 */
   revisionBadge: RevisionBadgePresentation | null;
-  /** 热修 V2 空闲态卡片面优先行（按指示：…）；辩论 / 无改点时为 null。 */
+  /** 热修 V2 空闲态卡片面优先行（按指示：…）；无改点时为 null。 */
   revisionFaceHint: string | null;
   handoffFace: string | null;
   /**
    * face 徽标预算（批 R3 决策 3）：本 face 该显示哪几枚功能徽标（同屏 ≤2，
-   * 优先级 待拍板 > 异常 > 过程性）。立场改走阵营色 + 头像字，不占字标。被挤出的
+   * 优先级 待拍板 > 异常 > 过程性）。被挤出的
    * 标记不进此集合，但仍在 {@link ariaLabel} 与 hover peek 里可达（a11y 不回归）。
    */
   visibleFaceBadges: ReadonlySet<FaceBadgeKey>;

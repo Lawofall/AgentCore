@@ -36,8 +36,8 @@ class RunKind(StrEnum):
     voice and may ``delegate``); every delegated worker / DAG step is an ``AGENT``
     child.
 
-    无独立 ARENA / debate kind：多轮辩论是带 stance/round 展示标记的普通 AGENT DAG——
-    守「形状是数据不是模式」，不另立节点种类。
+    只有 captain / agent 两种：续派与热修续写都是普通 AGENT DAG——守「形状是数据不是模式」，
+    不另立节点种类。
     """
 
     CAPTAIN = "captain"  # the turn's root run: the CEO chat loop (owns the reply)
@@ -184,21 +184,10 @@ class RunSpec:
     # ── 内联 worker 定义（阶段1：替代独立 Agent 实体） ──
     role: str = ""
     system_prompt_supplement: str | None = None
-    # 辩手两阶段发言（辩论编排设计 §4-2.5）：True → ReAct 检索产证据笔记（不进卡片正文），
-    # 再以 draft_system + draft_brief + 笔记做无工具干净成稿（流式进 run_output_delta）。
-    # 普通 worker 默认 False；执行器读取此执行策略字段（非 display-only 的 stance/group）。
-    research_then_draft: bool = False
-    draft_brief: str = ""
-    draft_system: str = ""
-    # 证据台账 id 闸（仅辩手两阶段成稿）：成稿【已核实·#rN】须 ∈ 场级台账。
-    # 普通 worker 默认 False。台账对象经 AgentExecutorEnv / continue_run 注入，不进 RunSpec。
-    evidence_ledger_check: bool = False
-    # 辩论方键（登记 evidence_ledger.side_key）；非辩手恒空。
-    side_key: str = ""
     # 真纯丙：历史上曾作 allow-list；builder 现忽略入参 tools，executor 亦不再用本字段
     # 收窄（``allowed_tools=None``）。字段保留兼容旧 session / 序列化；新派发恒为 ``None``。
     tools: list[str] | None = None
-    # Explicit per-node model override (辩论辩手 / per-worker 目录身份编成的路由键).
+    # Explicit per-node model override (per-worker 目录身份编成的路由键).
     # Empty = resolve from the turn's ProfileSet Worker 槽 (ordinary default). When set,
     # the executor replaces only the resolved profile's ``model`` and dispatches through
     # the turn's ProviderRouter (``platform/{id}`` or ``{provider_id}/{id}``). Pricing
@@ -206,18 +195,6 @@ class RunSpec:
     model: str = ""
     thinking: bool | None = None
     deliverable: Deliverable | None = None
-    # ── 辩论/审查 呈现标记（前端UX设计.md §四，display-only） ──
-    # An opposing-batch's display tags: ``stance`` is this node's side (pro/con),
-    # ``group`` pairs opposing nodes into one comparison, and ``round`` is its
-    # multi-round-debate turn number (1-based; 0 = not a multi-round debate). The
-    # scheduler/executor NEVER read these — they ride RunSpec → run_plan → the
-    # frontend, which renders tagged runs side-by-side under a「辩论」title and lays
-    # multi-round debates out round-by-round. Empty/0 for ordinary parallel/DAG
-    # work, so 守住「形状是数据不是模式」: a debate is普通并行 DAG + presentation hints.
-    # (Note: ``round`` ≠ ``rounds`` below — the latter counts thinking-text segments.)
-    stance: str = ""
-    group: str = ""
-    round: int = 0
     # ── topology / governance ──
     depends_on: list[str] = field(default_factory=list)
     parent_run_id: str | None = None
@@ -248,12 +225,10 @@ class RunSpec:
     # 检索预算（提案 A1）：本 run ``web_search``+``web_fetch`` 合计次数上限。
     # ``None`` = 未解析（手工构造的 spec / 测试）；经 ``build_run_plan`` /
     # ``apply_retrieval_budgets`` 后恒为 ``>=0`` 的 int（全员统一默认；CEO 不可配置）。
-    # 辩手有约定文档等内部 writer 可在 apply 后覆写为窄例外常量。
     # Enforce 在 engine ``tool_exec``（有 run 身份处），与 LoopController 正交。
     retrieval_budget: int | None = None
     # Per-run web_search posture (结构化信号，禁止靠 prompt 触发)。
-    # ``""`` = 默认调研；``"debate_evidence"`` = 辩手 speech research
-    # （weak 档与商城/词典/医院百科硬剔）；``"academic_literature"`` = 成文综述
+    # ``""`` = 默认调研；``"academic_literature"`` = 成文综述
     # （偏论文/DOI、降权百科词典门户、junk 戳 evidence_gap）。经 task payload →
     # builder → ToolContext。
     search_policy: str = ""
@@ -264,7 +239,7 @@ class RunSpec:
     verify_policy: str = ""
     # Worker 累计 token 硬顶（统一 backstop）：``None`` = 未解析（手工 / 测试 → 执行器
     # 回落 ``settings.engine_worker_token_ceiling``）；经 ``apply_worker_budgets`` 后为
-    # 显式回填值。辩论 ``research_then_draft`` 与普通 worker 共用此顶。
+    # 显式回填值。
     token_ceiling: int | None = None
     # Optional per-node ReAct round cap. ``None`` = use the agent profile
     # default (80). CEO may still stamp this.

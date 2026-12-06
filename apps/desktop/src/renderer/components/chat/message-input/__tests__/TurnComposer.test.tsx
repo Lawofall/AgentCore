@@ -311,41 +311,9 @@ import { useServerHealthStore } from "@/stores/serverHealth";
 import { useUIStore } from "@/stores/ui";
 import { TurnComposer } from "../TurnComposer";
 import { COMPOSER_FOLDER_READ_ONLY_HINT } from "../composerFolderWrite";
-import { COMPOSER_DEBATE_STEER_PLACEHOLDER } from "../liveDebateSteer";
 
 const OUTCOME_CID = "conv-composer-outcome";
-const DEBATE_MID = "a-debate-1";
 const COORD_MID = "a-coord-1";
-
-const LIVE_DEBATE_PLAN: ExecutionPlan = {
-  id: "exec-d",
-  planType: "debate",
-  taskSummary: "该不该上",
-  agents: [
-    { id: "a-pro", role: "正方" },
-    { id: "a-con", role: "反方" },
-  ],
-  runs: [
-    {
-      id: "r-pro",
-      agentId: "a-pro",
-      task: "立论",
-      dependsOn: [],
-      stance: "pro",
-      group: "debate:debate",
-      round: 1,
-    },
-    {
-      id: "r-con",
-      agentId: "a-con",
-      task: "反驳",
-      dependsOn: [],
-      stance: "con",
-      group: "debate:debate",
-      round: 1,
-    },
-  ],
-};
 
 function seedLastAssistant(
   partial: Partial<Message> & Pick<Message, "finishReason">,
@@ -433,29 +401,6 @@ function seedCoordinationLampOff() {
     },
   });
   useExecutionStore.getState().startExecution(TEAM_PLAN, COORD_MID);
-}
-
-function seedLiveDebate() {
-  useConversationStore.setState({
-    currentConversationId: OUTCOME_CID,
-    byId: {
-      [OUTCOME_CID]: {
-        ...EMPTY_RUNTIME,
-        isGenerating: true,
-        messages: [
-          {
-            id: DEBATE_MID,
-            role: "assistant",
-            content: "",
-            createdAt: new Date().toISOString(),
-            executionId: "exec-d",
-            isStreaming: true,
-          },
-        ],
-      },
-    },
-  });
-  useExecutionStore.getState().startExecution(LIVE_DEBATE_PLAN, DEBATE_MID);
 }
 
 function renderComposer(variant?: "card" | "bar") {
@@ -1174,101 +1119,6 @@ describe("TurnComposer variants", () => {
     ).toBe("排队至本回合结束后发送；Ctrl/Cmd+Enter 送进当前回合");
     fireEvent.keyDown(screen.getByTestId("composer-body"), { key: "Enter" });
     expect(handleSendMock).not.toHaveBeenCalled();
-  });
-
-  it("live debate + generating: hides 排队/插队/出结论, send+stop", async () => {
-    genMock.value = true;
-    seedLiveDebate();
-    const { useComposerDraftStore } = await import("@/stores/composer");
-    useComposerDraftStore.getState().setValue(OUTCOME_CID, "再问定价");
-    renderComposer("bar");
-    expect(screen.queryByRole("button", { name: "排队发送" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "插队" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "出结论" })).toBeNull();
-    expect(screen.getByRole("button", { name: "发送" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "停止生成" })).toBeTruthy();
-    expect(
-      screen.getByRole("textbox", { name: COMPOSER_DEBATE_STEER_PLACEHOLDER }),
-    ).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "发送" }));
-    expect(handleSendMock).toHaveBeenCalledWith();
-  });
-
-  it("live debate + generating: Enter and Ctrl/Cmd+Enter both continue (not queue/steer)", async () => {
-    genMock.value = true;
-    seedLiveDebate();
-    const { useComposerDraftStore } = await import("@/stores/composer");
-    useComposerDraftStore.getState().setValue(OUTCOME_CID, "再问定价");
-    renderComposer("bar");
-    const body = screen.getByTestId("composer-body");
-    fireEvent.keyDown(body, { key: "Enter" });
-    expect(handleSendMock).toHaveBeenCalledWith();
-    handleSendMock.mockClear();
-    fireEvent.keyDown(body, { key: "Enter", ctrlKey: true });
-    expect(handleSendMock).toHaveBeenCalledWith();
-    expect(handleSendMock).not.toHaveBeenCalledWith({ delivery: "steer" });
-  });
-
-  it("live debate + empty draft: no 发送/出结论/排队/插队, stop only", () => {
-    genMock.value = true;
-    seedLiveDebate();
-    renderComposer("bar");
-    expect(screen.queryByRole("button", { name: "排队发送" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "插队" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "发送" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "出结论" })).toBeNull();
-    expect(screen.getByRole("button", { name: "停止生成" })).toBeTruthy();
-  });
-
-  it("live debate + stopping after freeze: still 停止中…, no 发送", () => {
-    genMock.value = false;
-    seedLiveDebate();
-    useConversationStore.setState({
-      byId: {
-        [OUTCOME_CID]: {
-          ...useConversationStore.getState().byId[OUTCOME_CID],
-          turnPhase: "stopping",
-        },
-      },
-    });
-    renderComposer("bar");
-    expect(screen.getByRole("button", { name: "停止中…" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "发送" })).toBeNull();
-  });
-
-  it("live debate: no @ 入口 and no 添加; 更多仍在", () => {
-    genMock.value = true;
-    seedLiveDebate();
-    const { unmount } = renderComposer();
-    expect(screen.queryByLabelText("@ 引用")).toBeNull();
-    expect(screen.queryByRole("button", { name: "添加" })).toBeNull();
-    expect(screen.queryByTestId("composer-more-add")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "更多" }));
-    expect(screen.queryByTestId("composer-more-add")).toBeNull();
-    expect(screen.getByLabelText(/能力：/)).toBeTruthy();
-    unmount();
-
-    renderComposer("bar");
-    expect(screen.queryByLabelText("@ 引用")).toBeNull();
-    expect(screen.queryByText("引用")).toBeNull();
-    expect(screen.queryByRole("button", { name: "添加" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "更多" }));
-    expect(screen.queryByTestId("composer-more-add")).toBeNull();
-  });
-
-  it("live debate: mention 芯片不点亮发送", async () => {
-    genMock.value = true;
-    seedLiveDebate();
-    const { useComposerDraftStore } = await import("@/stores/composer");
-    useComposerDraftStore
-      .getState()
-      .setAgentMentions(OUTCOME_CID, [
-        { id: "m-1", agentId: "a-1", role: "研究员" },
-      ]);
-    renderComposer("bar");
-    expect(screen.queryByRole("button", { name: "发送" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "出结论" })).toBeNull();
   });
 
   it("idle: single 发送, no mid-flight / 停止", () => {

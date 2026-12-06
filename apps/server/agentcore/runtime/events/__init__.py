@@ -33,11 +33,6 @@ from agentcore.runtime.events.conversation_hub import (
     conversation_streams,
     publish_conversation_signal,
 )
-from agentcore.runtime.events.debate import (
-    debate_result,
-    debate_round,
-    debate_round_started,
-)
 from agentcore.runtime.events.desktop import (
     external_mount_required,
     host_op_required,
@@ -176,7 +171,4 @@ __all__ = [
     "run_skipped",
     "run_progress",
     "batch_metrics",
-    "debate_result",
-    "debate_round_started",
-    "debate_round",
 ]

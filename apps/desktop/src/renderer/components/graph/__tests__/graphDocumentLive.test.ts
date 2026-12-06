@@ -51,10 +51,6 @@ function minimalExec(output = ""): Execution {
         reasoningEffort: null,
         usage: null,
         cost: null,
-        stance: null,
-        group: null,
-        round: 0,
-        sideKey: null,
         continuesRunId: null,
         continuationIndex: 0,
         replacesRunId: null,
@@ -83,10 +79,6 @@ function minimalExec(output = ""): Execution {
         reasoningEffort: null,
         usage: null,
         cost: null,
-        stance: null,
-        group: null,
-        round: 0,
-        sideKey: null,
         continuesRunId: null,
         continuationIndex: 0,
         replacesRunId: null,
@@ -100,10 +92,6 @@ function minimalExec(output = ""): Execution {
     progress: { completed: 0, total: 2 },
     acts: [],
     batches: [],
-    debate: null,
-    debateRounds: [],
-    crossExamEnabled: false,
-    debateOpening: null,
   };
 }
 

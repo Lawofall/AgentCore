@@ -50,10 +50,6 @@ function canStopCurrentExecution(messages: Message[]): boolean {
     ert.plan,
     ert.frames,
     ert.status,
-    ert.debate,
-    ert.debateRounds,
-    ert.crossExamEnabled,
-    ert.debateOpening,
   );
   return hasActiveRunningWorkers(exec.runs);
 }

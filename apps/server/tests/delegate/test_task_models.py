@@ -9,13 +9,13 @@ import pytest
 from agentcore.llm.catalog import ModelCatalog, ModelCatalogCurrent, ModelCatalogEntry
 from agentcore.llm.profiles import PLATFORM_PROVIDER_SENTINEL, TurnProfiles
 from agentcore.runtime.costing import ROLE_MEMBER, resolve_run_models
-from agentcore.runtime.debate.models import ModelIdentity
 from agentcore.runtime.delegate.task_models import (
     TASK_MODEL_SCHEMA_PROPS,
     identity_from_task_item,
     inherit_model_from_tool,
     prepare_task_model_fields,
 )
+from agentcore.runtime.model_identity import ModelIdentity
 from agentcore.runtime.runs.builder import build_run_plan
 from agentcore.tools.builtin.delegate.schema import DELEGATE_PARAMETERS
 from agentcore.tools.builtin.replan import _REPLAN_PARAMETERS
@@ -226,7 +226,7 @@ async def test_ensure_delegate_route_extras_registers_cross_provider(monkeypatch
         called["idents"] = list(identities)
         called["user_id"] = user_id
 
-    monkeypatch.setattr(tm, "ensure_debate_route_extras", _fake)
+    monkeypatch.setattr(tm, "ensure_route_extras", _fake)
     llm = object()
     idents = [
         ModelIdentity(model="glm-5.2", origin="platform"),

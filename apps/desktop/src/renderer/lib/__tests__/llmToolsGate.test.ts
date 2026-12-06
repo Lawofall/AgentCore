@@ -13,9 +13,8 @@ describe("llmToolsGate", () => {
     expect(needsToolsGateHint(undefined)).toBe(false);
   });
 
-  it("covers delegate/debate tool names for soft-hint surfaces", () => {
+  it("covers delegate tool name for soft-hint surfaces", () => {
     expect(TOOL_CALLING_TOOL_NAMES.has("delegate")).toBe(true);
-    expect(TOOL_CALLING_TOOL_NAMES.has("debate")).toBe(true);
     expect(TOOL_CALLING_TOOL_NAMES.has("debate_and_review")).toBe(false);
     expect(TOOL_CALLING_TOOL_NAMES.has("staffing")).toBe(false);
     expect(TOOL_CALLING_TOOL_NAMES.has("team_orchestration_advanced")).toBe(

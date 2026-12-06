@@ -1,4 +1,4 @@
-"""CEO first-move loop for playbook routing eval (stops at ASK / DELEGATE / DEBATE / DIRECT).
+"""CEO first-move loop for playbook routing eval (stops at ASK / DELEGATE / DIRECT).
 
 Owned by the eval package — not loaded from ``scripts/archive``. Consult / recon
 execute and continue; worker fan-out does not. Credentials are the caller's
@@ -21,7 +21,7 @@ from agentcore.runtime.engine.governance import (
 )
 
 _RECON = frozenset({"read", "file_list", "glob", "grep", "web_search", "web_fetch", "git"})
-_TERMINAL = frozenset({"ask_user", "delegate", "debate", "replan"})
+_TERMINAL = frozenset({"ask_user", "delegate", "replan"})
 _CONSULT = frozenset({"consult", "consult_skill"})
 
 
@@ -49,8 +49,6 @@ def _classify_action(first_tool: str | None) -> str:
         return "DELEGATE"
     if first_tool in _CONSULT:
         return "CONSULT"
-    if first_tool == "debate":
-        return "DEBATE"
     if first_tool in _RECON:
         return "RECON_UNDECIDED"
     return "OTHER"

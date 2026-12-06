@@ -24,7 +24,6 @@ DEFERRED_OPENING_TOOL_NAMES: frozenset[str] = frozenset(
     {
         "search_conversations",
         "read_conversation",
-        "debate",
         "folders",
     }
 )

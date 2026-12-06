@@ -13,7 +13,6 @@ from agentcore.runtime.facts import ToolCallFact, record_turn_fact
 from agentcore.runtime.recover import SettledSuspension
 from agentcore.runtime.suspension import TurnSuspension
 from agentcore.runtime.turn.state import TurnState
-from agentcore.tools.builtin.debate import DebateTool
 from agentcore.tools.builtin.delegate import DelegateTool
 
 __all__ = [
@@ -46,7 +45,7 @@ def append_resumed_tool_results(
     """Close the settled tool-call in the rebuilt CEO transcript (结构化挂起 2b).
 
     The transcript ends with the assistant message that issued the suspended call
-    (``delegate`` / ``debate`` / ``ask_user`` — the pause
+    (``delegate`` / ``ask_user`` — the pause
     happened inside it). Append that call's settled result so the loop continues
     from a valid assistant-tool_call → tool-result pair.
 
@@ -116,7 +115,6 @@ async def settle_resumed_suspension(
     sink: EventSink,
     delegate_tool: DelegateTool,
     execution_id: str,
-    debate_tool: DebateTool | None = None,
 ) -> SettledSuspension:
     """Façade: project via ``TurnState.from_journal``, then ``recover_turn``."""
     from agentcore.runtime.recover import recover_turn
@@ -129,7 +127,6 @@ async def settle_resumed_suspension(
         state=state,
         sink=sink,
         delegate_tool=delegate_tool,
-        debate_tool=debate_tool,
         execution_id=execution_id,
         suspension=suspension,
         decision=decision,

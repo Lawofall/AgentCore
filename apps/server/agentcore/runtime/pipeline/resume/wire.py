@@ -116,7 +116,6 @@ class ResumedWiring:
     base_tool_context: ToolContext
     approval_gate: ApprovalGate | None
     delegate_tool: Any
-    debate_tool: Any
     chat_tools: ToolRegistry
     bound_execution_id: str
     execution_id_token: object
@@ -373,7 +372,7 @@ async def _wire_continuation_toolset(
     # submodule (parity with fresh-turn ``pipeline.run`` seams) is honoured.
     assemble = resume_pipeline_mod._assemble_ceo_toolset
     prefer_delegate = bool(prefer_delegate)
-    delegate_tool, debate_tool, chat_tools = assemble(
+    delegate_tool, chat_tools = assemble(
         llm=llm,
         sink=sink,
         base_system_prompt=spawn_base,
@@ -418,7 +417,6 @@ async def _wire_continuation_toolset(
         base_tool_context=base_tool_context,
         approval_gate=approval_gate,
         delegate_tool=delegate_tool,
-        debate_tool=debate_tool,
         chat_tools=chat_tools,
         bound_execution_id=bound_execution_id,
         execution_id_token=execution_id_token,

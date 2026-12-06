@@ -2,17 +2,17 @@
 // dev app over remoteDebuggingPort, record per-second rAF gaps / longtasks /
 // __graphPerf / ReactFlow inventory while you reproduce jank (or walk --cid).
 //
-// Unlike shoot:graph-perf (offline #/preview, ≤9 nodes, never hits ELK), this
+// Unlike shoot:graph perf (offline #/preview, ≤9 nodes, never hits ELK), this
 // samples the real running app — the only way to catch production-like drops.
 //
 // Prerequisite — start the desktop app with CDP enabled:
 //   pnpm -C apps/desktop exec electron-vite dev --remoteDebuggingPort=9222
 //
 // Usage:
-//   pnpm -C apps/desktop shoot:graph-perf-live
-//   pnpm -C apps/desktop shoot:graph-perf-live -- 120
-//   pnpm -C apps/desktop shoot:graph-perf-live -- --port 9222 --duration 180
-//   pnpm -C apps/desktop shoot:graph-perf-live -- --cid <uuid> [--cid <uuid>...]
+//   pnpm -C apps/desktop shoot:graph live
+//   pnpm -C apps/desktop shoot:graph live -- 120
+//   pnpm -C apps/desktop shoot:graph live -- --port 9222 --duration 180
+//   pnpm -C apps/desktop shoot:graph live -- --cid <uuid> [--cid <uuid>...]
 //
 // Args / flags:
 //   [durationSec]     record length (default 120); positional or --duration
@@ -36,9 +36,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const desktopDir = resolve(here, "..");
+const desktopDir = resolve(here, "..", "..", "..");
 const outDir = resolve(desktopDir, "shoot-out-graph-perf");
-const raiseScript = resolve(here, "raise-electron-window.ps1");
+const raiseScript = resolve(here, "..", "..", "raise-electron-window.ps1");
 
 function parseArgs(argv) {
   const opts = {
@@ -292,9 +292,9 @@ Start the app with CDP:
   pnpm -C apps/desktop exec electron-vite dev --remoteDebuggingPort=9222
 
 Then:
-  pnpm -C apps/desktop shoot:graph-perf-live
-  pnpm -C apps/desktop shoot:graph-perf-live -- 180
-  pnpm -C apps/desktop shoot:graph-perf-live -- --port 9222 --cid <uuid>
+  pnpm -C apps/desktop shoot:graph live
+  pnpm -C apps/desktop shoot:graph live -- 180
+  pnpm -C apps/desktop shoot:graph live -- --port 9222 --cid <uuid>
 
 See script header for all flags. Output → shoot-out-graph-perf/live-*.json`);
 }

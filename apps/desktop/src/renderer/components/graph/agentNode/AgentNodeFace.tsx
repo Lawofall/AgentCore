@@ -1,4 +1,3 @@
-import { pickAgentNodeIdlePrimary } from "@/components/chat/debate/debateFaceCopy";
 import {
   composingWriteChars,
   toolPhaseText,
@@ -25,9 +24,10 @@ import {
   FACE_CARD_HEIGHT,
   basename,
   escalationKindLabel,
-  isDebateAgentNode,
   statusFaceLabel,
 } from "./shared";
+
+const IDLE_TERMINAL = new Set(["completed", "failed", "cancelled", "skipped"]);
 
 /** Full card with task line, artifact chips, status line. */
 export function AgentNodeCardFace({
@@ -73,19 +73,15 @@ export function AgentNodeCardFace({
           : "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary/60"
       }`}
     >
-      {p.revisionBadge &&
-        p.revisionBadge.kind !== "debate" &&
-        p.visibleFaceBadges.has("revision") && (
-          <span
-            className={`absolute -right-1.5 -top-1.5 z-10 flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium shadow-sm ring-2 ring-card ${graphBadgeMuted}`}
-            title={p.revisionBadge.title}
-          >
-            {p.revisionBadge.kind === "hotfix" && (
-              <PencilLine size={10} className="shrink-0" />
-            )}
-            {p.revisionBadge.label}
-          </span>
-        )}
+      {p.revisionBadge && p.visibleFaceBadges.has("revision") && (
+        <span
+          className={`absolute -right-1.5 -top-1.5 z-10 flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium shadow-sm ring-2 ring-card ${graphBadgeMuted}`}
+          title={p.revisionBadge.title}
+        >
+          <PencilLine size={10} className="shrink-0" />
+          {p.revisionBadge.label}
+        </span>
+      )}
       {p.handoffFace &&
         !p.revisionBadge &&
         p.visibleFaceBadges.has("handoff") && (
@@ -205,8 +201,8 @@ function useAgentNodeStopOverride(
 }
 
 /**
- * Meta 行：左侧功能 chip（含质询 / 复核 / 检查点 / 待拍板），右侧状态。
- * 默认辩手无标题时状态改挂头像行，本行只留 chip；无 chip 则整行不画。
+ * Meta 行：左侧功能 chip（复核 / 检查点 / 待拍板），右侧状态。
+ * 无角色标题时状态改挂头像行，本行只留 chip；无 chip 则整行不画。
  * 有自定义角色名时状态仍在本行（标题独占上一行，避免长名被截断）。
  */
 function AgentNodeMeta({
@@ -222,10 +218,6 @@ function AgentNodeMeta({
 }) {
   const showEscalationPending =
     (d.escalationPending ?? 0) > 0 && p.visibleFaceBadges.has("escalation");
-  const showCrossExam =
-    d.debateCrossExamMark?.mode === "suffix" &&
-    d.onActivateCrossExam != null &&
-    p.visibleFaceBadges.has("crossExam");
   const showRaised =
     (d.escalationPending ?? 0) === 0 &&
     (d.escalationRaised ?? 0) > 0 &&
@@ -233,19 +225,12 @@ function AgentNodeMeta({
     d.escalationKind !== "wait" &&
     p.visibleFaceBadges.has("escalation");
   const hasChips =
-    showCrossExam ||
     Boolean(p.checkpointFace && p.visibleFaceBadges.has("checkpoint")) ||
     showEscalationPending ||
     showRaised;
   if (hideStatus && !hasChips) return null;
   return (
     <div className="mt-1 flex max-h-10 flex-wrap items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
-      {showCrossExam && d.debateCrossExamMark && d.onActivateCrossExam && (
-        <CrossExamMarkButton
-          mark={d.debateCrossExamMark}
-          onActivate={d.onActivateCrossExam}
-        />
-      )}
       {p.checkpointFace && p.visibleFaceBadges.has("checkpoint") && (
         <span
           className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 font-medium ${p.checkpointFace.cls}`}
@@ -277,38 +262,6 @@ function AgentNodeMeta({
   );
 }
 
-/** 质询标记：可点直达该轮质询 run。suffix「含质询」走链接色、replace「质询作答失败」走告警色。 */
-function CrossExamMarkButton({
-  mark,
-  onActivate,
-}: {
-  mark: { label: string; mode: "suffix" | "replace" };
-  onActivate: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={
-        mark.mode === "replace"
-          ? "shrink-0 whitespace-nowrap text-destructive hover:underline focus-visible:underline focus-visible:outline-none"
-          : "shrink-0 whitespace-nowrap text-primary hover:underline focus-visible:underline focus-visible:outline-none"
-      }
-      aria-label={
-        mark.mode === "replace" ? "查看质询作答详情" : "查看本轮质询作答详情"
-      }
-      onClick={(e) => {
-        e.stopPropagation();
-        onActivate();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-      }}
-    >
-      {mark.label}
-    </button>
-  );
-}
-
 function AgentNodeStatusLine({
   d,
   p,
@@ -326,27 +279,11 @@ function AgentNodeStatusLine({
     d.status,
     d.durationMs,
     elapsed,
-    d.debateRoundPhase,
-    d.group === "debate:witness" && d.continuesRunId == null,
     d.error,
     d.status === "running" ? (d.phase ?? null) : null,
     d.phaseTool,
     d.failureKind,
   );
-  const mark = d.debateCrossExamMark;
-
-  // replace 态（质询作答失败）整行归因、可点直达质询 run；
-  // suffix「含质询」在 meta 行，状态行不再拼后缀。
-  // 停止请求覆盖优先于正常进行中用时，不覆盖质询失败归因行。
-  if (mark?.mode === "replace" && d.onActivateCrossExam) {
-    return (
-      <p
-        className={`ml-auto shrink-0 whitespace-nowrap text-xs tabular-nums leading-snug ${face.cls}`}
-      >
-        <CrossExamMarkButton mark={mark} onActivate={d.onActivateCrossExam} />
-      </p>
-    );
-  }
 
   return (
     <p
@@ -414,28 +351,14 @@ function AgentNodeActivity({
   }
   if (!showIdleTask) return null;
 
-  const primary = pickAgentNodeIdlePrimary({
-    status: d.status,
-    outputPreview: d.outputPreview,
-    task: d.task,
-    isDebate: isDebateAgentNode(d),
-    debateFacePrimary: d.debateFacePrimary,
-  });
-  const challenge = d.challengePreview?.trim() || null;
-  if (!primary && !challenge) return null;
+  const primary = IDLE_TERMINAL.has(d.status)
+    ? d.outputPreview.trim() || d.task.trim()
+    : d.task.trim();
+  if (!primary) return null;
 
   return (
-    <div className="mt-2 space-y-0.5">
-      {primary && (
-        <p className="line-clamp-2 text-xs leading-snug text-muted-foreground/70">
-          {primary}
-        </p>
-      )}
-      {challenge && (
-        <p className="line-clamp-1 text-xs leading-snug text-muted-foreground/55">
-          被盯 · {challenge}
-        </p>
-      )}
-    </div>
+    <p className="mt-2 line-clamp-2 text-xs leading-snug text-muted-foreground/70">
+      {primary}
+    </p>
   );
 }

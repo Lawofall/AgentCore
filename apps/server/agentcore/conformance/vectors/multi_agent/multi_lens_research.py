@@ -1,8 +1,8 @@
 """多视角深度调研（幕 1）端到端合成向量。
 
 对齐历史多维调研图：CEO delegate →
-4 异质透镜并行 → 汇总分析师 depends_on 四路（handoff 携 ``motion_card``）→
-CEO 收尾呈报「建议开辩」（开辩入口是对话里点名，不是 followups chips）。
+4 异质透镜并行 → 汇总分析师 depends_on 四路 →
+CEO 收尾呈报共识 / 冲突 / 缺口，由用户拍板下一步。
 
 流式中间态刻意留足：四路并行推进中、汇总未开跑、汇总进行中。
 """
@@ -28,17 +28,6 @@ from agentcore.runtime.events import (
 from .._common import _CONV, _COST, _USAGE
 
 _TOPIC = "某消费品牌是否应在争议代言人事件后继续联名"
-
-_MOTION_CARD = {
-    "motion": "品牌是否应立即终止与该代言人的联名合作",
-    "sides": [
-        {"key": "terminate", "name": "立即终止方", "stance": "应立刻切割止损"},
-        {"key": "hold", "name": "冷静观望方", "stance": "证据未定不宜仓促解约"},
-    ],
-    "fact_pointers": ["#r1", "#r3", "notes/endorsement.md"],
-    "rationale": "法律风险与品牌声誉的取舍无法靠继续取证收敛，必须对抗检验价值判断。",
-    "form": "debate",
-}
 
 _LENSES = (
     ("lens_0", "法律视角", "梳理代言合同解约条款、连带责任与监管口径"),
@@ -85,7 +74,7 @@ def _plan_runs() -> list[dict]:
 
 
 def _multi_agent_multi_lens_research() -> list[SSEEvent]:
-    """幕 1 全链路：delegate → 4 透镜并行流式 → 汇总+motion_card → CEO 建议开辩。"""
+    """幕 1 全链路：delegate → 4 透镜并行流式 → 汇总收口 → CEO 呈报。"""
     agents = _agents()
     plan_runs = _plan_runs()
     return [
@@ -244,8 +233,7 @@ def _multi_agent_multi_lens_research() -> list[SSEEvent]:
                     "分歧：立即终止 vs 冷静观望",
                 ],
                 "assumptions": "争议事实以公开报道与合同摘要为准，未做内部审计",
-                "next_steps": "若用户同意，建议就命题开一场正反辩论",
-                "motion_card": _MOTION_CARD,
+                "next_steps": "建议补齐内部合同全文与库存明细后拍板",
             },
         ),
         run_progress(5, 5),
@@ -253,21 +241,18 @@ def _multi_agent_multi_lens_research() -> list[SSEEvent]:
             "dc1",
             "delegate",
             success=True,
-            output="多视角调研完成：4 透镜 + 汇总；汇总员提交了建议开辩命题卡。",
+            output="多视角调研完成：4 透镜 + 汇总；共识 / 冲突 / 缺口已列明。",
         ),
-        # CEO 收尾正文（默认模式：呈报建议开辩，本回合不直接调 debate）
+        # CEO 收尾正文：呈报共识 / 冲突 / 缺口，不替用户拍板
         content_delta(
             "\n\n## 多视角调研结论\n\n"
             f"围绕「{_TOPIC}」，四路透镜与汇总已完成交叉验证。\n\n"
             "**共识**：事件已实质伤害品牌声誉，需在约一周内给出清晰立场。\n"
             "**冲突**：法律侧强调举证与违约风险；舆情侧强调沉默成本；商业侧强调短期财务冲击。\n"
             "**缺口**：内部合同全文与库存明细尚未核验。\n\n"
-            "### 建议开辩\n\n"
-            f"**命题**：{_MOTION_CARD['motion']}\n"
-            "- 立即终止方：应立刻切割止损\n"
-            "- 冷静观望方：证据未定不宜仓促解约\n"
-            f"**为何必须对抗**：{_MOTION_CARD['rationale']}\n\n"
-            "若你同意，可开一场正反辩论；本回合我不会直接开辩，请你拍板。"
+            "### 待你拍板\n\n"
+            "上面三项共识、冲突与缺口已交叉核对；是否立即终止联名，请你定。"
+
         ),
         message_end(FinishReason.END_TURN, input_tokens=9200, output_tokens=1600, cost=_COST),
     ]

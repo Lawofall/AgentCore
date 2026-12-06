@@ -232,14 +232,16 @@ def test_score_shape_partial_and_reviewer():
     assert result2.score == 1.0
 
 
-def test_score_shape_debate_plan_type():
+def test_score_shape_plan_type():
     plan = _plan(
-        {"id": "pro", "role": "正方", "task": "", "depends_on": [], "parent_run_id": None},
-        {"id": "con", "role": "反方", "task": "", "depends_on": [], "parent_run_id": None},
+        {"id": "a", "role": "甲", "task": "", "depends_on": [], "parent_run_id": None},
+        {"id": "b", "role": "乙", "task": "", "depends_on": [], "parent_run_id": None},
     )
-    result = score_shape(plan, {"plan_types": ["debate"], "min_workers": 2}, plan_type="debate")
+    result = score_shape(
+        plan, {"plan_types": ["multi_agent"], "min_workers": 2}, plan_type="multi_agent"
+    )
     assert result.score == 1.0
-    miss = score_shape(plan, {"plan_types": ["debate"]}, plan_type="multi_agent")
+    miss = score_shape(plan, {"plan_types": ["multi_agent"]}, plan_type="single_agent")
     assert miss.details["plan_types"] == 0.0
 
 

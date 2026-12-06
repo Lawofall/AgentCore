@@ -3,7 +3,7 @@
  *
  * 信息架构：
  * - intro: what / mindset / quickstart
- * - collaboration: briefing / progress / checkpoint / autonomy / debate /
+ * - collaboration: briefing / progress / checkpoint / autonomy /
  *   control / memory / prompts
  * - mechanism: live / legend / panorama / scenarios
  * - reference: tools / workspace / settings / faq / troubleshooting /
@@ -25,8 +25,7 @@ export const MANUAL_SECTION_IDS = {
     progress: "progress",
     checkpoint: "checkpoint",
     autonomy: "autonomy",
-    debate: "debate",
-    /** 中途插手（含带现场续派） */
+      /** 中途插手（含带现场续派） */
     control: "control",
     memory: "memory",
     /** 怎么写才会被翻开的提示词 */

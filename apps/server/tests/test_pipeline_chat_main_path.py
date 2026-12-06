@@ -104,10 +104,9 @@ def _patch_pipeline(monkeypatch, provider, registry: ToolRegistry) -> None:
         continuation_count=0,
         user_continuation_count=0,
     )
-    fake_debate = SimpleNamespace(usage={}, run_ledger=[], citations=[])
 
     def _fake_assemble(**_kwargs):
-        return fake_delegate, fake_debate, registry
+        return fake_delegate, registry
 
     monkeypatch.setattr("agentcore.runtime.pipeline.run._assemble_ceo_toolset", _fake_assemble)
 

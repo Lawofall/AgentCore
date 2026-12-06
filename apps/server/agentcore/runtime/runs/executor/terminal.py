@@ -187,7 +187,6 @@ def build_terminal_run_state(
         and brief_may_satisfy_body_floor(
             expects_landing=deliverable_expects_landing(deliverable)
         )
-        and not spec.research_then_draft
     ):
         brief_summary = str((debrief or {}).get("summary") or "").strip()
         if brief_summary:

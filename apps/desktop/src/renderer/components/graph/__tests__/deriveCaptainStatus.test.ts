@@ -22,9 +22,6 @@ function run(
     debrief: null,
     durationMs: null,
     startedAt: null,
-    stance: null,
-    group: null,
-    round: 0,
     continuesRunId: null,
     continuationIndex: 0,
     replacesRunId: null,
@@ -34,7 +31,6 @@ function run(
     escalations: [],
     process: [],
     ...partial,
-    sideKey: partial.sideKey ?? null,
   };
 }
 
@@ -55,10 +51,6 @@ function exec(partial: {
     },
     acts: [],
     batches: [],
-    debate: null,
-    debateRounds: [],
-    crossExamEnabled: false,
-    debateOpening: null,
   };
 }
 

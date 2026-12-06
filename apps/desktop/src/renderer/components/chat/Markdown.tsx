@@ -5,7 +5,6 @@ import {
 } from "@/lib/citations";
 import type { FileSource } from "@/lib/fileSource";
 import { remarkCitations } from "@/lib/remarkCitations";
-import { remarkEvidence } from "@/lib/remarkEvidence";
 import { texDelimitersToDollars } from "@/lib/texDelimiters";
 import type { Citation, TurnEvidenceLedgerEntry } from "@/types/events";
 import { isSafeExternalUrl } from "@shared/safe-url";
@@ -23,7 +22,6 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { CodeBlock, nodeText } from "./CodeBlock";
 import { DiagramBlock } from "./Diagram";
-import { EvidenceBadge } from "./EvidenceBadge";
 import { Favicon } from "./Favicon";
 import { SourceTooltip } from "./SourcePreview";
 import { CompareFence } from "./compare/CompareFence";
@@ -273,10 +271,6 @@ interface Props {
   /** Render in a muted tone for secondary content (a turn's reasoning), so the
    * structured thinking reads as quieter than the answer body. */
   muted?: boolean;
-  /** Debate speech only (举证责任 P3): render inline `【已核实·出处】` / `【待核实·推断】`
-   * evidence-status markers as {@link EvidenceBadge} chips. Off everywhere else so the
-   * marker convention never leaks into ordinary assistant markdown. */
-  evidence?: boolean;
   /** Known turn-ledger ids (`#rN`) for inline rewrite; unknown ids stay plain text.
    * When omitted, derived from ``evidenceLedger`` + ``citations[].id``. */
   knownLedgerIds?: ReadonlySet<string> | null;
@@ -302,7 +296,6 @@ export const Markdown = memo(function Markdown({
   citations,
   isStreaming = false,
   muted = false,
-  evidence = false,
   knownLedgerIds = null,
   evidenceLedger = null,
 }: Props) {
@@ -321,19 +314,15 @@ export const Markdown = memo(function Markdown({
   const ledgerIdCount = resolvedLedgerIds?.size ?? 0;
 
   // Only enrich once sources / ledger ids exist (they arrive at end-of-turn), so streaming
-  // deltas keep using the stable module-level remark plugins. `evidence` (debate
-  // speech) appends remarkEvidence; deps-memoized so it stays a stable ref across deltas.
+  // deltas keep using the stable module-level remark plugins; deps-memoized so it stays a
+  // stable ref across deltas.
   const remarks = useMemo(() => {
-    if (citationCount <= 0 && ledgerIdCount <= 0 && !evidence)
-      return remarkPlugins;
+    if (citationCount <= 0 && ledgerIdCount <= 0) return remarkPlugins;
     return [
       ...remarkPlugins,
-      ...(citationCount > 0 || ledgerIdCount > 0
-        ? [remarkCitations(citationCount, resolvedLedgerIds)]
-        : []),
-      ...(evidence ? [remarkEvidence()] : []),
+      remarkCitations(citationCount, resolvedLedgerIds),
     ];
-  }, [citationCount, ledgerIdCount, resolvedLedgerIds, evidence]);
+  }, [citationCount, ledgerIdCount, resolvedLedgerIds]);
 
   const comps = useMemo<Components>(() => {
     // Route ```mermaid / ```markmap / ```vega-lite fences to the diagram
@@ -451,11 +440,6 @@ export const Markdown = memo(function Markdown({
       );
       (base as Record<string, unknown>).citemark = CiteMark;
     }
-    // 举证徽章（P3）：remarkEvidence 产出的自定义 `evidencemark` 元素映射到 EvidenceBadge。
-    // 仅辩论发言 opt-in（evidence=true），不扰其余 markdown。
-    if (evidence) {
-      (base as Record<string, unknown>).evidencemark = EvidenceBadge;
-    }
     return base;
   }, [
     citationCount,
@@ -463,7 +447,6 @@ export const Markdown = memo(function Markdown({
     citations,
     evidenceLedger,
     isStreaming,
-    evidence,
     conversationId,
     fileSource,
   ]);

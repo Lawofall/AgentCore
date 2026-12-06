@@ -17,8 +17,6 @@ interface RunSpec {
   id: string;
   dependsOn?: string[];
   parentRunId?: string | null;
-  stance?: "pro" | "con" | null;
-  group?: string | null;
   actId?: string;
   status?: RunStatus;
   role?: string;
@@ -32,14 +30,12 @@ function mkExec(specs: RunSpec[], status: Execution["status"]): Execution {
       kind: "multi_agent",
       title: "多视角调研",
       anchorRunId: null,
-      authorizedBy: null,
     },
     {
       actId: "act-2",
-      kind: "debate",
-      title: "辩论对抗",
+      kind: "multi_agent",
+      title: "第二轮委派",
       anchorRunId: "synthesizer",
-      authorizedBy: "auto",
     },
   ];
   const runs = specs.map((s) => ({
@@ -51,9 +47,6 @@ function mkExec(specs: RunSpec[], status: Execution["status"]): Execution {
     continuesRunId: null,
     continuationIndex: 0,
     replacesRunId: null,
-    stance: s.stance ?? null,
-    group: s.group ?? null,
-    round: 0,
     kind: "agent",
     actId: s.actId,
     receivedContext: [],
@@ -73,16 +66,12 @@ const TWO_ACT: RunSpec[] = [
     id: "mod_r1_pro",
     parentRunId: "mod",
     actId: "act-2",
-    stance: "pro",
-    group: "debate:debate",
     role: "正方",
   },
   {
     id: "mod_r1_con",
     parentRunId: "mod",
     actId: "act-2",
-    stance: "con",
-    group: "debate:debate",
     role: "反方",
   },
 ];
@@ -164,10 +153,13 @@ describe("computeActLodLayout", () => {
     // Only the non-focused act keeps a card.
     expect(lod.cards.map((c) => c.actId)).toEqual(["act-1"]);
     expect(lod.focusedActId).toBe("act-2");
-    // Focused act runs are positioned (the debate compound members included).
+    // Focused act runs are positioned; folded sub-team members stay inside
+    // their act and do not get a standalone top-level slot.
     expect(lod.positions.mod).toBeDefined();
-    expect(lod.positions.mod_r1_pro).toBeDefined();
-    expect(lod.positions.mod_r1_con).toBeDefined();
+    expect(scene.acts.find((a) => a.actId === "act-2")?.memberRunIds).toEqual(
+      expect.arrayContaining(["mod", "mod_r1_pro", "mod_r1_con"]),
+    );
+    expect(lod.positions.mod_r1_pro).toBeUndefined();
     // The folded act renders as a card, not its runs.
     expect(lod.positions[actCardId("act-1")]).toBeDefined();
     expect(lod.positions.lens_0).toBeUndefined();

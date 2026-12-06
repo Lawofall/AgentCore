@@ -107,7 +107,7 @@ def _assemble_ceo_chat_tools():
         backend=ServerWorkspace(root=Path("."), sandbox=SubprocessSandbox()),
         user_id="u",
     )
-    _, _, chat_tools = _assemble_ceo_toolset(
+    _, chat_tools = _assemble_ceo_toolset(
         llm=object(),
         sink=EventSink(),
         base_system_prompt="SYS",

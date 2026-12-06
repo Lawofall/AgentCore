@@ -72,8 +72,6 @@ export type CoordinationWaitWorkerRow = {
   role: string;
   status: RunStatus;
   summary: string;
-  /** 证人席位根：pending 显示「待命」，skipped 显示「未传唤」。 */
-  witnessSeat?: boolean;
 };
 
 /** All non-captain workers with display role + live run status. */
@@ -92,7 +90,6 @@ export function coordinationWaitWorkerRows(
           r.id,
         status: face.status,
         summary: (face.outputSummary ?? r.outputSummary ?? "").trim(),
-        witnessSeat: r.group === "debate:witness" && r.continuesRunId == null,
       };
     });
 }

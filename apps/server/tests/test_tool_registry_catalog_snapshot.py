@@ -69,7 +69,6 @@ _CEO_BUILTIN_ORDER = list(_BUILTIN_ORDER) + _HOST_ORDER
 _CATALOG_ORCHESTRATION_ORDER = [
     "delegate",
     "replan",
-    "debate",
     "consult",
     "folders",
     "ask_user",
@@ -97,7 +96,6 @@ _CATALOG_AVAILABLE_TO: dict[str, tuple[str, ...]] = {
     # CEO orchestration (catalog advertise)
     "delegate": (AVAILABLE_TO_CEO,),
     "replan": (AVAILABLE_TO_CEO,),
-    "debate": (AVAILABLE_TO_CEO,),
     "consult": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
     "folders": (AVAILABLE_TO_CEO,),
     "ask_user": (AVAILABLE_TO_CEO,),
@@ -301,7 +299,6 @@ def test_tool_registry_declarations_cover_roster():
     assert wire_by_name == {
         "delegate": CeoWire.ALWAYS,
         "replan": CeoWire.COORDINATION,
-        "debate": CeoWire.ALWAYS,
         "consult": CeoWire.CONSULT,
         "folders": CeoWire.ALWAYS,
         "ask_user": CeoWire.CHECKPOINT,

@@ -62,7 +62,7 @@ describe("timeline projection key + marker invariant (fixtures)", () => {
     expect(names).toEqual(
       expect.arrayContaining([
         "single_agent_checkpoint",
-        "multi_agent_legal_war_room",
+        "approval_paused",
       ]),
     );
   });

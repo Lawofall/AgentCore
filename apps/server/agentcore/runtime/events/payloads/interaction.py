@@ -151,13 +151,12 @@ class EscalationResolvedPayload(WirePayload):
 
 
 class InteractionOrphanedPayload(WirePayload):
-    """pending 交互失效（假卡消灭）。热路 kind + 辩论轮。"""
+    """pending 交互失效（假卡消灭）。热路 kind。"""
 
     interaction_id: str
     kind: Literal[
         "approval",
         "escalation",
-        "debate_round",
     ]
     reason: str | None = absent(
         "可选失效原因；缺省不传，旧客户端忽略。"

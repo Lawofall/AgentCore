@@ -13,10 +13,9 @@ import {
 } from "./index";
 
 describe("ORCHESTRATION_TOOLS / MARKER_STANDIN_TOOLS", () => {
-  it("pins delegate + debate as orchestration", () => {
-    expect([...ORCHESTRATION_TOOLS].sort()).toEqual(["debate", "delegate"]);
+  it("pins delegate as orchestration", () => {
+    expect([...ORCHESTRATION_TOOLS].sort()).toEqual(["delegate"]);
     expect(isOrchestrationTool("delegate")).toBe(true);
-    expect(isOrchestrationTool("debate")).toBe(true);
     expect(isOrchestrationTool("ask_user")).toBe(false);
     expect(isOrchestrationTool("read")).toBe(false);
   });
@@ -24,8 +23,7 @@ describe("ORCHESTRATION_TOOLS / MARKER_STANDIN_TOOLS", () => {
   it("pins ask_user as marker stand-in alongside orchestration", () => {
     expect([...MARKER_STANDIN_TOOLS].sort()).toEqual([
       "ask_user",
-      "debate",
-      "delegate",
+        "delegate",
     ]);
     expect(isMarkerStandinTool("ask_user")).toBe(true);
     expect(isMarkerStandinTool("delegate")).toBe(true);

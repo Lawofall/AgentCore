@@ -118,10 +118,6 @@ const runningRun: RunNode = {
   reasoningEffort: null,
   usage: null,
   cost: null,
-  stance: null,
-  group: null,
-  round: 0,
-  sideKey: null,
   continuesRunId: null,
   continuationIndex: 0,
   revised: null,
@@ -145,15 +141,10 @@ const mockExecution: Execution = {
       kind: "multi_agent",
       title: null,
       anchorRunId: null,
-      authorizedBy: null,
     },
   ],
   progress: { completed: 0, total: 1 },
   batches: [],
-  debate: null,
-  debateRounds: [],
-  crossExamEnabled: false,
-  debateOpening: null,
 };
 
 function wrap(ui: ReactElement) {

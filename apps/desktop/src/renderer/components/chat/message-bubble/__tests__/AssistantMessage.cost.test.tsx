@@ -138,10 +138,6 @@ function runNode(
     reasoningEffort: null,
     usage: null,
     cost: null,
-    stance: null,
-    group: null,
-    round: 0,
-    sideKey: null,
     continuesRunId: null,
     continuationIndex: 0,
     revised: null,
@@ -165,11 +161,6 @@ function teamExecution(runs: Execution["runs"]): Execution {
     acts: [],
     progress: { completed: runs.length, total: runs.length },
     batches: [],
-    debate: null,
-    debateRounds: [],
-    crossExamEnabled: false,
-    debateOpening: null,
-    evidenceLedger: [],
   };
 }
 

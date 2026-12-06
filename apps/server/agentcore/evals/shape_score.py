@@ -14,7 +14,7 @@ RosterMatches 同属诊断哲学（见 ``checks.DIAGNOSTIC_CHECKS``）。
 - ``independent_reviewer``：是否存在独立审查/验证/对账角色（角色名关键词）
 - ``has_nested``：是否存在 ``parent_run_id`` 非空的分组嵌套
 - ``min_roles``：去重角色数下限
-- ``plan_types``：允许的 ``plan_type`` 列表（如 ``["debate"]``）
+- ``plan_types``：允许的 ``plan_type`` 列表（如 ``["multi_agent"]``）
 """
 
 from __future__ import annotations

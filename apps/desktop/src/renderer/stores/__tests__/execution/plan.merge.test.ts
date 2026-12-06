@@ -22,25 +22,24 @@ function basePlan(summary: string, runId: string): ExecutionPlan {
         kind: "multi_agent",
         title: summary,
         anchorRunId: null,
-        authorizedBy: null,
       },
     ],
   };
 }
 
 describe("mergePlanInto taskSummary", () => {
-  it("keeps host/first-act taskSummary when a later debate act merges in", () => {
+  it("keeps host/first-act taskSummary when a later act merges in", () => {
     const host = basePlan("团队调研任务", "run-host");
-    const debate: ExecutionPlan = {
+    const second: ExecutionPlan = {
       id: "exec-1",
-      planType: "debate",
-      taskSummary: "该不该上微服务",
-      agents: [{ id: "mod", role: "主持人" }],
+      planType: "multi_agent",
+      taskSummary: "第二轮：拆解上线路径",
+      agents: [{ id: "mod", role: "推进人" }],
       runs: [
         {
           id: "run-mod",
           agentId: "mod",
-          task: "主持",
+          task: "推进",
           dependsOn: [],
           actId: "act-2",
         },
@@ -48,14 +47,13 @@ describe("mergePlanInto taskSummary", () => {
       acts: [
         {
           actId: "act-2",
-          kind: "debate",
-          title: "该不该上微服务",
+          kind: "multi_agent",
+          title: "第二轮：拆解上线路径",
           anchorRunId: null,
-          authorizedBy: "auto",
         },
       ],
     };
-    const merged = mergePlanInto(host, debate);
+    const merged = mergePlanInto(host, second);
     expect(merged.taskSummary).toBe("团队调研任务");
     expect(merged.runs.map((r) => r.id).sort()).toEqual([
       "run-host",

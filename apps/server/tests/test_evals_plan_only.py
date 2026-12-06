@@ -247,28 +247,3 @@ def test_recording_sink_still_sees_run_plan_under_plan_only_delegate():
     assert {r["role"] for r in sink.plan_runs} == {"审校", "作者"}
 
 
-async def test_debate_plan_only_emits_debater_plan_skips_speakers():
-    """真实 build_run_plan + debater run_plan；plan-only 下不跑辩手 stream。"""
-    from tests.test_debate_tool import _DebateLLM, _sides, _tool
-
-    sink = RecordingSink()
-    llm = _DebateLLM(converge_at=1)
-    debate = _tool(llm, sink=sink)
-    with use_plan_only(True):
-        result = await debate.execute(
-            {
-                "motion": "该不该做 X",
-                "form": "debate",
-                "sides": _sides(),
-            },
-            debate._base_tool_context,
-        )
-    assert result.success is True
-    assert result.effect is ToolEffect.HANDOFF
-    assert "plan-only" in (result.final_text or "")
-    assert llm.stream_calls == 0  # 辩手未执行
-    assert sink.plan_type == "debate"
-    # 主持人 + 两辩手（RecordingSink 合并多次 run_plan）
-    roles = {r["role"] for r in sink.plan_runs}
-    assert "主持人" in roles
-    assert len(sink.plan_runs) >= 3

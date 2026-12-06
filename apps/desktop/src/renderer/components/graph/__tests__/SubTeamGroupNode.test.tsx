@@ -48,16 +48,4 @@ describe("SubTeamGroupNode", () => {
     expect(box.className).not.toContain("bg-muted/20");
   });
 
-  it("leaves debate compounds unpainted", () => {
-    const { container } = renderGroup({
-      parentRole: "主持人",
-      memberCount: 4,
-      handleDirection: "horizontal",
-      variant: "debate",
-    });
-    expect(screen.queryByText(/子队/)).toBeNull();
-    const box = container.querySelector(".h-full") as HTMLElement;
-    expect(box.className).not.toContain("border-border");
-    expect(box.className).not.toContain("bg-muted-foreground/3");
-  });
 });

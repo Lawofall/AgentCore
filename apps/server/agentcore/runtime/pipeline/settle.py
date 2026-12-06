@@ -88,7 +88,6 @@ async def settle_successful_turn(
     captain_run_id: str,
     captain_state: Any,
     delegate_tool: Any,
-    debate_tool: Any,
     profile: Any,
     citations: list[dict],
     sink: EventSink,
@@ -138,7 +137,6 @@ async def settle_successful_turn(
     turn_usage = (
         captain_usage
         + TokenUsage.from_usage_dict(delegate_tool.usage)
-        + TokenUsage.from_usage_dict(debate_tool.usage)
     )
     captain_prompt_tokens = captain_usage.last_prompt_tokens
 
@@ -153,9 +151,6 @@ async def settle_successful_turn(
     cost_runs = [
         asdict(captain_cost),
         *(asdict(r) for r in delegate_tool.run_ledger),
-        # 辩论：主持人一行 + 每个辩手每轮一行（含 continue_run 续写），各自 parented
-        # 到上级（辩手→主持人、主持人→captain），与 delegate 同形折账。
-        *(asdict(r) for r in debate_tool.run_ledger),
     ]
     turn_cost = aggregate_cost(cost_runs)
 
@@ -166,7 +161,6 @@ async def settle_successful_turn(
     # still surfaces the WHOLE team's research to the user. Mirrors how worker
     # usage/cost are folded back off the delegate tool instance above.
     merge_citations(citations, delegate_tool.citations)
-    merge_citations(citations, debate_tool.citations)
 
     # 引用出口：正文不剥号。来源卡 = 已登记非 blocked（含 search-only）；
     # 未登记 #rN / 悬空 [n] 留白字，只记观测。

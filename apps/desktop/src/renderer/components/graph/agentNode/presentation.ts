@@ -2,14 +2,13 @@ import {
   composingWriteChars,
   toolPhaseText,
 } from "@/components/chat/message-bubble/constants";
-import { isWitnessSeatRun } from "@/components/graph/helpers";
 import {
   formatCompact,
   formatDuration,
   stripDurationFaceSuffix,
 } from "@/lib/format";
-import { STANCE_META, toolLabel } from "@/stores/execution";
-import { debateGraphIdentity } from "./debateIdentity";
+import { agentColorVar, agentGlyph } from "@/lib/agentIdentity";
+import { toolLabel } from "@/stores/execution";
 import { visibleFaceBadgeKeys } from "./faceBudget";
 import {
   type AgentNodeData,
@@ -20,7 +19,6 @@ import {
   checkpointBadge,
   escalationKindLabel,
   failureDetailSentence,
-  isDebateAgentNode,
   revisedBadge,
   revisionFaceHint,
   statusFaceLabel,
@@ -62,40 +60,20 @@ export function buildAgentNodePresentation(
         ? `≈${formatCompact(d.tokenCount)}`
         : "—";
   const durationText = d.durationMs ? formatDuration(d.durationMs) : null;
-  const witnessSeat = isWitnessSeatRun({
-    group: d.group,
-    continuesRunId: d.continuesRunId,
-  });
-  const baseFace = statusFaceLabel(
+  const statusFace = statusFaceLabel(
     d.status,
     d.durationMs,
     undefined,
-    d.debateRoundPhase,
-    witnessSeat,
     d.error,
     phase,
     d.phaseTool,
     d.failureKind,
   );
-  const statusFace =
-    d.debateCrossExamMark?.mode === "replace"
-      ? { ...baseFace, text: d.debateCrossExamMark.label }
-      : d.debateCrossExamMark?.mode === "suffix"
-        ? {
-            ...baseFace,
-            text: `${baseFace.text} · ${d.debateCrossExamMark.label}`,
-          }
-        : baseFace;
-  const debate = isDebateAgentNode(d);
   const revisionBadge = buildRevisionBadge({
     isRevision: d.isRevision,
     continuationIndex: d.continuationIndex,
-    round: d.round,
-    isDebate: debate,
-    beat: d.debateBeat,
   });
-  const faceHint =
-    d.isRevision && !debate ? revisionFaceHint(d.revisionSummary) : null;
+  const faceHint = d.isRevision ? revisionFaceHint(d.revisionSummary) : null;
 
   const ariaLabel = `${d.role}，${stripDurationFaceSuffix(statusFace.text)}，模型 ${modelText}，Token ${tokenText}${
     d.costText ? `，成本 ${d.costText}` : ""
@@ -104,18 +82,13 @@ export function buildAgentNodePresentation(
   }${artifacts.length > 0 ? `，产物 ${artifacts.length} 个` : ""}${
     d.revised ? `，${revisedBadge(d.revised).label}` : ""
   }${d.replacesRunId ? "，接手" : ""}${
-    revisionBadge
-      ? `，${revisionBadge.kind === "debate" ? revisionBadge.label : `接续 ${revisionBadge.label}`}`
-      : ""
+    revisionBadge ? `，接续 ${revisionBadge.label}` : ""
   }${d.checkpoint ? `，检查点${checkpointBadge(d.checkpoint).label}` : ""}${
     (d.escalationPending ?? 0) > 0
       ? `，${d.escalationPending} 项待你拍板${d.escalationKind && d.escalationKind !== "wait" ? `（${escalationKindLabel(d.escalationKind)}）` : ""}`
       : (d.escalationRaised ?? 0) > 0
         ? `，上报 ${d.escalationRaised} 条${d.escalationKind && d.escalationKind !== "wait" ? `（${escalationKindLabel(d.escalationKind)}）` : ""}`
         : ""
-  }${
-    // a11y 不回归：即便视觉预算挤掉了「含质询」，仍进 aria 播报。
-    d.debateCrossExamMark ? `，${d.debateCrossExamMark.label}` : ""
   }`;
 
   const writeChars = liveTool
@@ -145,26 +118,20 @@ export function buildAgentNodePresentation(
               ? { heading: "产出预览", text: d.outputPreview }
               : null;
 
-  const identity = debateGraphIdentity({ role: d.role, stance: d.stance });
+  const identity = {
+    color: agentColorVar(d.role),
+    glyph: agentGlyph(d.role),
+    showRoleTitle: Boolean(d.role.trim()),
+  };
 
   const peekTags: string[] = [];
-  // 默认「正方 / 反方」已由阵营色 + 头像字承担；自定义名才在 peek 补立场词。
-  if (d.stance && identity.showRoleTitle) {
-    peekTags.push(STANCE_META[d.stance].label);
-  }
   if (d.isSubtask) peekTags.push("子任务");
   if (revisionBadge) {
-    peekTags.push(
-      revisionBadge.kind === "debate"
-        ? revisionBadge.label
-        : `接续 ${d.role} 的现场 · ${revisionBadge.label}`,
-    );
+    peekTags.push(`接续 ${d.role} 的现场 · ${revisionBadge.label}`);
   }
   if (d.revised) peekTags.push(revisedBadge(d.revised).label);
   if (d.replacesRunId) peekTags.push("接手");
   if (d.checkpoint) peekTags.push(checkpointBadge(d.checkpoint).label);
-  // 含质询 / 质询作答失败标记：被 face 预算挤出时仍在 hover peek 可达。
-  if (d.debateCrossExamMark) peekTags.push(d.debateCrossExamMark.label);
   if ((d.escalationPending ?? 0) > 0) {
     const kindTag =
       d.escalationKind && d.escalationKind !== "wait"
@@ -187,7 +154,7 @@ export function buildAgentNodePresentation(
   const checkpointFace = d.checkpoint ? checkpointBadge(d.checkpoint) : null;
 
   // face 徽标预算（决策 3）：功能徽标同屏 ≤2，优先级 待拍板 > 异常 > 过程性。
-  // 立场改走阵营色 + 头像字，不再占 face 字标；状态行不计预算。
+  // 状态行不计预算。
   const visibleFaceBadges = visibleFaceBadgeKeys({
     escalationPending: d.escalationPending ?? 0,
     escalationRaised: d.escalationRaised ?? 0,
@@ -200,9 +167,8 @@ export function buildAgentNodePresentation(
       checkpointFace != null &&
       d.checkpoint?.status === "resolved" &&
       d.checkpoint?.decision !== "stop",
-    revision: revisionBadge != null && revisionBadge.kind !== "debate",
+    revision: revisionBadge != null,
     handoff: d.replacesRunId != null,
-    crossExamSuffix: d.debateCrossExamMark?.mode === "suffix",
   });
 
   return {

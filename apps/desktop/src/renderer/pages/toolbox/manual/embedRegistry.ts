@@ -4,7 +4,7 @@ import { type ComponentType, type LazyExoticComponent, lazy } from "react";
  * embed block 的 key → 懒加载组件注册表。
  *
  * 真组件零 props；内容源只存字符串 key。后续 `embeds/` 预览组件
- *（ManualDebateScoreboardPreview 等）在此追加即可，勿在内容源里写 JSX。
+ *（ManualApprovalCardPreview 等）在此追加即可，勿在内容源里写 JSX。
  */
 export type EmbedComponent = LazyExoticComponent<ComponentType>;
 
@@ -22,16 +22,6 @@ export const EMBED_REGISTRY: Record<string, EmbedComponent> = {
   MechanismScenarios: lazy(() =>
     import("@/components/manual/MechanismContent").then((m) => ({
       default: m.MechanismScenarios,
-    })),
-  ),
-  ManualDebateScoreboardPreview: lazy(() =>
-    import("./embeds").then((m) => ({
-      default: m.ManualDebateScoreboardPreview,
-    })),
-  ),
-  ManualDebateFinalePreview: lazy(() =>
-    import("./embeds").then((m) => ({
-      default: m.ManualDebateFinalePreview,
     })),
   ),
   ManualCheckpointCardPreview: lazy(() =>

@@ -21,7 +21,6 @@ from .escalation import (
     _multi_agent_blocking_escalate_pending,
     _multi_agent_escalation,
 )
-from .mlr_debate_acts import _multi_agent_mlr_debate_acts
 from .multi_lens_research import _multi_agent_multi_lens_research
 from .revision import _multi_agent_plan_revised
 from .run_control import (
@@ -54,10 +53,6 @@ VECTORS: dict[str, tuple[str, Callable[[], list[SSEEvent]]]] = {
         "多 Agent·多视角深度调研幕1：delegate → 4 透镜并行流式 → "
         "汇总分析师落盘综述；开辩由用户点名",
         _multi_agent_multi_lens_research,
-    ),
-    "multi_agent_mlr_debate_acts": (
-        "幕1 多视角调研后，新回合开辩（新图接上幕）",
-        _multi_agent_mlr_debate_acts,
     ),
     "multi_agent_coordination_wait": (
         "StatusStrip 报 n/m，细节在节点",

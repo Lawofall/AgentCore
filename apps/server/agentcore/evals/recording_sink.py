@@ -22,7 +22,7 @@ class RecordingSink(EventSink):
       不取 ``run_completed.role``——那是成本台账类目（member/captain），非语义角色；也不取
       ``run_started``（其载荷无 role）。
     - ``plan_runs``：从 ``run_plan.runs`` 保留完整计划图（过滤 captain/CEO），供形状匹配度；
-    - ``plan_type``：最近一次 ``run_plan`` 的类型（``multi_agent`` / ``debate`` / …）；
+    - ``plan_type``：最近一次 ``run_plan`` 的类型（``multi_agent`` / ``single_agent`` / …）；
     - ``collab_interactions``：升级 / replan / 续派等协作事件计数。
     """
 
@@ -70,8 +70,8 @@ class RecordingSink(EventSink):
     def _record_plan(self, payload: dict) -> None:
         """从 ``run_plan`` 抽出过滤后的计划图节点（形状数据源；不读 logs）。"""
         plan_type = payload.get("plan_type")
-        # debate 优先保留：嵌套 multi_agent 子计划不应覆盖顶层辩论类型。
-        if plan_type and self.plan_type != "debate":
+        # 首个非空类型即顶层计划；嵌套子计划不应覆盖它。
+        if plan_type and not self.plan_type:
             self.plan_type = str(plan_type)
 
         agents = payload.get("agents", []) or []

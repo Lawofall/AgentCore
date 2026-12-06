@@ -6,8 +6,7 @@
  * 被挤出的（多为过程性）标记归 hover peek 与 run 详情——而 aria 播报恒含全部状态
  * （a11y 不因视觉降级而回归）。
  *
- * 身份层：辩论立场走阵营色 + 头像字（默认不写正方/反方字标）；辩论轮次角标
- * 仍恒显、不计预算。
+ * 身份层：角色色 + 头像字不计预算。
  *
  * 纯函数、无 React——{@link buildAgentNodePresentation} 调 {@link pickFaceBadges}
  * 得可见键集合，`AgentNodeFace` 据此 gate 每枚徽标；单测直接钉选择逻辑。
@@ -16,13 +15,12 @@
 /** 三优先级桶：待拍板（decision）> 异常（anomaly）> 过程性（process）。 */
 export type FaceBadgeBucket = "decision" | "anomaly" | "process";
 
-/** face 上受预算约束的功能徽标键（辩论轮次角标不在内；立场不再占字标）。 */
+/** face 上受预算约束的功能徽标键。 */
 export type FaceBadgeKey =
   | "escalation"
   | "checkpoint"
   | "revision"
-  | "handoff"
-  | "crossExam";
+  | "handoff";
 
 export interface FaceBadgeDescriptor {
   key: FaceBadgeKey;
@@ -54,12 +52,10 @@ export interface FaceBadgeSignals {
   checkpointStopped: boolean;
   /** 检查点已放行/已调整（过程性桶；与 pending/stop 互斥）。 */
   checkpointReleased: boolean;
-  /** 同人接续「续 ×N」角标（过程性；辩论轮次角标不走此路，属身份层）。 */
+  /** 同人接续「续 ×N」角标（过程性）。 */
   revision: boolean;
   /** 回落换人「接手」角标（过程性；仅在无 revision 角标时占右上角）。 */
   handoff: boolean;
-  /** 收场「含质询」后缀标记（过程性；质询作答失败走状态行不计此）。 */
-  crossExamSuffix: boolean;
 }
 
 /**
@@ -90,7 +86,6 @@ export function buildFaceBadgeDescriptors(
   // 右上角只占一枚：revision（续 ×N）优先于 handoff（接手），与既有互斥渲染一致。
   if (s.revision) out.push({ key: "revision", bucket: "process" });
   else if (s.handoff) out.push({ key: "handoff", bucket: "process" });
-  if (s.crossExamSuffix) out.push({ key: "crossExam", bucket: "process" });
   return out;
 }
 

@@ -18,7 +18,6 @@ from agentcore.tools.registry import ToolRegistry
 from agentcore.workspace.write_claims import WriteCoordinator
 
 if TYPE_CHECKING:
-    from agentcore.runtime.debate.evidence_ledger import EvidenceLedger
     from agentcore.runtime.evidence_ledger import EvidenceLedgerCore
 
 
@@ -45,8 +44,7 @@ class AgentExecutorEnv:
     ancestors_by_id: Mapping[str, frozenset[str]]
     conversation_id: str
     # 辩论场级证据台账（可选）；opening 辩手经此登记检索来源并过 id 闸。
-    evidence_ledger: EvidenceLedger | Any | None = None
-    # 回合共享调研台账（``#r``）；与辩论 ``evidence_ledger``（``#e``）分前缀、分路径。
+    # 回合共享调研台账（``#r``）。
     turn_evidence_ledger: EvidenceLedgerCore | Any | None = None
     # Structural cost role for log_context + model fallback (member=组队; arena=辩论).
     cost_role: str = "member"

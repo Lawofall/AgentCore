@@ -11,7 +11,6 @@ from typing import Any
 
 from agentcore.core.logging import get_logger
 from agentcore.llm.provider.protocol import LLMMessage, TokenUsage
-from agentcore.runtime.debate.speech_pipeline import research_then_draft
 from agentcore.runtime.events import FinishReason
 from agentcore.runtime.runs.constants import HANDOFF_TOOL_NAME
 from agentcore.runtime.runs.contract import (
@@ -216,73 +215,39 @@ async def run_contract_loop(
             limit=pass_profile.max_rounds,
             tokens_spent=_live_tokens_spent(),
         )
-        use_rtd = (
-            attempt == 0
-            and not write_pass_used
-            and spec.research_then_draft
-            and (spec.draft_brief or "").strip()
+        content, reasoning, round_usage, round_rounds = await _react_and_capture(
+            messages,
+            llm=env.llm,
+            tools=pass_tools,
+            sink=env.sink,
+            tool_ctx=tool_ctx,
+            profile=pass_profile,
+            turn_model=request_model,
+            allowed_tools=pass_allowed,
+            run_id=spec.run_id,
+            agent_id=agent_id,
+            citation_sink=worker_citations,
+            turn_evidence_ledger=env.turn_evidence_ledger,
+            ledger_registrant=ledger_registrant,
+            approval_gate=env.approval_gate,
+            usage_sink=inflight,
+            on_round_begin=on_round_begin,
+            streamed_content=streamed_content,
+            gate_escalation_sink=gate_escalations,
+            token_budget=pass_token_budget,
+            finish_override_sink=finish_override,
+            cutoff_reason_sink=cutoff_reasons,
+            tool_failure_sink=tool_failures,
+            controller_seed=pass_controller_seed,
+            controller_seed_sink=controller_seed_out,
+            files_expected=files_expected,
+            report_delivery=report_delivery,
+            short_write_posture=short_write_posture,
+            tighten_verify_exec_thrash=tighten_verify_exec_thrash,
+            expects_landing=files_expected,
+            product_landing_artifacts=product_landing_artifacts,
         )
-        if use_rtd:
-            content, reasoning, round_usage, round_rounds = await research_then_draft(
-                messages,
-                llm=env.llm,
-                tools=pass_tools,
-                sink=env.sink,
-                tool_ctx=tool_ctx,
-                profile=pass_profile,
-                turn_model=request_model,
-                allowed_tools=pass_allowed,
-                run_id=spec.run_id,
-                agent_id=agent_id,
-                citation_sink=worker_citations,
-                approval_gate=env.approval_gate,
-                draft_system=spec.draft_system or (spec.system_prompt_supplement or ""),
-                draft_brief=spec.draft_brief,
-                allow_research=True,
-                evidence_ledger=env.evidence_ledger,
-                side_key=spec.side_key,
-                check_evidence_ledger=spec.evidence_ledger_check,
-                usage_sink=inflight,
-                on_round_begin=on_round_begin,
-                streamed_content=streamed_content,
-                gate_escalation_sink=gate_escalations,
-                token_budget=pass_token_budget,
-                finish_override_sink=finish_override,
-                cutoff_reason_sink=cutoff_reasons,
-            )
-        else:
-            content, reasoning, round_usage, round_rounds = await _react_and_capture(
-                messages,
-                llm=env.llm,
-                tools=pass_tools,
-                sink=env.sink,
-                tool_ctx=tool_ctx,
-                profile=pass_profile,
-                turn_model=request_model,
-                allowed_tools=pass_allowed,
-                run_id=spec.run_id,
-                agent_id=agent_id,
-                citation_sink=worker_citations,
-                turn_evidence_ledger=env.turn_evidence_ledger,
-                ledger_registrant=ledger_registrant,
-                approval_gate=env.approval_gate,
-                usage_sink=inflight,
-                on_round_begin=on_round_begin,
-                streamed_content=streamed_content,
-                gate_escalation_sink=gate_escalations,
-                token_budget=pass_token_budget,
-                finish_override_sink=finish_override,
-                cutoff_reason_sink=cutoff_reasons,
-                tool_failure_sink=tool_failures,
-                controller_seed=pass_controller_seed,
-                controller_seed_sink=controller_seed_out,
-                files_expected=files_expected,
-                report_delivery=report_delivery,
-                short_write_posture=short_write_posture,
-                tighten_verify_exec_thrash=tighten_verify_exec_thrash,
-                expects_landing=files_expected,
-                product_landing_artifacts=product_landing_artifacts,
-            )
+
         if controller_seed_out:
             pass_controller_seed = dict(controller_seed_out[0])
         run_usage = run_usage + round_usage

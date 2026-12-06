@@ -412,8 +412,8 @@ def test_assembled_coordination_live_offers_control_tools_on_tool_defs():
 
 
 def test_always_on_tools_not_in_gated_set():
-    """delegate / ask_user / debate 不进协调闸；debate 开场按需。"""
-    for name in ("delegate", "ask_user", "debate", "consult"):
+    """delegate / ask_user / consult 不进协调闸。"""
+    for name in ("delegate", "ask_user", "consult"):
         assert name not in COORDINATION_GATED_TOOLS
 
 
@@ -485,7 +485,7 @@ def _assemble(
     from agentcore.runtime.resolve.prepare import _assemble_ceo_toolset
     from agentcore.runtime.skills import build_system_skill_registry
 
-    _, _, chat_tools = _assemble_ceo_toolset(
+    _, chat_tools = _assemble_ceo_toolset(
         llm=object(),
         sink=EventSink(),
         base_system_prompt="SYS",
@@ -515,17 +515,12 @@ def test_assembled_idle_surface_split():
     """闲聊态：delegate / ask_user / debate 与协调套件都在开场表。
 
     ``consult`` is hand-wired via async ``wire_ceo_consult`` (not in sync assemble).
-    debate 已装配即进 OpenAI 表；idle 的控制面 / replan 在 execute 失败。
+    idle 的控制面 / replan 在 execute 失败。
     """
     reg = _assemble()
     names = set(reg.names)
-    assert {"delegate", "ask_user", "debate"} <= names
+    assert {"delegate", "ask_user"} <= names
     assert names >= COORDINATION_GATED_TOOLS
-    offered = {
-        (d.get("function") or {}).get("name") or d.get("name")
-        for d in reg.get_openai_definitions()
-    }
-    assert "debate" in offered
 
 
 def test_assembled_ceo_omits_escalate_and_handoff():
@@ -554,7 +549,7 @@ def test_assembled_ceo_omits_retired_folder_profile():
 
 
 def test_register_always_ceo_tools_declare_loop():
-    """G3：零参/轻参 ALWAYS 走声明循环；delegate/debate/consult 不进该 helper。"""
+    """G3：零参/轻参 ALWAYS 走声明循环；delegate/consult 不进该 helper。"""
     from agentcore.runtime.skills import build_system_skill_registry
     from agentcore.tools.registration import register_always_ceo_tools
 
@@ -565,7 +560,7 @@ def test_register_always_ceo_tools_declare_loop():
     assert "create_folder" not in names
     assert "consult" not in names  # CeoWire.CONSULT — hand-wired, not ALWAYS helper
     assert names.isdisjoint(
-        {"delegate", "debate", "ask_user", "remember", "code_search"}
+        {"delegate", "ask_user", "remember", "code_search"}
     )
 
 
@@ -576,7 +571,7 @@ def test_assembled_coordination_surface_split():
     try:
         _activate_coordination(eid)
         names = set(_assemble().names)
-        assert {"delegate", "ask_user", "debate"} <= names
+        assert {"delegate", "ask_user"} <= names
         assert names >= COORDINATION_GATED_TOOLS
     finally:
         clear_active_coordination()

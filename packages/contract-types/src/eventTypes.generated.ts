@@ -14,9 +14,6 @@ export type SSEEventType =
   | "content_delta"
   | "content_reset"
   | "coordination_wait"
-  | "debate_result"
-  | "debate_round"
-  | "debate_round_started"
   | "delivery_status"
   | "desk_provision_wait"
   | "error"
@@ -84,9 +81,6 @@ export const SSE_EVENT_TYPE_VALUES = [
   "content_delta",
   "content_reset",
   "coordination_wait",
-  "debate_result",
-  "debate_round",
-  "debate_round_started",
   "delivery_status",
   "desk_provision_wait",
   "error",

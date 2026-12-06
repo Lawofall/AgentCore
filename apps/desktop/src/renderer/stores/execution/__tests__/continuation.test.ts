@@ -46,27 +46,8 @@ describe("continuationRootId", () => {
 });
 
 describe("isSeatFoldedContinuation", () => {
-  it("folds non-debate continuations and leaves debate tagged runs visible", () => {
-    expect(
-      isSeatFoldedContinuation({
-        continuesRunId: "r1",
-        stance: null,
-        group: null,
-      }),
-    ).toBe(true);
-    expect(
-      isSeatFoldedContinuation({
-        continuesRunId: "r1",
-        stance: "pro",
-        group: "debate:debate",
-      }),
-    ).toBe(false);
-    expect(
-      isSeatFoldedContinuation({
-        continuesRunId: null,
-        stance: null,
-        group: null,
-      }),
-    ).toBe(false);
+  it("folds continuations into the live seat; cold-start runs stay visible", () => {
+    expect(isSeatFoldedContinuation({ continuesRunId: "r1" })).toBe(true);
+    expect(isSeatFoldedContinuation({ continuesRunId: null })).toBe(false);
   });
 });

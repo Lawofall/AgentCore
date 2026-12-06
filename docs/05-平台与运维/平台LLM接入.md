@@ -3,8 +3,7 @@ status: reference
 code: apps/server/agentcore/llm/
 related:
   - docs/05-平台与运维/成本配额与计费.md
-  - docs/03-AI核心/辩论编排设计.md
-skip_if:
+  skip_if:
   - 不涉及 LLM 上游 / 模型解析 / BYOK
 ---
 
@@ -56,7 +55,7 @@ skip_if:
 
 ## 四、多厂商 provider 路由
 
-`provider/model` 前缀 → `ProviderRouter`（空 key = 不注册）。辩论多凭据 → [辩论编排 §7.5](/docs/03-AI核心/辩论编排设计.md)。
+`provider/model` 前缀 → `ProviderRouter`（空 key = 不注册）。辩论多凭据 → 辩论编排 §7.5。
 
 - 带前缀 → 厂商；无前缀 → 默认 DeepSeek BYOK；未注册前缀 → 回退默认、模型名透传。
 - **火山方舟**：一把 `ark-…` key + `https://ark.cn-beijing.volces.com/api/v3`；model 必须传**接入点 ID（`ep-…`）或已开通模型 ID**。BYOK 预设种子为 `doubao-seed-2-1-turbo-260628`，旧 `doubao-pro-32k` / `doubao-lite-32k` 裸名不可用。

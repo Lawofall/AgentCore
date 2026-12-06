@@ -5,30 +5,22 @@ import type { ActKind, ExecutionAct, ExecutionPlan } from "./types";
 export function actFromRunPlan(p: RunPlanPayload): ExecutionAct {
   const raw = p.act;
   if (raw?.act_id) {
-    const kind: ActKind =
-      raw.kind === "debate" || raw.kind === "multi_agent"
-        ? raw.kind
-        : "multi_agent";
-    const auth = raw.authorized_by === "auto" ? "auto" : null;
+    const kind: ActKind = raw.kind === "multi_agent" ? raw.kind : "multi_agent";
     return {
       actId: raw.act_id,
       kind,
       title: raw.title ?? null,
       anchorRunId: raw.anchor_run_id ?? null,
-      authorizedBy: auth,
     };
   }
   // 兼容：旧 journal / 旧向量无 act → 合成单幕（act-1，kind = plan_type）。
   const kind: ActKind =
-    p.plan_type === "debate" || p.plan_type === "multi_agent"
-      ? p.plan_type
-      : "multi_agent";
+    p.plan_type === "multi_agent" ? p.plan_type : "multi_agent";
   return {
     actId: "act-1",
     kind,
     title: null,
     anchorRunId: null,
-    authorizedBy: null,
   };
 }
 
@@ -57,9 +49,6 @@ export function planFromRunPlan(p: RunPlanPayload): ExecutionPlan {
       dependsOn: s.depends_on,
       parentRunId: s.parent_run_id ?? null,
       kind: s.kind,
-      stance: s.stance,
-      group: s.group,
-      round: s.round,
       replacesRunId: s.replaces_run_id ?? null,
       actId: act.actId,
       // Presentation-only: first run_plan of a turn is 委派 #1. Not on the wire —

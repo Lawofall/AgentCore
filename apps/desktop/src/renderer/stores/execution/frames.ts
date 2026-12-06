@@ -24,7 +24,6 @@ import type {
   RunStartedPayload,
   RunToolProgressPayload,
   SSEEvent,
-  Stance,
   ToolDisplay,
   ToolUseEndPayload,
   ToolUseStartPayload,
@@ -51,11 +50,6 @@ export type RunFrame =
       runKind: RunKind;
       /** 同人接续现场根；undefined/null = 冷开局。 */
       continuesRunId?: string | null;
-      // 乙 wire 携 round/stance/side_key (单一轮次投影): undefined on ordinary / hot-fix starts.
-      stance?: Stance;
-      group?: string;
-      round?: number;
-      sideKey?: string;
       // 冷回落接手: mid-flight `_redir` spawn; undefined/null on ordinary / continuation starts.
       replacesRunId?: string | null;
     }
@@ -302,10 +296,6 @@ export function frameFromEvent(event: SSEEvent): RunFrame | null {
         parentRunId: p.parent_run_id,
         runKind: p.kind,
         continuesRunId: p.continues_run_id ?? null,
-        stance: p.stance,
-        group: p.group,
-        round: p.round,
-        sideKey: p.side_key,
         replacesRunId: p.replaces_run_id ?? null,
       };
     }

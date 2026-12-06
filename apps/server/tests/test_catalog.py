@@ -24,7 +24,6 @@ from agentcore.tools.catalog import (
 _CEO_ORCHESTRATION = {
     "delegate",
     "replan",
-    "debate",
     "folders",
     "ask_user",
 }
@@ -97,8 +96,7 @@ def test_factory_tools_are_opening_resident():
     for name in (
         "host",
         "browser",
-        "debate",
-        "file_batch",
+            "file_batch",
     ):
         assert by_name[name].resident is True, name
 
@@ -236,7 +234,6 @@ def test_tool_blurbs_stay_off_directory_and_prompt():
 _CATALOG_FACE: dict[str, ToolFace] = {
     "delegate": ToolFace.ORCHESTRATION,
     "replan": ToolFace.ORCHESTRATION,
-    "debate": ToolFace.ORCHESTRATION,
     "consult": ToolFace.ORCHESTRATION,
     "ask_user": ToolFace.ORCHESTRATION,
     "escalate": ToolFace.ORCHESTRATION,

@@ -101,7 +101,6 @@ export function actCardDataFromScene(act: SceneAct, index: number) {
     actId: act.actId,
     kind: act.kind,
     title: act.title,
-    authorizedBy: act.authorizedBy,
     status: act.status,
     roles: act.roles,
     agentCount: act.agentCount,

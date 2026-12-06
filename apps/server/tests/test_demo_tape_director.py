@@ -17,40 +17,17 @@ def _ev(et: str, t_ms: int, **payload: object) -> dict:
     return {"type": et, "t_ms": t_ms, "payload": payload}
 
 
-def test_build_chapters_debate_structure():
+def test_build_chapters_generic():
     events = [
         _ev("run_started", 0, kind="captain"),
         _ev("tool_use_start", 2000, name="web_search"),
-        _ev("team_preview_required", 32000, primitive="debate"),
-        _ev("debate_round_started", 52000, round_no=1, focus="q1"),
-        _ev("run_started", 52000, run_id="debate_x_r1_lv"),
-        _ev("run_started", 188000, run_id="debate_x_r1_cx_lv"),
-        _ev("debate_round", 319000, round_no=1),
-        _ev("debate_round_started", 319000, round_no=2),
-        _ev("run_started", 400000, run_id="debate_x_r2_cx_molij"),
-        _ev("debate_round", 500000, round_no=2),
-        _ev("debate_result", 600000, form="debate"),
+        _ev("content_delta", 32000, delta="甲"),
+        _ev("run_started", 52000, kind="agent"),
+        _ev("content_delta", 60000, delta="乙"),
     ]
     chapters = build_chapters(events)
-    by_id = {c.id: c for c in chapters}
-    assert by_id["opening"].event_index == 0
-    assert "team_preview" not in by_id
-    assert by_id["r1_argument"].label == "第1轮·立论"
-    assert by_id["r1_cross"].label == "第1轮·质询"
-    assert by_id["r1_score"].label == "第1轮·打分"
-    assert by_id["r2_argument"].t_ms == 319000
-    assert by_id["r2_cross"].event_index == 8
-    assert by_id["verdict"].label == "终审"
-    assert [c.id for c in chapters] == [
-        "opening",
-        "r1_argument",
-        "r1_cross",
-        "r1_score",
-        "r2_argument",
-        "r2_cross",
-        "r2_score",
-        "verdict",
-    ]
+    assert [(c.id, c.t_ms) for c in chapters] == [("opening", 0), ("finale", 60000)]
+    assert chapters[1].event_index == 4
 
 
 def test_snap_to_event_index_nearest_boundary():
@@ -536,11 +513,8 @@ def test_real_tape_chapters_lv_molihua():
     chapters = build_chapters(events)
     labels = [c.label for c in chapters]
     assert "开场检索" in labels
+    assert "收尾" in labels
     assert "组队授权" not in labels
-    assert "终审" in labels
-    assert any("立论" in x for x in labels)
-    assert any("质询" in x for x in labels)
-    assert any("打分" in x for x in labels)
     # Monotonic in tape time.
     ts = [c.t_ms for c in chapters]
     assert ts == sorted(ts)

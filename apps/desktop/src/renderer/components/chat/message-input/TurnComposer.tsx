@@ -105,10 +105,6 @@ import {
   COMPOSER_FOLDER_READ_ONLY_HINT,
   isComposerFolderWriteBlocked,
 } from "./composerFolderWrite";
-import {
-  COMPOSER_DEBATE_STEER_PLACEHOLDER,
-  useLiveDebateSteer,
-} from "./liveDebateSteer";
 import { decideDraftFolderAssign } from "./resolveAttachmentFolder";
 import { useComposerDrop } from "./useComposerDrop";
 import { useComposerSend } from "./useComposerSend";
@@ -169,7 +165,7 @@ const DEFAULT_COMPOSER_PLACEHOLDER = "输入消息，@ 引用内容…";
  *
  * Draft state (text + attachments) lives in {@link useComposerDraftStore} keyed by
  * conversation, NOT in component state — remounts (切对话回来、居中草稿 → 底栏、
- * 刷新 / 重启) keep the half-typed order, and 回填 (ask card / run-detail / debate)
+ * 刷新 / 重启) keep the half-typed order, and 回填 (ask card / run-detail)
  * lands in the draft even if the composer is briefly unmounted. The textarea stays typable
  * while a turn is generating (queue up the next order); only sending is gated, with
  * 停止 in the send slot.
@@ -201,7 +197,6 @@ export function TurnComposer({
   const isGenerating = useActiveGenerating();
   const teamLive = useLiveCoordinatingTurn();
   const toolStepOpen = useClassicToolStepOpen();
-  const liveDebate = useLiveDebateSteer();
   const turnPhase = useActiveTurnPhase();
   const isStopping = turnPhase === "stopping";
   // 冻图会立刻关 isGenerating、execution 也不再算活队；停完之前输入框仍走停止，不露出发送。
@@ -269,13 +264,12 @@ export function TurnComposer({
   const serverStatus = useServerHealthStore((s) => s.status);
   const serverUnhealthy = serverStatus === "offline";
   const resolvedPlaceholder = useMemo(() => {
-    if (liveDebate) return COMPOSER_DEBATE_STEER_PLACEHOLDER;
     if (!deskOccupied && isContinuableAssistant(lastMessage)) {
       return COMPOSER_CONTINUE_PLACEHOLDER;
     }
     return placeholder;
-  }, [liveDebate, deskOccupied, lastMessage, placeholder]);
-  // 窄屏只藏默认占位。继续 / 辩论占位仍是当场提示，不跟这句一起删。
+  }, [deskOccupied, lastMessage, placeholder]);
+  // 窄屏只藏默认占位。继续占位仍是当场提示，不跟这句一起删。
   const hideDefaultPlaceholder =
     isNarrow && resolvedPlaceholder === DEFAULT_COMPOSER_PLACEHOLDER;
   const draftKey = draftKeyFor(conversationId);
@@ -602,20 +596,17 @@ export function TurnComposer({
   const handleBodyChange = useCallback(
     (next: string) => {
       setValue(next);
-      if (!liveDebate) {
-        mention.syncMention(next, bodyRef.current?.getCaret() ?? next.length);
-      }
+      mention.syncMention(next, bodyRef.current?.getCaret() ?? next.length);
       if (drop.dropError) drop.clearDropError();
     },
-    [drop, liveDebate, mention, setValue],
+    [drop, mention, setValue],
   );
 
   const handleCaret = useCallback(
     (caret: number) => {
-      if (liveDebate) return;
       mention.syncMention(value, caret);
     },
-    [liveDebate, mention, value],
+    [mention, value],
   );
 
   const handleReconcile = useCallback(
@@ -693,18 +684,15 @@ export function TurnComposer({
       }
     }
 
-    if (!liveDebate && mention.menuMode && mention.handleMenuNavKey(e)) return;
+    if (mention.menuMode && mention.handleMenuNavKey(e)) return;
 
     const submit = isComposerSubmitKey(e, sendOnEnter);
     if (submit === "mod") {
       e.preventDefault();
-      // 辩论进行中一律 continue。
       // 生成中：队还在或工具步还在执行才 steer；散文与 Enter 相同，排队。
       // 空闲与 Enter 同路径（默认 steer），勿伪装传 queue。
       if (sendBlocked) return;
-      if (liveDebate) {
-        void handleSend();
-      } else if (deskOccupied) {
+      if (deskOccupied) {
         void handleSend({
           delivery: resolveOccupiedShortcutDelivery(conversationId),
         });
@@ -740,7 +728,7 @@ export function TurnComposer({
   );
   const assemblyChip = <AssemblyPicker disabled={deskOccupied} />;
   const permissionChip = <PermissionAxesBadge disabled={deskOccupied} />;
-  const attachButton = liveDebate ? null : nativeCapture ? (
+  const attachButton = nativeCapture ? (
     <AttachSourcePopover
       trigger={
         <IconButton
@@ -770,7 +758,7 @@ export function TurnComposer({
   };
   const moreMenu = compactWorld ? (
     <ComposerPlusMenu>
-      {liveDebate ? null : nativeCapture ? (
+      {nativeCapture ? (
         <AttachSourceRows
           onCamera={() => attachSourceRef.current?.pickCamera()}
           onGallery={() => attachSourceRef.current?.pickGallery()}
@@ -780,7 +768,7 @@ export function TurnComposer({
       ) : (
         <ComposerMoreAddRow onBrowse={mention.openBrowse} />
       )}
-      {liveDebate || !hasLocalFiles() ? null : (
+      {!hasLocalFiles() ? null : (
         <ComposerAddFolderRow onAddFolder={() => void addFolder()} />
       )}
       {workspaceChip}
@@ -793,12 +781,8 @@ export function TurnComposer({
 
   // 生成中：停止常显。有草稿时复用空闲「发送」钮（Enter = 排队，挂在输入框上方）。
   // 整轮停在这枚停止钮。Ctrl/Cmd+Enter 只在队还在或工具步还在执行时送进当前回合。
-  // 辩论进行中：发送=continue；隐藏排队；收场靠裁判收敛，不在此露出结论。
   // 离线 / 只读协作桌硬禁用发送（按钮 disabled + title；键盘走 handleKeyDown）。
-  // 辩论进行中主框是「对这场说话」：发送只看正文。添加行 / @ 入口已藏，mention 芯片不得单独点亮发送。
-  const hasDraft = liveDebate
-    ? Boolean(plainText(value).trim())
-    : composerHasSendableDraft(value, attachments, agentMentions);
+  const hasDraft = composerHasSendableDraft(value, attachments, agentMentions);
   const sendReady = !sendBlocked && (hasDraft || isSending);
   const midFlightHint =
     teamLive || toolStepOpen
@@ -850,13 +834,7 @@ export function TurnComposer({
       {stopButton}
     </div>
   );
-  // 辩论进行中：隐藏排队/插队；发送=continue。勿扫正文猜「够了收」，勿另放收场键。
-  const sendControls = liveDebate ? (
-    <div className="flex items-center gap-1.5">
-      {hasDraft ? primarySendButton : null}
-      {isGenerating || isStopping ? stopButton : null}
-    </div>
-  ) : deskOccupied ? (
+  const sendControls = deskOccupied ? (
     hasDraft ? (
       classicMidFlightSend
     ) : (
@@ -983,7 +961,7 @@ export function TurnComposer({
               </button>
             </output>
           )}
-          {menuOpen && !liveDebate && (
+          {menuOpen && (
             <MentionMenu
               placement={isBar ? "above" : "below"}
               sections={mention.sections}

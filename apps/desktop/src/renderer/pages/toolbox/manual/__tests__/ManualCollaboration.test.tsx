@@ -17,7 +17,6 @@ const SECTION_IDS = [
   "progress",
   "checkpoint",
   "autonomy",
-  "debate",
   "control",
   "memory",
   "prompts",
@@ -34,12 +33,6 @@ describe("ManualCollaboration", () => {
     for (const id of SECTION_IDS) {
       expect(document.getElementById(id)).toBeTruthy();
     }
-    expect(document.getElementById("debate")?.textContent).toMatch(/辩论室/);
-    expect(sectionText("debate")).toMatch(/点了名就开跑/);
-    expect(sectionText("debate")).not.toMatch(/CEO 会开一场辩论/);
-    expect(sectionText("debate")).not.toMatch(/三种形态/);
-    expect(sectionText("debate")).not.toMatch(/站队/);
-    expect(sectionText("debate")).not.toMatch(/掌舵/);
     expect(sectionText("control")).not.toMatch(/「出结论」/);
     expect(sectionText("control")).toMatch(/自己出结论/);
     expect(sectionText("autonomy")).not.toMatch(/组团卡/);

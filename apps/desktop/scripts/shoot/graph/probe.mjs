@@ -8,13 +8,13 @@
 // semantics stay stable; only paths/organization live here.
 //
 // Usage:
-//   node scripts/shoot-graph-probe.mjs
-//   node scripts/shoot-graph-probe.mjs multi_agent_debate
-//   node scripts/shoot-graph-probe.mjs multi_agent_debate_multibeat multibeat
-//   pnpm -C apps/desktop shoot:graph-probe -- multi_agent_debate baseline
+//   pnpm -C apps/desktop shoot:graph probe
+//   pnpm -C apps/desktop shoot:graph probe multi_agent_multi_lens_research
+//   pnpm -C apps/desktop shoot:graph probe multi_agent_multi_lens_research multibeat
+//   pnpm -C apps/desktop shoot:graph probe -- multi_agent_multi_lens_research baseline
 //
 // Args: [scenario] [outPrefix]
-//   scenario  — #/preview scenario name (default multi_agent_debate)
+//   scenario  — #/preview scenario name (default multi_agent_multi_lens_research)
 //   outPrefix — optional file prefix so runs don't overwrite (e.g. "multibeat"
 //               → multibeat-probe-report.json / multibeat-01-chat-inline.png)
 //
@@ -27,13 +27,13 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const desktopDir = resolve(here, "..");
+const desktopDir = resolve(here, "..", "..", "..");
 const SHOOT_OUT_DIR = "shoot-out-graph-probe";
 const outDir = resolve(desktopDir, SHOOT_OUT_DIR);
-// argv: node shoot-graph-probe.mjs [scenario] [outPrefix]
-// 缺省与首跑一致（multi_agent_debate、无前缀）；带 outPrefix 时所有输出文件加前缀，
+// argv: shoot:graph probe [scenario] [outPrefix]
+// 缺省与首跑一致（multi_agent_multi_lens_research、无前缀）；带 outPrefix 时所有输出文件加前缀，
 // 不覆盖已留存的基线 probe-report.json / 截图。
-const SCENARIO = process.argv[2] || "multi_agent_debate";
+const SCENARIO = process.argv[2] || "multi_agent_multi_lens_research";
 const OUT_PREFIX = process.argv[3] ? `${process.argv[3]}-` : "";
 const SETTLE_MS = 2500;
 

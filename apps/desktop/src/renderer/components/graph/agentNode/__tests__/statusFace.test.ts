@@ -23,7 +23,7 @@ describe("statusFaceLabel", () => {
 
   it("formats live elapsed past a minute like completed duration", () => {
     expect(
-      statusFaceLabel("running", null, 968, null, false, null, "thinking").text,
+      statusFaceLabel("running", null, 968, null, "thinking").text,
     ).toBe("思考中 · 16m 8s");
     expect(statusFaceLabel("completed", 968_000).text).toBe("已完成 · 16m 8s");
   });
@@ -50,8 +50,6 @@ describe("statusFaceLabel", () => {
         "failed",
         null,
         undefined,
-        null,
-        false,
         "LLM 流在收尾时中断",
         null,
         null,
@@ -63,8 +61,6 @@ describe("statusFaceLabel", () => {
         "failed",
         null,
         undefined,
-        null,
-        false,
         "timeout",
         null,
         null,
@@ -75,7 +71,7 @@ describe("statusFaceLabel", () => {
 
   it("shows phase-specific running labels", () => {
     expect(
-      statusFaceLabel("running", null, 12, null, false, null, "thinking").text,
+      statusFaceLabel("running", null, 12, null, "thinking").text,
     ).toBe("思考中 · 12s");
     expect(
       statusFaceLabel(
@@ -83,26 +79,14 @@ describe("statusFaceLabel", () => {
         null,
         undefined,
         null,
-        false,
-        null,
         "waiting_children",
       ).text,
     ).toBe("等待子团队");
     expect(
-      statusFaceLabel("running", null, 3, null, false, null, "winding_down")
-        .text,
+      statusFaceLabel("running", null, 3, null, "winding_down").text,
     ).toBe("收尾中 · 3s");
     expect(
-      statusFaceLabel(
-        "running",
-        null,
-        undefined,
-        null,
-        false,
-        null,
-        "tool",
-        "read",
-      ).text,
+      statusFaceLabel("running", null, undefined, null, "tool", "read").text,
     ).toBe("Read file");
   });
 
@@ -111,18 +95,6 @@ describe("statusFaceLabel", () => {
     expect(statusFaceLabel("skipped", null).text).toBe("未执行");
   });
 
-  it("shows 待命 / 未传唤 for witness seat runs", () => {
-    expect(statusFaceLabel("pending", null, undefined, null, true).text).toBe(
-      "待命",
-    );
-    expect(statusFaceLabel("skipped", null, undefined, null, true).text).toBe(
-      "未传唤",
-    );
-    // Ordinary worker pending stays 排队中.
-    expect(statusFaceLabel("pending", null, undefined, null, false).text).toBe(
-      "排队中",
-    );
-  });
 });
 
 describe("revisionVersionBadge", () => {
@@ -159,89 +131,21 @@ describe("revisionFeedbackSummary", () => {
 });
 
 describe("buildRevisionBadge", () => {
-  it("hot-fix uses 续 ×N badge", () => {
+  it("uses 续 ×N badge for a continuation", () => {
     expect(
-      buildRevisionBadge({
-        isRevision: true,
-        continuationIndex: 1,
-        isDebate: false,
-      }),
+      buildRevisionBadge({ isRevision: true, continuationIndex: 1 }),
     ).toEqual({
-      kind: "hotfix",
       label: "续 ×1",
       title: "同人接续 续 ×1",
     });
   });
 
-  it("debate statement continuation uses 第 N 轮 (round preferred)", () => {
-    expect(
-      buildRevisionBadge({
-        isRevision: true,
-        continuationIndex: 1,
-        round: 3,
-        isDebate: true,
-        beat: "statement",
-      }),
-    ).toEqual({
-      kind: "debate",
-      label: "第 3 轮",
-      title: "第 3 轮",
-    });
-  });
-
-  it("debate cross-exam is not a graph badge (folded into round node)", () => {
-    expect(
-      buildRevisionBadge({
-        isRevision: true,
-        continuationIndex: 1,
-        round: 2,
-        isDebate: true,
-        beat: "cross_exam",
-      }),
-    ).toBeNull();
-  });
-
-  it("debate closing uses 结辩 (no round in label)", () => {
-    expect(
-      buildRevisionBadge({
-        isRevision: true,
-        continuationIndex: 3,
-        round: 2,
-        isDebate: true,
-        beat: "closing",
-      }),
-    ).toEqual({
-      kind: "debate",
-      label: "结辩",
-      title: "结辩",
-    });
-  });
-
-  it("debate falls back to continuationIndex when round missing", () => {
-    expect(
-      buildRevisionBadge({
-        isRevision: true,
-        continuationIndex: 1,
-        round: 0,
-        isDebate: true,
-      })?.label,
-    ).toBe("第 2 轮");
-  });
-
   it("skips non-continuation", () => {
     expect(
-      buildRevisionBadge({
-        isRevision: false,
-        continuationIndex: 1,
-        isDebate: false,
-      }),
+      buildRevisionBadge({ isRevision: false, continuationIndex: 1 }),
     ).toBeNull();
     expect(
-      buildRevisionBadge({
-        isRevision: true,
-        continuationIndex: 0,
-        isDebate: false,
-      }),
+      buildRevisionBadge({ isRevision: true, continuationIndex: 0 }),
     ).toBeNull();
   });
 });
@@ -272,91 +176,11 @@ describe("buildAgentNodePresentation revision face", () => {
       }),
     );
     expect(p.revisionBadge).toEqual({
-      kind: "hotfix",
       label: "续 ×1",
       title: "同人接续 续 ×1",
     });
     expect(p.revisionFaceHint).toBe("按指示：补一段风险对冲");
     expect(p.peekTags).toContain("接续 撰写员 的现场 · 续 ×1");
-  });
-
-  it("debate continuation badge is 第 N 轮 without 热修修订", () => {
-    const p = buildAgentNodePresentation(
-      baseNode({
-        isRevision: true,
-        continuationIndex: 1,
-        round: 2,
-        stance: "pro",
-        debateBeat: "statement",
-        revisionSummary: "应被忽略的热修文案",
-      }),
-    );
-    expect(p.revisionBadge).toEqual({
-      kind: "debate",
-      label: "第 2 轮",
-      title: "第 2 轮",
-    });
-    expect(p.revisionFaceHint).toBeNull();
-    expect(p.peekTags).toContain("第 2 轮");
-    expect(p.peekTags.some((t) => t.includes("热修"))).toBe(false);
-  });
-
-  it("debate closing badge is 结辩; cross-exam has no graph badge", () => {
-    const cx = buildAgentNodePresentation(
-      baseNode({
-        isRevision: true,
-        continuationIndex: 1,
-        round: 2,
-        stance: "pro",
-        debateBeat: "cross_exam",
-      }),
-    );
-    expect(cx.revisionBadge).toBeNull();
-    const closing = buildAgentNodePresentation(
-      baseNode({
-        isRevision: true,
-        continuationIndex: 2,
-        round: 2,
-        stance: "con",
-        debateBeat: "closing",
-      }),
-    );
-    expect(closing.revisionBadge?.label).toBe("结辩");
-  });
-
-  it("debate round phase overrides running status face", () => {
-    const p = buildAgentNodePresentation(
-      baseNode({
-        status: "running",
-        isAnimating: true,
-        stance: "pro",
-        debateRoundPhase: "质询作答中",
-      }),
-    );
-    expect(p.statusFace.text).toBe("质询作答中");
-    expect(p.statusFace.cls).toContain("primary");
-  });
-
-  it("settled 含质询 suffix and 质询作答失败 replace on status face", () => {
-    const done = buildAgentNodePresentation(
-      baseNode({
-        status: "completed",
-        durationMs: 88_000,
-        stance: "pro",
-        debateCrossExamMark: { label: "含质询", mode: "suffix" },
-      }),
-    );
-    expect(done.statusFace.text).toBe("已完成 · 1m 28s · 含质询");
-
-    const failed = buildAgentNodePresentation(
-      baseNode({
-        status: "failed",
-        stance: "con",
-        debateCrossExamMark: { label: "质询作答失败", mode: "replace" },
-      }),
-    );
-    expect(failed.statusFace.text).toBe("质询作答失败");
-    expect(failed.statusFace.cls).toContain("destructive");
   });
 
   it("surfaces llm abort as 模型中断 on face + curated sentence in peek", () => {
@@ -407,43 +231,6 @@ describe("buildAgentNodePresentation revision face", () => {
     expect(p.peekActivity?.text).not.toContain("ConnectError");
   });
 
-  it("debate via participant group without stance", () => {
-    // isDebateTaggedRun：stance 或白名单 group（debate:debate / 旧 red_team /
-    // roundtable / witness）；禁 startsWith("debate:")——假 topic 不算辩手。
-    const p = buildAgentNodePresentation(
-      baseNode({
-        isRevision: true,
-        continuationIndex: 1,
-        round: 2,
-        group: "debate:debate",
-        debateBeat: "statement",
-      }),
-    );
-    expect(p.revisionBadge?.kind).toBe("debate");
-    expect(p.revisionBadge?.label).toBe("第 2 轮");
-  });
-
-  it("generic 正方 identity hides title and skips peek stance tag", () => {
-    const p = buildAgentNodePresentation(
-      baseNode({ role: "正方", stance: "pro", group: "debate:debate" }),
-    );
-    expect(p.identity).toEqual({
-      color: "var(--debate-side-pro)",
-      glyph: "正",
-      showRoleTitle: false,
-    });
-    expect(p.peekTags).not.toContain("正方");
-  });
-
-  it("custom debate name keeps title and peek stance tag", () => {
-    const p = buildAgentNodePresentation(
-      baseNode({ role: "原告", stance: "pro", group: "debate:debate" }),
-    );
-    expect(p.identity.showRoleTitle).toBe(true);
-    expect(p.identity.color).toBe("var(--debate-side-pro)");
-    expect(p.peekTags).toContain("正方");
-  });
-
   it("run_phase waiting/winding suppresses residual thinking preview", () => {
     const waiting = buildAgentNodePresentation(
       baseNode({
@@ -483,7 +270,7 @@ describe("buildAgentNodePresentation revision face", () => {
     });
   });
 
-  it("composing peek: delegate / debate also report 字", () => {
+  it("composing peek: delegate also reports 字", () => {
     const p = buildAgentNodePresentation(
       baseNode({
         status: "running",
