@@ -6,15 +6,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   applyMode,
-  parseCursorMdc,
+  parseRuleFrontmatter,
   renderAgentCoreMarkdown,
   rewriteHostTools,
   transformAll,
 } from "./sync-agentcore-rules.mjs";
 
-describe("parseCursorMdc", () => {
+describe("parseRuleFrontmatter", () => {
   it("reads alwaysApply + description", () => {
-    const parsed = parseCursorMdc(
+    const parsed = parseRuleFrontmatter(
       "---\ndescription: 工作流\nalwaysApply: true\n---\n\n# 标题\n",
     );
     assert.equal(parsed.description, "工作流");
@@ -24,7 +24,7 @@ describe("parseCursorMdc", () => {
   });
 
   it("reads yaml glob lists", () => {
-    const parsed = parseCursorMdc(
+    const parsed = parseRuleFrontmatter(
       '---\ndescription: 色\nglobs:\n  - "apps/desktop/src/renderer/**/*.tsx"\n  - "packages/design-tokens/**"\nalwaysApply: false\n---\nbody\n',
     );
     assert.equal(parsed.alwaysApply, false);
@@ -53,9 +53,9 @@ describe("applyMode", () => {
 });
 
 describe("rewriteHostTools", () => {
-  it("swaps Cursor host names and sibling .mdc consult refs", () => {
+  it("swaps Cursor host names and sibling .md consult refs", () => {
     const out = rewriteHostTools(
-      "用 StrReplace 精确替换；改完用 **Read** 自检。委派跟 Cursor Task 官方说明。细则 → `verify-scope.mdc`。",
+      "用 StrReplace 精确替换；改完用 **Read** 自检。委派跟 Cursor Task 官方说明。细则 → `verify-scope.md`。",
     );
     assert.equal(
       out,
@@ -82,13 +82,13 @@ describe("renderAgentCoreMarkdown", () => {
       md,
       /^paths: apps\/desktop\/src\/renderer\/\*\*\/\*\.tsx, packages\/design-tokens\/\*\*$/m,
     );
-    assert.match(md, /generated from \.cursor\/rules\/color-tokens\.mdc/);
+    assert.match(md, /generated from rules\/color-tokens\.md/);
     assert.match(md, /^只用语义 token。$/m);
   });
 });
 
 describe("transformAll", () => {
-  it("transforms every tracked .mdc", () => {
+  it("transforms every tracked rule", () => {
     const files = transformAll();
     assert.ok(files["dev-process.md"]);
     assert.match(files["dev-process.md"], /^apply: always$/m);

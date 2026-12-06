@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Mirror `.cursor/rules/*.mdc` → `AgentCore/rules/*.md` (product discovery path).
+ * Mirror `rules/*.md` → `AgentCore/rules/*.md` (product discovery path).
  *
- * Canonical SoT: `.cursor/rules/*.mdc` (git). Dest is gitignored (`/AgentCore/`).
- * Host names: StrReplace / Read / Task → edit / read / delegate;
+ * Canonical SoT: `rules/*.md` (git). Dest is gitignored (`/AgentCore/`).
+ * Frontmatter schema: `description` / `globs` / `alwaysApply`;
+ * host names StrReplace / Read / Task → edit / read / delegate;
  * `globs` + `alwaysApply` → `apply` / `paths`.
  *
  * Usage:
@@ -18,11 +19,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE_DIR = path.join(ROOT, ".cursor", "rules");
+const SOURCE_DIR = path.join(ROOT, "rules");
 const DEST_DIR = path.join(ROOT, "AgentCore", "rules");
-const GENERATED_MARK = "generated from .cursor/rules/";
+const GENERATED_MARK = "generated from rules/";
 
-export function parseCursorMdc(text) {
+export function parseRuleFrontmatter(text) {
   const trimmed = text.replace(/^\uFEFF/, "");
   if (!trimmed.startsWith("---")) {
     throw new Error("missing opening frontmatter fence");
@@ -78,7 +79,7 @@ export function rewriteHostTools(body) {
     .replaceAll("AwaitShell", "等命令结束")
     .replaceAll("**Read**", "`read`")
     .replaceAll("`Read`", "`read`")
-    .replace(/`([a-z0-9-]+)\.mdc`/g, "`$1`");
+    .replace(/`([a-z0-9-]+)\.md`/g, "`$1`");
 }
 
 export function applyMode(parsed) {
@@ -101,7 +102,7 @@ export function renderAgentCoreMarkdown(stem, parsed) {
   if (paths.length) {
     lines.push(`paths: ${paths.join(", ")}`);
   }
-  lines.push(`# ${GENERATED_MARK}${stem}.mdc — pnpm sync:rules; do not edit`);
+  lines.push(`# ${GENERATED_MARK}${stem}.md — pnpm sync:rules; do not edit`);
   lines.push("---");
   const fm = `${lines.join("\n")}\n`;
   return body.length ? `${fm}${body.replace(/^\r?\n/, "")}` : fm;
@@ -109,16 +110,16 @@ export function renderAgentCoreMarkdown(stem, parsed) {
 
 export function listSourceStems(sourceDir = SOURCE_DIR) {
   return readdirSync(sourceDir)
-    .filter((name) => name.endsWith(".mdc") && !name.startsWith("."))
-    .map((name) => name.slice(0, -4))
+    .filter((name) => name.endsWith(".md") && !name.startsWith("."))
+    .map((name) => name.slice(0, -3))
     .sort();
 }
 
 export function transformAll(sourceDir = SOURCE_DIR) {
   const files = {};
   for (const stem of listSourceStems(sourceDir)) {
-    const raw = readFileSync(path.join(sourceDir, `${stem}.mdc`), "utf8");
-    files[`${stem}.md`] = renderAgentCoreMarkdown(stem, parseCursorMdc(raw));
+    const raw = readFileSync(path.join(sourceDir, `${stem}.md`), "utf8");
+    files[`${stem}.md`] = renderAgentCoreMarkdown(stem, parseRuleFrontmatter(raw));
   }
   return files;
 }
@@ -236,7 +237,7 @@ function main() {
   if (check) {
     if (!result.ok) {
       console.error(
-        `AgentCore/rules 与 .cursor/rules 不一致：${formatDiff(result.diff)}。跑 pnpm sync:rules。`,
+        `AgentCore/rules 与 rules/ 不一致：${formatDiff(result.diff)}。跑 pnpm sync:rules。`,
       );
       process.exit(1);
     }
@@ -245,7 +246,7 @@ function main() {
         `AgentCore/rules 不在（gitignore）。${result.count} 篇源文件变换通过。用 AgentCore 开发本仓时跑 pnpm sync:rules。`,
       );
     } else {
-      console.log(`AgentCore/rules 与 .cursor/rules 对齐（${result.count} 篇）。`);
+      console.log(`AgentCore/rules 与 rules/ 对齐（${result.count} 篇）。`);
     }
     return;
   }

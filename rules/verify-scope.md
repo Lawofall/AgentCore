@@ -23,7 +23,7 @@ alwaysApply: false
 
 **前端 vitest**（3.2.6）：点名文件 `pnpm --filter agentcore-desktop exec vitest run <路径>`；点名用例追加 `-t "<用例名>"`；按改动文件反查相关测试 `pnpm --filter <包> exec vitest related --run <改动文件...>`（`related` 是**子命令**不是 flag，且必须带 `--run`，否则进 watch 挂住）。包级 `pnpm --filter <包> test -- --run` 只在收尾跑。
 
-**桌面截图**：`pnpm -C apps/desktop shoot <场景名过滤>` —— **需要看画面时才跑**（何时 → `frontend-preview.mdc`）；无过滤的全量（数百张）只在发布门禁跑。改完桌面默认仍是点名 vitest，禁止默认 shoot 再读 PNG。
+**桌面截图**：`pnpm -C apps/desktop shoot <场景名过滤>` —— **需要看画面时才跑**（何时 → `frontend-preview.md`）；无过滤的全量（数百张）只在发布门禁跑。改完桌面默认仍是点名 vitest，禁止默认 shoot 再读 PNG。
 
 **类型 / lint**：改动落在单包就 `pnpm --filter <包> typecheck|lint`。
 
@@ -47,7 +47,7 @@ alwaysApply: false
 ## 跨包边界
 
 - 只改 A 包 → **不跑 B 包套件**。desktop 改动不需要后端 pytest，反之亦然。
-- 跨端 `pnpm gen:types` + `pnpm conformance` **仅当**真动了 `packages/contract-*` / OpenAPI schema / SSE 事件类型 / 桌面 fold（细则见 `protocol-conformance.mdc`）；没动契约别跑。
+- 跨端 `pnpm gen:types` + `pnpm conformance` **仅当**真动了 `packages/contract-*` / OpenAPI schema / SSE 事件类型 / 桌面 fold（细则见 `protocol-conformance.md`）；没动契约别跑。
 - `pnpm -r` 系列够不到 `apps/server`（不在 workspace），别指望它覆盖后端。
 - **改共享类型 / 往 `packages/` 搬代码 → 点名 vitest 会「假绿」**：vitest 只转译不做类型检查，把共享类型悄悄窄化了也照样全绿。这类改动**必须**补跑各消费方 `pnpm --filter <app> typecheck`（按实际消费方取 desktop / admin）。
 
