@@ -252,64 +252,6 @@ def test_language_filter_all_english_uniformly_weak_returns_empty():
     assert len(out.dropped) == 5
 
 
-def test_debate_evidence_policy_rejects_weak_keeps_media():
-    """辩论姿态：weak 不注入；普通姿态保留 weak。"""
-    from agentcore.tools.builtin.web.relevance import SEARCH_POLICY_DEBATE_EVIDENCE
-
-    q = "茉莉奶白 官方回应 声明 一审判决 上诉 公关"
-    weak = _r(
-        "茉莉奶白回应LV诉讼百科",
-        "https://baike.baidu.com/item/x",
-        "茉莉奶白官方就一审判决发表声明与上诉安排",
-    )
-    media = _r(
-        "茉莉奶白回应LV诉讼",
-        "https://thepaper.cn/newsDetail_x",
-        "茉莉奶白官方就一审判决发表声明与上诉安排",
-    )
-    default_out = filter_results_for_injection(q, [weak, media])
-    assert "https://baike.baidu.com/item/x" in [r.url for r in default_out.kept]
-    assert "https://thepaper.cn/newsDetail_x" in [r.url for r in default_out.kept]
-
-    debate_out = filter_results_for_injection(
-        q, [weak, media], search_policy=SEARCH_POLICY_DEBATE_EVIDENCE
-    )
-    kept_urls = [r.url for r in debate_out.kept]
-    assert "https://baike.baidu.com/item/x" not in kept_urls
-    assert "https://thepaper.cn/newsDetail_x" in kept_urls
-    assert any(r.url == "https://baike.baidu.com/item/x" for r in debate_out.dropped)
-
-
-def test_debate_evidence_policy_denies_mall_and_dict_hosts():
-    from agentcore.tools.builtin.web.relevance import (
-        SEARCH_POLICY_DEBATE_EVIDENCE,
-        debate_evidence_denied,
-    )
-
-    assert debate_evidence_denied("https://item.jd.com/100.html")
-    assert debate_evidence_denied("https://dict.youdao.com/w/商标")
-    assert debate_evidence_denied("https://www.xywy.com/baike/x")
-    assert debate_evidence_denied("https://news.example/product/sku-1")
-    assert not debate_evidence_denied("https://www.reuters.com/world/foo")
-
-    q = "茉莉奶白 商标 一审判决 上诉"
-    mall = _r(
-        "茉莉奶白 商标周边 京东",
-        "https://item.jd.com/100.html",
-        "茉莉奶白商标相关商品 一审判决热议 上诉",
-    )
-    media = _r(
-        "茉莉奶白商标一审判决",
-        "https://caixin.com/a/b",
-        "茉莉奶白商标一审判决与上诉进展",
-    )
-    out = filter_results_for_injection(
-        q, [mall, media], search_policy=SEARCH_POLICY_DEBATE_EVIDENCE
-    )
-    assert [r.url for r in out.kept] == ["https://caixin.com/a/b"]
-    assert any("jd.com" in r.url for r in out.dropped)
-
-
 def test_language_filter_skips_when_cjk_only_inside_quotes():
     """Quoted/书名号 CJK does not arm the language gate — unquoted span has no CJK."""
     q = "《商标法》 LV"
@@ -368,10 +310,8 @@ async def test_web_search_tool_filters_junk_before_model(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_web_search_debate_policy_rejects_weak_keeps_default(monkeypatch):
-    """辩论姿态拒绝 weak；普通姿态保留 weak。"""
-    from dataclasses import replace
-
+async def test_web_search_default_policy_keeps_weak(monkeypatch):
+    """默认姿态保留 weak（辩论硬剔姿态已退役）。"""
     class _FakeBackend:
         async def search(self, query, max_results=5, on_phase=None, *, language=None):
             return [
@@ -392,14 +332,8 @@ async def test_web_search_debate_policy_rejects_weak_keeps_default(monkeypatch):
     default = await WebSearchTool().execute({"query": q}, _ctx())
     default_urls = [r["url"] for r in json.loads(default.output)["results"]]
     assert "https://baike.baidu.com/item/x" in default_urls
-
-    debate = await WebSearchTool().execute(
-        {"query": q}, replace(_ctx(), search_policy="debate_evidence")
-    )
-    debate_urls = [r["url"] for r in json.loads(debate.output)["results"]]
-    assert "https://baike.baidu.com/item/x" not in debate_urls
-    assert "https://thepaper.cn/newsDetail_ok" in debate_urls
-    assert debate.metadata.get("search_policy") == "debate_evidence"
+    assert "https://thepaper.cn/newsDetail_ok" in default_urls
+    assert default.metadata.get("search_policy", "") == ""
 
 
 def test_academic_literature_prefers_arxiv_demotes_baike():
@@ -551,6 +485,6 @@ def test_parse_search_policy_recognises_academic_literature():
     from agentcore.runtime.runs.builder import _parse_search_policy
 
     assert _parse_search_policy("academic_literature") == "academic_literature"
-    assert _parse_search_policy("debate_evidence") == "debate_evidence"
+    assert _parse_search_policy("debate_evidence") == ""
     assert _parse_search_policy("unknown") == ""
     assert _parse_search_policy(None) == ""

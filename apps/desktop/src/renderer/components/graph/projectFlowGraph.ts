@@ -349,7 +349,7 @@ export function projectFlowNodes({
       nodeWidth: size?.width,
       model: faceRun.model ?? run.model,
       durationMs,
-      // 进行中 live 计时锚点：取当前在跑的 beat（辩论折叠轮取 faceRun），回退轮根。
+      // 进行中 live 计时锚点：取当前在跑的 beat，回退轮根。
       startedAt: faceRun.startedAt ?? run.startedAt,
       realTokens,
       costText: formatCostBill(roundCost.billed, roundCost.extra) ?? undefined,

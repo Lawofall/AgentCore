@@ -706,7 +706,7 @@ export function TurnComposer({
       e.preventDefault();
       // 离线 / 只读协作桌硬禁用（与发送按钮一致；handleSend 仍有兜底）。
       if (sendBlocked) return;
-      // 辩论进行中 continue。其余不传 delivery：空闲默认 steer；生成中默认 queue。
+      // 不传 delivery：空闲默认 steer；生成中默认 queue。
       void handleSend();
     }
   };

@@ -601,26 +601,26 @@ describe("ToolLine · 过程工具默认折叠", () => {
       <ToolLine
         step={step({
           tool_name: "consult_skill",
-          arguments: { name: "debate_and_review" },
+          arguments: { name: "multi_perspective_review" },
           result: "完整能力指引正文…",
           display: {
-            skill_name: "debate_and_review",
-            summary: "对需对抗性多视角思考的问题用 debate 工具发起结构化辩论",
+            skill_name: "multi_perspective_review",
+            summary: "对需多视角审视的问题用 consult 工具发起复核",
           },
           status: "success",
         })}
       />,
     );
-    // 折叠态只留标题（查阅能力 debate_and_review）——summary 不再作为 peek 行出现，展开卡片里才有。
-    expect(screen.getByText("debate_and_review")).toBeTruthy();
+    // 折叠态只留标题（查阅能力 multi_perspective_review）——summary 不再作为 peek 行出现，展开卡片里才有。
+    expect(screen.getByText("multi_perspective_review")).toBeTruthy();
     expect(
-      screen.queryByText(/对需对抗性多视角思考的问题用 debate 工具/),
+      screen.queryByText(/对需多视角审视的问题用 consult 工具/),
     ).toBeNull();
     fireEvent.click(screen.getByText("Consult skill"));
     expect(
-      screen.getByText(/对需对抗性多视角思考的问题用 debate 工具/),
+      screen.getByText(/对需多视角审视的问题用 consult 工具/),
     ).toBeTruthy();
-    expect(screen.getAllByText("debate_and_review")).toHaveLength(1);
+    expect(screen.getAllByText("multi_perspective_review")).toHaveLength(1);
     expect(screen.queryByText("能力指引")).toBeNull();
   });
 

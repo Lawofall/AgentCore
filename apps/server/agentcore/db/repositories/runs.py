@@ -900,37 +900,6 @@ class TurnJournalRepository:
         result = await self._session.execute(stmt)
         return list(result.scalars().all())
 
-    async def find_turn_id_for_execution(
-        self, *, conversation_id: str, execution_id: str
-    ) -> str | None:
-        """Earliest assistant turn in ``conversation_id`` whose journal has
-        ``run_plan`` for ``execution_id``.
-
-        Used by跨回合同图追加 to re-home growth facts onto the host graph's ``turn_id``.
-        """
-        from sqlalchemy import text
-
-        eid = (execution_id or "").strip()
-        cid = (conversation_id or "").strip()
-        if not eid or not cid:
-            return None
-        result = await self._session.execute(
-            text(
-                """
-                SELECT turn_id
-                FROM turn_journal
-                WHERE conversation_id = :cid
-                  AND kind = 'run_plan'
-                  AND payload->>'execution_id' = :eid
-                ORDER BY seq ASC
-                LIMIT 1
-                """
-            ),
-            {"cid": cid, "eid": eid},
-        )
-        row = result.first()
-        return str(row[0]) if row and row[0] else None
-
     async def find_latest_multi_agent_execution(
         self,
         *,
@@ -941,8 +910,7 @@ class TurnJournalRepository:
     ) -> str | None:
         """Newest team-graph ``execution_id`` in ``conversation_id`` (跨回合同图追加 latest 解析).
 
-        Candidates are ``run_plan`` facts with ``plan_type='multi_agent'`` — debate graphs
-        (``plan_type='debate'``) are not appendable and are excluded here. Cross-turn growth
+        Candidates are ``run_plan`` facts with ``plan_type='multi_agent'``. Cross-turn growth
         ``run_plan`` facts divert to the HOST turn's journal, so the newest matching row
         already points at the graph as last grown.
 
@@ -1101,44 +1069,6 @@ class TurnJournalRepository:
             return None
         payload = row[0]
         return dict(payload) if isinstance(payload, dict) else None
-
-    async def find_latest_mlr_execution(self, *, conversation_id: str) -> str | None:
-        """Newest MLR-shaped team graph: ``multi_agent`` ``run_plan`` containing a synthesizer run.
-
-        批 A2 辩论进宿主图：汇总员 raw id ``synthesizer``，
-        经 DAG 铸造后为 ``{del_<uuid>|add_<uuid>}_synthesizer``——须同时匹配二者。
-        Does **not** exclude the current turn (same-turn MLR → debate must resolve the host).
-        """
-        from sqlalchemy import text
-
-        cid = (conversation_id or "").strip()
-        if not cid:
-            return None
-        result = await self._session.execute(
-            text(
-                """
-                SELECT payload->>'execution_id'
-                FROM turn_journal
-                WHERE conversation_id = :cid
-                  AND kind = 'run_plan'
-                  AND payload->>'plan_type' = 'multi_agent'
-                  AND COALESCE(payload->>'execution_id', '') != ''
-                  AND EXISTS (
-                    SELECT 1
-                    FROM jsonb_array_elements(COALESCE(payload->'runs', '[]'::jsonb)) AS r
-                    WHERE COALESCE(r->>'id', '') = 'synthesizer'
-                       OR COALESCE(r->>'agent_id', '') = 'synthesizer'
-                       OR right(COALESCE(r->>'id', ''), 12) = '_synthesizer'
-                       OR right(COALESCE(r->>'agent_id', ''), 12) = '_synthesizer'
-                  )
-                ORDER BY created_at DESC, seq DESC
-                LIMIT 1
-                """
-            ),
-            {"cid": cid},
-        )
-        row = result.first()
-        return str(row[0]) if row and row[0] else None
 
     async def load_after(self, turn_id: str, after_seq: int) -> list[dict]:
         """Facts with band-local ``seq > after_seq`` in emission order (P3 cursor).

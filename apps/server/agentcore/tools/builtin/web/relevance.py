@@ -8,13 +8,8 @@ Domain allow/deny lists are too coarse (``louisvuitton.com`` is on-topic for an 
 case). This module keeps a pure token-overlap heuristic + injection caps; thresholds
 are trace-informed defaults, not calibrated on real traffic.
 
-Debate evidence posture (``search_policy=debate_evidence``): additionally drop
-``citation_tier=weak`` and mall/dictionary/hospital-encyclopedia hosts (task-book
-「商城/词典不算证据」) into ``dropped`` — ordinary research keeps the default policy.
-
 Academic literature posture (``search_policy=academic_literature``): prefer paper /
-preprint / DOI hosts; demote encyclopedia / dictionary / portal junk (do **not**
-copy the debate deny-all-weak set — preprints and discussion pages may stay). When
+preprint / DOI hosts; demote encyclopedia / dictionary / portal junk. When
 the SERP is uniformly weak or yields no preferred academic host, surface a
 structured ``evidence_gap`` flag for delivery downgrade consumers.
 """
@@ -26,7 +21,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-from agentcore.core.citation_tier import citation_tier_for_url
 from agentcore.tools.builtin.web.search_backend import SearchResult
 
 # Caps for what the model sees (not what the backend fetched).
@@ -43,8 +37,7 @@ _MIN_SCORE = 0.12
 _ACADEMIC_JUNK_FRACTION = 0.6
 
 # Per-run search posture (structured signal on RunSpec / ToolContext — never prompt text).
-SearchPolicy = Literal["", "debate_evidence", "academic_literature"]
-SEARCH_POLICY_DEBATE_EVIDENCE: SearchPolicy = "debate_evidence"
+SearchPolicy = Literal["", "academic_literature"]
 SEARCH_POLICY_ACADEMIC_LITERATURE: SearchPolicy = "academic_literature"
 
 _LATIN_TOKEN_RE = re.compile(r"[A-Za-z]{2,}|\d{2,}")
@@ -71,56 +64,6 @@ _BRAND_EXPAND: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     # ``LV诉…`` / ``"LV"`` / bare ``LV`` — not a domain allowlist, query-conditioned only.
     (re.compile(r"(?<![A-Za-z])LV(?![A-Za-z])", re.IGNORECASE), ("louisvuitton", "vuitton")),
     (re.compile(r"路易威登"), ("louisvuitton", "vuitton", "lv")),
-)
-
-# Debate-evidence hard deny (unknown-tier mall / dict / hospital encyclopedia).
-# Weak-tier hosts (baike/zhihu/…) are rejected separately via citation_tier.
-_DEBATE_DENY_DOMAINS: frozenset[str] = frozenset(
-    {
-        # 商城 / 电商
-        "jd.com",
-        "taobao.com",
-        "tmall.com",
-        "pinduoduo.com",
-        "yangkeduo.com",
-        "amazon.com",
-        "amazon.cn",
-        "suning.com",
-        "vip.com",
-        "dangdang.com",
-        "1688.com",
-        "gome.com.cn",
-        "kaola.com",
-        "youzan.com",
-        "dewu.com",
-        "smzdm.com",
-        # 词典 / 字词条
-        "dict.youdao.com",
-        "dict.cn",
-        "iciba.com",
-        "zdic.net",
-        "hanyu.baidu.com",
-        "cidian.911cha.com",
-        "dictionary.cambridge.org",
-        "oxfordlearnersdictionaries.com",
-        "merriam-webster.com",
-        "collinsdictionary.com",
-        # 医院百科 / 问诊聚合（非判决或权威通报）
-        "xywy.com",
-        "haodf.com",
-        "39.net",
-        "chunyuyisheng.com",
-        "dxy.com",
-        "familydoctor.com.cn",
-        "jianke.com",
-        "yaozh.com",
-        "baikemy.com",
-    }
-)
-_DEBATE_DENY_PATH_RE = re.compile(
-    r"/(?:product|products|item|goods|sku|shop|store|dict|dictionary|baike|"
-    r"pedia|encyclop(?:a?edia)?)(?:/|$|\?)",
-    re.IGNORECASE,
 )
 
 # Academic literature: prefer paper / preprint / DOI / indexed scholarship hosts.
@@ -173,7 +116,7 @@ _ACADEMIC_PREFERRED_DOMAINS: frozenset[str] = frozenset(
 # Path / host heuristics for DOI landing pages not on doi.org itself.
 _ACADEMIC_DOI_PATH_RE = re.compile(r"(?:^|/)doi(?:/|$|\?)", re.IGNORECASE)
 
-# Demote only (not debate-style hard deny of all weak): encyclopedia / dictionary /
+# Demote only (never hard deny): encyclopedia / dictionary /
 # mass portals that dominated hollow survey SERPs. Preprint discussion / Zhihu may
 # remain as residual when no preferred host exists (still flags evidence_gap).
 _ACADEMIC_DEMOTE_DOMAINS: frozenset[str] = frozenset(
@@ -185,7 +128,7 @@ _ACADEMIC_DEMOTE_DOMAINS: frozenset[str] = frozenset(
         "zh.wikipedia.org",
         "en.wikipedia.org",
         "baikemy.com",
-        # 词典 / 字词条（与辩论 deny 交集，但不扩到商城全集）
+        # 词典 / 字词条（学术姿态降级集，不扩到商城全集）
         "dict.youdao.com",
         "dict.cn",
         "iciba.com",
@@ -308,40 +251,6 @@ def _domain_matches(host: str, domain: str) -> bool:
     return h == d or h.endswith("." + d)
 
 
-def debate_evidence_denied(url: str) -> bool:
-    """True when a hit must not inject under ``search_policy=debate_evidence``.
-
-    Rejects ``citation_tier=weak`` (baike/zhihu/…) plus mall / dictionary /
-    hospital-encyclopedia hosts and product/dict/baike path heuristics.
-    """
-    if citation_tier_for_url(url) == "weak":
-        return True
-    host = _host_of(url)
-    if host:
-        for d in _DEBATE_DENY_DOMAINS:
-            if _domain_matches(host, d):
-                return True
-    try:
-        path = urlparse(url if "://" in url else f"https://{url}").path or ""
-    except Exception:
-        path = ""
-    return bool(_DEBATE_DENY_PATH_RE.search(path))
-
-
-def _apply_debate_evidence_policy(
-    passed: list[SearchResult],
-) -> tuple[list[SearchResult], list[SearchResult]]:
-    """Split score/language survivors into admissible vs debate-denied."""
-    keep: list[SearchResult] = []
-    denied: list[SearchResult] = []
-    for r in passed:
-        if debate_evidence_denied(r.url):
-            denied.append(r)
-        else:
-            keep.append(r)
-    return keep, denied
-
-
 def academic_preferred(url: str) -> bool:
     """True when the URL is a preferred paper / preprint / DOI-class host."""
     host = _host_of(url)
@@ -359,7 +268,7 @@ def academic_preferred(url: str) -> bool:
 def academic_demoted(url: str) -> bool:
     """True when the hit is encyclopedia / dictionary / portal junk under academic policy.
 
-    Demotion only — not the debate deny-all-weak set. Preferred hosts win; demoted
+    Demotion only — never a hard deny. Preferred hosts win; demoted
     rows sort last and are dropped when any preferred/neutral survivor exists.
     """
     if academic_preferred(url):
@@ -510,8 +419,6 @@ def filter_results_for_injection(
     When the unquoted query contains CJK, an extra language-consistency layer drops
     rows whose title+snippet have zero CJK (preferring consistent rows for min_keep
     when at least one score-passer exists).
-    ``search_policy=debate_evidence`` additionally drops weak-tier + mall/dict/
-    hospital-encyclopedia hits into ``dropped``.
     ``search_policy=academic_literature`` prefers paper/DOI hosts, demotes
     encyclopedia/dict/portal junk, and sets ``evidence_gap`` when the inject set
     has no preferred academic host (or the SERP is uniformly weak / junk-heavy).
@@ -547,9 +454,7 @@ def filter_results_for_injection(
 
     policy_denied: list[SearchResult] = []
     passed_before_policy = list(passed)
-    if search_policy == SEARCH_POLICY_DEBATE_EVIDENCE and passed:
-        passed, policy_denied = _apply_debate_evidence_policy(passed)
-    elif search_policy == SEARCH_POLICY_ACADEMIC_LITERATURE and passed:
+    if search_policy == SEARCH_POLICY_ACADEMIC_LITERATURE and passed:
         passed, policy_denied = _apply_academic_literature_policy(passed)
 
     if uniformly_weak:

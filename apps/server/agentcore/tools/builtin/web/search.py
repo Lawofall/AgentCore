@@ -480,11 +480,6 @@ def _backend_label(
     return type(backend).__name__
 
 
-def _is_debate_run(run_id: str) -> bool:
-    """Debate carve-out seam: moderator/debater run_ids are ``debate_*`` (existing convention)."""
-    return (run_id or "").startswith("debate_")
-
-
 def _empty_result_note(query: str) -> str:
     """Honest miss note: empty SERP ≠ 信息不存在. Do not teach the next query or tool."""
     _ = query
@@ -622,8 +617,6 @@ class WebSearchTool:
                 duration_ms=int((time.monotonic() - start) * 1000),
             )
         engine = target.cache_key
-        # A4 debate carve-out: debate runs keep exact keys (no Latin word-order share).
-        exact_cache = _is_debate_run(context.run_id)
 
         cache = (
             default_search_cache_registry().get_or_create(context.conversation_id)
@@ -635,8 +628,7 @@ class WebSearchTool:
                 query,
                 min_results=max_results,
                 language=language,
-                exact=exact_cache,
-                engine=engine,
+                                engine=engine,
             )
             if hit is not None:
                 logger.info("tool.web_search_cache_hit", query=query, result_count=len(hit.results))
@@ -657,7 +649,7 @@ class WebSearchTool:
             # 空结果），短时内直接回空、不再打网，避免降级 worker 对同一空查询反复重搜把共享
             # SearXNG 再次打爆。空结果会自然过期，CAPTCHA 大概率解除后才真正重搜。
             if cache.is_recently_empty(
-                query, language=language, exact=exact_cache, engine=engine
+                query, language=language, engine=engine
             ):
                 logger.info("tool.web_search_negative_cache_hit", query=query)
                 return self._success_result(
@@ -766,10 +758,9 @@ class WebSearchTool:
                         language=language,
                         engine=engine,
                     ),
-                    exact=exact_cache,
-                )
+                                    )
             else:
-                cache.note_empty(query, language=language, exact=exact_cache, engine=engine)
+                cache.note_empty(query, language=language, engine=engine)
         self._record_source_domains(context.conversation_id, results)
         return self._success_result(
             query,
@@ -817,8 +808,7 @@ class WebSearchTool:
         """Build the (identical-shape) success ToolResult for a live or cached hit.
 
         硬拦（``blocked``）域名在检索出口剔除，不进模型可见结果与 citations；低质
-        （``weak``）默认仍回模型；``search_policy=debate_evidence`` 下 weak 与
-        商城/词典/医院百科硬剔（可进 dropped）。``search_policy=academic_literature``
+        （``weak``）默认仍回模型。``search_policy=academic_literature``
         偏论文/DOI、降权百科词典门户，并在 junk/空结果时戳 ``evidence_gap``。
         可被 ``#rN`` 显式引用；用户面链接不打档位徽标，``deep_read`` 在预览标「已读」。
         """
@@ -870,7 +860,7 @@ class WebSearchTool:
                 notes.append(rel_note)
         elif not items:
             if filtered.dropped:
-                # Backend returned hits but all were filtered (e.g. debate_evidence deny).
+                # Backend returned hits but all were filtered by the active policy.
                 rel_note = relevance_note(
                     dropped=filtered.dropped,
                     truncated_snippets=filtered.truncated_snippets,

@@ -69,7 +69,7 @@ function turnPresetSnapshot(
 
 /**
  * Single-run detail content — hybrid layout aligned with the CEO bubble timeline:
- * header anchors (role / 接手 chip / 上下文 / 打开辩论室 / task / continuation /
+ * header anchors (role / 接手 chip / 上下文 / task / continuation /
  * escalation / context) → interleaved process rows → footer (debrief /
  * resources). Topology (depends / parent / children) lives on the
  * collab graph, not this inspector. The docked inspector is one virtual

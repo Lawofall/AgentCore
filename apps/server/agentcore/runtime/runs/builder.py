@@ -836,7 +836,7 @@ def _parse_search_policy(raw: Any) -> str:
     if not isinstance(raw, str):
         return ""
     cleaned = raw.strip()
-    if cleaned in ("debate_evidence", "academic_literature"):
+    if cleaned == "academic_literature":
         return cleaned
     return ""
 

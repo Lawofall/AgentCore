@@ -42,45 +42,6 @@ def peek_graph_host(execution_id: str) -> str | None:
     return _host_by_execution.get(eid) if eid else None
 
 
-async def resolve_host_message_id(
-    *,
-    conversation_id: str,
-    execution_id: str,
-) -> str | None:
-    """Resolve the assistant message that owns ``execution_id``.
-
-    Order: process-local registry → Postgres ``turn_journal`` scan.
-    Used to load prior-graph journal (debate host attach / existence check), not divert.
-    """
-    cached = peek_graph_host(execution_id)
-    if cached:
-        return cached
-    eid = (execution_id or "").strip()
-    cid = (conversation_id or "").strip()
-    if not eid or not cid:
-        return None
-    try:
-        from agentcore.db.base import async_session_factory
-        from agentcore.db.repositories import TurnJournalRepository
-
-        async with async_session_factory() as session:
-            repo = TurnJournalRepository(session)
-            found = await repo.find_turn_id_for_execution(
-                conversation_id=cid, execution_id=eid
-            )
-            if found:
-                register_graph_host(eid, found)
-            return found
-    except Exception as exc:  # noqa: BLE001 — resolve miss is a soft reject for CEO
-        logger.warning(
-            "graph_append.host_resolve_failed",
-            execution_id=eid,
-            conversation_id=cid,
-            error=str(exc),
-        )
-        return None
-
-
 async def resolve_latest_appendable_execution(
     *,
     conversation_id: str,
@@ -89,7 +50,7 @@ async def resolve_latest_appendable_execution(
 ) -> str | None:
     """Newest appendable graph in the conversation (本回合优先).
 
-    可接续 = 本对话内、``plan_type='multi_agent'`` 的团队协作图（辩论图不可接续）。
+    可接续 = 本对话内、``plan_type='multi_agent'`` 的团队协作图。
     ``continue_from_run_id`` / ``replaces_run_id`` 命中后作为 ``prev_execution_id``
     （新图 + 链），不合入旧图。
 
@@ -144,58 +105,6 @@ async def resolve_latest_appendable_execution(
             prefer_message_id=prefer,
             exclude_message_id=exclude,
             via="error",
-            error=str(exc),
-        )
-        return None
-
-
-async def resolve_latest_mlr_execution(*, conversation_id: str) -> str | None:
-    """Newest MLR-shaped ``multi_agent`` execution (含 ``synthesizer`` run) in the conversation.
-
-    辩论第二幕 prev 链专用：不排除当前回合（同回合 MLR→开辩须命中本回合宿主）。
-    分层：SQL synthesizer 形态优先 → 与 ``graph_append_latest`` 同池的 multi_agent
-    候选再经 journal ``synthesizer_run_id`` 复核（对齐两套宿主查找，避免「appendable
-    找得到、MLR 找不到」）。
-    ``None`` = 无候选或查询失败——调用方回落独立辩论图。
-    """
-    cid = (conversation_id or "").strip()
-    if not cid:
-        return None
-    try:
-        from agentcore.db.base import async_session_factory
-        from agentcore.db.repositories import TurnJournalRepository
-        from agentcore.runtime.delegate.mlr_host import synthesizer_run_id
-
-        async with async_session_factory() as session:
-            repo = TurnJournalRepository(session)
-            resolved = await repo.find_latest_mlr_execution(conversation_id=cid)
-            via = "mlr_sql"
-            if not resolved:
-                # 与 appendable 同池：最近 multi_agent 图 + journal 汇总员形态复核。
-                candidate = await repo.find_latest_multi_agent_execution(
-                    conversation_id=cid
-                )
-                if candidate:
-                    host_mid = await resolve_host_message_id(
-                        conversation_id=cid, execution_id=candidate
-                    )
-                    if host_mid:
-                        entries = await repo.load(host_mid)
-                        if synthesizer_run_id(entries):
-                            resolved = candidate
-                            via = "appendable_journal"
-        logger.info(
-            "debate.mlr_host_resolve",
-            conversation_id=cid,
-            resolved=resolved,
-            via=via if resolved else "none",
-        )
-        return resolved
-    except Exception as exc:  # noqa: BLE001 — miss → independent debate graph
-        logger.warning(
-            "debate.mlr_host_resolve",
-            conversation_id=cid,
-            resolved=None,
             error=str(exc),
         )
         return None

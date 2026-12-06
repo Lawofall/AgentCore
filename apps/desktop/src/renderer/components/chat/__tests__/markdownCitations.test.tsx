@@ -189,7 +189,7 @@ describe("Markdown citation links (render seam)", () => {
     ).toBe("https://ledger.example/r5");
   });
 
-  it("renders #rN after a GFM table + bold (debate brief shape)", () => {
+  it("renders #rN after a GFM table + bold (brief shape)", () => {
     const ledgerCites: Citation[] = [
       {
         url: "https://a.example/5",

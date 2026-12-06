@@ -436,8 +436,7 @@ class ToolContext:
     # calls in one run share one reserve/refund lock. Orthogonal to LoopController.
     retrieval_budget: RetrievalBudgetState | None = None
     # Per-run web_search posture (structured run signal — never prompt text).
-    # ``""`` = default research; ``"debate_evidence"`` = debate investigator / debater
-    # speech research (reject weak-tier + mall/dict/hospital-encyclopedia);
+    # ``""`` = default research;
     # ``"academic_literature"`` = research_report literature posture (prefer
     # paper/DOI hosts, demote encyclopedia/dict/portal, stamp evidence_gap).
     # Wired from ``RunSpec.search_policy`` by the worker executor.

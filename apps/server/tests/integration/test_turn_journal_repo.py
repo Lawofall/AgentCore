@@ -260,41 +260,6 @@ async def test_find_latest_multi_agent_execution(session_factory):
         )
 
 
-async def test_find_latest_mlr_execution_namespaced_synthesizer(session_factory):
-    """P0：DAG 铸造 del_<uuid>_synthesizer 须被 MLR 宿主查找命中（与 appendable 对齐）。"""
-    conv = str(uuid4())
-    await _own(session_factory, conv)
-    mid = str(uuid4())
-    rid = "del_2468005e-cf60-4032-84e4-9eca57633098_synthesizer"
-    entries = [
-        {
-            "kind": "run_plan",
-            "payload": {
-                "execution_id": "exec_mlr",
-                "plan_type": "multi_agent",
-                "task_summary": "",
-                "agents": [],
-                "runs": [
-                    {"id": "del_x_lens_0", "agent_id": "del_x_lens_0"},
-                    {"id": rid, "agent_id": rid},
-                ],
-            },
-            "ts": None,
-        }
-    ]
-    async with session_factory() as s:
-        await TurnJournalRepository(s).record(
-            turn_id=mid, conversation_id=conv, trace_id=None, entries=entries
-        )
-    async with session_factory() as s:
-        repo = TurnJournalRepository(s)
-        assert await repo.find_latest_multi_agent_execution(conversation_id=conv) == (
-            "exec_mlr"
-        )
-        assert await repo.find_latest_mlr_execution(conversation_id=conv) == "exec_mlr"
-
-
-
 async def test_record_replaces_turn_wholesale(session_factory):
     # A resume reuses the turn_id and re-records on completion: record must REPLACE the
     # live-band prefix occupancy, not append — so the window never doubles up.

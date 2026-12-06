@@ -145,7 +145,7 @@ export interface GraphRunLike {
   actId?: string;
   /** 同回合第几次 delegate 追加（呈现层；测试可省略 → 视为单批）。 */
   delegateBatch?: number;
-  /** 辩论 continue_run 的 `run_context`（读 channel 得 beat）；测试可省略。 */
+  /** continue_run 的 `run_context`（读 channel 得 beat）；测试可省略。 */
   receivedContext?: ReadonlyArray<{ channel: string }> | null;
   status?: RunStatus;
   durationMs?: number | null;
@@ -435,7 +435,7 @@ export function buildGraphStructure(
     });
   }
 
-  // 幕间衔接边：跨幕 parent_run_id（汇总员 → 辩论主持人），不进子队盒。
+  // 幕间衔接边：跨幕 parent_run_id（汇总员 → 主持人），不进子队盒。
   for (const r of layoutWorkers) {
     if (!isCrossActParent(r) || !r.parentRunId) continue;
     if (!isLayoutVisible(r.parentRunId) || !isLayoutVisible(r.id)) continue;

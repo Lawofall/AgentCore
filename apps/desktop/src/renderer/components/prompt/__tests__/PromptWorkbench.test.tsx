@@ -241,15 +241,15 @@ describe("PromptWorkbench", () => {
   it("只读官方 HOW 不画封面大标题", () => {
     render(
       <PromptWorkbench
-        title="正反辩论"
-        initialBody={"<正反辩论>\n辩。\n</正反辩论>"}
+        title="代码评审"
+        initialBody={"<代码评审>\n辩。\n</代码评审>"}
         readOnly
       />,
     );
-    expect(screen.queryByRole("heading", { name: "正反辩论" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "代码评审" })).toBeNull();
     expect(screen.queryByLabelText("名称")).toBeNull();
     expect(screen.queryByLabelText("一句话介绍")).toBeNull();
-    expect(lastEditorProps.initialDoc).toContain("<正反辩论>");
+    expect(lastEditorProps.initialDoc).toContain("<代码评审>");
   });
 
   it("预览态渲染正文，不画封面与源码编辑器", () => {

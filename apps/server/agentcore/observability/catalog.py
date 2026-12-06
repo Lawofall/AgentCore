@@ -787,7 +787,6 @@ EVENTS: list[EventSpec] = [
     ),
     EventSpec(name='db.pool_tracker_no_timeout_hook'),
     EventSpec(name='db.schema_orm_ahead'),
-    EventSpec(name='debate.mlr_host_resolve'),
     EventSpec(name='deep_research_auto.record_failed'),
     EventSpec(name='delegate.acceptance_resolved'),
     EventSpec(name='delegate.auto_cloud_desk_provision_failed'),

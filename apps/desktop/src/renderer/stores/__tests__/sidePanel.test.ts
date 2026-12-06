@@ -230,7 +230,7 @@ describe("closeTab", () => {
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
   });
 
-  it("falls back to the 工作区 home when the last run tab is closed inside a debate room", () => {
+  it("falls back to the 工作区 home when the last run tab is closed", () => {
     panel().openTab(runDetail("run-1"));
     panel().closeTab(tabId("run-1"));
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
@@ -905,10 +905,10 @@ describe("showBrowser（浏览器壳 · 可关内容 tab）", () => {
 
 describe("auto-surface dismiss + pending badge", () => {
   it("clearAutoSurfaceDismiss removes a context", () => {
-    panel().dismissAutoSurface("debate:msg-1");
-    expect(panel().isAutoSurfaceDismissed("debate:msg-1")).toBe(true);
-    panel().clearAutoSurfaceDismiss("debate:msg-1");
-    expect(panel().isAutoSurfaceDismissed("debate:msg-1")).toBe(false);
+    panel().dismissAutoSurface("collab:msg-1");
+    expect(panel().isAutoSurfaceDismissed("collab:msg-1")).toBe(true);
+    panel().clearAutoSurfaceDismiss("collab:msg-1");
+    expect(panel().isAutoSurfaceDismissed("collab:msg-1")).toBe(false);
   });
 
   it("incrementPendingBadge accumulates while panel stays closed", () => {

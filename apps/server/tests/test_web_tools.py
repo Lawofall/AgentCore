@@ -2607,7 +2607,7 @@ def test_validate_search_query_rejects_absolute_over_length():
     assert "极端过长" in err
     assert str(_QUERY_ABSOLUTE_CHAR_LIMIT) in err
 
-# --- A4: cache key casefold + Latin word-order; debate exact keys ---
+# --- A4: cache key casefold + Latin word-order ---
 
 
 def test_query_key_latin_word_order_normalized():
@@ -2646,7 +2646,8 @@ def test_search_cache_debate_exact_misses_reordered():
     assert cache.get("funding anthropic round", min_results=1, exact=True) is not None
 
 
-async def test_web_search_debate_run_uses_exact_cache_key(monkeypatch):
+async def test_web_search_shares_cache_across_word_order(monkeypatch):
+    """词序重排共享缓存（辩论精确键 carving 已退役）。"""
     monkeypatch.setattr(search_cache_mod, "_registry", SearchCacheRegistry())
     calls = {"n": 0}
 
@@ -2657,16 +2658,12 @@ async def test_web_search_debate_run_uses_exact_cache_key(monkeypatch):
 
     monkeypatch.setattr(search_mod, "get_search_backend", lambda: _Backend())
     tool = WebSearchTool()
-    debate_ctx = _ctx(conversation_id="conv-debate", run_id="debate_abc_r1_pro")
-    await tool.execute({"query": "funding anthropic round"}, debate_ctx)
-    # Same words, different order → exact key miss → second live search.
-    await tool.execute({"query": "round funding anthropic"}, debate_ctx)
-    assert calls["n"] == 2
-    # Non-debate run shares via word-order normalisation.
-    normal_ctx = _ctx(conversation_id="conv-normal", run_id="worker_1")
-    await tool.execute({"query": "funding anthropic round"}, normal_ctx)
-    await tool.execute({"query": "round funding anthropic"}, normal_ctx)
-    assert calls["n"] == 3  # only one extra live search for the normal conversation
+    ctx = _ctx(conversation_id="conv-shared", run_id="worker_1")
+    await tool.execute({"query": "funding anthropic round"}, ctx)
+    # Same words, different order → word-order normalised hit → no second live search.
+    await tool.execute({"query": "round funding anthropic"}, ctx)
+    assert calls["n"] == 1
+
 
 
 # --- A5: locale pin end-to-end (Latin→en; mixed CN/EN→zh) ---

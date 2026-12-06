@@ -815,7 +815,6 @@ async def react_loop(
                         user_id=tool_context.user_id or "",
                         model_id=active_model,
                         tools=tool_defs,
-                        search_policy=tool_context.search_policy or "",
                     )
                 round_result = await run_llm_round(
                     llm=llm,

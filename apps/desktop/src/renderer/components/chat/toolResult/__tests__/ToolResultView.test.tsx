@@ -123,15 +123,15 @@ describe("ToolResultView · consult (unified)", () => {
       <ToolResultView
         data={data({
           toolName: "consult",
-          display: { name: "debate_and_review", origin: "system" },
-          result: "对需对抗性多视角思考的问题用 debate。",
+          display: { name: "multi_perspective_review", origin: "system" },
+          result: "对需多视角审视的问题给出复核要点。",
         })}
       />,
     );
     expect(screen.queryByText("能力指引")).toBeNull();
-    expect(screen.queryByText("debate_and_review")).toBeNull();
+    expect(screen.queryByText("multi_perspective_review")).toBeNull();
     expect(
-      screen.getByText(/对需对抗性多视角思考的问题用 debate/),
+      screen.getByText(/对需多视角审视的问题给出复核要点/),
     ).toBeTruthy();
   });
 
@@ -200,17 +200,17 @@ describe("ToolResultView · consult_skill (historical)", () => {
         data={data({
           toolName: "consult_skill",
           display: {
-            skill_name: "debate_and_review",
-            summary: "对需对抗性多视角思考的问题用 debate。",
+            skill_name: "multi_perspective_review",
+            summary: "对需多视角审视的问题给出复核要点。",
           },
           result: "完整能力指引正文…",
         })}
       />,
     );
     expect(screen.queryByText("能力指引")).toBeNull();
-    expect(screen.queryByText("debate_and_review")).toBeNull();
+    expect(screen.queryByText("multi_perspective_review")).toBeNull();
     expect(
-      screen.getByText("对需对抗性多视角思考的问题用 debate。"),
+      screen.getByText("对需多视角审视的问题给出复核要点。"),
     ).toBeTruthy();
     expect(screen.getByText(/完整能力指引正文/)).toBeTruthy();
   });

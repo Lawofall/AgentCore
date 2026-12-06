@@ -38,7 +38,7 @@ export interface RunInterveneControlsProps {
   runStatus: RunStatus;
   /** 队员角色名——进改方向草稿开头。 */
   role: string;
-  /** 本幕是否开放改方向（辩论幕恒 false → 该按钮整体不渲染）。 */
+  /** 本幕是否开放改方向（false → 该按钮整体不渲染）。 */
   redirectCapable: boolean;
   /** 标题行左侧（角色 / 接手 / 权限快照 / 终态徽章）。 */
   headerStart: ReactNode;

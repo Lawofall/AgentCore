@@ -13,7 +13,6 @@ from agentcore.evals.types import CaseReport, EvalCase, EvalReport, TurnOutcome
 from agentcore.llm.profiles import TurnProfiles
 from agentcore.runtime.plan_only import (
     PLAN_ONLY_CEO_MAX_ROUNDS,
-    PlanOnlyAbortError,
     is_plan_only,
     use_plan_only,
 )
@@ -210,16 +209,6 @@ async def test_delegate_plan_only_emits_run_plan_skips_workers():
     assert result2.success is True
     assert result2.effect is ToolEffect.CONTINUE
     assert provider2.calls >= 1
-
-
-def test_plan_only_abort_propagates_as_named_exception():
-    with use_plan_only(True):
-        try:
-            raise PlanOnlyAbortError()
-        except PlanOnlyAbortError:
-            pass
-        else:
-            raise AssertionError("PlanOnlyAbortError not raised")
 
 
 def test_cli_plan_only_lint_only_collab_shapes():

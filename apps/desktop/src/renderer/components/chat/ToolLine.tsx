@@ -151,7 +151,7 @@ function writeFamilyDiagnosticPeek(data: ToolResultData): string | null {
   return null;
 }
 
-/** 模型流式组装工具调用 JSON 时的心跳行（不持久化）。写盘与 delegate/debate 报字数。 */
+/** 模型流式组装工具调用 JSON 时的心跳行（不持久化）。写盘与 delegate 报字数。 */
 export function ComposingToolLine({
   tool,
 }: {

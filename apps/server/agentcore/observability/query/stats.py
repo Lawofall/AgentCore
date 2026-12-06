@@ -145,7 +145,7 @@ def classify_worker(agent_id: str) -> tuple[str, str]:
         return "?", "?"
     if agent_id == "CEO":
         return "CEO", "CEO"
-    for prefix, family in (("del_", "del"), ("debate_", "debate"), ("add_", "add")):
+    for prefix, family in (("del_", "del"), ("add_", "add")):
         if agent_id.startswith(prefix):
             rest = agent_id[len(prefix) :]
             m = _UUID_RE.match(rest) or _HEX32_RE.match(rest)

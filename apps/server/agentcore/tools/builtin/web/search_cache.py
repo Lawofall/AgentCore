@@ -77,8 +77,8 @@ def _query_key(
     """Normalised cache key (A4): casefold + whitespace-collapse; Latin word-order sort.
 
     Phase-1 normalisation only — **no stopword removal** (negation words must stay).
-    ``exact=True`` skips word-order sorting (debate carve-out: independent evidence
-    discipline). ``language`` is part of the key so a zh-pinned result set never
+    ``exact=True`` skips word-order sorting. ``language`` is part of the key so a
+    zh-pinned result set never
     serves an en (or ja) request for the same ASCII query string. ``engine`` is
     part of the key when it is not the default searxng index, so switching to
     DeepSeek does not replay the other index's hits. The searxng key shape is unchanged.
