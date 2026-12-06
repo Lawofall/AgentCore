@@ -65,7 +65,7 @@ dev = [
     # StarletteDeprecationWarning). Test-only: production outbound stays on httpx.
     "httpx2>=2.7",
     "pytest-timeout>=2.4.0",
-    "pytest-xdist>=3.6",
+    "pytest-xdist>=3.8.0",
     "mypy>=2.3",
 ]
 
