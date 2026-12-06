@@ -43,7 +43,6 @@ function familyOf(name: string): { id: string; label: string } {
 // 多 Agent 有 25 个场景，再按主题切二级分组。匹配 `multi_agent_` 之后的语义前缀；
 // 未命中的长尾落到「其他」。展示顺序即此数组顺序。
 const MULTI_SUBS: { id: string; label: string }[] = [
-  { id: "debate", label: "辩论 / 对抗" },
   { id: "escalate", label: "升级" },
   { id: "legal", label: "法律战情室" },
   { id: "delegate", label: "派单 / 子计划" },
@@ -54,7 +53,6 @@ const MULTI_SUBS: { id: string; label: string }[] = [
 
 function multiSubOf(name: string): string {
   const s = name.slice("multi_agent_".length);
-  if (s.startsWith("debate")) return "debate";
   if (s.startsWith("blocking_escalate") || s.startsWith("escalation"))
     return "escalate";
   if (s.startsWith("legal")) return "legal";

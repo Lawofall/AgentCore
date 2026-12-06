@@ -20,13 +20,6 @@
     "previewManual": "manual-collaboration"
   },
   {
-    "id": "manual-collaboration-debate",
-    "description": "指挥团队 · 辩论室节",
-    "path": "/toolbox/manual/collaboration",
-    "section": "debate",
-    "previewManual": "manual-collaboration"
-  },
-  {
     "id": "manual-mechanism-live",
     "description": "看懂协作 · 实况节（HeroGraph 真图）",
     "path": "/toolbox/manual/mechanism",
@@ -48,11 +41,7 @@
     "path": "/toolbox/manual/mechanism",
     "section": "scenarios",
     "previewManual": "manual-mechanism",
-    "waitEmbeds": [
-      "ManualDebateScoreboardPreview",
-      "ManualDebateFinalePreview",
-      "MechanismScenarios"
-    ]
+    "waitEmbeds": ["MechanismScenarios"]
   },
   {
     "id": "manual-reference",

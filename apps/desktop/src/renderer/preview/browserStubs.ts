@@ -113,7 +113,6 @@ const sidecarApi: SidecarApi = {
   execOutput: async () => ({ accepted: false }),
   runRedirect: async () => UNREACHABLE_INTERVENE_ACK,
   runStop: async () => UNREACHABLE_INTERVENE_ACK,
-  debateSteer: async () => ({ accepted: false }),
   deliverMessage: async () => {
     throw new Error("sidecar unavailable in web preview");
   },

@@ -12,7 +12,6 @@
 //
 // Usage:
 //   node scripts/shoot.mjs                 # terminal state of every scenario
-//   node scripts/shoot.mjs debate          # only scenarios whose name includes "debate"
 //   SHOOT_FRAMES=3 node scripts/shoot.mjs  # + 3 mid-stream frames per scenario
 //   SHOOT_SETTLE_MS=1200 node scripts/shoot.mjs   # longer settle for async graphs
 //   SHOOT_WORKERS=4 node scripts/shoot.mjs # parallel Chromium pages (default min(4, CPUs))
@@ -22,7 +21,7 @@
 // SHOOT_SETTLE_MS (default 800), SHOOT_WIDTH (1440), SHOOT_HEIGHT (900),
 // SHOOT_SCALE (2), SHOOT_THEME ("light" | "dark", default light),
 // SHOOT_WORKERS (default min(4, CPUs); 1 = old serial page),
-// SHOOT_ZOOM ("" default | e.g. "debate" | "graph" → appends &zoom=<v>
+// SHOOT_ZOOM ("" default | e.g. "graph" → appends &zoom=<v>
 // to deep-link the turn-detail 放大态 view otherwise only reachable by clicking;
 // pair with a longer SHOOT_SETTLE_MS, e.g. 1800),
 // SHOOT_CLICK ("" default | button accessible-name → after settle, click the first

@@ -816,20 +816,8 @@ export interface SidecarRunStopRequest {
   runId?: string | null;
 }
 
-/** 辩论 ambient 掌舵（fire-and-forget，下一轮边界生效）。 */
-export interface SidecarDebateSteerRequest {
-  rootId: string;
-  subpath?: string;
-  conversationId: string;
-  executionId: string;
-  decision: "continue" | "conclude";
-  focus?: string;
-  ask?: string;
-  askTarget?: string;
-}
-
 /**
- * 本机 live 插话 / 排队（对偶 ``debateSteer``：走 sidecar RPC，禁止 POST 云
+ * 本机 live 插话 / 排队（走 sidecar RPC，禁止 POST 云
  * ``/v1/conversations/.../messages``）。
  */
 export interface SidecarDeliverMessageRequest {
@@ -1050,7 +1038,6 @@ export const SIDECAR_CHANNELS = {
   execOutput: "sidecar:execOutput",
   runRedirect: "sidecar:runRedirect",
   runStop: "sidecar:runStop",
-  debateSteer: "sidecar:debateSteer",
   deliverMessage: "sidecar:deliverMessage",
   cancelQueuedTurn: "sidecar:cancelQueuedTurn",
   listQueuedTurns: "sidecar:listQueuedTurns",
@@ -1091,8 +1078,6 @@ export interface SidecarApi {
   execOutput(req: SidecarExecOutputRequest): Promise<{ accepted: boolean }>;
   runRedirect(req: SidecarRunRedirectRequest): Promise<SidecarInterveneAck>;
   runStop(req: SidecarRunStopRequest): Promise<SidecarInterveneAck>;
-  /** `accepted=false` = 引擎未收（掌舵窗口已关 / sidecar 不可达）；调用方须如实回执。 */
-  debateSteer(req: SidecarDebateSteerRequest): Promise<{ accepted: boolean }>;
   /**
    * 本机 live 插话 / 排队。回执 received/queued/blocked；无进程或 RPC 失败须 reject，
    * 调用方不得当成发送成功、禁止回落云 POST。

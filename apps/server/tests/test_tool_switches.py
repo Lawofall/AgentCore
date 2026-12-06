@@ -53,7 +53,8 @@ def test_files_and_web_name_sets():
     assert "browser" not in withheld_names(["run"])
     assert "host" in withheld_names(["host"])
     assert withheld_names(["look"]) == frozenset({"read", "file_list", "glob", "grep"})
-    assert withheld_names(["debate"]) == frozenset({"debate"})
+    # Retired debate switch is inert — stale stored ids must not withhold anything.
+    assert withheld_names(["debate"]) == frozenset()
     assert withheld_names(["folders"]) == frozenset({"folders"})
     assert withheld_names(["chats"]) == frozenset({"search_conversations", "read_conversation"})
 

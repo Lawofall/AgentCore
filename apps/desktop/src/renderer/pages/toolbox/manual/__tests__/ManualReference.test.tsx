@@ -128,7 +128,7 @@ describe("ManualReference", () => {
     expect(screen.getByText("已停止")).toBeTruthy();
     expect(screen.getByText("重新生成")).toBeTruthy();
     expect(screen.getByText("带现场续派（同人接续）")).toBeTruthy();
-    expect(screen.getByText("辩论室")).toBeTruthy();
+    expect(screen.queryByText("辩论室")).toBeNull();
     expect(screen.getByText("接续链")).toBeTruthy();
     expect(screen.getAllByText("画布").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("白板")).toBeNull();

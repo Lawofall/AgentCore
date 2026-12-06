@@ -72,10 +72,6 @@ export const collaborationChapter: ManualChapterContent = {
               title: "串行",
               desc: "「先调研再分析再写方案，上游产出喂给下游。」",
             },
-            {
-              title: "辩论",
-              desc: "「就这个方案开一场正反辩论，再给我决策简报。」",
-            },
           ],
         },
         {
@@ -108,7 +104,7 @@ export const collaborationChapter: ManualChapterContent = {
             },
             {
               title: "在画布打开",
-              desc: "把这一回合放大成全屏：完整协作图、辩论过程都在这儿看。看完返回，聊天不受影响。",
+              desc: "把这一回合放大成全屏：完整协作图都在这儿看。看完返回，聊天不受影响。",
             },
             {
               title: "拍板就在聊天里",
@@ -287,15 +283,11 @@ export const collaborationChapter: ManualChapterContent = {
             },
             {
               title: "纠偏换方向",
-              desc: "对某个队员点「立即改此人」：取消当前执行、带已有进度换方向。辩论回合不可用——想改辩题请重开一场。",
+              desc: "对某个队员点「立即改此人」：取消当前执行、带已有进度换方向。",
             },
             {
               title: "带现场续派",
               desc: "产物大致对、只改局部：唤回原队员带完整现场接着改（口语也叫「同人接续」），图上还是同一个人，右坞往下接新过程。不是从零重来。",
-            },
-            {
-              title: "辩论进行中说话",
-              desc: "辩论还在跑时，主输入框就是对这场说话（下一轮生效）。交锋够了会自己出结论；停止等于取消本回合，不会出简报。",
             },
             {
               title: "续聊或再发",

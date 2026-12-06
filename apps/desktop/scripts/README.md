@@ -13,7 +13,6 @@
 
 | 脚本 | 干什么 |
 |------|--------|
-| `repro-prepare-path.mjs` | 演示带 prepare-path 真跑复现 |
 | `packaged-smoke.mjs` | 启动 `win-unpacked` exe，断言窗口挂上 |
 | `smoke-demo-tape.mjs` | 演示带 auto-start 六拍点（`demos/README` 点名） |
 | `raise-electron-window.ps1` | `shoot:graph-perf-live` 调起窗口 |

@@ -55,7 +55,6 @@ SWITCHES: tuple[ToolSwitch, ...] = (
     ),
     ToolSwitch("host", "本机", "操作这台电脑。", "host"),
     ToolSwitch("look", "看文件", "读这个文件夹里的文件、列出和搜索。", "read"),
-    ToolSwitch("debate", "辩论", "开一场正反辩论。", "debate"),
     ToolSwitch("folders", "文件夹", "列出或解析云文件夹。", "folders"),
     ToolSwitch(
         "chats",
@@ -106,8 +105,6 @@ def group_tool_names(switch_id: str) -> frozenset[str]:
         return host_class_tool_names()
     if switch_id == "look":
         return frozenset({"read", "file_list", "glob", "grep"})
-    if switch_id == "debate":
-        return frozenset({"debate"})
     if switch_id == "folders":
         return frozenset({"folders"})
     if switch_id == "chats":

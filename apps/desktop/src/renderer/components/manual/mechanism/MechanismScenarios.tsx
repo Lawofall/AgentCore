@@ -6,8 +6,8 @@ import { SCENARIOS } from "./scenarioData";
 import { LazyMount } from "./shared";
 
 /**
- * 机制场景：真实协作图画廊，单列、按需懒挂载。四个常用形态（并行 / 串行 / 正反辩论 /
- * 嵌套小队）常驻；进阶形态（执行中 / 多层小队 / 带现场续派 / 大团队）
+ * 机制场景：真实协作图画廊，单列、按需懒挂载。三个常用形态（并行 / 串行 / 嵌套小队）
+ * 常驻；进阶形态（执行中 / 多层小队 / 带现场续派 / 大团队）
  * 折进「更多形态」，点开再挂。
  */
 export function MechanismScenarios() {

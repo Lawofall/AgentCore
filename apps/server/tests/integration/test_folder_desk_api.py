@@ -239,11 +239,6 @@ async def test_viewer_read_ok_write_forbidden(client, new_client):
         )
         assert r.status_code == 403, r.text
         r = await viewer_client.post(
-            f"/v1/conversations/{cid}/debate-steer",
-            json={"execution_id": "exec-viewer-forbidden", "decision": "continue"},
-        )
-        assert r.status_code == 403, r.text
-        r = await viewer_client.post(
             "/v1/conversations", json={"title": "观众建", "folder_id": folder_id}
         )
         assert r.status_code == 403, r.text

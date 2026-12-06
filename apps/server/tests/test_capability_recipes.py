@@ -46,7 +46,7 @@ def test_standard_whitelist_turns_off_infrequent_switches():
     surface = surface_from_recipe(capability_recipe_for_key(STANDARD))  # type: ignore[arg-type]
     assert set(surface.disabled_tools) == set(all_switch_ids()) - STANDARD_TOOLS
     assert "browser" in surface.disabled_tools
-    assert "debate" in surface.disabled_tools
+    assert "debate" not in surface.disabled_tools
     assert "folders" in surface.disabled_tools
     assert "chats" in surface.disabled_tools
     assert "files" not in surface.disabled_tools
@@ -155,9 +155,7 @@ async def test_arm_virtual_standard_turns_off_infrequent_only():
     )
     token = await arm_conversation_assembly(_Session(None), conv)
     try:
-        assert current_disabled_tools() == frozenset(
-            {"browser", "debate", "folders", "chats"}
-        )
+        assert current_disabled_tools() == frozenset({"browser", "folders", "chats"})
         assert current_omit_factory_catalog() is False
         assert current_omit_desk_rules() is False
     finally:
@@ -172,10 +170,10 @@ def test_standard_off_tool_miss_asks_to_switch_to_full():
         reset_disabled_tool_groups,
     )
 
-    token = bind_disabled_tool_groups(["browser", "debate", "folders", "chats"])
+    token = bind_disabled_tool_groups(["browser", "folders", "chats"])
     try:
         msg, status, policy = _missing_tool_feedback(
-            "debate", raw_name=None, registry=ToolRegistry()
+            "folders", raw_name=None, registry=ToolRegistry()
         )
         assert "完整" in msg
         assert "不要重试" in msg

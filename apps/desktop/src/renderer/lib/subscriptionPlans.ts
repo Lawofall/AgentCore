@@ -113,7 +113,7 @@ export function planFeatureLines(plan: SubscriptionPlan): string[] {
     `每日上限 ${plan.dailyQuotaYuan} 积分`,
     `搜索 日 ${plan.searchDaily} · 月 ${plan.searchMonthly}`,
     "全部平台模型",
-    "云端、本地、组团、辩论",
+    "云端、本地、组团",
   ];
 }
 

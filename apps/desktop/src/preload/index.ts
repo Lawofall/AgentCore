@@ -253,7 +253,6 @@ const sidecarApi: SidecarApi = {
   execOutput: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.execOutput, req),
   runRedirect: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.runRedirect, req),
   runStop: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.runStop, req),
-  debateSteer: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.debateSteer, req),
   deliverMessage: (req) =>
     ipcRenderer.invoke(SIDECAR_CHANNELS.deliverMessage, req),
   cancelQueuedTurn: (req) =>

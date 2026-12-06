@@ -22,26 +22,6 @@ function IconChip({ children }: { children: ReactNode }) {
   );
 }
 
-function StanceGlyph({
-  glyph,
-  colorVar,
-}: {
-  glyph: string;
-  colorVar: string;
-}) {
-  return (
-    <span
-      className="flex size-6 items-center justify-center rounded-full text-xs font-semibold"
-      style={{
-        backgroundColor: `color-mix(in oklab, ${colorVar} 18%, transparent)`,
-        color: colorVar,
-      }}
-    >
-      {glyph}
-    </span>
-  );
-}
-
 /** 连线样本：复刻 StepEdge 的描边语义（实线/虚线/点线 + 运行中 primary 粒子）。 */
 function EdgeSample({
   variant,
@@ -197,7 +177,7 @@ export function GraphLegend() {
         <LegendRow
           sample={<EdgeSample variant="continuation" />}
           name="接续（点线）"
-          desc="辩论轮次之间的接续；同人改方向 / 再派不另开节点。"
+          desc="同人接续 / 改方向；不另开节点。"
         />
         <LegendRow
           sample={<EdgeSample variant="running" />}
@@ -216,21 +196,6 @@ export function GraphLegend() {
           }
           name="带现场续派"
           desc="同人接续角标：铅笔 +「续 ×N」；仍是同一个座位，卡片露出改点。"
-        />
-        <LegendRow
-          sample={<span className={graphBadgeMutedPlain}>第 N 轮</span>}
-          name="第 N 轮"
-          desc="辩论续轮角标（与侧栏轮次轨一致），不是带现场续派。"
-        />
-        <LegendRow
-          sample={
-            <span className="flex items-center gap-1">
-              <StanceGlyph glyph="正" colorVar="var(--debate-side-pro)" />
-              <StanceGlyph glyph="反" colorVar="var(--debate-side-con)" />
-            </span>
-          }
-          name="辩论立场"
-          desc="蓝 / 红阵营色 + 头像字；默认不写「正方 / 反方」。图上分带对置。"
         />
         <LegendRow
           sample={<span className={graphBadgeMutedPlain}>子任务</span>}

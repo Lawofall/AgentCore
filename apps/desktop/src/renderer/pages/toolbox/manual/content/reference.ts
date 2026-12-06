@@ -237,7 +237,7 @@ export const referenceChapter: ManualChapterContent = {
                 {
                   type: "text",
                   text: [
-                    "把协作姿势说进任务里：并行（「分三路同时调研…」）、串行（「先 A 再 B 再 C」）、辩论（「开一场正反辩论」）。细则与例句见 ",
+                    "把协作姿势说进任务里：并行（「分三路同时调研…」）、串行（「先 A 再 B 再 C」）。细则与例句见 ",
                     {
                       text: "怎么下任务",
                       link: {
@@ -712,15 +712,6 @@ export const referenceChapter: ManualChapterContent = {
               ],
             },
             {
-              q: "辩论室",
-              a: [
-                {
-                  type: "text",
-                  text: "辩论回合的赛事页呈现——顶栏 + 剧本主列 + 终审舞台；入口为状态条「打开辩论室」或全屏「辩论室」tab。",
-                },
-              ],
-            },
-            {
               q: "用户检查点",
               a: [
                 {
@@ -770,7 +761,7 @@ export const referenceChapter: ManualChapterContent = {
               a: [
                 {
                   type: "text",
-                  text: "同一现场根在图上仍是一个座位（可挂「续 ×N」角标）；各版在右坞往下接，不另开节点。有接续标记才是同人，无标记的同角色再委派仍是冷启动新人。辩论轮次仍分列。",
+                  text: "同一现场根在图上仍是一个座位（可挂「续 ×N」角标）；各版在右坞往下接，不另开节点。有接续标记才是同人，无标记的同角色再委派仍是冷启动新人。",
                 },
               ],
             },

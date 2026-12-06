@@ -5,7 +5,6 @@ import {
   type SidecarCancelQueuedTurnRequest,
   type SidecarCancelRequest,
   type SidecarCreateWorkspaceVersionRequest,
-  type SidecarDebateSteerRequest,
   type SidecarDeliverMessageRequest,
   type SidecarDeliverQueuedToCaptainRequest,
   type SidecarEditQueuedTurnRequest,
@@ -180,19 +179,6 @@ export function registerSidecarIpc(): void {
     );
     return manager.runStop(req);
   });
-
-  ipcMain.handle(
-    SIDECAR_CHANNELS.debateSteer,
-    (_e, req: SidecarDebateSteerRequest) => {
-      assertSidecarShape(
-        SIDECAR_CHANNELS.debateSteer,
-        req,
-        ["rootId", "conversationId", "executionId", "decision"],
-        ["subpath", "focus", "ask", "askTarget"],
-      );
-      return manager.debateSteer(req);
-    },
-  );
 
   ipcMain.handle(
     SIDECAR_CHANNELS.deliverMessage,

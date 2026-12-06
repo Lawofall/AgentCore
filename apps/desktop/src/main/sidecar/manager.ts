@@ -8,7 +8,6 @@ import {
   type SidecarCancelQueuedTurnRequest,
   type SidecarCancelRequest,
   type SidecarCreateWorkspaceVersionRequest,
-  type SidecarDebateSteerRequest,
   type SidecarDeliverMessageAck,
   type SidecarDeliverMessageRequest,
   type SidecarDeliverQueuedToCaptainAck,
@@ -1530,30 +1529,6 @@ export class SidecarManager {
       };
     } catch {
       return UNREACHABLE_INTERVENE_ACK;
-    }
-  }
-
-  /** 辩论 ambient 掌舵（不阻塞主持人，下一轮边界生效）。
-   *
-   * `accepted=false` = 引擎没收：掌舵窗口已关（辩论没在跑 / 已过末轮边界）或 sidecar 不可达。
-   * 回执要诚实，故这里不吞——由调用方据此改口，而非照样显示「已发送」。 */
-  async debateSteer(
-    req: SidecarDebateSteerRequest,
-  ): Promise<{ accepted: boolean }> {
-    const entry = this.entries.get(entryKey(req.rootId, req.subpath));
-    if (!entry) return { accepted: false };
-    try {
-      const reply = (await entry.client.request("debateSteer", {
-        conversationId: req.conversationId,
-        executionId: req.executionId,
-        decision: req.decision,
-        focus: req.focus ?? "",
-        ask: req.ask ?? "",
-        askTarget: req.askTarget ?? "",
-      })) as { ok?: boolean } | null;
-      return { accepted: reply?.ok === true };
-    } catch {
-      return { accepted: false };
     }
   }
 

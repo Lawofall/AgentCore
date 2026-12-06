@@ -58,7 +58,7 @@ describe("subscriptionPlans", () => {
       "每日上限 8 积分",
       "搜索 日 150 · 月 1500",
       "全部平台模型",
-      "云端、本地、组团、辩论",
+      "云端、本地、组团",
     ]);
     expect(planValuePitch(SUBSCRIPTION_PLANS.basic)).toBeNull();
     expect(planValuePitch(SUBSCRIPTION_PLANS.starter)).toBe(

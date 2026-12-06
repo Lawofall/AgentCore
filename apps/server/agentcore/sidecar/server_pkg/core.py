@@ -481,8 +481,6 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
             await self._on_run_redirect(request_id, params)
         elif method == "runStop":
             await self._on_run_stop(request_id, params)
-        elif method == "debateSteer":
-            await self._on_debate_steer(request_id, params)
         elif method == "turnFilesDiff":
             await self._on_turn_files_diff(request_id, params)
         elif method == "listBrowserSessions":

@@ -280,19 +280,6 @@ const CAPABILITY_TOOLS = [
     { availableTo: ["ceo"] },
   ),
   tool(
-    "debate",
-    "orchestration",
-    "不主动启动仅推荐：结构化正反辩论。",
-    obj(
-      {
-        topic: { type: "string", description: "议题一句话。" },
-        rounds: { type: "integer", description: "轮数，默认 2。" },
-      },
-      ["topic"],
-    ),
-    { availableTo: ["ceo"] },
-  ),
-  tool(
     "consult",
     "orchestration",
     "按需取回某条能力指引的完整正文（渐进披露：平时只挂一行触发说明）。",
@@ -472,7 +459,7 @@ const FIXTURES = new Map([
     },
   ],
   // 提示词 additionally probes the chat model so it can decide whether to hang the
-  // tools-gate hint on delegate/debate — a platform model with tools keeps it off.
+  // tools-gate hint on delegate — a platform model with tools keeps it off.
   [
     "/v1/users/me/llm-providers",
     {

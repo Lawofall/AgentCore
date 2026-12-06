@@ -64,7 +64,7 @@ export const statusPillInline: Record<StatusTone, string> = {
   muted: `rounded-full px-1.5 py-0.5 text-xs ${statusPillSoft.muted}`,
 };
 
-/** Confidence classification (debate brief) — not run status. */
+/** Confidence classification — not run status. */
 export const confidencePill: Record<"high" | "medium" | "low", string> = {
   high: statusPillSoft.success,
   medium: statusPillSoft.muted,
@@ -85,39 +85,9 @@ export const textLinkPrimary =
 export const countPillMuted =
   "shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground";
 
-/** Round index label in debate narrative. */
+/** Round index label in narrative. */
 export const roundLabelPill =
   "inline-block rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground";
-
-/**
- * Debate round signal dot —— verdict-derived (clash → converge progression), NOT run
- * status (color-tokens.mdc: this is a debate-domain classification). Shared by the
- * narrative timeline rail and the convergence band so a round reads the same in both.
- *  - inflight  当前在飞那轮（尚未裁判）→ primary 蓝脉动
- *  - converged 收敛终点 → 成功绿
- *  - clash     有真交锋 → primary 蓝实心
- *  - quiet     各说各话 / 无交锋 → 中性灰
- */
-export type DebateSignal = "inflight" | "converged" | "clash" | "quiet";
-export const debateSignalDot: Record<DebateSignal, string> = {
-  inflight: "bg-primary animate-pulse",
-  converged: "bg-success",
-  clash: "bg-primary",
-  quiet: "bg-muted-foreground/30",
-};
-export const debateSignalText: Record<DebateSignal, string> = {
-  inflight: "text-primary",
-  converged: "text-success",
-  clash: "text-primary",
-  quiet: "text-muted-foreground",
-};
-/** 「一句人话」轮状态 pill 配色（与 {@link debateSignalDot} 同信号家族）：收敛绿 / 交锋蓝 / 平淡灰。 */
-export const debateSignalPill: Record<DebateSignal, string> = {
-  inflight: statusPillInline.primary,
-  converged: statusPillInline.success,
-  clash: statusPillInline.primary,
-  quiet: statusPillInline.muted,
-};
 
 /** Brand-tinted panel (brief card, highlighted sections). */
 export const brandPanelPrimary = `space-y-3 rounded-lg border p-4 ${surfaceSubtle.primary}`;

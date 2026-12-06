@@ -338,33 +338,6 @@ class SubmitRunStopResponse(BaseModel):
     )
 
 
-class SubmitDebateSteerRequest(BaseModel):
-    """Ambient debate steer — fire-and-forget boss intervention (辩论编排设计.md §六).
-
-    Queued while ``debate`` drives; the Moderator drains at the next round boundary
-    (non-blocking). ``decision=continue`` (+ optional ``focus``/``ask``) folds into the
-    existing pending_interjections / focus_override path; ``conclude`` stops at that
-    boundary (current round finishes first — never mid-generation).
-    """
-
-    execution_id: str = Field(..., min_length=1, max_length=128)
-    decision: Literal["continue", "conclude"] = "continue"
-    focus: str = Field("", max_length=2000)
-    ask: str = Field("", max_length=2000)
-    ask_target: str = Field("", max_length=200)
-
-
-class SubmitDebateSteerResponse(BaseModel):
-    ok: bool = Field(
-        True,
-        description=(
-            "False = 掌舵窗口已关（辩论没在跑，或已过末轮边界、正在结辩/出简报），"
-            "没有下一轮边界来捞它 —— 客户端须如实回执，不得显示「已发送·下一轮生效」。"
-        ),
-    )
-    queued: int = Field(..., description="Pending steer count for this execution after enqueue.")
-
-
 class AcceptRunOutcomeRequest(BaseModel):
     """User explicitly accepts a run's terminal outcome that could not be auto-recovered
     (跑一半改方向 Step 4 · 忽略路径收口).

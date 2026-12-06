@@ -12,7 +12,7 @@ export interface Scenario {
   desc: string;
   /** ELK 布局；缺省走左右流（与产品默认一致）。串行链用 "tree" 自上而下读。 */
   layout?: GraphLayout;
-  /** 进阶形态：默认折进「更多形态」；常用四式（并行 / 串行 / 正反辩论 / 嵌套小队）常驻。 */
+  /** 进阶形态：默认折进「更多形态」；常用三式（并行 / 串行 / 嵌套小队）常驻。 */
   advanced?: boolean;
   nodes: PreviewNode[];
   edges: GraphEdge[];
@@ -123,36 +123,6 @@ export const SCENARIOS: Scenario[] = [
       edge("s1", "s2"),
       edge("s2", "s3"),
       edge("s3", "scap"),
-    ],
-  },
-  {
-    title: "正反辩论",
-    desc: "正方与反方对垒，图上左右分带，最后汇到 CEO 裁决。",
-    nodes: [
-      input("评估是否采用激进重构方案"),
-      agent("pro", "架构师", "completed", {
-        stance: "pro",
-        group: "debate:debate",
-        task: "论证采用激进重构方案的收益与可行性",
-        durationMs: 5000,
-      }),
-      agent("con", "架构师", "completed", {
-        stance: "con",
-        group: "debate:debate",
-        task: "论证保持稳健迭代、反对激进重构的理由",
-        durationMs: 4800,
-      }),
-      captain(
-        "cap3",
-        "completed",
-        "综合正反双方论点，建议分阶段推进：先在隔离分支验证关键风险，再决定是否全量切换。",
-      ),
-    ],
-    edges: [
-      edge("__input__", "pro"),
-      edge("__input__", "con"),
-      edge("pro", "cap3"),
-      edge("con", "cap3"),
     ],
   },
   {

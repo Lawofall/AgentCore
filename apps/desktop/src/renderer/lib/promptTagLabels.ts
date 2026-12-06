@@ -24,7 +24,6 @@ export const PROMPT_TAG_LABELS: Record<string, string> = {
   tool_safety: "工具安全",
   local_desk: "本机路径与工作区",
   本机目录: "本机路径与工作区",
-  debate_and_review: "正反辩论",
   page_ui: "页面观感",
 };
 

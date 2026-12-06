@@ -11,11 +11,11 @@ from __future__ import annotations
 # Copy does not name a client page: the same warning is sent to every client;
 # each routes via its own CTA.
 TOOLS_SOFT_GATE_WARNING = (
-    "该模型可能不支持工具调用，委派/辩论可能失败。"
+    "该模型可能不支持工具调用，委派可能失败。"
     "可更换支持工具调用的模型，或继续尝试。"
 )
 
 TOOLS_UNAVAILABLE_RUNTIME_MESSAGE = (
-    "当前模型不支持工具调用，无法完成委派或辩论。"
+    "当前模型不支持工具调用，无法完成委派。"
     "请更换支持工具调用的模型后重试。"
 )
