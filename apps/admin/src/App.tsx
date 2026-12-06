@@ -1,28 +1,28 @@
 import { AdminShell } from "@/components/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
-import { AccountPage } from "@/pages/AccountPage";
-import { AnalyticsPage } from "@/pages/AnalyticsPage";
-import { AuditPage } from "@/pages/AuditPage";
-import { ConversationsPage } from "@/pages/ConversationsPage";
 import { ForcePasswordChangePage } from "@/pages/ForcePasswordChangePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MfaSetupPage } from "@/pages/MfaSetupPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { OverviewPage } from "@/pages/OverviewPage";
-import { PreviewPage } from "@/pages/PreviewPage";
-import { ReplayPage } from "@/pages/ReplayPage";
-import { BetaGroupPage } from "@/pages/BetaGroupPage";
-import { NoticesPage } from "@/pages/NoticesPage";
-import { PlatformQuotaPage } from "@/pages/PlatformQuotaPage";
-import { RedemptionCodesPage } from "@/pages/RedemptionCodesPage";
-import { UsersPage } from "@/pages/UsersPage";
+import {
+  AccountPage,
+  AnalyticsPage,
+  AuditPage,
+  ConversationsPage,
+  NoticesPage,
+  PlatformQuotaPage,
+  RedemptionCodesPage,
+  ReplayPage,
+  UsersPage,
+} from "@/pages/lazyPages";
 import { setUnauthorizedHandler } from "@/services/api";
 import { logout } from "@/services/auth";
 import { bootstrap } from "@/services/session";
 import { useAuthStore } from "@/stores/auth";
 import { ShieldAlert } from "lucide-react";
-import { useEffect } from "react";
+import { lazy, useEffect } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -31,6 +31,18 @@ import {
   useLocation,
   useSearchParams,
 } from "react-router-dom";
+
+/**
+ * Offline replay preview is a dev-only tool: it eager-globs the committed
+ * conformance vectors. Gating on `import.meta.env.DEV` keeps both this page's
+ * chunk and the vector JSON out of the production build — Vite folds the branch
+ * to a constant, so the dynamic import is tree-shaken away.
+ */
+const PreviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import("@/pages/PreviewPage").then((m) => ({ default: m.PreviewPage })),
+    )
+  : null;
 
 export function App() {
   const status = useAuthStore((s) => s.status);
@@ -119,10 +131,11 @@ export function App() {
             element={<RedirectTurnsToConversations />}
           />
           <Route path="replay/:conversationId" element={<ReplayPage />} />
-          <Route path="preview" element={<PreviewPage />} />
+          {PreviewPage ? (
+            <Route path="preview" element={<PreviewPage />} />
+          ) : null}
           <Route path="audit" element={<AuditPage />} />
           <Route path="notices" element={<NoticesPage />} />
-          <Route path="beta-group" element={<BetaGroupPage />} />
           <Route path="quota" element={<PlatformQuotaPage />} />
           <Route path="redemption-codes" element={<RedemptionCodesPage />} />
           <Route path="account" element={<AccountPage />} />

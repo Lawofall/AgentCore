@@ -14,7 +14,7 @@ import {
   type ModelProfileSlot,
   resolveDefaultProfile,
 } from "@/services/llmModelProfiles";
-import { isImageAttachment } from "@/services/messaging";
+import { isImageAttachment } from "@/lib/attachments";
 import {
   type ModelCatalog,
   type ModelCatalogItem,

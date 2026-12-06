@@ -21,7 +21,7 @@ export function folderAccentIndex(idOrName: string): number {
   return (hashKey(key) % PALETTE_SIZE) + 1;
 }
 
-/** CSS `var(--agent-N)` for inline style (color-tokens.mdc). */
+/** CSS `var(--agent-N)` for inline style (color-tokens.md). */
 export function folderAccentVar(idOrName: string): string {
   return `var(--agent-${folderAccentIndex(idOrName)})`;
 }

@@ -59,10 +59,11 @@ describe("ManualReference", () => {
     expect(screen.queryByText(/推送远端请你在本地终端手动完成/)).toBeNull();
   });
 
-  it("points product feedback to the beta group and official site", () => {
+  it("points product feedback to the official site and the notices page", () => {
     renderReference();
     expect(screen.getByText("怎么给产品提意见？")).toBeTruthy();
-    expect(screen.getAllByText(/消息页内测群/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/「通知」页/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/消息页内测群/)).toBeNull();
     expect(screen.getAllByText(/fashitianxia\.xyz/).length).toBeGreaterThan(0);
     expect(screen.queryByText("设置 · 反馈")).toBeNull();
     expect(screen.queryByText("反馈附带的上下文")).toBeNull();

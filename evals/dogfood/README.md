@@ -40,7 +40,7 @@
 
 ## 从日志到标注（最短路径）
 
-1. **出包**（`apps/server`，见 `conversation-logs.mdc`）：
+1. **出包**（`apps/server`，见 `conversation-logs.md`）：
 
 ```bash
 uv run python scripts/log_timeline.py --pack /tmp/ac-pack --trace <trace_id>

@@ -16,7 +16,6 @@ import {
   Keyboard,
   Layers,
   type LucideIcon,
-  Shield,
   SlidersHorizontal,
   UserCog,
 } from "lucide-react";
@@ -40,7 +39,7 @@ interface NavGroup {
 // Opening /more 宽屏落点见 MoreIndexRedirect；窄屏 /more 是设置列表，不重定向。
 // 设定（画像 / 偏好 / 规则）在「文件」页，不设设置子页。
 // 新会话边界：权限徽章里人选的那档（无设置子页；不标「默认」）。
-// 产品公告 inbox 已迁 IM 官方号（消息页）；顶栏 Banner 仍走 notices/active。
+// 产品公告 inbox 在「通知」页（侧栏）；顶栏 Banner 仍走 notices/active。
 const NAV_GROUPS: NavGroup[] = [
   {
     label: "账户",
@@ -67,7 +66,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: "偏好",
     items: [
       { icon: SlidersHorizontal, label: "通用", path: "/more/general" },
-      { icon: Shield, label: "消息隐私", path: "/more/messages" },
       { icon: Keyboard, label: "快捷键", path: "/more/shortcuts" },
       { icon: Info, label: "关于", path: "/more/about" },
     ],

@@ -8,10 +8,9 @@
 export const NARROW_HIDDEN_SETTINGS_PATHS = new Set([
   "/more/git",
   "/more/shortcuts",
-  "/more/appearance",
 ]);
 
-const NARROW_BLOCKED_PREFIXES = ["/toolbox", "/explore"] as const;
+const NARROW_BLOCKED_PREFIXES = ["/toolbox"] as const;
 
 export const NARROW_HIDDEN_PALETTE_IDS = new Set([
   "toggle-sidebar",
@@ -24,7 +23,6 @@ export const NARROW_HIDDEN_PALETTE_IDS = new Set([
   "nav-guidelines",
   "nav-official",
   "nav-mcp",
-  "nav-store",
   "nav-manual",
   "nav-mechanism",
   "nav-settings-shortcuts",

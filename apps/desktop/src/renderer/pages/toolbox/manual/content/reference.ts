@@ -183,7 +183,7 @@ export const referenceChapter: ManualChapterContent = {
             {
               label: "提示词",
               desc: "所有对话共用的提示词，在工具箱查看与调整",
-              to: APP_PATHS.toolbox.guidelines,
+              to: APP_PATHS.toolbox.mine.skills,
             },
             {
               label: "用量",
@@ -409,7 +409,7 @@ export const referenceChapter: ManualChapterContent = {
               a: [
                 {
                   type: "text",
-                  text: "讨论请去消息页内测群；意见与投诉请走官网 https://fashitianxia.xyz。",
+                  text: "意见与投诉请走官网 https://fashitianxia.xyz；系统公告在「通知」页。",
                 },
               ],
             },
@@ -531,7 +531,7 @@ export const referenceChapter: ManualChapterContent = {
               a: [
                 {
                   type: "text",
-                  text: "讨论请去消息页内测群；意见与投诉请走官网公示渠道 https://fashitianxia.xyz。请不要改产品仓或开 PR。",
+                  text: "意见与投诉请走官网公示渠道 https://fashitianxia.xyz；系统公告在「通知」页。请不要改产品仓或开 PR。",
                 },
               ],
             },

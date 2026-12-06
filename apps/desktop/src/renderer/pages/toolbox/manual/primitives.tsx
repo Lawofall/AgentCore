@@ -297,7 +297,7 @@ const DEFAULT_SETTINGS_ROWS: { label: string; desc: string; to: string }[] = [
   {
     label: "提示词",
     desc: "所有对话共用的提示词，在工具箱查看与调整",
-    to: APP_PATHS.toolbox.guidelines,
+    to: APP_PATHS.toolbox.mine.skills,
   },
   { label: "用量", desc: "查看花费与额度", to: APP_PATHS.more.usage },
   {

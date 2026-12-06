@@ -37,13 +37,9 @@ from agentcore.core.logging import get_logger
 from agentcore.db import async_session_factory
 from agentcore.db.models import User
 from agentcore.db.repositories import (
-    ChatRepository,
     CredentialsRepository,
-    UserBlockRepository,
-    UserDirectoryRepository,
     UserRepository,
 )
-from agentcore.messaging.service import MessagingService
 from agentcore.security import hash_password
 
 logger = get_logger(__name__)
@@ -103,14 +99,13 @@ async def mint_fresh_user(
     session: AsyncSession,
     users: UserRepository,
     creds: CredentialsRepository,
-    messaging: MessagingService,
     password: str,
     display_name: str | None = None,
 ) -> User:
-    """Insert one unused account and enroll it in auto-join chats.
+    """Insert one unused account.
 
-    The user row commits before auto-join. A messaging failure is logged and
-    does not roll the account back — the same split as ``/register/verify``.
+    The user row commits before anything else touches it; there is no post-create
+    enrollment step any more (the IM layer, including its auto-join groups, is gone).
     """
     username = await allocate_fresh_username(users)
     nickname = (display_name or "").strip()
@@ -126,27 +121,16 @@ async def mint_fresh_user(
         commit=False,
     )
     await session.commit()
-    try:
-        await messaging.join_auto_join_chats(user_id=user.user_id)
-    except Exception:
-        logger.warning("chat.auto_join_failed", user=user.user_id, exc_info=True)
     return user
 
 
 async def _run(password: str, display_name: str | None) -> User:
     async with async_session_factory() as session:
         users = UserRepository(session)
-        messaging = MessagingService(
-            users=users,
-            chats=ChatRepository(session),
-            blocks=UserBlockRepository(session),
-            directory=UserDirectoryRepository(session),
-        )
         return await mint_fresh_user(
             session=session,
             users=users,
             creds=CredentialsRepository(session),
-            messaging=messaging,
             password=password,
             display_name=display_name,
         )

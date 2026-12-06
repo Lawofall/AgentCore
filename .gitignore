@@ -33,9 +33,6 @@ apps/desktop/smoke-out/
 # pnpm e2e 交互自检产物（失败截图 / trace / html report）
 apps/desktop/e2e-results/
 apps/desktop/e2e-report/
-# demo-tape 回放/保真自检产物（smoke-demo-tape / fidelity_check 写出）
-apps/desktop/demo-tape-out/
-demo-tape-out/
 # 服务端本地 eval / conformance 基线草稿（一次性产物，不入仓）
 apps/server/eval-tmp/
 apps/server/eval-out/
@@ -51,8 +48,6 @@ apps/desktop/shoot-room/
 apps/desktop/e2e-shots/
 apps/desktop/verdict-shots/
 apps/desktop/.lint-out.txt
-# demo-tape 保真报告误拷到未忽略目录（权威写出仍是 demo-tape-out/）
-apps/desktop/demo-tape-fidelity/
 # 后端一次性重定向 / pytest 进度点
 apps/server/tc-out.txt
 apps/server/.pytest-*-out.txt
@@ -123,10 +118,9 @@ apps/desktop/scripts/tmp-*
 /browser/
 # PowerShell 里 `uv run python -c "… >= …"` 之类误重定向产出的字面量文件
 =
-# Planning / proposal drafts (maintainer-local; not published — keep on disk)
-docs/06-规划/
-# Hosted-ops recipes (supplier, COGS). Never publish; never migrate into docs/01–05.
-docs/06-运营/
+# Maintainer-local docs (never published; never migrate into docs/01–05).
+# 规划 = proposal drafts (graduate into 01–05 when landed); 运营 = hosted-ops recipes (supplier, COGS; never public).
+docs/_local/
 # Cursor agent transcripts (local IDE); never ship
 agent-transcripts/
 # Real production secrets (created on the server from production.env.example)
@@ -194,7 +188,7 @@ apps/server/--trace/
 
 # Server local data (MVP long-term memory files, see apps/server/agentcore/memory/store.py)
 apps/server/data/
-# 仅仓根本地运行时。禁止写成无前缀 `data/`——会误伤 apps/video 源数据。
+# 仅仓根本地运行时。禁止写成无前缀 `data/`——会误伤 evals 夹具里也叫 data/ 的目录。
 /data/
 
 # AI Town permanently extracted from AgentCore (independent product later).
@@ -236,15 +230,3 @@ apps/desktop/src/renderer/assets/support/*.webp
 杂项/
 # 聊天里粘贴的图片/附件落盘（hex 命名，可能含用户材料），仓库根 only
 /attachments/
-
-# Dev-only demo tape session bindings (local conversation_id → tape map)
-demos/bindings.json
-demos/tapes/_*.json
-# Full-session demo tapes / video capture media (real runs — keep local, do not publish)
-demos/tapes/*.json
-apps/video/assets/**/clips/
-apps/video/assets/**/stills/
-apps/video/assets/**/manifest.json
-# Dev-only live-stream recordings (DEMO_TAPE_RECORD_ENABLED tap output; may carry
-# real conversation content — export curated tapes into demos/tapes/ instead)
-demos/recordings/

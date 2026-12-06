@@ -1,2 +1,2 @@
-/** 往后加档：新文件 + 这里 registerScheme。How → ui-schemes.mdc。 */
+/** 往后加档：新文件 + 这里 registerScheme。How → ui-schemes.md。 */
 export {};

@@ -4,8 +4,7 @@
  * 对齐 `apps/server/agentcore/api/schemas/agent_audit.py` 与
  * `GET /v1/conversations/{id}/messages/{mid}/audit`（`include_causal` 可选）、
  * `GET /v1/conversations/{id}/audit`（会话安全台账）、
- * `GET /v1/conversations/{id}/audit/file?path=…`、
- * `GET /v1/admin/audit/summary`。
+ * `GET /v1/conversations/{id}/audit/file?path=…`。
  */
 
 /** 审计事件类别（编排 / 工具 / 审批 / 通信 / 状态 / 失败 / 权限）。 */
@@ -96,20 +95,4 @@ export interface AgentAuditListResponse {
   total: number;
   /** 仅当 `include_causal=true` 时返回。 */
   causal_graph?: AuditCausalGraph | null;
-}
-
-/** `GET /v1/admin/audit/summary` 平台聚合（固定近 7 日窗口，无查询参数）。 */
-export interface AdminAgentAuditSummary {
-  /** 窗口内审计事件总数。 */
-  events: number;
-  /** category=failure 的事件数。 */
-  failures: number;
-  /** action=approval.timeout 的事件数。 */
-  approval_timeouts: number;
-  /** action=approval.denied 的事件数。 */
-  approval_denied: number;
-  /** action=delegate.plan 的事件数。 */
-  delegate_plans: number;
-  /** turn_metrics.audit_drops 窗口内合计（采集降级计数）。 */
-  audit_drops: number;
 }

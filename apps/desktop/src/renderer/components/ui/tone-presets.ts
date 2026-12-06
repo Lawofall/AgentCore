@@ -1,5 +1,5 @@
 /**
- * Shared Tailwind class presets for semantic tones (color-tokens.mdc).
+ * Shared Tailwind class presets for semantic tones (color-tokens.md).
  * Full literal strings so Tailwind v4 keeps them in the build.
  *
  * 极简中性配色（color-tokens 三层）：A 用户面 = 需要你 primary / 可恢复中断
@@ -106,7 +106,7 @@ export const graphBadgePrimary = `flex shrink-0 items-center gap-1 ${statusPillI
 export const graphBadgeMuted = `flex shrink-0 items-center gap-1 ${statusPillInline.muted}`;
 export const graphBadgeMutedPlain = `shrink-0 ${statusPillInline.muted}`;
 
-/** Run status dot (color-tokens.mdc state mapping). */
+/** Run status dot (color-tokens.md state mapping). */
 export const runStatusDot = {
   pending: "bg-muted-foreground/30",
   running: "bg-primary",

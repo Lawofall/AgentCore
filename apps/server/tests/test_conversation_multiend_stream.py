@@ -119,7 +119,7 @@ async def test_close_ends_every_subscriber():
 
 
 async def test_slow_subscriber_sheds_oldest_and_does_not_stall_peers():
-    """慢端积压到上限就丢最旧过程帧（ChatHub 范式），快端不受影响、emit 不阻塞。"""
+    """慢端积压到上限就丢最旧过程帧（EventHub 范式），快端不受影响、emit 不阻塞。"""
     sink = EventSink()
     slow = sink.subscribe(label="slow")
     fast = sink.subscribe(label="fast")

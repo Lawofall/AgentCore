@@ -542,7 +542,7 @@ async def push_always_quota_card(
     if not conversation_id:
         return
     from agentcore.db.base import async_session_factory
-    from agentcore.messaging.hub import default_chat_hub
+    from agentcore.realtime.hub import default_event_hub
 
     try:
         async with async_session_factory() as session:
@@ -567,7 +567,7 @@ async def push_always_quota_card(
                 "anchor_at": None,
             }
         with contextlib.suppress(Exception):
-            await default_chat_hub().publish(
+            await default_event_hub().publish(
                 [user_id],
                 {
                     "type": "memory_updated",

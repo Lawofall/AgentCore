@@ -27,7 +27,7 @@ describe("MorePage narrow", () => {
     );
     expect(screen.getByRole("link", { name: "账户设置" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "能力" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "消息隐私" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "消息隐私" })).toBeNull();
     expect(screen.getByRole("link", { name: "关于" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "订阅" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "快捷键" })).toBeNull();

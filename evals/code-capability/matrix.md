@@ -25,7 +25,7 @@
 | S7 | P2 从零搭 todo-api | C | D | P2（近空副本 `todo-api-s7/`） | `file_*` 写盘 · `code_execute`/`terminal` 跑测/启服 · 工作区画像 | 见 P2 `GOLDEN.md`：`GET`/`POST /todos`；内存存储；`pytest` ≥2 且全绿；启服+探测命令可跑；记 id | **Pass**（RPC + 外部 `pytest` 7 passed） |
 | A1 | 协议 fold 门禁 | A | O | — | conformance 向量 fold | 根目录 `pnpm conformance` 绿（只跑桌面） | 另报 |
 | A2 | 代码工具单测门禁 | A | O | — | `file_ops` / `grep` / `git` 等既有单测 | `apps/server`：`uv run pytest tests/test_file_ops_tools.py tests/test_grep_tool.py -q` | 另报 |
-| A3 | preview 代码相关向量抽检 | A | O | — | `#/preview` 回放含工具/协作的既有向量 | 按 `frontend-preview.mdc`：相关 fixture 可打开、无白屏 | 另报 |
+| A3 | preview 代码相关向量抽检 | A | O | — | `#/preview` 回放含工具/协作的既有向量 | 按 `frontend-preview.md`：相关 fixture 可打开、无白屏 | 另报 |
 
 ## 能力覆盖清单（跨场景）
 

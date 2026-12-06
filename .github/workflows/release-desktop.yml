@@ -3,7 +3,7 @@ name: Release Desktop
 # 桌面端安装包发布（docs/05-平台与运维/发布与门禁.md §1.6 双仓发布）。
 #
 # 触发与平台分工（为省 Actions 额度）：
-#   · 日常 Windows：Cursor 本地 `release:win` / 分步 electron-builder --win（见 cursor-deploy.mdc）
+#   · 日常 Windows：本地 `release:win` / 分步 electron-builder --win（见 deploy.md）
 #   · macOS：仅本 workflow（workflow_dispatch，platform=mac）— 紧急或常规 Mac 打包
 #   · 禁止用 GHA 打 Windows / 双平台（勿再加 win/all 选项）
 #

@@ -6,7 +6,7 @@
  * - 写：`source.writeText`（带 baseline 写前 CAS——磁盘/远端被改即冲突，绝不盲覆盖）
  * - 视图：编辑（CodeMirror 源码）↔ 预览（复用聊天 {@link Markdown} 渲染器）切换。**默认进
  *   预览**（阅读优先：点开文档先看渲染内容，编辑为次级动作）。窄侧栏下用「可切视图」而非
- *   并排 split，避免两栏都挤（见 `desktop-layout.mdc`）。
+ *   并排 split，避免两栏都挤（见 `desktop-layout.md`）。
  * - 保存：防抖自动保存 + `Ctrl/Cmd+S` 即存 + 离开/退出冲刷未保存内容。
  *
  * 字节忠实——文本即典范，绝不隐式 reflow，故无「富文本无损往返」自检与源码降级，任何

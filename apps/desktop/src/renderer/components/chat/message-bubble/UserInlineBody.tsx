@@ -8,7 +8,7 @@ import {
   parseInlineBody,
   serializeInlineBody,
 } from "@/lib/inlineBody";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import type {
   AgentMentionMeta,
   MessageAttachmentMeta,

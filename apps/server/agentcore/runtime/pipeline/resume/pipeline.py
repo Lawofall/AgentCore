@@ -246,7 +246,7 @@ async def resume_chat_pipeline(
         bound_execution_id = wired.bound_execution_id
         execution_id_token = wired.execution_id_token
 
-        # Shared display open (live + tape): message_start + journal seed + turn_paused.
+        # Shared display open: message_start + journal seed + turn_paused.
         hydrated = bootstrap_resume_display(
             sink=sink,
             suspension=suspension,

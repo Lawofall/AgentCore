@@ -11,7 +11,6 @@ from agentcore.conversation.turn_persistence import (
     create_assistant_placeholder,
     persist_placeholder_abort,
     persist_turn_result,
-    salvage_incomplete_turn,
 )
 from agentcore.core.log_context import get_log_value, log_context, new_trace_id
 from agentcore.core.logging import get_logger
@@ -186,72 +185,6 @@ async def run_and_persist(
             if not prepare_local_io_deadline_bound() and backend_uses_local_channel(backend):
                 budget_token = bind_prepare_local_io_deadline()
             try:
-                # Dev-only demo tape: divert before the real pipeline when this conversation
-                # is bound under DEMO_TAPE_REPLAY_ENABLED. Optional — ImportError must not
-                # block live turns (e.g. partial deploy missing tape_frame_meta).
-                tape_result = None
-                try:
-                    from agentcore.demo_tape.hooks import run_tape_turn_if_bound
-                except ImportError as e:
-                    logger.warning("demo_tape.import_failed", error=str(e), phase="turn")
-                else:
-                    try:
-                        tape_result = await run_tape_turn_if_bound(
-                            conversation_id=conversation_id,
-                            sink=sink,
-                            message_id=message_id,
-                            user_id=user_id,
-                            user_message=user_message,
-                            folder_id=folder_id,
-                            trace_id=trace_id,
-                        )
-                    except asyncio.CancelledError:
-                        # Same 收口 as the real pipeline below: a mid-replay disconnect / shutdown
-                        # must not leave a zombie RUNNING assistant row — salvage the streamed part.
-                        if turn_runs.is_clean_cancel(conversation_id):
-                            await close_user_stop_turn(
-                                sink=sink,
-                                conversation_id=conversation_id,
-                                trace_id=trace_id,
-                                message_id=message_id,
-                            )
-                        else:
-                            salvage_incomplete_turn(
-                                sink=sink,
-                                conversation_id=conversation_id,
-                                trace_id=trace_id,
-                                message_id=message_id,
-                            )
-                        raise
-                if tape_result is not None:
-                    duration_ms = int((time.monotonic() - started) * 1000)
-                    logger.info(
-                        "demo_tape.turn_complete",
-                        finish_reason=getattr(
-                            tape_result.get("finish_reason"),
-                            "value",
-                            tape_result.get("finish_reason"),
-                        ),
-                        duration_ms=duration_ms,
-                        message_id=message_id,
-                    )
-                    await persist_turn_result(
-                        result=tape_result,
-                        conversation_id=conversation_id,
-                        user_id=user_id,
-                        folder_id=folder_id,
-                        backend=backend,
-                        sink=sink,
-                        user_message=user_message,
-                        llm_credentials=llm_credentials,
-                        trace_id=trace_id,
-                        turn_id=attempt_id,
-                        duration_ms=duration_ms,
-                        kind="turn",
-                    )
-                    tape_result["message_id"] = message_id
-                    return tape_result
-
                 if settings.turn_lease_enabled:
                     owner_id = await acquire_turn_lease(
                         message_id=message_id,
@@ -318,7 +251,7 @@ async def run_and_persist(
                     # Persist INSIDE the trace scope so the post-turn tail (cost.recorded,
                     # obs.turn_spans, turn-metrics/snapshot/title warnings) inherits this turn's
                     # trace_id / attempt_id from the log context — otherwise those lines fire after
-                    # the scope closes and lose the single 全链路 join key (conversation-logs.mdc).
+                    # the scope closes and lose the single 全链路 join key (conversation-logs.md).
                     # persist-then-D1-await, same as continue_chat (await lives at stream_chat).
                     await persist_turn_result(
                         result=result,

@@ -16,7 +16,7 @@ may still be reachable; only the primary QueuePool is saturated. Request paths
 still map it to the same 503 product sentence, but readiness must not treat it as
 「PG down」(see ``database_ready``'s isolated probe engine).
 
-→ 见: conversation-logs.mdc「找优化点」/ logging.mdc 事件分级
+→ 见: conversation-logs.md「找优化点」/ logging.md 事件分级
 """
 
 from __future__ import annotations

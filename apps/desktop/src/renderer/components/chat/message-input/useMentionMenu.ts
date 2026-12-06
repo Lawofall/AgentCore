@@ -16,7 +16,7 @@ import { insertInlineToken } from "@/lib/inlineBody";
 import { logEvent } from "@/lib/log";
 import { listScopeEntries } from "@/services/documents";
 import { fetchMessageWindow } from "@/services/messages";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import { useConversationStore } from "@/stores/conversation";
 import { useExecutionStore } from "@/stores/execution";
 import {

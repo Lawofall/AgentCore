@@ -1,5 +1,9 @@
-"""User identity and social settings: User, UserBlock, UserDirectorySettings,
-friendships / friend_requests (消息IM.md §九).
+"""User identity: the account row and its profile fields.
+
+No social graph lives here. Blocks, directory privacy (who-can-DM / who-can-find),
+friendships and friend requests were removed with the IM layer: collaboration is
+membership of a folder desk, and "look someone up to invite them" is a plain
+account lookup, not a user-to-user relationship.
 """
 
 from datetime import datetime
@@ -188,101 +192,3 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class UserBlock(Base):
-    __tablename__ = "user_blocks"
-
-    user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    blocked_user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now()")
-    )
-
-
-class UserDirectorySettings(Base):
-    __tablename__ = "user_directory_settings"
-    __table_args__ = (
-        CheckConstraint(
-            "who_can_dm in ('anyone', 'friends')",
-            name="ck_user_directory_who_can_dm",
-        ),
-        CheckConstraint(
-            "who_can_friend in ('anyone', 'group_members', 'nobody')",
-            name="ck_user_directory_who_can_friend",
-        ),
-    )
-
-    user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    # Open search is the product default (任意搜人); users may opt out per-axis.
-    discoverable: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
-    who_can_dm: Mapped[str] = mapped_column(
-        String(20), default="anyone", server_default=text("'anyone'")
-    )
-    # Who may send a friend request: anyone (default) / shared group / nobody.
-    who_can_friend: Mapped[str] = mapped_column(
-        String(20), default="anyone", server_default=text("'anyone'")
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now()")
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now()"), onupdate=datetime.now
-    )
-
-
-class Friendship(Base):
-    """Bidirectional accepted friendship (canonical order user_a_id < user_b_id)."""
-
-    __tablename__ = "friendships"
-    __table_args__ = (
-        CheckConstraint("user_a_id < user_b_id", name="ck_friendships_canonical_order"),
-        Index("ix_friendships_user_b_id", "user_b_id"),
-    )
-
-    user_a_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    user_b_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now()")
-    )
-
-
-class FriendRequest(Base):
-    """Friend request: pending → accepted / rejected / cancelled (消息IM.md §9.2)."""
-
-    __tablename__ = "friend_requests"
-    __table_args__ = (
-        CheckConstraint(
-            "status in ('pending', 'accepted', 'rejected', 'cancelled')",
-            name="ck_friend_requests_status",
-        ),
-        CheckConstraint(
-            "from_user_id <> to_user_id",
-            name="ck_friend_requests_not_self",
-        ),
-        Index("ix_friend_requests_to_status", "to_user_id", "status"),
-        Index("ix_friend_requests_from_status", "from_user_id", "status"),
-        # At most one pending request between a pair (either direction).
-        Index(
-            "uq_friend_requests_pending_pair",
-            "pair_key",
-            unique=True,
-            postgresql_where=text("status = 'pending'"),
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(
-        PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid
-    )
-    from_user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False))
-    to_user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False))
-    # Canonical ``min:max`` of the two user ids — uniqueness of pending pairs.
-    pair_key: Mapped[str] = mapped_column(String(80))
-    message: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    status: Mapped[str] = mapped_column(
-        String(20), default="pending", server_default=text("'pending'")
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now()")
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now()"), onupdate=datetime.now
-    )

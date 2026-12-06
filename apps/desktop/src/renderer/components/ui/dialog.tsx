@@ -7,7 +7,7 @@ import type { ComponentProps } from "react";
 /**
  * Modal dialog primitives over Radix — focus trap, scroll lock, Esc-to-close and
  * outside-click are handled for us; we only supply tokenised chrome. Tokens and
- * radii follow `desktop-layout.mdc` / `color-tokens.mdc` (dialogs = `rounded-xl`,
+ * radii follow `desktop-layout.md` / `color-tokens.md` (dialogs = `rounded-xl`,
  * popover surface, `bg-overlay` scrim). Compose with `Dialog` + `DialogContent`
  * (+ optional `DialogHeader` / `DialogBody` / `DialogTitle` / `DialogFooter`).
  * Width via `size` only (`md` 28rem, `lg` 32rem, `xl` 36rem, `2xl` 42rem).

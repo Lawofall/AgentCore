@@ -70,10 +70,6 @@ async def test_user_stop_releases_lease_not_orphan(monkeypatch):
         await asyncio.Event().wait()
 
     monkeypatch.setattr(runner_mod, "lease_heartbeat_loop", _hb)
-    monkeypatch.setattr(
-        "agentcore.demo_tape.hooks.run_tape_turn_if_bound",
-        AsyncMock(return_value=None),
-    )
 
     sink = MagicMock()
     sink.bind_content_checkpoint = MagicMock()
@@ -148,10 +144,6 @@ async def test_user_stop_close_failure_orphans_lease(monkeypatch):
         await asyncio.Event().wait()
 
     monkeypatch.setattr(runner_mod, "lease_heartbeat_loop", _hb)
-    monkeypatch.setattr(
-        "agentcore.demo_tape.hooks.run_tape_turn_if_bound",
-        AsyncMock(return_value=None),
-    )
 
     sink = MagicMock()
     sink.bind_content_checkpoint = MagicMock()
@@ -367,10 +359,6 @@ async def test_process_kill_orphans_without_user_stop_close(monkeypatch):
         await asyncio.Event().wait()
 
     monkeypatch.setattr(runner_mod, "lease_heartbeat_loop", _hb)
-    monkeypatch.setattr(
-        "agentcore.demo_tape.hooks.run_tape_turn_if_bound",
-        AsyncMock(return_value=None),
-    )
 
     sink = MagicMock()
     sink.bind_content_checkpoint = MagicMock()
@@ -430,10 +418,6 @@ async def test_shutdown_salvage_releases_lease_not_orphan(monkeypatch):
         await asyncio.Event().wait()
 
     monkeypatch.setattr(runner_mod, "lease_heartbeat_loop", _hb)
-    monkeypatch.setattr(
-        "agentcore.demo_tape.hooks.run_tape_turn_if_bound",
-        AsyncMock(return_value=None),
-    )
 
     sink = MagicMock()
     sink.bind_content_checkpoint = MagicMock()

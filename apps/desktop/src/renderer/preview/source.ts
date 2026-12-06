@@ -1,11 +1,10 @@
 /**
- * `#/preview` 回放 source 适配器（录制回放通用化提案 步③ · 消费端 A）。
+ * `#/preview` 回放 source 适配器（消费端 FOLD）。
  *
- * 读同一超集事件文档（conformance 向量 / 磁带 / 录制原片），准备为 **FOLD**
+ * 读同一超集事件文档（conformance 向量 / 带节奏的事件文档），准备为 **FOLD**
  * 直灌源。缺 pacing（`t_ms`）则等步忽略——帧滑块仍按事件条数。
  *
- * A/B 互斥在类型与运行时双重表达：本模块**只**产出 `FoldReplaySource`；
- * 不提供 SINK 准备入口（B 路在服务端 `agentcore.replay`）。禁止把 sink 源
+ * 本模块**只**产出 `FoldReplaySource`，不提供 SINK 准备入口。禁止把 sink 源
  * 再直灌 fold（会双份 fold 同一流）。
  *
  * 身份重铸：FOLD 路永不 remint（巡检 golden / 深链依赖稳定 id）。
@@ -16,11 +15,7 @@ import { isTurnFixture } from "@agentcore/protocol-conformance/fixtureKind";
 
 export type ConsumerKind = "fold" | "sink";
 
-export type DocumentKind =
-  | "turn_fixture"
-  | "tape"
-  | "recording"
-  | "bare_events";
+export type DocumentKind = "turn_fixture" | "paced_events" | "bare_events";
 
 export interface EventDocument {
   kind: DocumentKind;
@@ -75,23 +70,8 @@ function eventsHavePacing(events: SSEEvent[]): boolean {
   return events.some((ev) => "t_ms" in (ev as object));
 }
 
-function stitchRecording(raw: Record<string, unknown>): SSEEvent[] {
-  const segments = raw.segments;
-  if (!Array.isArray(segments)) return [];
-  const out: SSEEvent[] = [];
-  for (const segment of segments) {
-    if (typeof segment !== "object" || segment === null) continue;
-    const events = (segment as { events?: unknown }).events;
-    if (!Array.isArray(events)) continue;
-    for (const ev of events) {
-      out.push(normalizeReplayEvent(ev));
-    }
-  }
-  return out;
-}
-
 /**
- * 读入超集文档（向量 / 磁带 / 录制 / 裸 events）。
+ * 读入超集文档（巡检向量 / 带节奏的事件文档 / 裸 events）。
  * 伴生纯 UI 场景面（白板/首启/手册…）不走此路径。
  */
 export function openEventDocument(raw: unknown): EventDocument {
@@ -100,26 +80,8 @@ export function openEventDocument(raw: unknown): EventDocument {
   }
   const doc = raw as Record<string, unknown>;
 
-  // Recorder shape: ``kind: demo_tape_recording`` + ``segments[]``, no top-level events.
-  if (
-    doc.kind === "demo_tape_recording" ||
-    (Array.isArray(doc.segments) && !Array.isArray(doc.events))
-  ) {
-    const events = stitchRecording(doc);
-    return {
-      kind: "recording",
-      events,
-      name: typeof doc.name === "string" ? doc.name : undefined,
-      description:
-        typeof doc.description === "string" ? doc.description : undefined,
-      hasPacing: eventsHavePacing(events),
-    };
-  }
-
   if (!Array.isArray(doc.events)) {
-    throw new Error(
-      "event document requires events[] (or recording segments[])",
-    );
+    throw new Error("event document requires events[]");
   }
   const events = doc.events.map(normalizeReplayEvent);
   const hasPacing = eventsHavePacing(events);
@@ -136,7 +98,7 @@ export function openEventDocument(raw: unknown): EventDocument {
   }
   if ("version" in doc || (typeof doc.meta === "object" && doc.meta !== null)) {
     return {
-      kind: "tape",
+      kind: "paced_events",
       events,
       name: name ?? description,
       description,

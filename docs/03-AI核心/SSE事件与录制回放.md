@@ -1,18 +1,19 @@
 ---
 status: landed
-code: apps/server/agentcore/runtime/events/,apps/server/agentcore/replay/
+code: apps/server/agentcore/runtime/events/
 related:
   - docs/03-AI核心/执行引擎架构设计.md
   - docs/04-前端/前端技术与架构.md
   - docs/05-平台与运维/部署拓扑与环境.md
-  - demos/README.md
 skip_if:
   - 只改 DAG/ReAct（读执行引擎）
 ---
 
-# SSE 事件与录制回放
+# SSE 事件
 
-> **权威**：SSE 事件协议、契约生成、多端跟播、录制/回放。前端消费 → [前端技术与架构 §十 SSE 与协议一致性](/docs/04-前端/前端技术与架构.md)。
+> **文件名保留**：原「SSE 事件与录制回放」；磁带录制/回放已整块拆除（2026-12），文件名不动只为既有链接不断。
+>
+> **权威**：SSE 事件协议、契约生成、多端跟播。前端消费 → [前端技术与架构 §十 SSE 与协议一致性](/docs/04-前端/前端技术与架构.md)。
 >
 > **主循环归属**：「**看**」的传输底座——协作过程能被看见，全靠这条事件流 → [主循环](/docs/01-产品/产品定位与品牌.md)。
 
@@ -80,7 +81,7 @@ skip_if:
 - **增量段里结构配对天然不完整**：`tool_use_end` 的 start 在游标前、run 节点缺 `run_plan` 图锚。这是对的——客户端有前文，不补发、不自愈。
 - **扇出是进程内的**：`turn_runs` / `conversation_hub` 均为进程内单例，故多 worker 启动即拒 → [部署拓扑 §六](/docs/05-平台与运维/部署拓扑与环境.md)。
 - **已收口回合对迟到端不可见**：无 live run 时 `follow=false` 回 204、`follow=true` 只挂空闲心跳；历史走 REST 消息窗重载，不由事件流补。故**消费方义务**：重连后若确认空闲，须自行拉一次消息窗对账，否则断线期间另一端整跑完的回合在本端永不出现。三端各按自己的重连形态挂：桌面 `reconcileAfterReconnect`（静默退避，重连后空段即补）；手机 `planFollowIdle`（横幅手动重连 / 回前台解冻 / 服务端关流后自动重挂三处触发）；IM firehose 同款 `catchUp`。
-- **迟到接入者看到成品、不是打字过程**：delta 类是 DERIVED 不落 journal，process 车道是语义边界步粒度，重放把它们还原成整块。逐 delta 节奏只有 dev 录制器保留（见下节）。
+- **迟到接入者看到成品、不是打字过程**：delta 类是 DERIVED 不落 journal，process 车道是语义边界步粒度，重放把它们还原成整块。
 - **慢消费者丢的是流畅度、不是正确性**：每订阅者一条 1000 帧有界队列，积压满即弃最旧**过程帧**（delta / 工具过程 / 相位）并记 `event_sink.backpressure_drop`。每人关帧（`run_completed` / `run_failed` / `run_cancelled` / `run_skipped`）、整场 `execution_completed`、回合 `message_end` / `error` **不让过程挤掉**——图按最后看到的画，收工不到就会假转。`execution_detached` 是进后台的章，不算收工。事实源仍是 journal——重连整段重放即补齐过程。真正留下关帧缺口的只有队列里已经全是关帧（病态）或「卡满又不重连且关帧根本没发出」。IM firehose 仍是整帧弃最旧（聊天消息不是协作图关帧）。本端不知道自己丢过过程帧（`dropped` 只在服务端）。
 
 ### ⏳ 目标：多人同看
@@ -91,17 +92,8 @@ skip_if:
 2. **「谁能看这个会话」的授权模型**——✅ 文件夹成员可打开桌上对话（可编辑续跑/跟播/审批/停止；只读只看）；外人仍 404、不泄漏存在性。权威 → [工作区 · §八、协作桌（文件夹成员）](/docs/02-架构/工作区.md)。跨进程总线与订阅配额仍是扩容（本表 1、3）。
 3. **订阅配额**——现状订阅数与 SSE 连接数均无上限，每条占一份队列 + 一次全量重放，多人场景放大该风险。
 
-## 四、录制与回放
+## 四、录制与回放（已卸）
 
-**回放 = 同一 SSE 事件契约的另一种事件源**，不是另一条执行链路。业务只认事件契约；执行语义只有 runtime 一份。
+演示磁带的录制、剪辑、回放、导演台与「录制 → 巡检向量」管线已于 2026-12 整块拆除：它不是产品功能（开关默认关、生产永不开），却要跟着每一次回合收口 / 挂起 / 交互 id 的改动同步维护。离线看 AI 态仍走 `#/preview` 的巡检向量回放。
 
-| 层 | 职责 |
-|---|---|
-| 录制 | EventSink 纯 tap（失败不影响回合，默认关） |
-| 事件文档 | 线上契约超集；录制永不带 `projected` |
-| 裁切 | durable-face → 脱敏 → golden |
-| 回放 | A=FOLD（不 remint）与 B=SINK（可 remint）互斥 |
-
-**红线**：回放/演示不得侵入 runtime 语义（禁 `if is_demo_tape` 改语义）。有副作用的客户端工具导出期硬剪。操作 → [`demos/README.md`](/demos/README.md)。
-
-**边界**：不做全站 event sourcing；与生产 attach/重连（`Last-Event-ID`）正交不合并。**否决**：有副作用的服务端工具短路回放——导出期硬剪已够，短路会把回放语义漏进 runtime（非 ⏳ 待落地项，不再排期）。
+**边界**：不做全站 event sourcing；与生产 attach/重连（`Last-Event-ID`）正交不合并。

@@ -17,7 +17,7 @@ pairing of request messages and opening ``tools[]`` with the provider's usage sp
 Bodies (the actual prompt + completion) are the lever for prompt tuning but are
 large and sensitive, so they are OFF by default and only captured when
 ``settings.log_llm_bodies`` is on — always TRUNCATED and secret-redacted
-(logging.mdc 铁律: never a BYOK key, never full file/message content). That single
+(logging.md 铁律: never a BYOK key, never full file/message content). That single
 switch fully controls them: when enabled they emit at ``info`` (not ``debug``), so
 dev's default ``LOG_LEVEL=info`` surfaces them without also raising the global level
 (which would flood the log with unrelated debug lines).

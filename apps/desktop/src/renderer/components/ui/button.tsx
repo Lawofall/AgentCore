@@ -50,7 +50,7 @@ export function buttonClassName({
   );
 }
 
-/** Primary action control — maps to desktop-layout.mdc button tiers (sm h-7, md h-8). */
+/** Primary action control — maps to desktop-layout.md button tiers (sm h-7, md h-8). */
 export function Button({
   variant = "primary",
   size = "sm",

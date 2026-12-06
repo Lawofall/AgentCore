@@ -5,7 +5,7 @@ Run from the server app: ``python -m agentcore.conformance.export``. Writes one
 ``{name, description, events, projected}`` (plus optional ``turnVerdict`` sidecar)
 — the single source the frontend folds are asserted against (``pnpm conformance``).
 Re-run after changing a vector or the oracle (then the frontends turn red until
-aligned, per protocol-conformance.mdc).
+aligned, per protocol-conformance.md).
 
 Timestamps are assigned deterministically from ``run_completed.duration_ms``
 (wall-clock; projection ignores them) so the committed golden does not churn
@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 
 from agentcore.conformance.projection import project_turn
-from agentcore.conformance.recording_cut import RECORDED_FIXTURE_PREFIX
 from agentcore.conformance.timestamps import (
     format_stable_timestamp,
     wall_clock_ms_sequence,
@@ -78,13 +77,8 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 def main() -> None:
     fixtures = build_fixtures()
     _FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
-    # Drop stale vector goldens this exporter OWNS (hand-authored VECTORS); preserve
-    # recording-cut vectors (recording_cut.py's ``recorded_`` prefix — a separate
-    # source, swept only by its own pipeline). Two sources, one judge: neither may
-    # delete the other's files.
+    # Drop stale vector goldens this exporter OWNS (hand-authored VECTORS).
     for stale in _FIXTURES_DIR.glob("*.json"):
-        if stale.name.startswith(RECORDED_FIXTURE_PREFIX):
-            continue
         stale.unlink()
     for fx in fixtures:
         _write_json(_FIXTURES_DIR / f"{fx['name']}.json", fx)

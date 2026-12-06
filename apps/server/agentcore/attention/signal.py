@@ -139,12 +139,12 @@ def _mobile_firehose_online(user_id: str) -> bool:
     web). A live mobile-web tab therefore says nothing about whether the app that
     would receive this push is up.
     """
-    from agentcore.messaging.hub import default_chat_hub
+    from agentcore.realtime.hub import default_event_hub
     from agentcore.runtime.context.workspace_context import resolve_channel_profile
 
     return any(
         resolve_channel_profile(platform).surface == "mobile"
-        for platform in default_chat_hub().online_platforms(user_id)
+        for platform in default_event_hub().online_platforms(user_id)
     )
 
 
@@ -170,9 +170,9 @@ def _attention_event(
 
 
 async def _publish(user_id: str, event: dict[str, Any]) -> None:
-    from agentcore.messaging.hub import default_chat_hub
+    from agentcore.realtime.hub import default_event_hub
 
-    await default_chat_hub().publish([user_id], event)
+    await default_event_hub().publish([user_id], event)
 
 
 async def _push(

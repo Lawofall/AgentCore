@@ -183,7 +183,7 @@ def _pin_cloud_execution_posture_to_defaults(monkeypatch):
     Production/内测 default is ``gvisor_enabled=true``; the suite still forces false so
     Windows/dev without runsc stay deterministic. Tests that exercise the enabled chain
     opt in via ``monkeypatch.setattr(settings, ...)``. Machine-local ``.env`` may also
-    flip escape-hatch flags — same isolation idiom as ``_disarm_demo_tape_recorder``.
+    flip escape-hatch flags.
     """
     from agentcore.config import settings
 
@@ -258,20 +258,6 @@ def _capture_client_tool_deliveries(monkeypatch, request):
     yield
 
 
-@pytest.fixture(autouse=True)
-def _disarm_demo_tape_recorder():
-    """Clear the process-wide EventSink emit tap after every test.
-
-    Sidecar ``initialize`` arms the recorder when ``DEMO_TAPE_RECORD_ENABLED`` is
-    set (including via ``apps/server/.env``); without teardown the tap leaks into
-    later demo_tape / pipeline tests and can hang the session.
-    """
-    yield
-    from agentcore.demo_tape.recorder import uninstall_recorder
-
-    uninstall_recorder()
-
-
 def _cloud_conversation_store():
     from agentcore.conversation.store.cloud import get_cloud_store
 
@@ -283,8 +269,7 @@ def _reset_conversation_store():
     """Restore CloudStore after sidecar tests swap in a local OutboxStore.
 
     A leaked OutboxStore makes later EventSink checkpointers keep dirty forever
-    under a no-op pacing wait (flush never settles). Demo-tape tests must patch
-    ``demo_tape.player.pacing_sleep``, not process-wide ``asyncio.sleep``.
+    under a no-op pacing wait (flush never settles).
     """
     from agentcore.runtime.conversation_store import (
         reset_conversation_store_for_tests,

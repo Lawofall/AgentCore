@@ -34,7 +34,6 @@ from .auth import (
     UserLlmProviderRepository,
 )
 from .billing import CostEventRepository
-from .chat import ChatRepository
 from .conversation_shares import ConversationShareRepository
 from .conversations import ConversationRepository
 from .devices import PushDeviceRepository
@@ -43,7 +42,6 @@ from .email_auth import EmailChallengeRepository, PendingRegistrationRepository
 from .external_grants import ExternalGrantRepository
 from .folder_members import FolderMemberRepository
 from .folders import FolderRepository
-from .friends import FriendRepository
 from .llm_profiles import LlmModelProfileRepository
 from .mcp_servers import UserMcpOauthPendingRepository, UserMcpServerRepository
 from .memory_updates import MemoryUpdateRepository
@@ -59,11 +57,7 @@ from .runs import (
     TurnMetricsRepository,
 )
 from .stream_state import TurnStreamStateRepository
-from .users import (
-    UserBlockRepository,
-    UserDirectoryRepository,
-    UserRepository,
-)
+from .users import UserRepository
 
 __all__ = [
     "_UNSET",
@@ -71,7 +65,6 @@ __all__ = [
     "AdminAuditRepository",
     "AgentAuditEventRepository",
     "AdminMfaRepository",
-    "ChatRepository",
     "ConversationRepository",
     "ConversationShareRepository",
     "CostEventRepository",
@@ -96,9 +89,6 @@ __all__ = [
     "TurnJournalRepository",
     "TurnMetricsRepository",
     "TurnStreamStateRepository",
-    "UserBlockRepository",
-    "UserDirectoryRepository",
-    "FriendRepository",
     "UserLlmProviderRepository",
     "UserMcpOauthPendingRepository",
     "UserMcpServerRepository",

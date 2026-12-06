@@ -213,7 +213,7 @@ function hashRole(role: string): number {
 }
 
 /**
- * The role's identity color as a CSS `var(--agent-N)` reference (color-tokens.mdc
+ * The role's identity color as a CSS `var(--agent-N)` reference (color-tokens.md
  * 角色身份色 — use inline; these are semantic OKLCH tokens, not ad-hoc colors).
  * Blank role falls back to slot 1.
  */

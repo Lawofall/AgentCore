@@ -30,35 +30,19 @@ def main() -> None:
     from agentcore.main import _validate_single_process_assumptions
     from agentcore.startup_port import ensure_port_available
 
-    # Demo-tape record/replay holds multi-minute SSE (原速 ~20min). WatchFiles +
-    # timeout_graceful_shutdown=2 hard-kills that stream on any agentcore/ save →
-    # process exit_code=1, no Traceback, desktop "无法连接后端". Demo modes win.
-    demo_tape_busy = (
-        settings.demo_tape_record_enabled or settings.demo_tape_replay_enabled
-    )
     # AGENTCORE_RELOAD=false: keep DEBUG=true (console logs / auto-migrate) but
     # disable WatchFiles so long live runs survive agentcore/ saves. None = legacy
-    # (reload follows debug). Demo-tape still forces reload off.
+    # (reload follows debug).
     if settings.agentcore_reload is None:
-        reload = settings.debug and not demo_tape_busy
+        reload = settings.debug
     else:
-        reload = bool(settings.agentcore_reload) and not demo_tape_busy
-    if not reload and settings.debug:
-        reasons: list[str] = []
-        if settings.agentcore_reload is False:
-            reasons.append("AGENTCORE_RELOAD=false")
-        if settings.demo_tape_record_enabled:
-            reasons.append("DEMO_TAPE_RECORD_ENABLED")
-        if settings.demo_tape_replay_enabled:
-            reasons.append("DEMO_TAPE_REPLAY_ENABLED")
-        if reasons:
-            print(
-                "WatchFiles reload disabled ("
-                + " + ".join(reasons)
-                + "): long SSE would be killed by "
-                "timeout_graceful_shutdown=2. Restart the backend after code changes.",
-                flush=True,
-            )
+        reload = bool(settings.agentcore_reload)
+    if not reload and settings.agentcore_reload is False:
+        print(
+            "WatchFiles reload disabled (AGENTCORE_RELOAD=false): long SSE would be "
+            "killed by timeout_graceful_shutdown=2. Restart the backend after code changes.",
+            flush=True,
+        )
 
     # Only the true launcher process probes. Uvicorn reload workers are spawn
     # children that must not fail-fast against the socket the reloader already
@@ -73,7 +57,7 @@ def main() -> None:
         "agentcore.main:app",
         host=settings.host,
         port=settings.port,
-        # Hot-reload: DEBUG + AGENTCORE_RELOAD (unless demo tape is armed — see above).
+        # Hot-reload: DEBUG + AGENTCORE_RELOAD.
         reload=reload,
         # Pin single worker when not reloading (reload mode is already one child).
         # Operators wrapping the image may still set WEB_CONCURRENCY etc.; startup
@@ -90,7 +74,7 @@ def main() -> None:
         # Reload: a save must not block forever draining the long-lived SSE stream
         # ("Waiting for connections to close" → no new worker → API dead). Cap at
         # 2s so WatchFiles force-closes lingering streams and the worker restarts.
-        # Prod / demo-tape (reload off): a finite drain so SIGTERM reaches FastAPI
+        # Prod (reload off): a finite drain so SIGTERM reaches FastAPI
         # lifespan before Docker's 40s grace; None waits forever on SSE keep-alives.
         timeout_graceful_shutdown=(
             2 if reload else settings.uvicorn_graceful_shutdown_seconds

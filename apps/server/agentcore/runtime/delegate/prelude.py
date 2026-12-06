@@ -152,7 +152,7 @@ def resolve_delegate_prelude(
     complexity_hint = arguments.get("complexity_hint", "standard")
     if "complexity_hint" not in arguments and _should_auto_light_delegate(tasks_raw):
         complexity_hint = "light"
-        # info 级：档位归责的关键决策事件，debug 级曾导致线上排查只能靠 demo_tape 反推。
+        # info 级：档位归责的关键决策事件；debug 级会让线上排查失去这条归责证据。
         logger.info("delegate.complexity_hint_inferred", hint="light")
     elif complexity_hint == "light" and _has_wave_boundary_features(tasks_raw):
         # 显式 light 与 DAG/波边界并存时忽略 light（避免关掉 on_boundary）。

@@ -4,7 +4,7 @@ A :class:`PushSender` is pure transport: given device tokens + a notification it
 delivers, and reports back a :class:`PushResult` — what the provider accepted, plus the
 tokens it rejected as *unregistered* so the caller can prune them (the DB resolve +
 prune lives in :mod:`agentcore.push.notify`). This mirrors the project's port/adapter
-posture (cf. ``ChatEventPublisher`` / ``AssetStorage``) so FCM can be swapped (APNs
+posture (cf. ``EventPublisher`` / ``AssetStorage``) so FCM can be swapped (APNs
 direct, a test double) without touching trigger code.
 
 The FCM adapter speaks the HTTP **v1** API with a service-account OAuth2 bearer. It needs

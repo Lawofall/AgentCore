@@ -1,5 +1,5 @@
 # Raise AgentCore Electron windows to the foreground.
-# Used by shoot-graph-perf-live.mjs so CDP frame samples aren't measuring
+# Used by shoot/graph/live.mjs (shoot:graph live) so CDP frame samples aren't measuring
 # Chromium's occluded-window ~1Hz rAF throttle (visibilityState still "visible").
 Add-Type @"
 using System;

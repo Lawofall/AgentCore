@@ -461,7 +461,7 @@ class TurnPausedFact:
     presentation_format: dict[str, Any] | None = None
     # Agent/自动化开工形态确认快照（format_id/label/source）；resume 再水化进 conversation ledger。
     automation_delivery: dict[str, Any] | None = None
-    # Optional adjuncts that ride the same fact (e.g. demo-tape frame cursor).
+    # Optional adjuncts that ride the same fact (e.g. a per-turn cursor).
     # Unknown to live faces; readers tolerate absence.
     extras: dict[str, Any] | None = None
     kind: ClassVar[FactKind] = FactKind.TURN_PAUSED

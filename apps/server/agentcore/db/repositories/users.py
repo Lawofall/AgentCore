@@ -4,13 +4,12 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import and_, delete, func, or_, select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from agentcore.core.types import new_id
-from agentcore.db.models import CostEvent, RefreshToken, User, UserBlock, UserDirectorySettings
+from agentcore.db.models import CostEvent, RefreshToken, User
 
 from ._base import _UNSET, _ilike_pattern, _sum_int, commit_or_flush
 
@@ -51,12 +50,11 @@ class UserRepository:
         return {u.user_id: u for u in result.scalars().all()}
 
     async def search(self, query: str, *, limit: int = 20) -> Sequence[User]:
-        """People-search for the 消息 page (任意搜人).
+        """Look an account up to invite it (collaboration-desk search).
 
         Exact match only — case-insensitive username or exact ``user_id`` — no fuzzy
-        prefix, so the directory cannot be enumerated by scanning. Disabled
-        (``status != active``) accounts are excluded; discoverability
-        (``user_directory_settings``) is enforced one layer up in the service.
+        prefix, so the account directory cannot be enumerated by scanning. Disabled
+        (``status != active``) accounts are excluded.
         """
         q = query.strip()
         if not q:
@@ -647,93 +645,3 @@ class UserRepository:
         await commit_or_flush(self._session, commit=commit)
         await self._session.refresh(user)
         return user
-
-
-class UserBlockRepository:
-    """Block list for the 消息 page (任意搜人 护栏): symmetric DM denial + report."""
-
-    def __init__(self, session: AsyncSession):
-        self._session = session
-
-    async def is_blocked_between(self, user_a: str, user_b: str) -> bool:
-        """True if either user blocked the other (blocks gate DMs both ways)."""
-        result = await self._session.execute(
-            select(func.count())
-            .select_from(UserBlock)
-            .where(
-                or_(
-                    and_(
-                        UserBlock.user_id == user_a,
-                        UserBlock.blocked_user_id == user_b,
-                    ),
-                    and_(
-                        UserBlock.user_id == user_b,
-                        UserBlock.blocked_user_id == user_a,
-                    ),
-                )
-            )
-        )
-        return result.scalar_one() > 0
-
-    async def block(self, user_id: str, blocked_user_id: str) -> None:
-        stmt = (
-            pg_insert(UserBlock)
-            .values(user_id=user_id, blocked_user_id=blocked_user_id)
-            .on_conflict_do_nothing(index_elements=["user_id", "blocked_user_id"])
-        )
-        await self._session.execute(stmt)
-        await self._session.commit()
-
-    async def unblock(self, user_id: str, blocked_user_id: str) -> None:
-        await self._session.execute(
-            delete(UserBlock).where(
-                UserBlock.user_id == user_id,
-                UserBlock.blocked_user_id == blocked_user_id,
-            )
-        )
-        await self._session.commit()
-
-    async def list_blocked(self, user_id: str) -> Sequence[str]:
-        result = await self._session.execute(
-            select(UserBlock.blocked_user_id).where(UserBlock.user_id == user_id)
-        )
-        return [row[0] for row in result.all()]
-
-
-class UserDirectoryRepository:
-    """Per-user discoverability + who-can-DM privacy (任意搜人 护栏).
-
-    A missing row means defaults (discoverable, anyone can DM) — open search is
-    the product default; users opt out by writing a row.
-    """
-
-    def __init__(self, session: AsyncSession):
-        self._session = session
-
-    async def get(self, user_id: str) -> UserDirectorySettings | None:
-        result = await self._session.execute(
-            select(UserDirectorySettings).where(UserDirectorySettings.user_id == user_id)
-        )
-        return result.scalar_one_or_none()
-
-    async def upsert(
-        self,
-        user_id: str,
-        *,
-        discoverable: bool | object = _UNSET,
-        who_can_dm: str | object = _UNSET,
-        who_can_friend: str | object = _UNSET,
-    ) -> UserDirectorySettings:
-        settings = await self.get(user_id)
-        if settings is None:
-            settings = UserDirectorySettings(user_id=user_id)
-            self._session.add(settings)
-        if discoverable is not _UNSET:
-            settings.discoverable = discoverable  # type: ignore[assignment]
-        if who_can_dm is not _UNSET:
-            settings.who_can_dm = who_can_dm  # type: ignore[assignment]
-        if who_can_friend is not _UNSET:
-            settings.who_can_friend = who_can_friend  # type: ignore[assignment]
-        await self._session.commit()
-        await self._session.refresh(settings)
-        return settings

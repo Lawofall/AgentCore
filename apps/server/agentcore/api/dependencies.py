@@ -27,7 +27,6 @@ from agentcore.db.repositories import (
     AdminAuditRepository,
     AdminMfaRepository,
     AgentAuditEventRepository,
-    ChatRepository,
     ConversationRepository,
     ConversationShareRepository,
     CostEventRepository,
@@ -36,7 +35,6 @@ from agentcore.db.repositories import (
     EmailChallengeRepository,
     FolderMemberRepository,
     FolderRepository,
-    FriendRepository,
     HandoffJobRepository,
     MemoryUpdateRepository,
     MessageRepository,
@@ -46,14 +44,11 @@ from agentcore.db.repositories import (
     RefreshTokenRepository,
     TurnJournalRepository,
     TurnMetricsRepository,
-    UserBlockRepository,
-    UserDirectoryRepository,
     UserLlmProviderRepository,
     UserRepository,
 )
 from agentcore.folders.service import FolderDeskService
-from agentcore.messaging import MessagingService
-from agentcore.messaging.hub import HubChatEventPublisher, default_chat_hub
+from agentcore.realtime.hub import HubEventPublisher, default_event_hub
 from agentcore.security.tokens import (
     TokenAudience,
     decode_access_token_claims,
@@ -244,27 +239,6 @@ def get_notice_repo(session: AsyncSession = Depends(get_db)) -> ProductNoticeRep
     return ProductNoticeRepository(session)
 
 
-def get_messaging_service(
-    session: AsyncSession = Depends(get_db),
-) -> MessagingService:
-    """Build MessagingService (消息页 找人 IM) with its repos on one session.
-
-    The realtime publisher fans a persisted message out to recipients' SSE
-    firehoses through the process-wide in-process hub (消息IM.md §四); swap it
-    for a Redis / NATS publisher behind the ``ChatEventPublisher`` seam to scale
-    past one worker.
-    """
-    return MessagingService(
-        users=UserRepository(session),
-        chats=ChatRepository(session),
-        blocks=UserBlockRepository(session),
-        directory=UserDirectoryRepository(session),
-        friends=FriendRepository(session),
-        events=HubChatEventPublisher(default_chat_hub()),
-        folder_members=FolderMemberRepository(session),
-    )
-
-
 def get_folder_desk_service(
     session: AsyncSession = Depends(get_db),
 ) -> FolderDeskService:
@@ -273,9 +247,7 @@ def get_folder_desk_service(
         folders=FolderRepository(session),
         members=FolderMemberRepository(session),
         users=UserRepository(session),
-        blocks=UserBlockRepository(session),
-        directory=UserDirectoryRepository(session),
-        events=HubChatEventPublisher(default_chat_hub()),
+        events=HubEventPublisher(default_event_hub()),
     )
 
 

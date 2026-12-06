@@ -518,40 +518,24 @@ async def resume_chat(
             release_lease_clean = True
             try:
                 try:
-                    try:
-                        from agentcore.demo_tape.hooks import run_tape_resume_if_marked
-                    except ImportError as e:
-                        logger.warning("demo_tape.import_failed", error=str(e), phase="resume")
-                        tape_result = None
-                    else:
-                        tape_result = await run_tape_resume_if_marked(
-                            suspension=suspension,
-                            response=response,
-                            sink=sink,
-                            folder_id=folder_id,
-                            trace_id=trace_id,
-                        )
-                    if tape_result is not None:
-                        result = tape_result
-                    else:
-                        result = await resume_chat_pipeline(
-                            suspension=suspension,
-                            decision=response.decision,
-                            note=response.note,
-                            selected=response.selected,
-                            sink=sink,
-                            backend=backend,
-                            history=drop_trailing_user_turn(history),
-                            llm_credentials=llm_credentials,
-                            profile_set=profile_set,
-                            session_saver=session_saver,
-                            session_loader=session_loader,
-                            suspension_saver=suspension_saver,
-                            suspension_deleter=suspension_deleter,
-                            llm_supports_tools=llm_supports_tools,
-                            conversation=snapshot,
-                            x_client_platform=x_client_platform,
-                        )
+                    result = await resume_chat_pipeline(
+                        suspension=suspension,
+                        decision=response.decision,
+                        note=response.note,
+                        selected=response.selected,
+                        sink=sink,
+                        backend=backend,
+                        history=drop_trailing_user_turn(history),
+                        llm_credentials=llm_credentials,
+                        profile_set=profile_set,
+                        session_saver=session_saver,
+                        session_loader=session_loader,
+                        suspension_saver=suspension_saver,
+                        suspension_deleter=suspension_deleter,
+                        llm_supports_tools=llm_supports_tools,
+                        conversation=snapshot,
+                        x_client_platform=x_client_platform,
+                    )
                 except asyncio.CancelledError:
                     # Hard cancel / lifespan / hard kill.
                     if turn_runs.is_clean_cancel(conversation_id):

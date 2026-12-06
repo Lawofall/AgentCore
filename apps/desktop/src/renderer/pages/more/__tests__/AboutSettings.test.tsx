@@ -109,11 +109,9 @@ describe("AboutSettings", () => {
     ).toBe("/more/legal/privacy");
   });
 
-  it("points discussion to the messages beta group and complaints to the site", () => {
+  it("points complaints to the site and offers no in-product chat link", () => {
     renderPage();
-    expect(
-      screen.getByRole("link", { name: "消息页内测群" }).getAttribute("href"),
-    ).toBe("/messages");
+    expect(screen.queryByRole("link", { name: "消息页内测群" })).toBeNull();
     expect(
       screen
         .getByRole("link", { name: "https://fashitianxia.xyz" })

@@ -9,7 +9,7 @@
  *
  * Identity is intentionally decoupled from run STATUS: the avatar disc carries identity,
  * the card ring + a small presence dot carry status (AgentNode), so a role's color never
- * competes with the 6-state status palette (color-tokens.mdc).
+ * competes with the 6-state status palette (color-tokens.md).
  */
 
 /** Number of `--agent-N` identity tokens defined in globals.css (:root / .dark). */
@@ -37,7 +37,7 @@ export function agentColorIndex(role: string): number {
 }
 
 /** The role's identity color as a CSS `var(--agent-N)` reference (use inline, per
- * color-tokens.mdc — these are semantic OKLCH tokens, not ad-hoc colors). */
+ * color-tokens.md — these are semantic OKLCH tokens, not ad-hoc colors). */
 export function agentColorVar(role: string): string {
   return `var(--agent-${agentColorIndex(role)})`;
 }

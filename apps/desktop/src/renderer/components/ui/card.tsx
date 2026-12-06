@@ -17,7 +17,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   variant?: CardVariant;
 }
 
-/** Surface container — large radius (rounded-xl) per desktop-layout.mdc. */
+/** Surface container — large radius (rounded-xl) per desktop-layout.md. */
 export function Card({ variant = "default", className, ...props }: CardProps) {
   return (
     <div

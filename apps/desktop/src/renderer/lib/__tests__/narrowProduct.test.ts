@@ -9,9 +9,8 @@ describe("isNarrowBlockedPath", () => {
   it("blocks toolbox / hidden settings", () => {
     expect(isNarrowBlockedPath("/toolbox")).toBe(true);
     expect(isNarrowBlockedPath("/toolbox/manual/intro")).toBe(true);
-    expect(isNarrowBlockedPath("/whiteboard/abc")).toBe(false);
-    expect(isNarrowBlockedPath("/docs/abc")).toBe(false);
-    expect(isNarrowBlockedPath("/tables/abc")).toBe(false);
+    expect(isNarrowBlockedPath("/unknown/abc")).toBe(false);
+    expect(isNarrowBlockedPath("/more/about")).toBe(false);
     expect(isNarrowBlockedPath("/more/shortcuts")).toBe(true);
     expect(isNarrowBlockedPath("/more/git")).toBe(true);
     expect(isNarrowBlockedPath("/more/general")).toBe(false);

@@ -1,9 +1,9 @@
 """In-process hub for the device-level CLIENT_TOOL fulfillment channel.
 
-Unlike the conversation EventSink (who is watching the turn) and the IM
-``ChatHub`` (user-level notify firehose), this hub answers: which *online
-device* of this user can execute a given channel op against a given root, and
-delivers the request frame to that device's SSE subscription.
+Unlike the conversation EventSink (who is watching the turn) and the
+account-level ``EventHub`` (user-level notify firehose), this hub answers: which
+*online device* of this user can execute a given channel op against a given root,
+and delivers the request frame to that device's SSE subscription.
 
 Multi-device is first-class: each ``(user_id, device_id)`` holds at most one
 live :class:`FulfillerSession`. Selection takes sessions whose ``caps`` include
@@ -18,7 +18,7 @@ honestly rather than run the user's shell command on a second install.
 
 Backpressure: fulfillment frames must not be silently shed. A full queue marks
 the session unhealthy — it is closed so the client reconnects (and is removed
-from the hub). Contrast ``ChatHub``, which drops the oldest undelivered event.
+from the hub). Contrast ``EventHub``, which drops the oldest undelivered event.
 
 Departures are remembered for a short while (:meth:`FulfillerHub.seen_recently`):
 a desktop's SSE drops and re-opens many times a day, and during that gap the hub

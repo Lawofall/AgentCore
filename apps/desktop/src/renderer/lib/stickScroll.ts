@@ -1,6 +1,6 @@
 /**
- * Shared stick-to-bottom semantics for AI chat ({@link useChatScroll}) and IM
- * ({@link useStickToBottom}).
+ * Shared stick-to-bottom semantics for AI chat ({@link useChatScroll}) and the
+ * run-detail dock ({@link useStickToBottom}).
  *
  * Position alone is not enough while a stream is appending: a user trying to
  * leave the bottom band loses the race to the next follow `scrollTop` write.

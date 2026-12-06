@@ -332,16 +332,22 @@ def account_runtime_for_admin(credential_id: str) -> AdminAccountRuntime:
     if not cid:
         return AdminAccountRuntime("healthy", None, None)
     record = get_pool_state_store().get(cid)
-    if record is None or record.status not in {"cooling", "exhausted", "blocked"}:
+    if record is None:
         return AdminAccountRuntime("healthy", None, None)
-    recovery = (
-        datetime.fromtimestamp(record.recovery_at, tz=UTC)
-        if record.recovery_at is not None
-        else None
-    )
-    return AdminAccountRuntime(
-        record.status, recovery, record.limit_name, record.source or None
-    )
+    status = record.status
+    # ``degraded`` is unused this round (no 80% cut) and reads healthy, like a
+    # missing record. The explicit ``==`` chain is what narrows the type here —
+    # a ``not in {...}`` test does not narrow a Literal.
+    if status == "cooling" or status == "exhausted" or status == "blocked":
+        recovery = (
+            datetime.fromtimestamp(record.recovery_at, tz=UTC)
+            if record.recovery_at is not None
+            else None
+        )
+        return AdminAccountRuntime(
+            status, recovery, record.limit_name, record.source or None
+        )
+    return AdminAccountRuntime("healthy", None, None)
 
 
 def platform_pool_unavailable_error(

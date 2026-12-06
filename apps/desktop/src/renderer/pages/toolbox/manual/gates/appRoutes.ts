@@ -12,7 +12,6 @@ export const APP_STATIC_ROUTES: readonly string[] = [
   "/",
   "/conversations",
   "/files",
-  "/whiteboard",
   "/messages",
   APP_PATHS.toolbox.root,
   APP_PATHS.toolbox.overview,
@@ -20,22 +19,9 @@ export const APP_STATIC_ROUTES: readonly string[] = [
   APP_PATHS.toolbox.toolSwitches,
   APP_PATHS.toolbox.envelope,
   APP_PATHS.toolbox.mine.skills,
-  APP_PATHS.toolbox.mine.tools,
-  APP_PATHS.toolbox.mine.creation,
-  APP_PATHS.toolbox.mine.automations,
-  APP_PATHS.toolbox.mine.workflows,
   APP_PATHS.toolbox.mcp,
   APP_PATHS.toolbox.official,
   APP_PATHS.toolbox.guides,
-  APP_PATHS.toolbox.tools,
-  APP_PATHS.toolbox.guidelines,
-  APP_PATHS.toolbox.automations.root,
-  APP_PATHS.toolbox.automations.inbox,
-  "/toolbox/tools",
-  "/toolbox/guidelines",
-  "/toolbox/automations",
-  "/toolbox/automations/inbox",
-  "/toolbox/workflows",
   APP_PATHS.toolbox.manual.root,
   APP_PATHS.toolbox.manual.intro,
   APP_PATHS.toolbox.manual.collaboration,
@@ -57,7 +43,6 @@ export const APP_STATIC_ROUTES: readonly string[] = [
   APP_PATHS.more.shortcuts,
   APP_PATHS.more.about,
   APP_PATHS.more.subscription,
-  APP_PATHS.more.sponsor,
   APP_PATHS.more.legal.terms,
   APP_PATHS.more.legal.privacy,
 ] as const;
@@ -69,10 +54,8 @@ export function isKnownAppRoute(pathname: string): boolean {
   // 带动态段的前缀（手册内容源一般不链这些；留给将来扩展）
   if (/^\/conversations\/[^/]+$/.test(pathname)) return true;
   if (/^\/conversations\/[^/]+\/turn\/[^/]+$/.test(pathname)) return true;
-  if (/^\/whiteboard\/[^/]+$/.test(pathname)) return true;
   if (/^\/messages\/[^/]+$/.test(pathname)) return true;
   if (/^\/more\/legal\/[^/]+$/.test(pathname)) return true;
-  if (/^\/toolbox\/workflows\/[^/]+$/.test(pathname)) return true;
   return false;
 }
 

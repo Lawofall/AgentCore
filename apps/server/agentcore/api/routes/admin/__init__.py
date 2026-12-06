@@ -11,9 +11,7 @@ keeps working unchanged.
 from fastapi import APIRouter
 
 from . import (
-    agent_audit,
     audit_logs,
-    beta_group,
     conversations,
     notices,
     observability,
@@ -35,11 +33,9 @@ router.include_router(usage.router)
 router.include_router(system.router)
 router.include_router(platform_credentials.router)
 router.include_router(audit_logs.router)
-router.include_router(agent_audit.router)
 router.include_router(conversations.router)
 router.include_router(observability.router)
 router.include_router(notices.router)
-router.include_router(beta_group.router)
 router.include_router(redemption_codes.router)
 
 __all__ = ["router"]

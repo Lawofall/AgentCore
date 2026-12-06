@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,16 +17,12 @@ from agentcore.api.dependencies import (
     get_user_repo,
 )
 from agentcore.api.routes.admin._shared import (
-    _TREND_DAYS,
-    _health_window,
     _project_spans,
     fold_replay_journal,
 )
 from agentcore.api.schemas import (
     AdminConversationReplay,
-    AdminObservabilitySummary,
     AdminReplayTurnFinalState,
-    DailyTurns,
     ReplayConversation,
     ReplayMessage,
     TurnMetricLine,
@@ -46,9 +40,6 @@ from agentcore.llm.model_profiles import LlmModelProfileService
 
 router = APIRouter(tags=["admin"])
 
-# 观测看板「近期错误」feed length — the recent failures worth a glance (the long tail
-# is for the drill-down, not the dashboard).
-_ERROR_FEED = 20
 # 会话复盘 message cap: latest window (newest-first fetch, chronological return).
 # Older history past this cap is signalled by ``has_more_before`` — ops triage
 # needs the recent side, not the oldest 500.
@@ -66,53 +57,6 @@ def _usage_origin_fields(usage: object) -> tuple[str | None, str | None]:
         kind_raw.strip() if isinstance(kind_raw, str) and kind_raw.strip() else None
     )
     return origin, harvest_kind
-
-
-@router.get("/observability/summary", response_model=AdminObservabilitySummary)
-async def observability_summary(
-    admin: AdminUser,
-    repo: TurnMetricsRepository = Depends(get_turn_metrics_repo),
-) -> AdminObservabilitySummary:
-    """运营观测看板 (观测, P1): platform-wide turn health (today + trailing 7 days),
-    the 7-day daily trend, and the most recent errored turns.
-
-    Sourced from ``turn_metrics`` (the per-turn telemetry sink), NOT the dev log
-    file — so it works under prod's stdout-only logging posture and aggregates with
-    indexed SQL instead of scanning a multi-MB JSONL. Aggregated over *every*
-    account (admin is a cross-user surface). Each error row carries its ``trace_id``
-    / ``conversation_id`` to drill from a failure into the full turn (会话复盘, P2).
-    """
-    now = datetime.now(UTC)
-    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    # The trailing-7-day window shares its start with the trend so「近 7 日」health and
-    # the trend bars span exactly the same UTC days.
-    week_start = day_start - timedelta(days=_TREND_DAYS - 1)
-
-    today = await repo.aggregate_health_for_window(since=day_start)
-    week = await repo.aggregate_health_for_window(since=week_start)
-
-    # 近 7 日趋势: zero-fill the daily map into a fixed, oldest-first series ending
-    # today so the bars are a stable length even on a quiet day.
-    daily = await repo.aggregate_daily_for_window(since=week_start)
-    recent_daily = []
-    for i in range(_TREND_DAYS):
-        iso = (week_start + timedelta(days=i)).date().isoformat()
-        point = daily.get(iso) or {}
-        recent_daily.append(
-            DailyTurns(
-                date=iso,
-                turns=int(point.get("turns", 0)),
-                errors=int(point.get("errors", 0)),
-            )
-        )
-
-    errors = await repo.list_recent_errors(limit=_ERROR_FEED)
-    return AdminObservabilitySummary(
-        today=_health_window(today),
-        week=_health_window(week),
-        recent_daily=recent_daily,
-        recent_errors=[TurnMetricLine.model_validate(row) for row in errors],
-    )
 
 
 @router.get(

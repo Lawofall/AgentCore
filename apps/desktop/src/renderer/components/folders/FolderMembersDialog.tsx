@@ -1,5 +1,4 @@
 import { EmptyHint, InlineError } from "@/components/files/parts";
-import { avatarInitial } from "@/components/messages/chatDisplay";
 import {
   Badge,
   Button,
@@ -27,6 +26,7 @@ import {
   useInviteFolderMember,
   useRemoveOrLeaveFolderMember,
 } from "@/hooks/useFolderSharing";
+import { avatarInitial } from "@/lib/avatar";
 import { notifyError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import {
@@ -37,12 +37,11 @@ import {
   folderRoleLabel,
 } from "@/services/folders";
 import {
-  type UserSearchResult,
-  messagingErrorMessage,
+  type PersonBrief,
   searchUsers,
-} from "@/services/messaging";
+  userSearchErrorMessage,
+} from "@/services/users";
 import { useAuthStore } from "@/stores/auth";
-import { useMessagingStore } from "@/stores/messaging";
 import {
   Check,
   ChevronDown,
@@ -52,8 +51,6 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-
-const SUGGEST_FRIEND_CAP = 5;
 
 const INVITE_ROLES: { value: FolderInviteRole; label: string }[] = [
   { value: "editor", label: "可编辑" },
@@ -93,24 +90,12 @@ function personLabel(person: {
   );
 }
 
-function toInvitee(person: {
-  id: string;
-  display_name: string;
-  username: string;
-}): Invitee {
+function toInvitee(person: PersonBrief): Invitee {
   return {
-    id: person.id,
-    display_name: person.display_name,
+    id: person.user_id,
+    display_name: person.display_name ?? "",
     username: person.username,
   };
-}
-
-function matchesQuery(person: Invitee, needle: string): boolean {
-  if (!needle) return true;
-  return (
-    person.display_name.toLowerCase().includes(needle) ||
-    person.username.toLowerCase().includes(needle)
-  );
 }
 
 function confirmCopy(
@@ -136,9 +121,12 @@ function confirmCopy(
 }
 
 /**
- * Owner: search-combobox invite (friend suggestions + exact username / ID)
- * as chips, then one footer send. Roster is the body (role menu + overflow).
- * Member: view roster + leave self. Cloud folders only.
+ * Owner: search-combobox invite (exact username / ID) as chips, then one footer
+ * send. Roster is the body (role menu + overflow). Member: view roster + leave
+ * self. Cloud folders only.
+ *
+ * No friend suggestions: there is no social graph to suggest from, and no
+ * chat layer to invite someone into. Inviting is naming an account.
  */
 export function FolderMembersDialog({
   open,
@@ -163,12 +151,8 @@ export function FolderMembersDialog({
   const changeRole = useChangeFolderMemberRole();
   const removeOrLeave = useRemoveOrLeaveFolderMember();
 
-  const friends = useMessagingStore((s) => s.friends);
-  const friendsLoaded = useMessagingStore((s) => s.friendsLoaded);
-  const fetchFriends = useMessagingStore((s) => s.fetchFriends);
-
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<UserSearchResult[]>([]);
+  const [results, setResults] = useState<PersonBrief[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [inviteRole, setInviteRole] = useState<FolderInviteRole>("editor");
@@ -187,11 +171,6 @@ export function FolderMembersDialog({
     () => new Set(invitees.map((p) => p.id)),
     [invitees],
   );
-  const friendIdSet = useMemo(
-    () => new Set(friends.map((f) => f.id)),
-    [friends],
-  );
-
   useEffect(() => {
     if (!open) return;
     setQuery("");
@@ -203,11 +182,6 @@ export function FolderMembersDialog({
     setBatchInviting(false);
     setConfirm(null);
   }, [open]);
-
-  useEffect(() => {
-    if (!open || !isOwner) return;
-    void fetchFriends();
-  }, [open, isOwner, fetchFriends]);
 
   useEffect(() => {
     setInvitees((prev) => {
@@ -238,7 +212,7 @@ export function FolderMembersDialog({
         } catch (err) {
           if (!cancelled) {
             setResults([]);
-            setSearchError(messagingErrorMessage(err, "搜索失败，请重试"));
+            setSearchError(userSearchErrorMessage(err, "搜索失败，请重试"));
           }
         } finally {
           if (!cancelled) setSearching(false);
@@ -255,20 +229,9 @@ export function FolderMembersDialog({
     !memberStateByUserId.has(id) && !selectedIds.has(id);
 
   const needle = query.trim().toLowerCase();
-  const friendSuggestions = friends.filter((f) => {
-    if (!canInviteId(f.id)) return false;
-    return matchesQuery(toInvitee(f), needle);
-  });
-  const shownFriends = needle
-    ? friendSuggestions
-    : friendSuggestions.slice(0, SUGGEST_FRIEND_CAP);
-  const searchSuggestions = results.filter(
-    (u) => canInviteId(u.id) && !friendIdSet.has(u.id),
-  );
-  const suggestions: Invitee[] = [
-    ...shownFriends.map(toInvitee),
-    ...searchSuggestions.map(toInvitee),
-  ];
+  const suggestions: Invitee[] = results
+    .filter((u) => canInviteId(u.user_id))
+    .map(toInvitee);
 
   const addInvitee = (person: Invitee) => {
     if (!canInviteId(person.id)) return;
@@ -373,8 +336,8 @@ export function FolderMembersDialog({
                         setQuery(value);
                         if (value.trim()) setSuggesting(true);
                       }}
-                      placeholder="搜索好友、用户名或 ID"
-                      aria-label="搜索好友、用户名或 ID"
+                      placeholder="搜索用户名或 ID"
+                      aria-label="搜索用户名或 ID"
                       onFocus={() => setSuggesting(true)}
                       onBlur={() => setSuggesting(false)}
                       onKeyDown={(e) => {
@@ -404,11 +367,7 @@ export function FolderMembersDialog({
                       onMouseDown={(e) => e.preventDefault()}
                       className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-border bg-popover py-1"
                     >
-                      {!friendsLoaded && friends.length === 0 && !needle ? (
-                        <li className="px-3 py-2 text-xs text-muted-foreground">
-                          加载中…
-                        </li>
-                      ) : suggestions.length > 0 ? (
+                      {suggestions.length > 0 ? (
                         suggestions.map((u) => {
                           const label = personLabel(u);
                           return (
@@ -446,9 +405,7 @@ export function FolderMembersDialog({
                         </li>
                       ) : (
                         <li className="px-3 py-2 text-xs text-muted-foreground">
-                          {friends.length === 0
-                            ? "输入用户名或 ID"
-                            : "输入用户名或 ID 查找其他人"}
+                          输入完整用户名或用户 ID
                         </li>
                       )}
                     </ul>

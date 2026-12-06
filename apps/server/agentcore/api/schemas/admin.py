@@ -426,24 +426,6 @@ class TurnMetricLine(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class AdminObservabilitySummary(BaseModel):
-    """Platform-wide 运营观测看板 (``GET /v1/admin/observability/summary``, admin-only).
-
-    The operator's health view, sourced from ``turn_metrics`` (not the dev log
-    file): today's and the trailing 7-day window health, the 7-day daily trend, and
-    the most recent errored turns. Aggregated over *every* account (admin is a
-    cross-user surface). Per-turn money/text are NOT here — drill into a turn by
-    ``trace_id`` (会话复盘, P2) to join cost_events + messages.
-    """
-
-    today: TurnHealthWindow
-    week: TurnHealthWindow
-    # Last 7 UTC days incl today, oldest-first, zero-filled — the trend bars.
-    recent_daily: list[DailyTurns]
-    # Most recent errored turns (newest-first, capped) — the 近期错误 feed.
-    recent_errors: list[TurnMetricLine]
-
-
 # --- Admin: 控制台概览 (landing dashboard) ---
 # A curated one-call snapshot for the console home, stitched from the same
 # aggregates as 用量 / 观测 / 系统 (one extra: distinct active users) so the
@@ -469,8 +451,7 @@ class AdminOverview(BaseModel):
     users_active: int
     admins: int
     # Distinct accounts with ≥1 live /v1/realtime subscription on this API
-    # process (ChatHub). Same definition as IM presence; not today's active
-    # users and not a per-group headcount.
+    # process (EventHub). Not "users active today" and not a per-desk headcount.
     users_online: int
     # 7-day trends (oldest-first, zero-filled) — cost bars + turn/error bars.
     recent_daily_cost: list[DailyCost]

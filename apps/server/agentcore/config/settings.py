@@ -6,7 +6,6 @@ from agentcore.config.approval import ApprovalSettings
 from agentcore.config.auth import AuthSettings
 from agentcore.config.checkpoint import CheckpointSettings
 from agentcore.config.database import DatabaseSettings
-from agentcore.config.demo_tape import DemoTapeSettings
 from agentcore.config.engine import EngineSettings
 from agentcore.config.paths import ENV_FILE  # AGENTCORE_ENV → see paths.resolve_env_file
 from agentcore.config.persistence import PersistenceSettings
@@ -29,7 +28,6 @@ class Settings(
     QuotaSettings,
     ServerSettings,
     WorkspaceSettings,
-    DemoTapeSettings,
     BaseSettings,
 ):
     """Flat settings object — fields grouped by domain mixin, env-loaded as one unit."""

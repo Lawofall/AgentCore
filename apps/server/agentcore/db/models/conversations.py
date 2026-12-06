@@ -224,10 +224,12 @@ class Folder(Base):
 
 
 class FolderMember(Base):
-    """Collaboration-desk membership (双模式工作区 §八). Independent of IM chat_members.
+    """Collaboration-desk membership (双模式工作区 §八).
 
     Owner is ``Folder.user_id``, not a row here. Invited members are editor/viewer
-    with pending → accepted. Blocking auto-rejects pending; does not kick accepted.
+    with pending → accepted. This is the product's only human-to-human
+    collaboration primitive — there is no chat membership table to stay in sync
+    with.
     """
 
     __tablename__ = "folder_members"
@@ -260,7 +262,7 @@ class FolderMember(Base):
 
 
 class ConversationPreference(Base):
-    """Per-user pin/archive for a conversation (对标 ChatMember.pinned).
+    """Per-user pin/archive for a conversation.
 
     List and PATCH read this table so two members cannot stomp each other.
     """

@@ -1515,13 +1515,6 @@ class TurnMetricsRepository:
         )
         return result.all(), total
 
-    async def aggregate_audit_drops_for_window(self, *, since: datetime) -> int:
-        """Sum of per-turn audit write degradations since a cutoff."""
-        stmt = select(func.coalesce(func.sum(TurnMetricsRow.audit_drops), 0)).where(
-            TurnMetricsRow.created_at >= since
-        )
-        return int((await self._session.execute(stmt)).scalar_one() or 0)
-
     async def count_distinct_users_for_window(self, *, since: datetime) -> int:
         """Distinct accounts that completed ≥1 turn since a cutoff (活跃用户).
 

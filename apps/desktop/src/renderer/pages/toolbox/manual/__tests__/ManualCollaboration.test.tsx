@@ -33,8 +33,7 @@ describe("ManualCollaboration", () => {
     for (const id of SECTION_IDS) {
       expect(document.getElementById(id)).toBeTruthy();
     }
-    expect(sectionText("control")).not.toMatch(/「出结论」/);
-    expect(sectionText("control")).toMatch(/自己出结论/);
+    expect(sectionText("control")).toMatch(/随时能停/);
     expect(sectionText("autonomy")).not.toMatch(/组团卡/);
     expect(sectionText("checkpoint")).not.toMatch(/组团卡/);
     expect(document.body.textContent).not.toMatch(/拒开工/);

@@ -4,7 +4,7 @@ Regression for the 全链路 join-key leak: ``persist_turn_result`` (which emits
 ``cost.recorded`` / ``obs.turn_spans`` and the turn-metrics / snapshot / title warnings)
 used to fire AFTER ``run_and_persist`` had already closed the ``log_context`` scope. So
 those tail lines carried no ``trace_id`` / ``attempt_id`` — the single key ``grep
-trace_id=<id>`` relies on (conversation-logs.mdc), silently dropping cost + spans from a
+trace_id=<id>`` relies on (conversation-logs.md), silently dropping cost + spans from a
 by-trace analysis. This locks the tail into the scope so it inherits the correlation ids
 from structlog contextvars, exactly like the spine (``chat.turn_start`` / ``turn_complete``).
 """

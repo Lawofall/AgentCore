@@ -5,7 +5,7 @@ import {
 /**
  * ProjectedTurn.interactions[] fold (提问确认统一重构 P3).
  * Mirrors apps/server/.../pending_interactions.fold_interactions + project_interaction_leaf.
- * Desktop-local copy — do not import from mobile (cross-platform-frontend.mdc).
+ * Desktop-local copy — do not import from mobile (cross-platform-frontend.md).
  */
 import type {
   InteractionStatus,

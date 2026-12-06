@@ -44,28 +44,6 @@ from agentcore.runtime.terminal import RUN_CLOSE_EVENT_TYPES, is_live_settle_eve
 
 logger = get_logger(__name__)
 
-# Dev-only observation seam (demo-tape recorder): installed by
-# ``agentcore.demo_tape.recorder`` under DEMO_TAPE_RECORD_ENABLED, None otherwise.
-# Called for every emitted event AFTER normal processing — purely observational;
-# a tap failure is logged and never breaks the turn. Not a product contract.
-_emit_tap: Callable[[EventSink, SSEEvent], None] | None = None
-
-
-def set_emit_tap(tap: Callable[[EventSink, SSEEvent], None] | None) -> None:
-    """Install / clear the process-wide emit tap (dev-only, e.g. tape recording)."""
-    global _emit_tap
-    _emit_tap = tap
-
-
-def _run_emit_tap(sink: EventSink, event: SSEEvent) -> None:
-    if _emit_tap is None:
-        return
-    try:
-        _emit_tap(sink, event)
-    except Exception as e:  # noqa: BLE001 — observation must never break the turn
-        logger.warning("event_tap.failed", error=str(e))
-
-
 @dataclass(slots=True)
 class _Frame:
     """One fanned-out event plus the emit-side task that backfills its journal ``seq``."""
@@ -366,7 +344,6 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
             return
         self._record_history(event)
         self._deliver(event, None)
-        _run_emit_tap(self, event)
 
     def emit_sse_only(self, event: SSEEvent) -> None:
         """Public SSE/history path without journal (e.g. interjection confirm stream)."""
@@ -599,7 +576,6 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
             # Pillar A: DURABLE display facts persist at execution/host journal scope
             # even after the turn sink closes; SSE / history are best-effort only.
             self._persist_durable_closed(event)
-            _run_emit_tap(self, event)
             return False
         if event.type is EventType.MESSAGE_END:
             finish = (event.payload or {}).get("finish_reason")
@@ -627,7 +603,6 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         live = self._deliver(
             event, self._combine_persist_barriers([*process_futures, persist_future])
         )
-        _run_emit_tap(self, event)
         # G6: reinject after content_reset is fully processed (history + SSE +
         # checkpointer already saw the reset). Display-only path skips process /
         # checkpointer so salvage and persist timelines stay unduplicated.

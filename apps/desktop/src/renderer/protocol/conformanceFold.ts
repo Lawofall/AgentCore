@@ -1,5 +1,5 @@
 // Desktop's fold → ProjectedTurn snapshot adapter for the cross-platform protocol
-// 巡检 (前端技术与架构 §十 SSE 与协议一致性; protocol-conformance.mdc). The conformance test asserts
+// 巡检 (前端技术与架构 §十 SSE 与协议一致性; protocol-conformance.md). The conformance test asserts
 // this == the backend-exported golden. Production fold is desktop-only.
 //
 // AUTHENTICITY: the team-graph projection reuses desktop's REAL pure fold
@@ -466,9 +466,7 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
 
   const execStatus: ExecutionStatus =
     fromExecutionCompleted ?? (status === "running" ? "running" : status);
-  const execution = plan
-    ? projectExecution(plan, frames, execStatus)
-    : null;
+  const execution = plan ? projectExecution(plan, frames, execStatus) : null;
 
   // Conformance 裁判序 = plan 声明序（与 oracle / 手机 fold 一致）；continue_run 插回父
   // 批次之后。projectExecution 内部仍按 frame 序（直播图无妨），此处只校正 ProjectedTurn。
@@ -603,7 +601,7 @@ function mergeTurnLedger(
 
 /**
  * Plan 声明序（对齐 oracle / 手机）。仅在无 continue_run 时重排——有续派时保持
- * frame 序（与直播图一致，避免证人/旧磁带复攻插队）。无 continue 时主辩先声明；
+ * frame 序（与直播图一致，避免证人复攻插队）。无 continue 时主辩先声明；
  * 旧 journal 若仍有附属 run 先执行，frame 序会插到主辩前，此处校正。
  */
 function orderRunsForProjectedTurn(

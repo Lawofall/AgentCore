@@ -6,7 +6,7 @@
  * Brand hue (255) and the semantic status hues mirror
  * packages/design-tokens/src/tokens.css so the console reads as the same product;
  * status colors stay first-class (never reuse `accent` for success). See
- * .cursor/rules/color-tokens.mdc.
+ * rules/color-tokens.md.
  *
  * Hue is mirrored, lightness is not: every status ink here is dark enough to clear
  * 4.5:1 against its own tint, because in this console the colors are almost always

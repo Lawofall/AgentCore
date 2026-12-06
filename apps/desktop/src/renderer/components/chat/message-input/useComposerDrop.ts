@@ -1,5 +1,5 @@
 import { collectClipboardFiles } from "@/lib/clipboardFiles";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import {
   type Dispatch,
   type SetStateAction,

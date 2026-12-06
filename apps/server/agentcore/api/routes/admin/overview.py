@@ -27,7 +27,7 @@ from agentcore.db.repositories import (
     TurnMetricsRepository,
     UserRepository,
 )
-from agentcore.messaging.hub import default_chat_hub
+from agentcore.realtime.hub import default_event_hub
 
 router = APIRouter(tags=["admin"])
 
@@ -92,7 +92,7 @@ async def overview(
         users_total=counts["total"],
         users_active=counts["active"],
         admins=counts["admins"],
-        users_online=default_chat_hub().online_user_count(),
+        users_online=default_event_hub().online_user_count(),
         recent_daily_cost=recent_daily_cost,
         recent_daily_turns=recent_daily_turns,
         database_ok=db_ok,

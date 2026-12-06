@@ -500,9 +500,6 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
         elif method == "updateExternalMounts":
             await self._on_update_external_mounts(request_id, params)
         elif method == "shutdown":
-            from agentcore.demo_tape.recorder import uninstall_recorder
-
-            uninstall_recorder()
             self._close_fulfiller()
             live = any(not t.done() for t in self._turns.values())
             if get_active_sidecar() is self and not live:

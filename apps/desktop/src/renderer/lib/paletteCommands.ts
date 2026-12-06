@@ -15,11 +15,6 @@ import { chord } from "@/lib/shortcuts";
 import { notifyError } from "@/lib/toast";
 import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import { exportConversation } from "@/services/conversations";
-import {
-  type DemoTapeSummary,
-  prepareDemoTapeAndOpen,
-  startDemoTapeAndOpen,
-} from "@/services/demoTape";
 import { openCurrentConversationTerminal } from "@/services/terminalActions";
 import { useConversationStore } from "@/stores/conversation";
 import { useFoldersStore } from "@/stores/folders";
@@ -32,8 +27,8 @@ import {
 } from "@shared/window-contract";
 import {
   BarChart3,
+  Bell,
   BookOpen,
-  Clapperboard,
   CloudUpload,
   Cpu,
   CreditCard,
@@ -49,7 +44,6 @@ import {
   KeyRound,
   Keyboard,
   type LucideIcon,
-  Mail,
   MessagesSquare,
   Monitor,
   Moon,
@@ -110,11 +104,6 @@ export interface CommandContext {
   navigate: NavigateFunction;
   theme: "light" | "dark" | "system";
   sidebarCollapsed: boolean;
-  /**
-   * Dev-only demo tapes from ``GET /v1/demo-tape`` when the server switch is on.
-   * Absent / empty → no palette entry (zero product surface when replay is off).
-   */
-  demoTapes?: DemoTapeSummary[];
   /** Hide toolbox / conversation-admin commands (窄屏视口政策). */
   restrictNarrow?: boolean;
   /** Hide dark / system theme (窄屏 / Capacitor 仅浅色). */
@@ -135,7 +124,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
     navigate,
     theme,
     sidebarCollapsed,
-    demoTapes = [],
     restrictNarrow = false,
     forceLightTheme = false,
     framePreset,
@@ -172,49 +160,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
         useFoldersStore.getState().requestUntitledCloudFolder();
       },
     },
-    // Dev-only 磁带回放：仅当服务端 DEMO_TAPE_REPLAY_ENABLED 且目录非空时注入。
-    // 主入口 = 准备模式（空会话，用户亲自发消息开播）；立即开播为备选。
-    ...demoTapes.flatMap((tape) => [
-      {
-        id: `demo-tape-${tape.id}`,
-        title: `演示回放 · ${tape.title}`,
-        category: "操作" as const,
-        icon: Clapperboard,
-        keywords: [
-          "demo",
-          "tape",
-          "replay",
-          "prepare",
-          "yanshi",
-          "huifang",
-          "cidai",
-          "zhunbei",
-          tape.id,
-          tape.title,
-        ],
-        hint: "开发 · 准备",
-        run: () => void prepareDemoTapeAndOpen(tape.id, navigate),
-      },
-      {
-        id: `demo-tape-${tape.id}-autostart`,
-        title: `演示回放 · ${tape.title} · 立即开播`,
-        category: "操作" as const,
-        icon: Clapperboard,
-        keywords: [
-          "demo",
-          "tape",
-          "replay",
-          "autostart",
-          "yanshi",
-          "huifang",
-          "lijikai",
-          tape.id,
-          tape.title,
-        ],
-        hint: "开发 · 一键",
-        run: () => void startDemoTapeAndOpen(tape.id, navigate),
-      },
-    ]),
     {
       id: "toggle-sidebar",
       title: sidebarCollapsed ? "展开侧栏" : "收起侧栏",
@@ -415,12 +360,12 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
       run: go("/files"),
     },
     {
-      id: "nav-messages",
-      title: "消息",
+      id: "nav-notifications",
+      title: "通知",
       category: "前往",
-      icon: Mail,
-      keywords: ["messages", "im", "xiaoxi"],
-      run: go("/messages"),
+      icon: Bell,
+      keywords: ["notifications", "notice", "gonggao", "tongzhi"],
+      run: go("/notifications"),
     },
     {
       id: "nav-toolbox",
@@ -448,7 +393,7 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
         "提示词",
         "jiaodai",
       ],
-      run: go(APP_PATHS.toolbox.guidelines),
+      run: go(APP_PATHS.toolbox.mine.skills),
     },
     {
       id: "nav-mcp",

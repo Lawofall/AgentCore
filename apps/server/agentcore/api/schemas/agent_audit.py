@@ -49,14 +49,3 @@ class AuditCausalEdge(BaseModel):
 class AuditCausalGraph(BaseModel):
     nodes: list[AuditCausalNode]
     edges: list[AuditCausalEdge]
-
-
-class AdminAgentAuditSummary(BaseModel):
-    """Platform-wide agent audit aggregates for the admin dashboard widget."""
-
-    events: int
-    failures: int
-    approval_timeouts: int
-    approval_denied: int
-    delegate_plans: int
-    audit_drops: int

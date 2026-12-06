@@ -40,11 +40,6 @@ export function UserSectionTabs() {
             pathname === "/users" || pathname.startsWith("/users/"),
         },
         { to: "/audit", label: "审计", active: pathname.startsWith("/audit") },
-        {
-          to: "/beta-group",
-          label: "内测群",
-          active: pathname.startsWith("/beta-group"),
-        },
       ]}
     />
   );

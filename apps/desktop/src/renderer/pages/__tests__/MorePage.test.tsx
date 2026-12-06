@@ -26,7 +26,7 @@ describe("MorePage 导航分组", () => {
       (h) => h.textContent,
     );
     expect(groups).toEqual(["账户", "模型", "偏好"]);
-    expect(container.querySelectorAll("nav a")).toHaveLength(11);
+    expect(container.querySelectorAll("nav a")).toHaveLength(10);
     expect(screen.queryByRole("link", { name: "能力" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "模型" }).getAttribute("href"),
@@ -44,10 +44,10 @@ describe("MorePage 导航分组", () => {
     const counts = Array.from(
       container.querySelectorAll("nav > div > div"),
     ).map((group) => group.querySelectorAll("a").length);
-    expect(counts).toEqual([4, 3, 4]);
+    expect(counts).toEqual([4, 3, 3]);
   });
 
-  it("points 账户 at 订阅 and 偏好 at 通用 / 消息隐私 / 快捷键 / 关于", () => {
+  it("points 账户 at 订阅 and 偏好 at 通用 / 快捷键 / 关于", () => {
     renderNav();
     expect(
       screen.getByRole("link", { name: "订阅" }).getAttribute("href"),
@@ -55,9 +55,7 @@ describe("MorePage 导航分组", () => {
     expect(
       screen.getByRole("link", { name: "通用" }).getAttribute("href"),
     ).toBe("/more/general");
-    expect(
-      screen.getByRole("link", { name: "消息隐私" }).getAttribute("href"),
-    ).toBe("/more/messages");
+    expect(screen.queryByRole("link", { name: "消息隐私" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "快捷键" }).getAttribute("href"),
     ).toBe("/more/shortcuts");

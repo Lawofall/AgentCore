@@ -107,7 +107,7 @@ def _first_meaningful_line(user_message: str) -> tuple[str, bool]:
 
 # Turn-log message previews: enough of the user prompt / assistant reply to triage
 # 「问了什么 / 答得如何」straight from a log line (no DB round-trip), while staying a
-# bounded snippet — never the full 正文 (logging.mdc 铁律). ~200 chars ≈ a first paragraph.
+# bounded snippet — never the full 正文 (logging.md 铁律). ~200 chars ≈ a first paragraph.
 LOG_PREVIEW_CHARS = 200
 
 

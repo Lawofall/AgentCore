@@ -388,7 +388,7 @@ export const collaborationChapter: ManualChapterContent = {
             "入口：",
             {
               text: "工具箱",
-              link: { kind: "go", to: APP_PATHS.toolbox.guidelines },
+              link: { kind: "go", to: APP_PATHS.toolbox.mine.skills },
             },
             " · 提示词（仅桌面；跨桌那一份）。本桌规矩在工作区 AgentCore/rules。过往事情查旧对话。与数据留存、导出等关系见 ",
             {
@@ -495,7 +495,7 @@ export const collaborationChapter: ManualChapterContent = {
             "入口仅桌面：",
             {
               text: "工具箱",
-              link: { kind: "go", to: APP_PATHS.toolbox.guidelines },
+              link: { kind: "go", to: APP_PATHS.toolbox.mine.skills },
             },
             " · 提示词（跨桌，仅桌面）。本桌规矩写在 AgentCore/rules。这些提示词都靠那一句介绍被翻开。",
           ],

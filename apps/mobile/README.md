@@ -36,7 +36,7 @@ pnpm -C apps/mobile cap:sync
 pnpm -C apps/mobile android:open
 ```
 
-离线看 AI 态走桌面 `#/preview`（`frontend-preview.mdc`）。
+离线看 AI 态走桌面 `#/preview`（`frontend-preview.md`）。
 
 ## 常用命令
 

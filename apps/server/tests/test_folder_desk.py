@@ -43,25 +43,6 @@ class FakeUsers:
         return {uid: self._by_id[uid] for uid in user_ids if uid in self._by_id}
 
 
-class FakeBlocks:
-    def __init__(self) -> None:
-        self._pairs: set[tuple[str, str]] = set()
-
-    async def block(self, a, b):
-        self._pairs.add((a, b))
-
-    async def is_blocked_between(self, a, b):
-        return (a, b) in self._pairs or (b, a) in self._pairs
-
-
-class FakeDirectory:
-    def __init__(self) -> None:
-        self._rows: dict = {}
-
-    async def get(self, user_id):
-        return self._rows.get(user_id)
-
-
 class FakeEvents:
     def __init__(self) -> None:
         self.published: list[tuple[list, dict]] = []
@@ -227,21 +208,17 @@ def _svc(monkeypatch, **kwargs):
     folders = kwargs.pop("folders", FakeFolders())
     members = kwargs.pop("members", FakeMembers())
     members._folders = folders
-    blocks = kwargs.pop("blocks", FakeBlocks())
-    directory = kwargs.pop("directory", FakeDirectory())
     events = kwargs.pop("events", FakeEvents())
     _patch_access(monkeypatch, folders, members)
     svc = FolderDeskService(
         folders=folders,
         members=members,
         users=users,
-        blocks=blocks,
-        directory=directory,
         events=events,
         invite_limiter=FixedWindowRateLimiter(max_requests=100, window_seconds=3600),
         **kwargs,
     )
-    return svc, users, folders, members, blocks, directory, events
+    return svc, users, folders, members, events
 
 
 @pytest.mark.asyncio
@@ -297,45 +274,6 @@ async def test_local_folder_refuses_invite(monkeypatch):
             target_user_id=peer.user_id,
             role="editor",
         )
-
-
-@pytest.mark.asyncio
-async def test_block_blocks_new_invite_not_existing_member(monkeypatch):
-    svc, users, folders, members, blocks, *_ = _svc(monkeypatch)
-    owner = users.add("owner")
-    peer = users.add("peer")
-    other = users.add("other")
-    folder = folders.add(user_id=owner.user_id)
-
-    await svc.invite(
-        folder_id=folder.id,
-        actor_id=owner.user_id,
-        target_user_id=peer.user_id,
-        role="editor",
-    )
-    await svc.accept_invite(folder_id=folder.id, user_id=peer.user_id)
-
-    await svc.invite(
-        folder_id=folder.id,
-        actor_id=owner.user_id,
-        target_user_id=other.user_id,
-        role="viewer",
-    )
-    await blocks.block(owner.user_id, other.user_id)
-    n = await svc.on_users_blocked(owner.user_id, other.user_id)
-    assert n == 1
-    assert await members.get_member(folder.id, other.user_id) is None
-
-    await blocks.block(owner.user_id, peer.user_id)
-    with pytest.raises(ValidationError, match="无法邀请"):
-        await svc.invite(
-            folder_id=folder.id,
-            actor_id=owner.user_id,
-            target_user_id=peer.user_id,
-            role="viewer",
-        )
-    still = await svc.get_desk(folder_id=folder.id, user_id=peer.user_id)
-    assert still.my_role == "editor"
 
 
 @pytest.mark.asyncio

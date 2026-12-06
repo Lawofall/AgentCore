@@ -17,7 +17,6 @@ from agentcore.api.routes import (
     autonomy,
     capabilities,
     conversations,
-    demo_tape,
     devices,
     documents,
     envelope_switches,
@@ -30,7 +29,6 @@ from agentcore.api.routes import (
     llm_model_profiles,
     llm_providers,
     mcp_servers,
-    messages,
     model_catalog,
     notices,
     preview,
@@ -336,14 +334,6 @@ async def lifespan(app: FastAPI):
     if settings.workspace_retention_enabled:
         retention_task = asyncio.create_task(retention_loop())
 
-    # Dev-only demo-tape recorder (录制层): tap every live turn's SSE stream into
-    # demos/recordings/ so a satisfying run can be exported as a tape verbatim.
-    # No-op unless DEMO_TAPE_RECORD_ENABLED; never enabled in production.
-    if settings.demo_tape_record_enabled:
-        from agentcore.demo_tape.recorder import install_recorder
-
-        install_recorder()
-
     # Dev-experience: log SearXNG ✓/✗ at boot so a not-started search dependency is
     # visible immediately instead of only surfacing mid-run as a breaker message. The
     # probe also runs a one-shot real-search canary when reachable, so a healthz-200-but-
@@ -533,10 +523,6 @@ async def lifespan(app: FastAPI):
             from agentcore.llm.http_pool import aclose_llm_http_pool
 
             await aclose_llm_http_pool()
-            if settings.demo_tape_record_enabled:
-                from agentcore.demo_tape.recorder import uninstall_recorder
-
-                uninstall_recorder()
             # After turn salvage: live desktops learn the process is gone.
             from agentcore.fulfill.hub import default_fulfiller_hub
 
@@ -632,7 +618,6 @@ app.include_router(tool_switches.router, prefix="/v1")
 app.include_router(envelope_switches.router, prefix="/v1")
 app.include_router(capabilities.router, prefix="/v1")
 app.include_router(conversations.router, prefix="/v1")
-app.include_router(demo_tape.router, prefix="/v1")
 app.include_router(devices.router, prefix="/v1")
 app.include_router(documents.router, prefix="/v1")
 app.include_router(favicon.router, prefix="/v1")
@@ -646,7 +631,6 @@ app.include_router(preview.router, prefix="/v1")
 app.include_router(inference.router, prefix="/v1")
 app.include_router(llm_providers.router, prefix="/v1")
 app.include_router(llm_model_profiles.router, prefix="/v1")
-app.include_router(messages.router, prefix="/v1")
 app.include_router(model_catalog.router, prefix="/v1")
 app.include_router(realtime.router, prefix="/v1")
 app.include_router(search.router, prefix="/v1")

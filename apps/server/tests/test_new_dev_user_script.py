@@ -56,7 +56,7 @@ async def test_allocate_gives_up_after_the_attempt_budget():
     assert users.get_by_username.await_count == script.ALLOCATE_ATTEMPTS
 
 
-async def test_mint_creates_a_default_quota_user_then_auto_joins():
+async def test_mint_creates_a_default_quota_user():
     created: dict = {}
 
     async def _create(**kwargs):
@@ -70,7 +70,6 @@ async def test_mint_creates_a_default_quota_user_then_auto_joins():
 
     users = SimpleNamespace(get_by_username=AsyncMock(return_value=None), create=_create)
     creds = SimpleNamespace(create=AsyncMock())
-    messaging = SimpleNamespace(join_auto_join_chats=AsyncMock())
     session = SimpleNamespace(commit=AsyncMock())
 
     with patch.object(script, "generate_username_handle", return_value="user_aabbccdd"):
@@ -78,7 +77,6 @@ async def test_mint_creates_a_default_quota_user_then_auto_joins():
             session=session,
             users=users,
             creds=creds,
-            messaging=messaging,
             password="local-pass-1",
         )
 
@@ -92,10 +90,9 @@ async def test_mint_creates_a_default_quota_user_then_auto_joins():
     password_hash = creds.create.await_args.kwargs["password_hash"]
     assert password_hash != "local-pass-1"
     session.commit.assert_awaited_once()
-    messaging.join_auto_join_chats.assert_awaited_once_with(user_id="uid-1")
 
 
-async def test_mint_keeps_the_account_when_auto_join_fails():
+async def test_mint_keeps_the_optional_display_name():
     async def _create(**kwargs):
         return SimpleNamespace(
             user_id="uid-2",
@@ -106,16 +103,12 @@ async def test_mint_keeps_the_account_when_auto_join_fails():
 
     users = SimpleNamespace(get_by_username=AsyncMock(return_value=None), create=_create)
     session = SimpleNamespace(commit=AsyncMock())
-    messaging = SimpleNamespace(
-        join_auto_join_chats=AsyncMock(side_effect=RuntimeError("hub down"))
-    )
 
     with patch.object(script, "generate_username_handle", return_value="user_ccddeeff"):
         user = await script.mint_fresh_user(
             session=session,
             users=users,
             creds=SimpleNamespace(create=AsyncMock()),
-            messaging=messaging,
             password="local-pass-1",
             display_name="演练",
         )

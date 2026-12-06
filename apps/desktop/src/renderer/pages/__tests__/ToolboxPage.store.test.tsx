@@ -61,6 +61,6 @@ describe("工具箱壳", () => {
   it("旧书签仍是已知路由", () => {
     expect(isKnownAppRoute(APP_PATHS.toolbox.official)).toBe(true);
     expect(isKnownAppRoute(APP_PATHS.toolbox.guides)).toBe(true);
-    expect(isKnownAppRoute(APP_PATHS.toolbox.mine.creation)).toBe(true);
+    expect(isKnownAppRoute("/toolbox/model")).toBe(true);
   });
 });

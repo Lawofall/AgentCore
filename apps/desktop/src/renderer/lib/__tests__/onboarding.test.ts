@@ -32,8 +32,8 @@ describe("shouldCenterDraftComposer", () => {
     ).toBe(false);
   });
 
-  it("centers a persisted conversation known to be empty (demo-tape 绑定空会话)", () => {
-    // 演示磁带 prepare 建的是已落库(isDraft=false)、0 消息的空会话；回放开始时应显示
+  it("centers a persisted conversation known to be empty", () => {
+    // 已落库(isDraft=false)、0 消息的空会话（如云端新建后尚未开口）应显示
     // 真实产品的居中欢迎卡片，而非直接底栏。messageCount===0 是「确定为空」的可靠信号。
     expect(
       shouldCenterDraftComposer({

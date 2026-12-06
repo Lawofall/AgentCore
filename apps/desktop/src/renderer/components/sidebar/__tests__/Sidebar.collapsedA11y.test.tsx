@@ -17,8 +17,8 @@ vi.mock("@/lib/newConversation", () => ({
   startNewConversation: vi.fn(),
 }));
 
-vi.mock("@/stores/messaging", () => ({
-  useUnreadTotal: () => 0,
+vi.mock("@/stores/productNotices", () => ({
+  useProductNoticesUndismissedCount: () => 0,
 }));
 
 vi.mock("../RecentConversations", () => ({
@@ -76,7 +76,7 @@ describe("Sidebar · 折叠导航可达性", () => {
 
     expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "文件" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "消息" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "通知" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "工具箱" })).toBeTruthy();
   });
 

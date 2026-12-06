@@ -12,7 +12,7 @@ interface SwitchProps {
  * Minimal controlled pill switch — the project's reusable on/off primitive (no
  * shadcn/Radix dep). Tokenised track + knob with symmetric travel via inner
  * padding; exposes `role="switch"` + `aria-checked` for a11y. Sized for caption
- * rows (`h-5 w-9`), consistent with `desktop-layout.mdc` / `color-tokens.mdc`.
+ * rows (`h-5 w-9`), consistent with `desktop-layout.md` / `color-tokens.md`.
  */
 export function Switch({
   checked,

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Publish a product notice on production (Banner + IM 官方号).
+ * Publish a product notice on production (``product_notices`` = single source).
  *
  *   pnpm publish:notice -- --title "…" --body "…" [--severity high] [--surface both|modal]
  *   [--dismiss once] [--end-hours N|none] [--body-file path] [--title-file path]
@@ -10,7 +10,8 @@
  * Uses DEPLOY_SSH_* from deploy/.env.deploy.local. Runs create+publish inside
  * the live api container (no admin password needed). Template copy →
  * docs/05-平台与运维/产品公告文案模板.md
- * Surfaces ``inbox`` / ``both`` / ``modal`` also write IM 官方号 on first publish.
+ * Publishing only flips ``status``: banner / modal / inbox all read that one row,
+ * so there is no second copy to mirror anywhere.
  *
  * ``--end-hours``: omit or ``none`` / ``0`` = no expiry (policy/modal). Positive N =
  * hours from now (hotfixes historically used 2).
@@ -99,16 +100,7 @@ from sqlalchemy import select
 
 from agentcore.db.base import async_session_factory
 from agentcore.db.models import User
-from agentcore.db.repositories import (
-    ChatRepository,
-    FolderMemberRepository,
-    ProductNoticeRepository,
-    UserBlockRepository,
-    UserDirectoryRepository,
-    UserRepository,
-)
-from agentcore.messaging import MessagingService
-from agentcore.messaging.hub import HubChatEventPublisher, default_chat_hub
+from agentcore.db.repositories import ProductNoticeRepository
 
 SPEC = json.loads(${JSON.stringify(payload)})
 
@@ -128,7 +120,7 @@ async def main() -> None:
             if end_hours is not None
             else None
         )
-        row = await repo.create(
+        created = await repo.create(
             title=SPEC["title"],
             body=SPEC["body"],
             severity=SPEC["severity"],
@@ -142,31 +134,9 @@ async def main() -> None:
             cta_label=SPEC.get("cta_label"),
             cta_url=SPEC.get("cta_url"),
         )
-        first = row.status != "published"
-        published = await repo.publish(row.id)
+        published = await repo.publish(created.id)
         if published is None:
             raise SystemExit("publish failed")
-        if first and published.surface in ("inbox", "both", "modal"):
-            messaging = MessagingService(
-                users=UserRepository(session),
-                chats=ChatRepository(session),
-                blocks=UserBlockRepository(session),
-                directory=UserDirectoryRepository(session),
-                events=HubChatEventPublisher(default_chat_hub()),
-                folder_members=FolderMemberRepository(session),
-            )
-            await messaging.publish_product_notice(
-                notice_id=published.id,
-                title=published.title,
-                body=published.body,
-                severity=published.severity,
-                surface=published.surface,
-                card_template=published.card_template or "service",
-                summary=published.summary,
-                cover_url=published.cover_url,
-                cta_label=published.cta_label,
-                cta_url=published.cta_url,
-            )
         print(json.dumps({"id": published.id, "status": published.status, "title": published.title}))
 
 asyncio.run(main())

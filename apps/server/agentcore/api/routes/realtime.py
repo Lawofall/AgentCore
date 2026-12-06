@@ -1,31 +1,36 @@
-"""每用户实时 firehose (消息IM.md §四): one long-lived SSE stream per user.
+"""每用户实时 firehose: one long-lived SSE stream per signed-in user.
 
-The 消息 page's "对方" is another person's client, so the server must fan A's
-message out to B — this channel is that delivery path (server→client only;
-sending stays POST). Carries ``chat_message``, ``chat_message_updated`` (recall/edit in-place),
-``chat_changed`` (thin membership nudge: created / member_added / activated — client re-pulls),
-``presence`` (online transitions
-to co-chat users), ``friend_request`` (created/accepted/rejected/cancelled),
-``memory_updated``, ``ai_attention`` (a conversation's AI stopped and is waiting on
-this user — signal only, no card content; 云对话多端同权 B2 §2.2), and folder-invite
-nudges. Typing remains ⏳ (消息IM.md §七).
+Server→client only — anything a user asks for still travels over REST. This
+stream is where "something happened to your account" signals arrive while the
+client is elsewhere in the app:
 
-Clients may declare ``device_id`` + ``platform`` at open. Both are optional (older
-clients keep working), but declaring them is what lets the server answer「is this
-user's **phone** reachable」 before it falls back to a native push. ``platform`` is
-a query param as well as a header because an ``EventSource``-based client cannot
-set headers.
+- ``ai_attention`` — a conversation's AI stopped and is waiting on this user.
+  Signal only (``state`` + ids + a short kind), no card content; the card body
+  still comes from the conversation stream / REST.
+- ``ai_turn_activity`` — a cloud turn started / settled (thin ``{ running }``).
+- ``folder_invite`` / ``folder_changed`` — collaboration-desk nudges; the client
+  re-pulls the desk.
+- ``memory_updated`` — user-rule quota stalled or billing skipped (``kind=quota``).
+
+**Boundary**: only signals ride here. AI content deltas (``content_delta`` and
+friends) are forbidden — this is one account-level connection and every online
+surface receives a copy, so payloads stay small and every consumer re-reads the
+authoritative document itself.
+
+Clients may declare ``device_id`` + ``platform`` at open. Both are optional, but
+declaring them is what lets the server answer「is this user's **phone** reachable」
+before it falls back to a native push. ``platform`` is a query param as well as a
+header because an ``EventSource``-based client cannot set headers.
 
 Auth is the access-token cookie, like every route. SSE cannot refresh a token
-mid-stream, so on a 401 the client reconnects after a refresh (认证与会话 §六) —
-opening the firehose just needs a valid cookie. Anything missed while
-disconnected is re-synced on reconnect via the chat's ``last_read_message_id``
-(离线补偿), so the stream is best-effort, not durable.
+mid-stream, so on a 401 the client reconnects after a refresh (认证与会话 §六).
+Nothing here is durable: a dropped frame is recovered by the consumer re-reading
+state, so the stream is best-effort.
 """
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -35,8 +40,7 @@ from starlette.responses import StreamingResponse
 from agentcore.api.dependencies import AuthUser, get_db
 from agentcore.api.sse import release_request_db_before_sse
 from agentcore.core.logging import get_logger
-from agentcore.messaging.hub import ChatHub, Subscription, default_chat_hub
-from agentcore.messaging.presence import broadcast_presence
+from agentcore.realtime.hub import EventHub, Subscription, default_event_hub
 
 logger = get_logger(__name__)
 
@@ -46,8 +50,6 @@ router = APIRouter(prefix="/realtime", tags=["realtime"])
 # any proxy in front of it) warm and to surface a dead peer as a write failure.
 _HEARTBEAT_SECONDS = 25.0
 
-type PresenceNotifier = Callable[[str, bool], Coroutine[None, None, None]]
-
 
 def _format_event(event: dict) -> str:
     """Serialize a hub event dict as one ``text/event-stream`` frame."""
@@ -56,38 +58,17 @@ def _format_event(event: dict) -> str:
     return f"event: {event_type}\ndata: {data}\n\n"
 
 
-def _schedule_presence(user_id: str, *, online: bool) -> None:
-    """Fire-and-forget presence fan-out (must not delay / break the SSE loop)."""
-
-    async def _run() -> None:
-        try:
-            await broadcast_presence(user_id, online=online)
-        except Exception:  # noqa: BLE001
-            logger.warning("presence.broadcast_failed", user=user_id, online=online, exc_info=True)
-
-    asyncio.create_task(_run())
-
-
-async def _firehose(
-    sub: Subscription,
-    hub: ChatHub,
-    *,
-    notify_presence: PresenceNotifier | None = None,
-) -> AsyncIterator[str]:
+async def _firehose(sub: Subscription, hub: EventHub) -> AsyncIterator[str]:
     """Yield SSE frames for ``sub`` until the client disconnects.
 
     A persistent ``get`` task is reused across heartbeat windows (never cancelled
     on a mere timeout) so a heartbeat can never race an event off the queue; it is
     only cancelled on teardown, when the connection is closing anyway.
-
-    On the last connection drop for this user, ``notify_presence(user_id, False)``
-    runs (when provided) so co-chat peers learn the offline transition.
     """
     # Open with a ``ready`` frame so the client confirms the stream is live before
-    # any message arrives (and headers flush through a buffering proxy).
+    # any event arrives (and headers flush through a buffering proxy).
     # ``ready`` must be inside the ``try`` so client disconnect / ``aclose`` still
-    # runs unsubscribe + offline presence (GeneratorExit at a pre-try yield skips
-    # ``finally``).
+    # runs unsubscribe (GeneratorExit at a pre-try yield skips ``finally``).
     get_task: asyncio.Task[dict | None] | None = None
     try:
         yield _format_event({"type": "ready"})
@@ -107,9 +88,6 @@ async def _firehose(
         if get_task is not None:
             get_task.cancel()
         hub.unsubscribe(sub)
-        # Offline only when this was the last live subscription (multi-device safe).
-        if notify_presence is not None and not hub.is_online(sub.user_id):
-            await notify_presence(sub.user_id, False)
 
 
 @router.get("")
@@ -122,39 +100,27 @@ async def realtime_firehose(
 ) -> StreamingResponse:
     """Open this user's realtime firehose (server→client SSE).
 
-    Subscribes the connection to the in-process hub; a new message in any chat the
-    user belongs to arrives as a ``chat_message`` event. The first subscription
-    (and last disconnect) also fans a ``presence`` event to co-chat users.
-    Heartbeat comments keep the stream warm; the subscription is released when
-    the client disconnects.
-
     Optional ``device_id`` makes reconnects replace their own previous stream
     rather than pile up; optional ``platform`` (query param, falling back to
     ``X-Client-Platform``) tells the AI attention signal which surfaces are
-    reachable. Neither is required — an undeclared client streams exactly as before.
+    reachable. Neither is required.
 
     Auth resolves the user via a request-scoped DB session; that session is
-    returned before the long-lived stream opens so each open desktop client does
-    not pin a primary-pool connection until the app closes.
+    returned before the long-lived stream opens so each open client does not pin
+    a primary-pool connection until the app closes.
     """
     # AuthUser already used the session; release before the indefinite SSE.
     await release_request_db_before_sse(session)
 
-    hub = default_chat_hub()
-    became_online = not hub.is_online(user.user_id)
+    hub = default_event_hub()
     sub = hub.subscribe(
         user.user_id,
         device_id=device_id,
         platform=platform or x_client_platform,
     )
-    if became_online:
-        _schedule_presence(user.user_id, online=True)
-
-    async def _notify(user_id: str, online: bool) -> None:
-        _schedule_presence(user_id, online=online)
 
     return StreamingResponse(
-        _firehose(sub, hub, notify_presence=_notify),
+        _firehose(sub, hub),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

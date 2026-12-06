@@ -1,5 +1,6 @@
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/Button";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
 import { logout } from "@/services/auth";
@@ -16,7 +17,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 // Plain `Link`, not `NavLink`: NavLink derives `aria-current` from its own path match,
 // which would drop the highlight on sub-routes that have no nav entry of their own
 // (/replay/:id belongs to 对话, /users/:id to 用户). `isNavActive` owns that decision.
@@ -25,7 +26,7 @@ import { toast } from "sonner";
 
 /**
  * Five operator doors: 总览 / 供给 / 对话 / 用户 / 运营.
- * Inner rooms (额度|成本|兑换码, 名册|审计|内测群) are page tabs, not sidebar rows.
+ * Inner rooms (额度|成本|兑换码, 名册|审计) are page tabs, not sidebar rows.
  */
 export type AdminTab =
   | "overview"
@@ -75,7 +76,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         label: "用户",
         icon: Users,
         path: "/users",
-        match: ["/users", "/audit", "/beta-group"],
+        match: ["/users", "/audit"],
       },
       {
         id: "ops",
@@ -331,15 +332,25 @@ export function AdminShell() {
               : "overflow-y-auto",
           )}
         >
-          <ErrorBoundary resetKey={location.pathname}>
-            {location.pathname.startsWith("/replay/") ? (
-              <div className="flex h-full min-h-0 flex-col">
-                <Outlet />
+          {/* Pages are route-split: only the spinner swaps while a chunk loads, the
+              sidebar stays put. Chunk-load failures bubble to the ErrorBoundary. */}
+          <Suspense
+            fallback={
+              <div className="flex h-full min-h-0 items-center justify-center py-16 text-muted-foreground">
+                <Spinner className="size-5" />
               </div>
-            ) : (
-              <Outlet />
-            )}
-          </ErrorBoundary>
+            }
+          >
+            <ErrorBoundary resetKey={location.pathname}>
+              {location.pathname.startsWith("/replay/") ? (
+                <div className="flex h-full min-h-0 flex-col">
+                  <Outlet />
+                </div>
+              ) : (
+                <Outlet />
+              )}
+            </ErrorBoundary>
+          </Suspense>
         </main>
       </div>
     </div>

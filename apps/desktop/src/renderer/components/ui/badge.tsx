@@ -22,7 +22,7 @@ export type BadgeProps =
   | ({ as?: "span" } & HTMLAttributes<HTMLSpanElement> & BadgeShared)
   | ({ as: "button" } & ButtonHTMLAttributes<HTMLButtonElement> & BadgeShared);
 
-/** Status / count / role chip — semantic tones only (color-tokens.mdc). */
+/** Status / count / role chip — semantic tones only (color-tokens.md). */
 export const Badge = forwardRef<
   HTMLSpanElement | HTMLButtonElement,
   BadgeProps

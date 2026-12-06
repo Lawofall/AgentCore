@@ -165,39 +165,6 @@ async def test_file_audit_lookup(client, session_factory):
 
 
 @pytest.mark.asyncio
-async def test_admin_audit_summary(client, make_admin, session_factory):
-    admin_name, admin_pw = await make_admin()
-    from tests.integration.conftest import login_admin
-
-    await login_admin(client, admin_name, admin_pw)
-
-    turn_id = str(uuid4())
-    user_id = str(uuid4())
-    async with session_factory() as session:
-        from agentcore.db.repositories import ConversationRepository
-
-        conv = await ConversationRepository(session).create(
-            user_id=user_id,
-            title="admin summary",
-        )
-        conversation_id = conv.id
-
-    await _seed_audit_rows(
-        session_factory,
-        user_id=user_id,
-        conversation_id=conversation_id,
-        turn_id=turn_id,
-    )
-
-    r = await client.get("/v1/admin/audit/summary")
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["events"] >= 1
-    assert body["delegate_plans"] >= 1
-    assert "audit_drops" in body
-
-
-@pytest.mark.asyncio
 async def test_delete_conversation_cascades_audit_rows(session_factory):
     user_id = str(uuid4())
     turn_id = str(uuid4())

@@ -76,9 +76,6 @@ class HandlerMixin:
             # Swap the process-wide ConversationStore so EventSink checkpoints +
             # TurnJournalWriter appends land in the local outbox (not CloudStore).
             bind_conversation_store(self._outbox_store)
-        # Same DEMO_TAPE_RECORD_ENABLED gate as cloud lifespan; land under
-        # ``<dataDir>/recordings`` (sibling of paused/outbox) — never repo demos/.
-        self._install_recorder_if_enabled(data_dir)
         # Own a CLIENT_TOOL 履约方 before any turn: the local engine's channels
         # deliver through this process's fulfill hub, not the turn EventSink.
         self._bind_fulfiller()
@@ -330,29 +327,6 @@ class HandlerMixin:
         self._refresh_user_id(params)
         await self._reply(request_id, {"ok": True})
         self._schedule_llm_http_warm()
-
-    @staticmethod
-    def _install_recorder_if_enabled(data_dir: str) -> None:
-        """Arm the process-wide EventSink emit tap when recording is enabled.
-
-        Switch reaches the sidecar via the same env / ``apps/server/.env`` channel
-        as the cloud (``DEMO_TAPE_RECORD_ENABLED`` → ``settings.demo_tape_record_enabled``);
-        no initialize-contract change. Requires ``dataDir`` so recordings land next
-        to paused/outbox under ``<userData>/sidecar/recordings/``.
-        """
-        from agentcore.config import settings
-
-        if not settings.demo_tape_record_enabled:
-            return
-        if not data_dir:
-            logger.warning(
-                "demo_tape.sidecar_record_skipped",
-                reason="no_data_dir",
-            )
-            return
-        from agentcore.demo_tape.recorder import install_recorder
-
-        install_recorder(path=Path(data_dir) / "recordings")
 
     @staticmethod
     def _build_paused_store(data_dir: str) -> LocalPausedTurnStore | None:
@@ -684,12 +658,6 @@ class HandlerMixin:
             )
             return
 
-        # Tape bindings live on the cloud process. A local/sidecar turn never sees
-        # them — historically this silently became a normal AI reply. When replay
-        # is armed, refuse so the operator gets an explicit error instead.
-        if await self._reject_if_tape_bound_local(request_id, conversation_id):
-            return
-
         from agentcore.sidecar.server_pkg.turns import parse_client_turn_ids
 
         if parse_client_turn_ids(params) is None:
@@ -758,28 +726,6 @@ class HandlerMixin:
                 request_id, protocol.INVALID_PARAMS, f"turn already running: {turn_id}"
             )
         )
-
-    async def _reject_if_tape_bound_local(self, request_id: Any, conversation_id: str) -> bool:
-        """Return True when the startTurn RPC was rejected (caller must return)."""
-        from agentcore.demo_tape.binding import LOCAL_SESSION_BOUND_MSG, resolve_binding
-
-        binding = resolve_binding(conversation_id)
-        if binding is None:
-            return False
-        logger.error(
-            "demo_tape.sidecar_local_session_bound",
-            conversation_id=conversation_id,
-            tape=str(binding.tape_path),
-            speed=binding.speed,
-        )
-        await self._send(
-            protocol.make_error(
-                request_id,
-                protocol.INVALID_PARAMS,
-                f"{LOCAL_SESSION_BOUND_MSG} tape={binding.tape_path.name}",
-            )
-        )
-        return True
 
     async def _on_respond(self, request_id: Any, params: dict[str, Any]) -> None:
         interaction_id = str(params.get("requestId") or "")

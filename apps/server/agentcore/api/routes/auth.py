@@ -28,7 +28,6 @@ from agentcore.api.dependencies import (
     get_db,
     get_email_auth_service,
     get_folder_desk_service,
-    get_messaging_service,
     get_user_llm_provider_repo,
     session_audience,
     session_mfa_verified,
@@ -77,7 +76,6 @@ from agentcore.db.repositories import (
     UserLlmProviderRepository,
 )
 from agentcore.folders.service import FolderDeskService
-from agentcore.messaging import MessagingService
 from agentcore.middleware.csrf import (
     issue_csrf_token,
     issue_csrf_token_for_cookie_session,
@@ -205,7 +203,6 @@ async def register(
     body: RegisterRequest,
     request: Request,
     service: AuthService = Depends(get_auth_service),
-    messaging: MessagingService = Depends(get_messaging_service),
 ):
     """Immediate-create hatch. Closed in production (410); public signup is
     ``/register/send-code`` then ``/register/verify`` so ``users.email`` cannot
@@ -222,13 +219,6 @@ async def register(
         email=body.email,
         registration_ip=get_client_ip(request),
     )
-    # Enroll the new account into every auto-join chat (the 内测全员群). Best-effort
-    # so a messaging hiccup never blocks account creation — a missed enrollment can
-    # be backfilled later; auto-join fires only here (not on login) so leaving sticks.
-    try:
-        await messaging.join_auto_join_chats(user_id=user.user_id)
-    except Exception:
-        logger.warning("chat.auto_join_failed", user=user.user_id, exc_info=True)
     # Activation funnel: registration (queryable in logs/dev.jsonl).
     logger.info("auth.register", user_id=user.user_id)
     return _user_response(user)
@@ -263,17 +253,12 @@ async def register_send_code(
 async def register_verify(
     body: RegisterVerifyRequest,
     email_auth: EmailAuthService = Depends(get_email_auth_service),
-    messaging: MessagingService = Depends(get_messaging_service),
 ):
     user = await email_auth.verify_registration(
         email=body.email,
         code=body.code,
         display_name=body.display_name,
     )
-    try:
-        await messaging.join_auto_join_chats(user_id=user.user_id)
-    except Exception:
-        logger.warning("chat.auto_join_failed", user=user.user_id, exc_info=True)
     return _user_response(user)
 
 
@@ -516,7 +501,6 @@ async def me(
     response: Response,
     user: AuthUser,
     creds_repo: CredentialsRepository = Depends(get_credentials_repo),
-    messaging: MessagingService = Depends(get_messaging_service),
 ):
     # A read that mints, because it is the whole handshake a cold start gets: resuming
     # on a still-live access cookie skips login *and* refresh, so /me is the only
@@ -528,12 +512,6 @@ async def me(
     # stamping ordinary reads would smear it across proxy access logs and error-report
     # breadcrumbs (认证与会话.md §七). Bearer callers get none — they are never checked.
     issue_csrf_token_for_cookie_session(request, response, user.user_id)
-    # Official broadcast membership兜底 (leave forbidden; missed registration after
-    # the official-chat migration). Best-effort — never block /me.
-    try:
-        await messaging.ensure_official_membership(user_id=user.user_id)
-    except Exception:
-        logger.warning("chat.auto_join_failed", user=user.user_id, exc_info=True)
     return await _user_response_for(user, creds_repo)
 
 

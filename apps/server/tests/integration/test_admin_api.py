@@ -20,7 +20,7 @@ from agentcore.db.repositories import (
     UserRepository,
 )
 from agentcore.llm.pricing import NANO_PER_CNY
-from agentcore.messaging.hub import default_chat_hub
+from agentcore.realtime.hub import default_event_hub
 from tests.integration.conftest import (
     client_platform_headers,
     login_admin,
@@ -978,7 +978,6 @@ async def _seed_turn(
 
 
 async def test_admin_observability_requires_auth(client):
-    assert (await client.get("/v1/admin/observability/summary")).status_code == 401
     assert (
         await client.get(f"/v1/admin/observability/conversations/{new_id()}")
     ).status_code == 401
@@ -991,7 +990,6 @@ async def test_admin_observability_requires_auth(client):
 
 async def test_non_admin_cannot_access_observability(client):
     await register_and_login(client, "regular_obs")
-    assert (await client.get("/v1/admin/observability/summary")).status_code == 403
     assert (
         await client.get(f"/v1/admin/observability/conversations/{new_id()}")
     ).status_code == 403
@@ -1026,7 +1024,7 @@ async def test_admin_observability_surfaces_collab_quality(client, make_admin, s
     # A non-delegated turn: excluded from the 首计划存活 denominator, doesn't add scope signals.
     await _seed_turn(session_factory, user_id=user)
 
-    today = (await client.get("/v1/admin/observability/summary")).json()["today"]
+    today = (await client.get("/v1/admin/overview")).json()["today"]
     assert today["delegated_turns"] == 3
     # 首计划存活率: 2 of 3 delegated turns had boundary_yields == 0.
     assert today["first_plan_survival_rate"] == 2 / 3
@@ -1035,62 +1033,7 @@ async def test_admin_observability_surfaces_collab_quality(client, make_admin, s
     assert today["escalations"] == 3
 
 
-async def test_admin_observability_summary_aggregates(client, make_admin, session_factory):
-    username, password = await make_admin()
-    await login_admin(client, username, password)
-    alice = await _seed_user(session_factory, "alice")
-    bob = await _seed_user(session_factory, "bob")
-
-    # 4 turns total across two users: 3 ok + 1 error; one ok turn delegated.
-    await _seed_turn(session_factory, user_id=alice, delegated=True, workers=2)
-    await _seed_turn(session_factory, user_id=alice)
-    await _seed_turn(
-        session_factory,
-        user_id=alice,
-        status="error",
-        finish_reason="error",
-        error="boom",
-        rounds=3,
-        duration_ms=800,
-        output_tokens=0,
-    )
-    await _seed_turn(session_factory, user_id=bob)
-
-    r = await client.get("/v1/admin/observability/summary")
-    assert r.status_code == 200, r.text
-    b = r.json()
-
-    # today health spans every account; all turns are "now" → today == week.
-    today = b["today"]
-    assert today["turns"] == 4
-    assert today["errors"] == 1
-    assert today["error_rate"] == 0.25
-    assert today["delegated_turns"] == 1
-    assert today["delegated_rate"] == 0.25
-    # rounds: (1 + 1 + 3 + 1) / 4 = 1.5; token SUM over mode=cloud (all 4 here).
-    assert today["avg_rounds"] == 1.5
-    assert today["input_tokens"] == 400
-    assert today["output_tokens"] == 150
-    assert today["p95_duration_ms"] > 0
-    assert b["week"]["turns"] == 4
-
-    # 近期错误 feed: the one errored turn, with its drill-down join keys.
-    errs = b["recent_errors"]
-    assert len(errs) == 1
-    assert errs[0]["status"] == "error"
-    assert errs[0]["finish_reason"] == "error"
-    assert errs[0]["error"] == "boom"
-    assert errs[0]["trace_id"] and len(errs[0]["trace_id"]) == 32
-
-    # 7-day trend is a fixed-length series; today carries all 4 turns / 1 error.
-    trend = b["recent_daily"]
-    assert len(trend) == 7
-    assert trend[-1]["turns"] == 4
-    assert trend[-1]["errors"] == 1
-    assert sum(p["turns"] for p in trend) == 4
-
-
-async def test_admin_observability_token_sums_skip_local_mode(
+async def test_admin_overview_token_sums_skip_local_mode(
     client, make_admin, session_factory
 ):
     """Health tokens count mode=cloud only; local rows still sit in the turn count."""
@@ -1107,27 +1050,12 @@ async def test_admin_observability_token_sums_skip_local_mode(
         output_tokens=0,
     )
 
-    r = await client.get("/v1/admin/observability/summary")
+    r = await client.get("/v1/admin/overview")
     assert r.status_code == 200, r.text
     today = r.json()["today"]
     assert today["turns"] == 2
     assert today["input_tokens"] == 100
     assert today["output_tokens"] == 50
-
-
-async def test_admin_observability_summary_empty_is_zero(client, make_admin):
-    username, password = await make_admin()
-    await login_admin(client, username, password)
-
-    r = await client.get("/v1/admin/observability/summary")
-    assert r.status_code == 200, r.text
-    b = r.json()
-    assert b["today"]["turns"] == 0
-    assert b["today"]["errors"] == 0
-    assert b["today"]["error_rate"] == 0.0
-    assert b["today"]["p95_duration_ms"] == 0
-    assert b["recent_errors"] == []
-    assert [p["turns"] for p in b["recent_daily"]] == [0] * 7
 
 
 # --- 会话复盘 (观测 P2): timeline merge by trace_id / message_id ---
@@ -2097,7 +2025,7 @@ async def test_admin_overview_aggregates_today(client, make_admin, session_facto
     await _seed_spend(session_factory, user_id=alice, total=5000)
     await _seed_spend(session_factory, user_id=bob, total=1000)
 
-    hub = default_chat_hub()
+    hub = default_event_hub()
     before_online = hub.online_user_count()
     probe = hub.subscribe("overview-online-probe", device_id="overview-probe")
     try:
@@ -2109,7 +2037,7 @@ async def test_admin_overview_aggregates_today(client, make_admin, session_facto
 
     # 今日 pulse: distinct active users + turn health + cost.
     assert b["active_users_today"] == 2
-    # Live headcount is this process's ChatHub, not today's turn-takers.
+    # Live headcount is this process's EventHub, not today's turn-takers.
     assert b["users_online"] == before_online + 1
     assert b["today"]["turns"] == 3
     assert b["today"]["errors"] == 1
@@ -2142,7 +2070,7 @@ async def test_admin_overview_empty_is_zero(client, make_admin):
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["active_users_today"] == 0
-    assert b["users_online"] == default_chat_hub().online_user_count()
+    assert b["users_online"] == default_event_hub().online_user_count()
     assert b["today"]["turns"] == 0
     assert b["cost_today"]["total"] == 0
     assert b["recent_errors"] == []

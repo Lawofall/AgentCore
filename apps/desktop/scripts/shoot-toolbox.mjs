@@ -22,7 +22,7 @@
 //
 // Known gaps vs the real Electron app (screenshots differ, product is fine):
 //   • Overlay scrollbars: headless Chromium's scrollbars take no width, so bugs where a
-//     scrollbar gutter clips content cannot show up here (frontend-preview.mdc).
+//     scrollbar gutter clips content cannot show up here (frontend-preview.md).
 //     SHOOT_FIT (default on) grows the viewport to the full page height; set
 //     SHOOT_FIT=0 for a fixed 1440x900 shot that at least keeps the page scrollable.
 //   • Browser runtime (`__WEB__`) hides the desktop TitleBar and the DEV-only 实验 tile
@@ -501,8 +501,6 @@ const FIXTURES = new Map([
   ["/v1/conversations", { data: [], page: 1, page_size: 100, total: 0 }],
   ["/v1/conversations/grouped", { folders: [], ungrouped: [] }],
   ["/v1/workspaces", { data: [], total: 0 }],
-  ["/v1/messages/chats", { data: [], total: 0 }],
-  ["/v1/messages/friends", { data: [], total: 0 }],
   ["/v1/users/me/autonomy", { policy: "less_interrupt" }],
 ]);
 

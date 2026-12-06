@@ -213,14 +213,14 @@ async def test_patch_username_claim_and_search(client, mailer):
     r = await client.patch("/v1/auth/me", json={"username": "searchable"})
     assert r.status_code == 200
     assert r.json()["username"] == "searchable"
-    r = await client.get("/v1/messages/users/search", params={"q": "searchable"})
+    r = await client.get("/v1/users/search", params={"q": "searchable"})
     assert r.status_code == 200
     assert r.json()["total"] == 0
     await register_and_login(client, "finder")
-    r = await client.get("/v1/messages/users/search", params={"q": "searchable"})
+    r = await client.get("/v1/users/search", params={"q": "searchable"})
     assert r.status_code == 200
     assert r.json()["total"] == 1
     assert r.json()["data"][0]["username"] == "searchable"
-    r = await client.get("/v1/messages/users/search", params={"q": user_id})
+    r = await client.get("/v1/users/search", params={"q": user_id})
     assert r.json()["total"] == 1
     assert r.json()["data"][0]["id"] == user_id

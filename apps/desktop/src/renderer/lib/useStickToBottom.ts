@@ -36,9 +36,8 @@ export interface StickToBottomOptions {
  * Auto-follow sets `scrollTop` directly: `scrollTo({ behavior: "auto" })` still
  * honors CSS `scroll-behavior`, which can animate and lose the stream.
  *
- * Shared by the IM 消息 thread (ChatThread) and the SidePanel run-detail dock.
- * AI 对话 uses {@link useChatScroll}, which applies the same stick helpers plus
- * bidirectional windowing.
+ * Used by the SidePanel run-detail dock. AI 对话 uses {@link useChatScroll},
+ * which applies the same stick helpers plus bidirectional windowing.
  */
 export function useStickToBottom(
   resetKey: string | null,

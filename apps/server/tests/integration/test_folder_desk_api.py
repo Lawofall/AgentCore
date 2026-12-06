@@ -133,27 +133,6 @@ async def test_local_folder_invite_rejected(client, new_client):
         assert r.status_code == 422, r.text
 
 
-async def test_block_clears_pending_and_blocks_new_invite(client, new_client):
-    await register_and_login(client, "desk_block_owner")
-    folder = await _cloud_folder(client, "挡邀")
-    async with new_client() as peer_client:
-        peer_id = await register_and_login(peer_client, "desk_block_peer")
-        r = await client.post(
-            f"/v1/folders/{folder['id']}/invites",
-            json={"user_id": peer_id, "role": "editor"},
-        )
-        assert r.status_code == 201, r.text
-        r = await client.post("/v1/messages/blocks", json={"user_id": peer_id})
-        assert r.status_code == 200, r.text
-        pending = (await peer_client.get("/v1/folders/invites/pending")).json()
-        assert pending == []
-        r = await client.post(
-            f"/v1/folders/{folder['id']}/invites",
-            json={"user_id": peer_id, "role": "editor"},
-        )
-        assert r.status_code == 422, r.text
-
-
 async def test_editor_sees_owner_thread_and_writes_owner_disk(
     client, new_client, _fs_data_dir
 ):

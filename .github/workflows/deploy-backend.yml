@@ -1,6 +1,6 @@
 name: Deploy Backend
 
-# 后端部署紧急备用流（发布与门禁.md §1.2 / 部署拓扑与环境.md §三 CI/CD；cursor-deploy.mdc）。
+# 后端部署紧急备用流（发布与门禁.md §1.2 / 部署拓扑与环境.md §三 CI/CD；deploy.md）。
 # 仅 workflow_dispatch——prod-* tag / push 均不触发本流（2026-06 起弃用自动触发，勿再启用）。
 #
 # 日常主路径：pnpm deploy:backend <sha> → remote-build-deploy.mjs

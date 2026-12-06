@@ -297,9 +297,9 @@ def _prefix_samples(reported: list[dict[str, Any]]) -> dict[str, list[dict[str, 
         section = str(row.get("breach_section") or "").strip()
         if section:
             sample["breach_section"] = section
-        tokens = row.get("input_tokens")
-        if tokens not in (None, ""):
-            sample["input_tokens"] = str(int(tokens))
+        tokens = int(row.get("input_tokens") or 0)
+        if tokens:
+            sample["input_tokens"] = str(tokens)
         out.setdefault(breach, []).append(sample)
     return out
 

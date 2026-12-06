@@ -14,22 +14,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startRealtime, stopRealtime } from "../realtime";
 
-vi.mock("@/stores/messaging", () => ({
-  useMessagingStore: {
-    getState: () => ({
-      activeChatId: null,
-      fetchChats: vi.fn(async () => {}),
-      fetchFriends: vi.fn(async () => {}),
-      fetchFriendRequests: vi.fn(async () => {}),
-      loadMessages: vi.fn(async () => {}),
-      applyIncoming: vi.fn(),
-      applyMessageUpdated: vi.fn(),
-      applyPresence: vi.fn(),
-      applyFriendRequestEvent: vi.fn(),
-    }),
-  },
-}));
-
 vi.mock("@/hooks/useFolderSharing", () => ({
   invalidateAllFolderSharing: vi.fn(),
 }));

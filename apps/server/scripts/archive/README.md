@@ -20,4 +20,4 @@ uv run python scripts/archive/<script>.py
 | `probe_ask_user.py` | 产出类请求的 ask_user 触发率（进程内真 LLM，不经 HTTP） |
 | `probe_product_rules_e2e.py` | Cursor 规则 ↔ 用户规则 L1 夹具 E2E（harness + 审批探针） |
 
-凭据默认走 dogfood（`local-llm-dogfood.mdc`），不要填生产池 Key。
+凭据默认走 dogfood（`local-llm-dogfood.md`），不要填生产池 Key。

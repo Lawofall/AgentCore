@@ -9,10 +9,12 @@ The served URL (with a content-hash cache-buster) is derived in
 ``UserResponse.avatar_url``.
 """
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from agentcore.api.dependencies import AuthUser, get_asset_storage, get_user_repo
-from agentcore.api.schemas import UserResponse
+from agentcore.api.schemas import UserResponse, UserSearchResponse
+from agentcore.api.schemas._helpers import _avatar_url
+from agentcore.api.schemas.directory import PersonBrief
 from agentcore.avatars import avatar_key, process_avatar
 from agentcore.config import settings
 from agentcore.core.errors import NotFoundError, ValidationError
@@ -81,6 +83,34 @@ async def delete_my_avatar(
     if old_key:
         await assets.delete(old_key)
     return UserResponse.from_user(updated)
+
+
+@router.get("/search", response_model=UserSearchResponse)
+async def search_users(
+    user: AuthUser,
+    q: str = Query(..., min_length=1, max_length=100),
+    limit: int = Query(20, ge=1, le=50),
+    users: UserRepository = Depends(get_user_repo),
+):
+    """Find an account to invite into a collaboration desk (精确找人).
+
+    Exact match only — case-insensitive username or exact ``user_id`` — so the
+    account list cannot be walked by prefix scanning. Self and disabled accounts
+    are dropped. Nothing social is returned: no relation, no online state, no
+    "message this person" affordance (there is no chat layer).
+    """
+    found = await users.search(q, limit=limit)
+    data = [
+        PersonBrief(
+            user_id=u.user_id,
+            username=u.username,
+            display_name=u.display_name,
+            avatar_url=_avatar_url(u.user_id, u.avatar_key),
+        )
+        for u in found
+        if u.user_id != user.user_id
+    ]
+    return UserSearchResponse(data=data, total=len(data))
 
 
 @router.get("/{user_id}/avatar")

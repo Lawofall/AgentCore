@@ -175,7 +175,7 @@ jobs:
 
   # No `needs` on this job: sharing install via a setup job would serialize
   # lint/test (~6 min) in front of shoot (~4 min + Playwright install) and
-  # lengthen wall clock. Shoot stays on the PR trigger face (see frontend-preview.mdc).
+  # lengthen wall clock. Shoot stays on the PR trigger face (see frontend-preview.md).
   frontend-shoot:
     name: Frontend (preview shoot + web smoke)
     runs-on: ubuntu-latest

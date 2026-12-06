@@ -38,7 +38,7 @@ export interface IconButtonProps
   tone?: IconButtonTone;
 }
 
-/** Square icon-only button — sm = 28px, md = 32px per desktop-layout.mdc. */
+/** Square icon-only button — sm = 28px, md = 32px per desktop-layout.md. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
   function IconButton(
     { size = "sm", tone = "default", className, type = "button", ...props },

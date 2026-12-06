@@ -6,7 +6,7 @@ firehose body, the required→resolved pair for hot cards, and the push fallback
 online says nothing about the phone in the user's pocket, so an open desktop must
 never swallow the push.
 
-Real ``ChatHub`` (the actual wire), faked push transport. No DB, no HTTP.
+Real ``EventHub`` (the actual wire), faked push transport. No DB, no HTTP.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from agentcore.attention import (
     signal_attention_resolved,
 )
 from agentcore.attention import signal as signal_mod
-from agentcore.messaging.hub import ChatHub, Subscription
+from agentcore.realtime.hub import EventHub, Subscription
 from agentcore.push.sender import PushNotification
 from agentcore.runtime.interaction import InteractionKind, InteractionRegistry
 from tests.conftest import LogSpy
@@ -47,10 +47,10 @@ ATTENTION_KEYS = {
 
 
 @pytest.fixture
-def hub(monkeypatch: pytest.MonkeyPatch) -> ChatHub:
+def hub(monkeypatch: pytest.MonkeyPatch) -> EventHub:
     """A private hub standing in for the process-wide firehose."""
-    fresh = ChatHub()
-    monkeypatch.setattr("agentcore.messaging.hub.default_chat_hub", lambda: fresh)
+    fresh = EventHub()
+    monkeypatch.setattr("agentcore.realtime.hub.default_event_hub", lambda: fresh)
     return fresh
 
 
@@ -123,7 +123,7 @@ def test_title_is_the_kind_headline_not_the_card():
 # --- firehose body -----------------------------------------------------------
 
 
-async def test_required_publishes_signal_without_card_content(hub: ChatHub, pushes):
+async def test_required_publishes_signal_without_card_content(hub: EventHub, pushes):
     sub = hub.subscribe("u1", device_id="d1", platform="desktop")
 
     await signal_attention_required(
@@ -149,7 +149,7 @@ async def test_required_publishes_signal_without_card_content(hub: ChatHub, push
     ]
 
 
-async def test_resolved_publishes_and_never_pushes(hub: ChatHub, pushes):
+async def test_resolved_publishes_and_never_pushes(hub: EventHub, pushes):
     sub = hub.subscribe("u1", device_id="d1", platform="desktop")
 
     await signal_attention_resolved(
@@ -166,7 +166,7 @@ async def test_resolved_publishes_and_never_pushes(hub: ChatHub, pushes):
     assert pushes == []
 
 
-async def test_signal_is_a_noop_without_an_addressee(hub: ChatHub, pushes):
+async def test_signal_is_a_noop_without_an_addressee(hub: EventHub, pushes):
     sub = hub.subscribe("u1", device_id="d1")
     await signal_attention_required(
         user_id="",
@@ -182,7 +182,7 @@ async def test_signal_is_a_noop_without_an_addressee(hub: ChatHub, pushes):
 
 
 async def test_publish_failure_never_reaches_the_turn(
-    monkeypatch: pytest.MonkeyPatch, hub: ChatHub, pushes
+    monkeypatch: pytest.MonkeyPatch, hub: EventHub, pushes
 ):
     async def _boom(*_args: Any, **_kwargs: Any) -> None:
         raise RuntimeError("firehose down")
@@ -205,7 +205,7 @@ async def test_publish_failure_never_reaches_the_turn(
 # --- push fallback + per-surface dedupe --------------------------------------
 
 
-async def test_push_fires_when_nothing_is_listening(hub: ChatHub, pushes):
+async def test_push_fires_when_nothing_is_listening(hub: EventHub, pushes):
     await signal_attention_required(
         user_id="u1",
         conversation_id="conv-1",
@@ -228,7 +228,7 @@ async def test_push_fires_when_nothing_is_listening(hub: ChatHub, pushes):
     }
 
 
-async def test_open_desktop_does_not_swallow_the_push(hub: ChatHub, pushes):
+async def test_open_desktop_does_not_swallow_the_push(hub: EventHub, pushes):
     """本刀核心验收：桌面开着 ≠ 人带着的手机在线。
 
     ``mobile-web`` is in here on purpose: the browser is on a phone, but the push
@@ -255,7 +255,7 @@ async def test_open_desktop_does_not_swallow_the_push(hub: ChatHub, pushes):
 
 @pytest.mark.parametrize("platform", ["mobile", "android", "ios"])
 async def test_live_mobile_firehose_suppresses_the_push(
-    hub: ChatHub, pushes, platform: str
+    hub: EventHub, pushes, platform: str
 ):
     hub.subscribe("u1", device_id="desk-1", platform="desktop")
     hub.subscribe("u1", device_id="phone-1", platform=platform)
@@ -273,7 +273,7 @@ async def test_live_mobile_firehose_suppresses_the_push(
     assert pushes == []
 
 
-async def test_push_resumes_once_the_phone_disconnects(hub: ChatHub, pushes):
+async def test_push_resumes_once_the_phone_disconnects(hub: EventHub, pushes):
     phone = hub.subscribe("u1", device_id="phone-1", platform="android")
 
     async def _signal() -> None:
@@ -295,7 +295,7 @@ async def test_push_resumes_once_the_phone_disconnects(hub: ChatHub, pushes):
     assert len(pushes) == 1
 
 
-async def test_cold_card_signal_leaves_its_own_push_alone(hub: ChatHub, pushes):
+async def test_cold_card_signal_leaves_its_own_push_alone(hub: EventHub, pushes):
     """Durable pauses keep their existing notification — the signal must not double it."""
     await signal_attention_required(
         user_id="u1",
@@ -338,7 +338,7 @@ async def _required(**over: Any) -> None:
 )
 async def test_signalled_reports_the_push_that_actually_landed(
     monkeypatch: pytest.MonkeyPatch,
-    hub: ChatHub,
+    hub: EventHub,
     devices_reached: int,
     pushed: bool,
     outcome: str,
@@ -364,7 +364,7 @@ async def test_signalled_reports_the_push_that_actually_landed(
 
 
 async def test_a_live_phone_is_a_suppressed_push_not_a_failed_one(
-    monkeypatch: pytest.MonkeyPatch, hub: ChatHub, pushes
+    monkeypatch: pytest.MonkeyPatch, hub: EventHub, pushes
 ):
     """Deliberate silence and broken transport are both ``pushed=false`` — only the
     outcome tells the operator which one they are looking at."""
@@ -380,7 +380,7 @@ async def test_a_live_phone_is_a_suppressed_push_not_a_failed_one(
 
 
 async def test_a_card_that_notifies_for_itself_reads_as_not_requested(
-    monkeypatch: pytest.MonkeyPatch, hub: ChatHub, pushes
+    monkeypatch: pytest.MonkeyPatch, hub: EventHub, pushes
 ):
     spy = _signal_spy(monkeypatch)
 
@@ -392,7 +392,7 @@ async def test_a_card_that_notifies_for_itself_reads_as_not_requested(
     assert pushes == []
 
 
-async def test_resolved_never_claims_a_push(monkeypatch: pytest.MonkeyPatch, hub: ChatHub):
+async def test_resolved_never_claims_a_push(monkeypatch: pytest.MonkeyPatch, hub: EventHub):
     spy = _signal_spy(monkeypatch)
 
     await signal_attention_resolved(
@@ -434,7 +434,7 @@ def scope():
     reset_attention_scope(token)
 
 
-async def test_hot_approval_signals_required_then_resolved(hub: ChatHub, pushes, scope):
+async def test_hot_approval_signals_required_then_resolved(hub: EventHub, pushes, scope):
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
     registry = InteractionRegistry()
 
@@ -467,7 +467,7 @@ async def test_hot_approval_signals_required_then_resolved(hub: ChatHub, pushes,
     assert len(pushes) == 1
 
 
-async def test_hot_card_signals_resolved_on_timeout(hub: ChatHub, pushes, scope):
+async def test_hot_card_signals_resolved_on_timeout(hub: EventHub, pushes, scope):
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
     registry = InteractionRegistry()
 
@@ -485,7 +485,7 @@ async def test_hot_card_signals_resolved_on_timeout(hub: ChatHub, pushes, scope)
     assert states == ["required", "resolved"]
 
 
-async def test_client_tool_suspend_signals_nothing(hub: ChatHub, pushes, scope):
+async def test_client_tool_suspend_signals_nothing(hub: EventHub, pushes, scope):
     """A device fulfilling an op is not a human being waited on."""
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
     registry = InteractionRegistry()
@@ -507,7 +507,7 @@ async def test_client_tool_suspend_signals_nothing(hub: ChatHub, pushes, scope):
     assert pushes == []
 
 
-async def test_ceo_arbitrated_escalation_signals_nothing(hub: ChatHub, pushes, scope):
+async def test_ceo_arbitrated_escalation_signals_nothing(hub: EventHub, pushes, scope):
     """``awaiting=ceo`` is the team talking to itself — the user is not blocked."""
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
     registry = InteractionRegistry()
@@ -529,7 +529,7 @@ async def test_ceo_arbitrated_escalation_signals_nothing(hub: ChatHub, pushes, s
     assert pushes == []
 
 
-async def test_user_facing_escalation_signals_kind_headline(hub: ChatHub, pushes, scope):
+async def test_user_facing_escalation_signals_kind_headline(hub: EventHub, pushes, scope):
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
     registry = InteractionRegistry()
 
@@ -552,7 +552,7 @@ async def test_user_facing_escalation_signals_kind_headline(hub: ChatHub, pushes
     assert resolved["state"] == "resolved"
 
 
-async def test_hot_card_outside_a_turn_signals_nothing(hub: ChatHub, pushes):
+async def test_hot_card_outside_a_turn_signals_nothing(hub: EventHub, pushes):
     """No bound scope ⇒ no addressee ⇒ silence, not a guess."""
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
     registry = InteractionRegistry()
@@ -593,7 +593,7 @@ def _ask_user_frame():
     )
 
 
-async def test_cold_pause_signals_required_from_the_frame(hub: ChatHub, pushes):
+async def test_cold_pause_signals_required_from_the_frame(hub: EventHub, pushes):
     from agentcore.runtime.suspension.persistence import _signal_pause_attention
 
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
@@ -615,7 +615,7 @@ async def test_cold_pause_signals_required_from_the_frame(hub: ChatHub, pushes):
     assert pushes == []
 
 
-async def test_settled_frame_signals_resolved(hub: ChatHub, pushes):
+async def test_settled_frame_signals_resolved(hub: EventHub, pushes):
     from agentcore.runtime.suspension.persistence import _signal_frame_resolved
 
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
@@ -635,7 +635,7 @@ async def test_settled_frame_signals_resolved(hub: ChatHub, pushes):
     assert pushes == []
 
 
-async def test_unreadable_frame_signals_nothing(hub: ChatHub, pushes):
+async def test_unreadable_frame_signals_nothing(hub: EventHub, pushes):
     from agentcore.runtime.suspension.persistence import _signal_frame_resolved
 
     sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")

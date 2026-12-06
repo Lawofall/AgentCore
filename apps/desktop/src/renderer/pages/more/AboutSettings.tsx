@@ -355,14 +355,7 @@ export function AboutSettings() {
           contentClassName="space-y-3"
         >
           <p className="text-sm text-muted-foreground">
-            讨论请去{" "}
-            <Link
-              to="/messages"
-              className="text-foreground underline-offset-2 hover:underline"
-            >
-              消息页内测群
-            </Link>
-            ；意见与投诉请走官网{" "}
+            意见与投诉请走官网{" "}
             <a
               href="https://fashitianxia.xyz"
               target="_blank"

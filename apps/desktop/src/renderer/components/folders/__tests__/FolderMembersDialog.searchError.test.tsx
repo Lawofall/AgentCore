@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { FolderMembersDialog } from "@/components/folders/FolderMembersDialog";
-import { searchUsers } from "@/services/messaging";
+import { searchUsers } from "@/services/users";
 import {
   act,
   fireEvent,
@@ -48,8 +48,8 @@ vi.mock("@/hooks/useFolderSharing", () => ({
   }),
 }));
 
-vi.mock("@/services/messaging", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/messaging")>();
+vi.mock("@/services/users", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/users")>();
   return { ...actual, searchUsers: vi.fn() };
 });
 
@@ -60,25 +60,6 @@ vi.mock("@/lib/toast", () => ({
 vi.mock("@/stores/auth", () => ({
   useAuthStore: (sel: (s: { user: { id: string } }) => unknown) =>
     sel({ user: { id: "me" } }),
-}));
-
-const friends = vi.hoisted(() => ({
-  value: [] as { id: string; display_name: string; username: string }[],
-}));
-
-vi.mock("@/stores/messaging", () => ({
-  useMessagingStore: (
-    sel: (s: {
-      friends: { id: string; display_name: string; username: string }[];
-      friendsLoaded: boolean;
-      fetchFriends: () => void;
-    }) => unknown,
-  ) =>
-    sel({
-      friends: friends.value,
-      friendsLoaded: true,
-      fetchFriends: vi.fn(),
-    }),
 }));
 
 beforeAll(() => {
@@ -108,7 +89,6 @@ function renderDialog() {
 describe("FolderMembersDialog", () => {
   beforeEach(() => {
     members.value = [];
-    friends.value = [];
     removeMutate.mockReset();
     inviteMutateAsync.mockReset();
     inviteMutateAsync.mockResolvedValue(undefined);
@@ -119,7 +99,7 @@ describe("FolderMembersDialog", () => {
   it("搜人失败 is muted, not destructive", async () => {
     vi.mocked(searchUsers).mockRejectedValue(new Error("search down"));
     renderDialog();
-    const input = screen.getByLabelText("搜索好友、用户名或 ID");
+    const input = screen.getByLabelText("搜索用户名或 ID");
     await act(async () => {
       fireEvent.change(input, { target: { value: "alice" } });
     });
@@ -128,7 +108,7 @@ describe("FolderMembersDialog", () => {
     expect(line.className).not.toContain("destructive");
   });
 
-  it("already-member and pending friends stay out of suggestions", () => {
+  it("already-member and pending accounts stay out of suggestions", async () => {
     members.value = [
       {
         user_id: "u-joined",
@@ -145,24 +125,47 @@ describe("FolderMembersDialog", () => {
         state: "pending",
       },
     ];
-    friends.value = [
-      { id: "u-joined", display_name: "已加入", username: "joined" },
-      { id: "u-pending", display_name: "待接受", username: "pending" },
-      { id: "u-free", display_name: "可邀请", username: "free" },
-    ];
+    vi.mocked(searchUsers).mockResolvedValue([
+      {
+        user_id: "u-joined",
+        display_name: "已加入",
+        username: "joined",
+        avatar_url: null,
+      },
+      {
+        user_id: "u-pending",
+        display_name: "待接受",
+        username: "pending",
+        avatar_url: null,
+      },
+      {
+        user_id: "u-free",
+        display_name: "可邀请",
+        username: "free",
+        avatar_url: null,
+      },
+    ]);
     renderDialog();
-    fireEvent.focus(screen.getByLabelText("搜索好友、用户名或 ID"));
-    expect(screen.getByRole("button", { name: /@free/ })).toBeTruthy();
+    const input = screen.getByLabelText("搜索用户名或 ID");
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "u" } });
+    });
+    expect(await screen.findByRole("button", { name: /@free/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /@joined/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /@pending/ })).toBeNull();
   });
 
   it("search hit becomes a chip; invite waits for the footer", async () => {
     vi.mocked(searchUsers).mockResolvedValue([
-      { id: "u-new", display_name: "Nina", username: "nina" },
+      {
+        user_id: "u-new",
+        display_name: "Nina",
+        username: "nina",
+        avatar_url: null,
+      },
     ]);
     renderDialog();
-    const input = screen.getByLabelText("搜索好友、用户名或 ID");
+    const input = screen.getByLabelText("搜索用户名或 ID");
     await act(async () => {
       fireEvent.change(input, { target: { value: "nina" } });
     });

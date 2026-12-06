@@ -71,7 +71,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
 更新完成后刷新即可；一般无需重装客户端。
 本次：…（一句话变更摘要；多条用「；」分隔）
 
-若结束后仍异常，打开消息页「AgentCore 官方」或稍后重试。`,
+若结束后仍异常，打开「通知」页查看官方公告或稍后重试。`,
     severity: "high",
     surface: "both",
     dismiss_policy: "once",
@@ -99,7 +99,7 @@ export const NOTICE_TEMPLATES: readonly NoticeTemplate[] = [
 更新完成后刷新即可；一般无需重装客户端。
 本次：${summary}
 
-若结束后仍异常，打开消息页「AgentCore 官方」或稍后重试。`,
+若结束后仍异常，打开「通知」页查看官方公告或稍后重试。`,
       };
     },
   },
@@ -221,7 +221,7 @@ ${highlights}
 
 生效：即日起 / 日期
 详情：…（可选）
-如有疑问，打开消息页「AgentCore 官方」查看本条归档。`,
+如有疑问，打开「通知」页查看本条归档。`,
     severity: "high",
     surface: "modal",
     dismiss_policy: "once",
@@ -248,7 +248,7 @@ ${highlights}
         body: `${impact}
 
 生效：${effective}
-${detailLine}如有疑问，打开消息页「AgentCore 官方」查看本条归档。`,
+${detailLine}如有疑问，打开「通知」页查看本条归档。`,
       };
     },
   },
@@ -261,7 +261,7 @@ ${detailLine}如有疑问，打开消息页「AgentCore 官方」查看本条归
 
 请到「设置 · 服务商」接入自己的 Key 即可继续使用。
 
-如有疑问，打开消息页「AgentCore 官方」查看本条归档。`,
+如有疑问，打开「通知」页查看本条归档。`,
     severity: "high",
     surface: "both",
     dismiss_policy: "once",
@@ -283,7 +283,7 @@ ${detailLine}如有疑问，打开消息页「AgentCore 官方」查看本条归
         body: `平台提供的额度暂时不可用。
 
 请到「设置 · 服务商」接入自己的 Key 即可继续使用。
-${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归档。`,
+${noteBlock}如有疑问，打开「通知」页查看本条归档。`,
       };
     },
   },
@@ -296,7 +296,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
 
 当前平台模型：DeepSeek V4 Flash。用尽后也可在「设置 · 服务商」接入自己的 Key 继续使用。
 
-如有疑问，打开消息页「AgentCore 官方」查看本条归档。`,
+如有疑问，打开「通知」页查看本条归档。`,
     severity: "normal",
     surface: "both",
     dismiss_policy: "once",
@@ -318,7 +318,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
         body: `平台额度已恢复。免费版含每月 / 每日上限；需要更多可到「设置 · 订阅」。
 
 当前平台模型：DeepSeek V4 Flash。用尽后也可在「设置 · 服务商」接入自己的 Key 继续使用。
-${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归档。`,
+${noteBlock}如有疑问，打开「通知」页查看本条归档。`,
       };
     },
   },
@@ -331,7 +331,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
 
 当前影响：…（登录 / 对话 / 消息等）
 临时建议：稍后再试；已打开的对话可先保存草稿。
-进展会同步到消息页「AgentCore 官方」。`,
+进展会同步到「通知」页的官方公告。`,
     severity: "critical",
     surface: "both",
     dismiss_policy: "never",
@@ -355,7 +355,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
 
 当前影响：${impact}
 临时建议：稍后再试；已打开的对话可先保存草稿。
-进展会同步到消息页「AgentCore 官方」。`,
+进展会同步到「通知」页的官方公告。`,
       };
     },
   },
@@ -367,7 +367,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
     body: `…（功能名）现已上线。
 
 你可以：…（1–2 句怎么用 / 入口在哪）
-体验问题可到消息页内测群交流；私密联系请走官网公示渠道。`,
+体验问题请走官网公示渠道联系我们。`,
     severity: "normal",
     surface: "inbox",
     dismiss_policy: "once",
@@ -389,7 +389,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
         body: `${name === "…" ? "…（功能名）" : name}现已上线。
 
 你可以：${howto}
-体验问题可到消息页内测群交流；私密联系请走官网公示渠道。`,
+体验问题请走官网公示渠道联系我们。`,
       };
     },
   },
@@ -447,7 +447,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
 
 参与方式：…（入口或步骤）
 时间：…（起止或「即日起」）
-欢迎到消息页内测群交流体验。`,
+欢迎通过官网公示渠道反馈体验。`,
     severity: "normal",
     surface: "inbox",
     dismiss_policy: "once",
@@ -479,7 +479,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
 
 参与方式：${howto}
 时间：${when}
-欢迎到消息页内测群交流体验。`,
+欢迎通过官网公示渠道反馈体验。`,
       };
     },
   },
@@ -491,7 +491,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
     body: `…（完整正文；用户点「阅读全文」后在应用内详情阅读）
 
 你可以：…（可选入口或下一步）
-欢迎到消息页内测群交流体验。`,
+欢迎通过官网公示渠道反馈体验。`,
     summary: "…（卡面摘要，两句内）",
     severity: "normal",
     surface: "inbox",
@@ -521,7 +521,7 @@ ${noteBlock}如有疑问，打开消息页「AgentCore 官方」查看本条归�
         `…（完整正文；用户点「阅读全文」后在应用内详情阅读）
 
 你可以：…（可选入口或下一步）
-欢迎到消息页内测群交流体验。`,
+欢迎通过官网公示渠道反馈体验。`,
       );
       return { title, body, summary };
     },

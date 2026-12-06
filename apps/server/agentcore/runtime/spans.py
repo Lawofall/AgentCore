@@ -566,7 +566,7 @@ def _select_logged_spans(flat: list[Span]) -> tuple[list[Span], int]:
 class LogSpanExporter:
     """Emit the tree as one structured ``obs.turn_spans`` log line (greppable by trace_id).
 
-    structlog renders it as JSON in the JSONL file (logging.mdc), so an AI / operator can
+    structlog renders it as JSON in the JSONL file (logging.md), so an AI / operator can
     pull a turn's whole execution trace with ``grep trace_id=<id>`` — a span tree without
     an OTel SDK / collector. The flattened span list keeps each node compact
     (:meth:`Span.to_log_dict`); the depth-first order makes the parent/child structure

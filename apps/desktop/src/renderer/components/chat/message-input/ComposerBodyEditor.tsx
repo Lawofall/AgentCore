@@ -9,7 +9,7 @@ import {
   serializeInlineBody,
 } from "@/lib/inlineBody";
 import { cn } from "@/lib/utils";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import {
   AlertCircle,
   Bookmark,

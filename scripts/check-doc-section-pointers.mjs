@@ -55,7 +55,7 @@ const SKIP_DIRS = new Set([
   "Temp",
   "Logs",
   "site-packages",
-  "06-规划",
+  "_local",
 ]);
 
 const SOURCE_EXT = new Set([".md", ".mdc", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".py"]);
@@ -170,7 +170,7 @@ function resolveDocsHref(href, fromAbs) {
   if (raw.startsWith("/")) rel = raw.slice(1);
   else if (raw.startsWith("docs/")) rel = raw;
   else rel = toPosixRel(join(dirname(fromAbs), raw));
-  if (!rel || rel.startsWith("..") || rel.includes("docs/06-规划/")) return null;
+  if (!rel || rel.startsWith("..") || rel.includes("docs/_local/")) return null;
   return rel;
 }
 

@@ -9,7 +9,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from agentcore.api.dependencies import AdminUser, get_messaging_service, get_notice_repo
+from agentcore.api.dependencies import AdminUser, get_notice_repo
 from agentcore.api.schemas import (
     CreateNoticeRequest,
     NoticeListResponse,
@@ -17,7 +17,6 @@ from agentcore.api.schemas import (
     UpdateNoticeRequest,
 )
 from agentcore.db.repositories.notices import ProductNoticeRepository
-from agentcore.messaging import MessagingService
 
 router = APIRouter()
 
@@ -138,13 +137,12 @@ async def publish_notice(
     notice_id: str,
     _admin: AdminUser,
     repo: ProductNoticeRepository = Depends(get_notice_repo),
-    messaging: MessagingService = Depends(get_messaging_service),
 ):
     """Admin: publish a notice (sets published_at).
 
-    When ``surface ∈ {inbox, both, modal}``, also inserts one shared ``system_card``
-    into the official IM broadcast chat (first publish only — re-publish does not
-    duplicate). Banner-only surfaces skip IM.
+    Publish is the single act: ``product_notices`` is the one source of truth for
+    banner / modal / inbox, and each surface is read by the client's notice poll.
+    Nothing is copied into a chat thread — there is no chat layer to mirror into.
     """
     existing = await repo.get(notice_id)
     if existing is None:
@@ -155,23 +153,9 @@ async def publish_notice(
         card_template=existing.card_template or "service",
         summary=existing.summary,
     )
-    first_publish = existing.status != "published"
     row = await repo.publish(notice_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Notice not found")
-    if first_publish and row.surface in ("inbox", "both", "modal"):
-        await messaging.publish_product_notice(
-            notice_id=row.id,
-            title=row.title,
-            body=row.body,
-            severity=row.severity,
-            surface=row.surface,
-            card_template=row.card_template or "service",
-            summary=row.summary,
-            cover_url=row.cover_url,
-            cta_label=row.cta_label,
-            cta_url=row.cta_url,
-        )
     return _summary(row)
 
 

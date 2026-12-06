@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -153,52 +153,3 @@ class AgentAuditEventRepository:
         await self._session.commit()
         return int(result.rowcount or 0)
 
-    async def aggregate_summary(self, *, since: datetime) -> dict[str, Any]:
-        """Platform-wide audit aggregates for the admin summary widget."""
-        stmt = select(
-            func.count().label("events"),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (AgentAuditEvent.category == "failure", 1),
-                        else_=0,
-                    )
-                ),
-                0,
-            ).label("failures"),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (AgentAuditEvent.action == "approval.timeout", 1),
-                        else_=0,
-                    )
-                ),
-                0,
-            ).label("approval_timeouts"),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (AgentAuditEvent.action == "approval.denied", 1),
-                        else_=0,
-                    )
-                ),
-                0,
-            ).label("approval_denied"),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (AgentAuditEvent.action == "delegate.plan", 1),
-                        else_=0,
-                    )
-                ),
-                0,
-            ).label("delegate_plans"),
-        ).where(AgentAuditEvent.created_at >= since)
-        row = (await self._session.execute(stmt)).one()
-        return {
-            "events": int(row.events or 0),
-            "failures": int(row.failures or 0),
-            "approval_timeouts": int(row.approval_timeouts or 0),
-            "approval_denied": int(row.approval_denied or 0),
-            "delegate_plans": int(row.delegate_plans or 0),
-        }

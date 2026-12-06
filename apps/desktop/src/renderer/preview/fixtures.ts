@@ -16,8 +16,8 @@ export interface PreviewFixture {
 
 // Committed turn-fold vectors with `preview !== false` are preview scenarios.
 // `preview: false` stays in the conformance harness (`isTurnFixture`) only.
-// Documents are opened through the shared supersets source adapter so
-// tape/recording-shaped inputs can feed the same replay path.
+// Documents are opened through the shared supersets source adapter so both
+// bare event lists and paced documents can feed the same replay path.
 const modules = import.meta.glob(
   "../../../../../packages/protocol-conformance/fixtures/*.json",
   { eager: true },

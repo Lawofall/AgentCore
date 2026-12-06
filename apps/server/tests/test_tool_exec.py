@@ -1292,7 +1292,7 @@ def test_shell_observe_log_fields_records_facts_not_write_guess():
 def test_shell_observe_redacts_secret_shapes_clipping_would_keep():
     """Clip 不等于脱敏：短命令里的 key / Bearer 必须被 redact 掉。
 
-    ``logging.mdc`` 禁记 token。上一个用例的 secret 靠超长命令被 clip 掉，覆盖不到
+    ``logging.md`` 禁记 token。上一个用例的 secret 靠超长命令被 clip 掉，覆盖不到
     「凭据出现在命令开头」这一形状——那时 clip 是空操作。启发式兜底，非完整检测器。
     """
     from agentcore.core.secrets import REDACTED

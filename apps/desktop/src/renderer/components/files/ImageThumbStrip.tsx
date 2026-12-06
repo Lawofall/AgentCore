@@ -1,7 +1,7 @@
 import { IconButton } from "@/components/ui";
 import type { FileSource } from "@/lib/fileSource";
 import { cn } from "@/lib/utils";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import { AlertCircle, ImageOff, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ImageLightbox, type LightboxImage } from "./ImageLightbox";

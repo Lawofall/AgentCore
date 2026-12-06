@@ -7,8 +7,8 @@ import { ConversationsPreviewPage } from "@/pages/ConversationsPreviewPage";
 import { FilesPage } from "@/pages/FilesPage";
 import { FilesPreviewPage } from "@/pages/FilesPreviewPage";
 import { FloatWindowPage } from "@/pages/FloatWindowPage";
-import { MessagesPage } from "@/pages/MessagesPage";
 import { MorePage } from "@/pages/MorePage";
+import { NotificationsPage } from "@/pages/NotificationsPage";
 import { OnboardingPreviewPage } from "@/pages/OnboardingPreviewPage";
 import { PreviewPage } from "@/pages/PreviewPage";
 import { TurnDetailPage } from "@/pages/TurnDetailPage";
@@ -17,12 +17,10 @@ import { AboutSettings } from "@/pages/more/AboutSettings";
 import { AccountSettings } from "@/pages/more/AccountSettings";
 import { GeneralSettings } from "@/pages/more/GeneralSettings";
 import { GitCredentialSettings } from "@/pages/more/GitCredentialSettings";
-import { ImPrivacySettings } from "@/pages/more/ImPrivacySettings";
 import { ModelSettingsRoute } from "@/pages/more/ModelSettings";
 import { ModelsSettings } from "@/pages/more/ModelsSettings";
 import { MoreIndexRedirect } from "@/pages/more/MoreIndexRedirect";
 import { ProviderSettings } from "@/pages/more/ProviderSettings";
-import { RedirectToOfficialChat } from "@/pages/more/RedirectToOfficialChat";
 import { SearchConnectionSettings } from "@/pages/more/SearchConnectionSettings";
 import { ShortcutsSettings } from "@/pages/more/ShortcutsSettings";
 import { SubscriptionSettings } from "@/pages/more/SubscriptionSettings";
@@ -41,7 +39,6 @@ import {
   ManualReference,
   ManualShell,
 } from "@/pages/toolbox/manual";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import { Navigate, createHashRouter } from "react-router-dom";
 
 export const router = createHashRouter([
@@ -73,21 +70,11 @@ export const router = createHashRouter([
         element: <ConversationsPage />,
       },
       { path: "files", element: <FilesPage /> },
-      {
-        path: "whiteboard",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "whiteboard/:boardId",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      { path: "messages", element: <MessagesPage /> },
-      { path: "messages/:chatId", element: <MessagesPage /> },
-      // Official product_notice in-app detail (官方号双模板 · 图文/长文).
-      {
-        path: "messages/:chatId/notices/:noticeId",
-        element: <MessagesPage />,
-      },
+      { path: "notifications", element: <NotificationsPage /> },
+      { path: "notifications/:noticeId", element: <NotificationsPage /> },
+      // Old IM deep links (消息页已卸): land on the notice inbox instead of a 404.
+      { path: "messages", element: <Navigate to="/notifications" replace /> },
+      { path: "messages/*", element: <Navigate to="/notifications" replace /> },
       {
         path: "toolbox",
         element: (
@@ -116,22 +103,6 @@ export const router = createHashRouter([
             element: <AssemblySectionRedirect tab="prompts" />,
           },
           { path: "mcp", element: <AssemblySectionRedirect tab="plugs" /> },
-          {
-            path: "mine/tools",
-            element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-          },
-          {
-            path: "mine/creation",
-            element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-          },
-          {
-            path: "mine/automations",
-            element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-          },
-          {
-            path: "mine/workflows",
-            element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-          },
         ],
       },
       {
@@ -141,26 +112,6 @@ export const router = createHashRouter([
             <FactoryGuidePage />
           </NarrowBlockedPage>
         ),
-      },
-      {
-        path: "toolbox/guidelines",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "toolbox/automations",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "toolbox/automations/inbox",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "toolbox/workflows",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "toolbox/workflows/:workflowId",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
       },
       {
         path: "toolbox/manual",
@@ -177,22 +128,6 @@ export const router = createHashRouter([
           { path: "reference", element: <ManualReference /> },
         ],
       },
-      // 旧书签 #/explore 收向提示词。
-      {
-        path: "explore",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      // 旧工作流 / 自动化书签进提示词。
-      {
-        path: "more/automations",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "more/inbox",
-        element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      // 产品公告 inbox 已迁 IM 官方号；旧书签 / 手册路径收向消息页。
-      { path: "more/notices", element: <RedirectToOfficialChat /> },
       // Hidden dev route — not in the nav; reach it by typing #/preview. Replays
       // committed conformance vectors through the real dispatch to eyeball every AI
       // state offline (no backend / LLM). See preview/replay.ts.
@@ -251,7 +186,6 @@ export const router = createHashRouter([
             ),
           },
           { path: "account", element: <AccountSettings /> },
-          { path: "messages", element: <ImPrivacySettings /> },
           { path: "usage", element: <UsageSettings /> },
           {
             path: "general",
@@ -264,14 +198,6 @@ export const router = createHashRouter([
           // 「外观」已改名「通用」并收编了原关于页的诊断类开关；旧路径仍是既有
           // 书签与外部深链的目标，故留重定向。
           {
-            path: "appearance",
-            element: (
-              <NarrowBlockedPage>
-                <Navigate to="/more/general" replace />
-              </NarrowBlockedPage>
-            ),
-          },
-          {
             path: "shortcuts",
             element: (
               <NarrowBlockedPage>
@@ -279,18 +205,8 @@ export const router = createHashRouter([
               </NarrowBlockedPage>
             ),
           },
-          // 「反馈」工单页已撤；旧书签收向关于（联系说明在该页）。不要
-          // NarrowBlocked：窄屏也要落到关于，而不是设置列表。
-          {
-            path: "feedback",
-            element: <Navigate to={APP_PATHS.more.about} replace />,
-          },
           { path: "about", element: <AboutSettings /> },
           { path: "subscription", element: <SubscriptionSettings /> },
-          {
-            path: "sponsor",
-            element: <Navigate to="/more/subscription" replace />,
-          },
           { path: "legal/:docId", element: <LegalSettingsPage /> },
         ],
       },

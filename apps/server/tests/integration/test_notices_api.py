@@ -156,71 +156,6 @@ async def test_non_admin_cannot_access_admin_notices(client):
     assert r.status_code == 403
 
 
-async def test_publish_inbox_writes_official_im_message(client, make_admin):
-    """surface=inbox → one shared system_card in the official broadcast chat."""
-    await _admin_login(client, make_admin, "notice-im-admin")
-    notice_id = await _create_and_publish(
-        client,
-        title="IM 公告",
-        body="写入官方号",
-        severity="high",
-        surface="inbox",
-        cta_label="查看",
-        cta_url="https://example.com/n",
-    )
-
-    await register_and_login(client, "notice-im-user", password=_PW)
-
-    r = await client.get("/v1/messages/chats")
-    assert r.status_code == 200, r.text
-    official = next((c for c in r.json()["data"] if c["type"] == "official"), None)
-    assert official is not None
-    assert official["pinned"] is True
-
-    r = await client.get(f"/v1/messages/chats/{official['id']}/messages")
-    assert r.status_code == 200, r.text
-    messages = r.json()["data"]
-    hits = [
-        m
-        for m in messages
-        if m.get("payload", {}).get("kind") == "product_notice"
-        and m["payload"].get("notice_id") == notice_id
-    ]
-    assert len(hits) == 1
-    msg = hits[0]
-    assert msg["sender_type"] == "official"
-    assert msg["content_type"] == "system_card"
-    assert msg["content"] == "IM 公告\n写入官方号"
-    assert msg["payload"]["severity"] == "high"
-    assert msg["payload"]["cta_label"] == "查看"
-    assert msg["payload"]["cta_url"] == "https://example.com/n"
-    assert msg["payload"]["card_template"] == "service"
-
-    # Users cannot send into / leave the official chat.
-    r = await client.post(
-        f"/v1/messages/chats/{official['id']}/messages",
-        json={"content": "hi", "content_type": "text"},
-    )
-    assert r.status_code == 422, r.text
-    r = await client.post(f"/v1/messages/chats/{official['id']}/leave")
-    assert r.status_code == 422, r.text
-
-
-async def test_publish_banner_skips_official_im(client, make_admin):
-    await _admin_login(client, make_admin, "notice-banner-im-admin")
-    await _create_and_publish(client, title="仅横幅", body="no im", surface="banner")
-
-    await register_and_login(client, "notice-banner-im-user", password=_PW)
-
-    r = await client.get("/v1/messages/chats")
-    assert r.status_code == 200, r.text
-    official = next((c for c in r.json()["data"] if c["type"] == "official"), None)
-    assert official is not None
-    r = await client.get(f"/v1/messages/chats/{official['id']}/messages")
-    assert r.status_code == 200, r.text
-    assert not any(m.get("payload", {}).get("kind") == "product_notice" for m in r.json()["data"])
-
-
 async def test_modal_active_and_inbox(client, make_admin):
     """surface=modal → active.modal + inbox; dismiss clears modal."""
     await _admin_login(client, make_admin, "notice-modal-admin")
@@ -295,29 +230,6 @@ async def test_modal_banner_priority(client, make_admin):
     assert body["banner"] is not None
     assert body["banner"]["id"] == critical_id
     assert body["banner"]["severity"] == "critical"
-
-
-async def test_publish_modal_writes_official_im(client, make_admin):
-    await _admin_login(client, make_admin, "notice-modal-im-admin")
-    notice_id = await _create_and_publish(
-        client, title="弹窗 IM", body="同步官方号", surface="modal"
-    )
-
-    await register_and_login(client, "notice-modal-im-user", password=_PW)
-
-    r = await client.get("/v1/messages/chats")
-    assert r.status_code == 200, r.text
-    official = next((c for c in r.json()["data"] if c["type"] == "official"), None)
-    assert official is not None
-    r = await client.get(f"/v1/messages/chats/{official['id']}/messages")
-    assert r.status_code == 200, r.text
-    hits = [
-        m
-        for m in r.json()["data"]
-        if m.get("payload", {}).get("kind") == "product_notice"
-        and m["payload"].get("notice_id") == notice_id
-    ]
-    assert len(hits) == 1
 
 
 async def test_modal_never_rejected_on_create_and_update(client, make_admin):
@@ -438,7 +350,7 @@ async def test_article_publish_projects_payload_fields(client, make_admin):
     await _admin_login(client, make_admin, "notice-article-im-admin")
     notice_id = await _create_and_publish(
         client,
-        title="图文 IM",
+        title="图文公告",
         body="长正文",
         surface="inbox",
         card_template="article",
@@ -454,22 +366,6 @@ async def test_article_publish_projects_payload_fields(client, make_admin):
     assert hit["card_template"] == "article"
     assert hit["summary"] == "卡面摘要"
     assert hit["cover_url"] == "https://cdn.example.com/a.jpg"
-
-    r = await client.get("/v1/messages/chats")
-    official = next((c for c in r.json()["data"] if c["type"] == "official"), None)
-    assert official is not None
-    r = await client.get(f"/v1/messages/chats/{official['id']}/messages")
-    assert r.status_code == 200, r.text
-    msg = next(
-        m
-        for m in r.json()["data"]
-        if m.get("payload", {}).get("kind") == "product_notice"
-        and m["payload"].get("notice_id") == notice_id
-    )
-    assert msg["content"] == "图文 IM\n长正文"
-    assert msg["payload"]["card_template"] == "article"
-    assert msg["payload"]["summary"] == "卡面摘要"
-    assert msg["payload"]["cover_url"] == "https://cdn.example.com/a.jpg"
 
 
 async def test_service_publish_without_summary_ok(client, make_admin):

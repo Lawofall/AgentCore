@@ -12,7 +12,7 @@ import {
   USER_MESSAGE_CHROME_OVERLAY_CLASS,
 } from "@/lib/messageActionReveal";
 import { cn } from "@/lib/utils";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import { runRegenerate } from "@/services/turns";
 import {
   useActiveGenerating,

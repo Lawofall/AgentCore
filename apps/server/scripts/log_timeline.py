@@ -29,7 +29,7 @@ Postgres; turn traces live in logs/dev.jsonl (+ rotation backups) or
 ``--export-dir`` (``events.jsonl`` is the current API json-file ring, not a
 ``--days`` archive, plus joinable ``turn_metrics.jsonl`` /
 ``cost_events.jsonl``; journal is redacted by default after ``pnpm sync:logs``).
-See .cursor/rules/conversation-logs.mdc.
+See rules/conversation-logs.md.
 """
 
 from __future__ import annotations

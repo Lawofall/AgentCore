@@ -7,7 +7,7 @@ import {
   buildLocalMentionPicks,
   collectRootUseEvents,
 } from "@/services/mentionRoots";
-import { isVisualImageAttachment } from "@/services/messaging";
+import { isVisualImageAttachment } from "@/lib/attachments";
 import { resolveConversationLocalTarget } from "@/services/sidecarRouting";
 import { createLocalRootSource } from "@/services/sources/localRootSource";
 import { createCloudWorkspaceSource } from "@/services/sources/workspaceSource";

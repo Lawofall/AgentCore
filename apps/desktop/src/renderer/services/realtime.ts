@@ -9,36 +9,29 @@ import {
   tryRefresh,
 } from "@/services/api";
 import { toMemoryUpdate } from "@/services/messages";
-import type {
-  ChatMessageDetail,
-  FriendRequest,
-  FriendRequestAction,
-} from "@/services/messaging";
 import {
   type AiAttentionEvent,
   applyAiAttention,
   clearAiAttention,
 } from "@/stores/aiAttention";
-import { useAuthStore } from "@/stores/auth";
 import { useConversationStore } from "@/stores/conversation";
-import { useMessagingStore } from "@/stores/messaging";
 import type { components } from "@/types/api.generated";
 
 /**
- * Per-user realtime firehose client for the 消息 page (消息IM.md §四).
+ * Per-user realtime firehose client (account-level signals).
  *
- * One long-lived `GET /v1/realtime` SSE stream carries every chat's new messages,
- * presence transitions, and chat-list membership changes (`chat_changed`) to this
- * user (server→client; sending stays POST). It runs at the app shell for the whole
- * authenticated session — not the 消息 page — so unread badges, online dots,
- * incoming messages, and newly joined chats update even while the user is on the
- * 对话 page.
+ * One long-lived `GET /v1/realtime` SSE stream carries every "something happened
+ * to your account while you were elsewhere" signal: `ai_attention` (a turn is
+ * waiting on you), `memory_updated`, and collaboration-desk nudges
+ * (`folder_invite` / `folder_changed`). It runs at the app shell for the whole
+ * authenticated session, not on any one page.
+ *
+ * Payloads are signals only — never content. Every consumer re-reads the
+ * authoritative state over REST, so a dropped frame costs a refresh, never data.
  *
  * SSE can't refresh a token mid-stream, so this mirrors the POST stream's policy
  * (streamConversation.ts): on a 401, refresh once and reconnect; otherwise drop
- * to login. Transport drops reconnect with capped exponential backoff, and every
- * (re)connect triggers a catch-up (refetch the chat list + reload the open
- * thread) so anything missed while disconnected is re-synced (离线补偿).
+ * to login. Transport drops reconnect with capped exponential backoff.
  */
 
 const RECONNECT_BASE_MS = 1000;
@@ -51,18 +44,6 @@ let attempts = 0;
 
 type StreamOutcome = "reconnect" | "stop";
 
-interface ChatMessageEvent {
-  type: "chat_message";
-  chat_id: string;
-  message: ChatMessageDetail;
-}
-
-interface ChatMessageUpdatedEvent {
-  type: "chat_message_updated";
-  chat_id: string;
-  message: ChatMessageDetail;
-}
-
 /** 协作桌：someone invited me (`folder_invite`) or membership / files changed
  * (`folder_changed`). Firehose is a nudge only — durable path is
  * `GET /v1/folders/invites/pending`. */
@@ -70,28 +51,6 @@ interface FolderInviteEvent {
   type: "folder_invite";
   folder_id?: string;
   folder_name?: string;
-}
-
-/** IM presence: a co-chat user connected/disconnected their firehose. */
-interface PresenceEvent {
-  type: "presence";
-  user_id: string;
-  online: boolean;
-}
-
-/** Friend-request lifecycle (消息IM.md §9.3) — refresh inbox / profile relation. */
-interface FriendRequestEvent {
-  type: "friend_request";
-  action: FriendRequestAction;
-  request: FriendRequest;
-}
-
-/** Chat list membership / activation nudge — peer created a DM, I was added to a
- * group, or a message request became active. Sparse; full list refetch is enough. */
-interface ChatChangedEvent {
-  type: "chat_changed";
-  chat_id: string;
-  reason: "created" | "member_added" | "activated";
 }
 
 /** 记忆更新对话内可见 (§1.6): one offline-consolidation pass that changed a memory
@@ -125,18 +84,7 @@ export function memoryUpdatedToastCopy(
   return null;
 }
 
-/** Re-sync state that may have changed while disconnected. */
-function catchUp(): void {
-  const store = useMessagingStore.getState();
-  void store.fetchChats();
-  void (async () => {
-    await store.fetchFriends();
-    await store.fetchFriendRequests();
-  })();
-  if (store.activeChatId) void store.loadMessages(store.activeChatId);
-}
-
-/** Parse one SSE frame (lines split by \n) and dispatch a chat_message. */
+/** Parse one SSE frame (lines split by \n) and dispatch one account signal. */
 function handleFrame(frame: string): void {
   const dataLines: string[] = [];
   for (const line of frame.split("\n")) {
@@ -145,13 +93,7 @@ function handleFrame(frame: string): void {
   if (dataLines.length === 0) return; // heartbeat comment or event-only frame
   try {
     const event = JSON.parse(dataLines.join("\n")) as { type?: string };
-    if (event.type === "chat_message") {
-      const e = event as ChatMessageEvent;
-      useMessagingStore.getState().applyIncoming(e.chat_id, e.message);
-    } else if (event.type === "chat_message_updated") {
-      const e = event as ChatMessageUpdatedEvent;
-      useMessagingStore.getState().applyMessageUpdated(e.chat_id, e.message);
-    } else if (event.type === "memory_updated") {
+    if (event.type === "memory_updated") {
       // Offline consolidation nudge (off the turn path). 记忆更新对话内可见 (§1.6):
       // live-append the card to the source conversation (no-op if unloaded — fetched on
       // next open). semantic = 偏好/画像/主题 rewrite; quota = always-pool refusal.
@@ -183,31 +125,6 @@ function handleFrame(frame: string): void {
       );
     } else if (event.type === "folder_changed") {
       invalidateAllFolderSharing();
-    } else if (event.type === "presence") {
-      const e = event as PresenceEvent;
-      if (e.user_id) {
-        useMessagingStore.getState().applyPresence(e.user_id, !!e.online);
-      }
-    } else if (event.type === "friend_request") {
-      const e = event as FriendRequestEvent;
-      const action = e.action ?? "cancelled";
-      const request = e.request ?? ({ id: "" } as FriendRequest);
-      useMessagingStore.getState().applyFriendRequestEvent({ action, request });
-      const myId = useAuthStore.getState().user?.id;
-      if (action === "created" && myId && e.request?.to_user_id === myId) {
-        notifyInfo("你收到一条好友申请");
-      } else if (
-        action === "accepted" &&
-        myId &&
-        e.request?.from_user_id === myId
-      ) {
-        notifyInfo("对方已同意好友申请");
-      }
-    } else if (event.type === "chat_changed") {
-      const e = event as ChatChangedEvent;
-      if (e.chat_id) {
-        void useMessagingStore.getState().fetchChats();
-      }
     } else if (event.type === "ai_attention") {
       // 「某个对话在等你」(云对话多端同权 B2 · L1)：AI 停在阻塞卡上时 required、任一端
       // 放行后 resolved。只送信号不送内容——落进 AiAttentionStore 点亮侧栏「等你」灯，
@@ -247,9 +164,9 @@ async function runStream(signal: AbortSignal): Promise<StreamOutcome> {
   }
   if (!response.ok || !response.body) return "reconnect";
 
-  // Connected: reset backoff and re-sync anything missed while disconnected.
+  // Connected: reset backoff. Nothing to catch up here — the snapshot endpoints
+  // (fulfill / notices poll) own "what did I miss", not this stream.
   attempts = 0;
-  catchUp();
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

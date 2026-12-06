@@ -132,7 +132,7 @@ def bootstrap_resume_display(
 ) -> RehydratedTurnState:
     """Shared resume display open: ``message_start`` + journal seed + turn_paused rehydrate.
 
-    Live ``resume_chat_pipeline`` and demo-tape continue both call this so display
+    Every resume path calls this so display
     continuity (process lanes, citations, pre_pause) cannot drift between paths.
     G6 reinjection is armed separately via :func:`arm_content_reset_reinjection`
     once the authoritative pre_pause string is known.

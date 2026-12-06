@@ -17,9 +17,8 @@ type Schemas = components["schemas"];
 /**
  * Neutral HTTP primitives + wire types shared by every workspace/file REST client
  * (文件中枢统一 §二). These are addressing-agnostic: the conversation-scoped client
- * (`services/workspace`), the ws-id-scoped client (`services/workspaces`), the 消息
- * chat-files client (`services/messaging`) and conversation export
- * (`services/conversations`) all build their own URLs and reuse these for the
+ * (`services/workspace`), the ws-id-scoped client (`services/workspaces`) and
+ * conversation export (`services/conversations`) all build their own URLs and reuse these for the
  * cross-cutting concerns — cookie auth + one-shot recovery, blob save, path encoding,
  * and the binary/too-large preview decode. Kept here (not in any one scoped client)
  * so no scoped module depends on a sibling just to borrow a helper.

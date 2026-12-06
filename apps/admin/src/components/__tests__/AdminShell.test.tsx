@@ -54,7 +54,6 @@ function renderShell(path: string, element: React.ReactNode = <div>页面内容<
           <Route path="/redemption-codes" element={element} />
           <Route path="/notices" element={element} />
           <Route path="/audit" element={element} />
-          <Route path="/beta-group" element={element} />
           <Route path="/account" element={element} />
         </Route>
       </Routes>
@@ -106,11 +105,8 @@ describe("AdminShell navigation", () => {
     expect(currentNavLabel()).toBe("供给");
   });
 
-  it("keeps 用户 lit on audit and the beta-group room", () => {
-    const { unmount } = renderShell("/audit");
-    expect(currentNavLabel()).toBe("用户");
-    unmount();
-    renderShell("/beta-group");
+  it("keeps 用户 lit on the audit room", () => {
+    renderShell("/audit");
     expect(currentNavLabel()).toBe("用户");
   });
 

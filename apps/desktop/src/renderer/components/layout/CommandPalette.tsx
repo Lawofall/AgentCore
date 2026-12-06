@@ -25,7 +25,6 @@ import {
 } from "@/lib/searchFilters";
 import { filesFocusState } from "@/pages/conversations/constants";
 import { folderHitHasNoLiveChat } from "@/pages/conversations/liveFolderCounts";
-import { fetchDemoTapeCatalog } from "@/services/demoTape";
 import { dedupeFoldersByLocalBinding } from "@/services/folders";
 import { jumpToMessage } from "@/services/messages";
 import {
@@ -37,7 +36,6 @@ import { useConversationStore } from "@/stores/conversation";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
 import type { WindowFramePreset } from "@shared/window-contract";
-import { useQuery } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import {
   Check,
@@ -233,16 +231,6 @@ export function CommandPalette() {
   // is adopted (debounce keeps the request count low, so no abort needed).
   const seqRef = useRef(0);
 
-  // Dev-only 磁带回放目录：服务端开关关闭时 404 → null → 命令面板零可见。
-  const { data: demoTapeCatalog } = useQuery({
-    queryKey: ["demo-tape-catalog"],
-    queryFn: fetchDemoTapeCatalog,
-    staleTime: 60_000,
-    retry: false,
-    enabled: open,
-  });
-  const demoTapes = demoTapeCatalog?.tapes;
-
   useEffect(() => {
     if (!open || !import.meta.env.DEV) return;
     const get = window.windowApi?.getFramePreset;
@@ -329,20 +317,11 @@ export function CommandPalette() {
         navigate,
         theme,
         sidebarCollapsed,
-        demoTapes,
         restrictNarrow: isNarrow,
         forceLightTheme,
         framePreset,
       }),
-    [
-      navigate,
-      theme,
-      sidebarCollapsed,
-      demoTapes,
-      isNarrow,
-      forceLightTheme,
-      framePreset,
-    ],
+    [navigate, theme, sidebarCollapsed, isNarrow, forceLightTheme, framePreset],
   );
   const matchedCommands = useMemo(
     () => commands.filter((c) => commandMatches(c, query)),

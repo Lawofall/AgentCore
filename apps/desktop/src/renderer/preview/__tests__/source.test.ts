@@ -41,10 +41,10 @@ describe("preview source adapter (consumer A / FOLD)", () => {
     expect(doc.events[0]?.timestamp).toBeNull();
   });
 
-  it("opens tape documents and keeps t_ms (pacing ignored at fold)", () => {
+  it("opens paced event documents and keeps t_ms (pacing ignored at fold)", () => {
     const doc = openEventDocument({
       version: 2,
-      meta: { title: "demo tape" },
+      meta: { title: "paced doc" },
       events: [
         {
           type: "run_started",
@@ -54,34 +54,10 @@ describe("preview source adapter (consumer A / FOLD)", () => {
         },
       ],
     });
-    expect(doc.kind).toBe("tape");
+    expect(doc.kind).toBe("paced_events");
     expect(doc.hasPacing).toBe(true);
     expect((doc.events[0] as { t_ms?: number }).t_ms).toBe(0);
-    expect(doc.name).toBe("demo tape");
-  });
-
-  it("stitches recording segments", () => {
-    const doc = openEventDocument({
-      kind: "demo_tape_recording",
-      segments: [
-        {
-          events: [{ type: "message_start", payload: {}, timestamp: null }],
-        },
-        {
-          events: [
-            {
-              type: "content_delta",
-              payload: { delta: "a" },
-              timestamp: null,
-              t_ms: 5,
-            },
-          ],
-        },
-      ],
-    });
-    expect(doc.kind).toBe("recording");
-    expect(doc.events).toHaveLength(2);
-    expect(doc.events[1]?.type).toBe("content_delta");
+    expect(doc.name).toBe("paced doc");
   });
 
   it("prepareFoldSource never remints interaction ids", () => {

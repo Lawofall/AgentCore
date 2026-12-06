@@ -33,7 +33,7 @@ def build_turn_paused_fact(
     ``journal_entries_before_trailing`` must be the fact-log snapshot **without**
     this pause's ``*_required`` / ``turn_paused`` trailing entries — multi-cycle
     inheritance reads the last prior ``turn_paused`` from it.
-    ``extras`` rides the same fact for adjuncts (e.g. demo-tape frame cursor).
+    ``extras`` rides the same fact for adjuncts.
     """
     prior = pre_pause_from_journal(journal_entries_before_trailing)
     prior_content = prior.content if prior is not None else ""

@@ -14,8 +14,8 @@ trust this comment alone):
 
 * Repo root: walk parents from this file until ``apps/server/agentcore`` and
   ``packages/contract-types`` both exist.
-* Producers: ``apps/server/agentcore/**/*.py`` except ``conformance/``, ``evals/``,
-  ``demo_tape/``. Process-step also reads ``conformance/projection.py``.
+* Producers: ``apps/server/agentcore/**/*.py`` except ``conformance/``, ``evals/``.
+  Process-step also reads ``conformance/projection.py``.
 * SSE registry: live ``EventType`` values ∪ ``packages/contract-types/src/eventTypes.generated.ts``.
 * Interaction registry: ``packages/contract-types/src/interactionKinds.generated.ts``.
   Live producer = ``InteractionKind`` ∩ (``INTERACTION_KIND_SPECS`` ∪ ``client_tool``).
@@ -45,7 +45,6 @@ SurfaceKind = Literal["sse", "interaction", "process_step"]
 _SKIP_AGENTCORE_PREFIXES = (
     "agentcore/conformance/",
     "agentcore/evals/",
-    "agentcore/demo_tape/",
 )
 
 # Event factories exported from runtime.events (construction path single source).
@@ -883,7 +882,7 @@ def format_coverage(result: ConsumerOrphanResult) -> list[str]:
         f"  repo_root: {cov.repo_root}",
         (
             f"  producers: {cov.producer_py_count} py under apps/server/agentcore"
-            " (skip conformance/evals/demo_tape)"
+            " (skip conformance/evals)"
         ),
         (
             "  registered keys: "

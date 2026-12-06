@@ -102,9 +102,9 @@ function AppShellFrame() {
   }, []);
 
   // Open the per-user realtime firehose for the whole authenticated session
-  // (消息IM.md §四). It lives at the shell — not the 消息 page — so unread badges
-  // and incoming messages update even while the user is elsewhere; it
-  // self-manages 401→refresh→reconnect and re-syncs on each (re)connect.
+  // (通知与实时通道.md §二). It lives at the shell, not on any one page, so
+  // folder invites / ai_attention signals land even while the user is elsewhere;
+  // it self-manages 401→refresh→reconnect and re-syncs on each (re)connect.
   // Device-level fulfill firehose (`GET /v1/fulfill`) co-lives here: CLIENT_TOOL
   // ops must reach this install even when no conversation SSE is open.
   // Priming the device id here (not only inside the fulfill connect) means the

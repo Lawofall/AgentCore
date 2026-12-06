@@ -44,7 +44,7 @@ import {
  * (the service guards with the loading flags); this hook additionally locks the
  * prepend anchor so it won't fire a second older-page before the first lands.
  *
- * The IM 消息 thread keeps using the simpler {@link useStickToBottom} — it is
+ * The run-detail dock keeps using the simpler {@link useStickToBottom} — it is
  * append-only and needs none of the windowing here.
  */
 
