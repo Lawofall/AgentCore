@@ -239,9 +239,7 @@ async def _wire_continuation_toolset(
     )
     from agentcore.runtime.deep_research_auto import load_deep_research_auto_state
 
-    deep_research_auto, deep_research_auto_debate_count = (
-        await load_deep_research_auto_state(conversation_id)
-    )
+    deep_research_auto = await load_deep_research_auto_state(conversation_id)
     # Resume has no turn attachments carrier — materials empty; attachments/
     # path exemption on the list helpers still applies.
     backend.ai_list_materials = frozenset()
@@ -268,7 +266,6 @@ async def _wire_continuation_toolset(
             json.dumps(permission_axes.to_dict()) if permission_axes is not None else None
         ),
         deep_research_auto=deep_research_auto,
-        deep_research_auto_debate_count=deep_research_auto_debate_count,
         desktop_channel=desktop_channel,
         workspace_channel=workspace_channel,
         accepts_images=model_accepts_images(

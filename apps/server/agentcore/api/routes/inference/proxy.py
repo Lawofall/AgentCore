@@ -565,7 +565,7 @@ def _tool_call_deltas_to_wire(deltas: list[ToolCallDelta]) -> list[dict]:
     """Project streamed tool-call deltas back to the OpenAI ``delta.tool_calls``
     shape the sidecar's stream parser accumulates (index/id/function.name/
     function.arguments). Without this relay a proxied tool call never reaches the
-    sidecar, so the whole delegate/debate loop can't even start.
+    sidecar, so the whole delegate loop can't even start.
 
     The first delta for a call carries its id + function name; continuation
     deltas carry only an index + an ``arguments`` fragment. Absent pieces are

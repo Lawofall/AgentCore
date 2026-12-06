@@ -20,11 +20,6 @@ from agentcore.llm.catalog import (
 
 logger = get_logger(__name__)
 
-DEBATE_CATALOG_UNAVAILABLE = (
-    "这一回合读不到模型目录，跨模型对阵和点名都做不了；"
-    "各方 `model` 留空、不要 `cross_model`，即跟当前主模型。"
-)
-
 DELEGATE_CATALOG_UNAVAILABLE = (
     "这一回合读不到模型目录，点名模型做不了；`model` 留空即跟组合 Worker 槽。禁止 silent 回退。"
 )

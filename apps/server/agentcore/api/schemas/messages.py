@@ -115,7 +115,7 @@ class SendMessageRequest(BaseModel):
     # Soft Agent @-mentions on the conversation page (软提示，非强制派单). Not IM mentions;
     # not MessageAttachment.kind. Empty → no prompt injection.
     agent_mentions: list[AgentMention] = Field(default_factory=list, max_length=10)
-    # Soft gate: set when this turn is expected to call orchestration tools (delegate/debate).
+    # Soft gate: set when this turn is expected to call orchestration tools (delegate).
     # Triggers a preflight warning (not a block) when probe recorded supports_tools=false.
     # Locality is conversation/project state (birth-time bind), not a per-turn field —
     # auto-promote is vetoed (双模式工作区).

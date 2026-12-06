@@ -24,7 +24,7 @@ export interface AgentNodeData {
   task: string;
   outputPreview: string;
   /**
-   * 辩论续轮卡片主文：`round_focus` / 升格 task 块首句。
+   * 续写卡片主文：`round_focus` / 升格 task 块首句。
    * 完成态优先 {@link outputPreview}；无产出时用此替代开团 role 模板。
    */
   /** 被驳命门一行副标题（`channel=challenge`）。 */

@@ -415,23 +415,6 @@ class ConversationRepository:
         await self._session.refresh(conv)
         return conv
 
-    async def increment_deep_research_auto_debate_count(
-        self, conversation_id: str
-    ) -> int:
-        """Bump the session auto-debate counter (unscoped; trusted runtime path).
-
-        Returns the new count. Missing conversation ⇒ 0 (no-op).
-        """
-        conv = await self.get_by_id_unscoped(conversation_id)
-        if not conv:
-            return 0
-        conv.deep_research_auto_debate_count = int(
-            conv.deep_research_auto_debate_count or 0
-        ) + 1
-        await self._session.commit()
-        await self._session.refresh(conv)
-        return int(conv.deep_research_auto_debate_count)
-
     async def get_by_id(self, conversation_id: str, *, user_id: str) -> Conversation | None:
         """Accepted-member fetch: a non-member (or unknown id) gets None → 404.
 

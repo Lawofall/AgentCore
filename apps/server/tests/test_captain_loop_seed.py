@@ -91,8 +91,6 @@ def test_controller_seed_round_trip_json_safe():
     c = LoopController()
     c.mark_post_delegate(node_count=3, has_deps=True)
     c.mark_audit_gate_fired()
-    c.mark_debate_gate_fired()
-    c.mark_debate_executed()
     c.mark_turn_token_budget_gate_fired()
     seed = c.export_seed()
     assert seed == {
@@ -102,8 +100,6 @@ def test_controller_seed_round_trip_json_safe():
         "first_batch_substantial": True,
         "audit_hard_required": False,
         "audit_includes_review": False,
-        "debate_gate_fired": True,
-        "debate_executed": True,
         "turn_token_budget_gate_fired": True,
         "validation_stopped_fps": [],
         "validation_thrash_latched": False,
@@ -116,8 +112,6 @@ def test_controller_seed_round_trip_json_safe():
     assert restored.delegate_count == 1
     assert restored.audit_gate_fired is True
     assert restored.first_batch_substantial is True
-    assert restored.debate_gate_fired is True
-    assert restored.debate_executed is True
     assert restored.turn_token_budget_gate_fired is True
     assert restored.validation_thrash_latched is False
 
@@ -156,27 +150,6 @@ def test_note_delegate_batches_light_batch_not_substantial():
     note_delegate_batches(controller, tool_calls, attempts)
     assert controller.has_delegated is True
     assert controller.first_batch_substantial is False
-
-
-def test_note_delegate_batches_debate_counts_as_post_delegate():
-    controller = LoopController()
-    tool_calls = [
-        ToolCall(
-            id="1",
-            function=ToolCallFunction(
-                name="debate",
-                arguments='{"motion":"X","form":"debate","sides":[]}',
-            ),
-        )
-    ]
-    attempts = [
-        ToolAttempt(fingerprint="db", tool_name="debate", success=True, meta={})
-    ]
-    note_delegate_batches(controller, tool_calls, attempts)
-    assert controller.has_delegated is True
-    assert controller.delegate_count == 1
-    assert controller.first_batch_substantial is False
-    assert controller.debate_executed is True
 
 
 def test_note_delegate_batches_meta_shape_preferred():

@@ -344,14 +344,12 @@ def test_render_includes_journal_tool_and_skips_followups_noise():
             "payload": {"tool_name": "web_search", "success": True, "output": "hits"},
         },
         {"kind": "followups", "payload": {"items": ["a"]}},
-        {"kind": "debate_round", "payload": {"summary": "正方发言"}},
     ]
     md = render_conversation_log(conv, [msg], {"m1": journal})
     assert "#### Tool: web_search" in md
     assert "#### Thinking" in md
     assert "思考片段" in md
     assert "成稿正文" in md
-    assert "#### Debate" in md
     assert "#### Evidence" in md
     assert "#### Citations" in md
     assert "followups" not in md.lower() or "#### followups" not in md.lower()

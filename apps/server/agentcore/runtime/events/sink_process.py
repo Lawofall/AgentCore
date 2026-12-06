@@ -24,10 +24,10 @@ from agentcore.runtime.events.types import EventType, SSEEvent, is_live_event_ty
 # the TS SSOT `@agentcore/protocol-fold-kit` (desktop/mobile consume that; keep Python
 # twin in lockstep). Shared with the conformance oracle (projection.py) so live +
 # golden agree.
-ORCHESTRATION_TOOLS = frozenset({"delegate", "debate"})
+ORCHESTRATION_TOOLS = frozenset({"delegate"})
 
 # CEO self-calls whose inline-timeline slot is stood in for by a DEDICATED marker, so
-# they make NO captain tool step: delegate/debate → `team` (at run_plan); ask_user →
+# they make NO captain tool step: delegate → `team` (at run_plan); ask_user →
 # `checkpoint` (at checkpoint_required). Superset of ORCHESTRATION_TOOLS
 # (which stays scoped to team/graph semantics). ask_user belongs here because a blocking
 # ask SUSPENDs without a tool_use_end (its card marker represents it), and a rejected ask
@@ -404,7 +404,7 @@ class SinkProcessMixin:
         elif t == EventType.TOOL_USE_START:
             payload = event.payload
             # Skip a delegated worker's call (run-scoped — belongs to its run node, not the
-            # captain timeline) and a marker-standin call (delegate/debate → `team`;
+            # captain timeline) and a marker-standin call (delegate → `team`;
             # ask_user → `checkpoint`/`ask`). Neither becomes a captain tool step.
             if payload.get("run_id") or payload.get("tool_name") in MARKER_STANDIN_TOOLS:
                 return futures

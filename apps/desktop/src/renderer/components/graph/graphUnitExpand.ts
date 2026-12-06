@@ -1,6 +1,6 @@
 /**
  * Which collaboration-graph leaders render their direct reports.
- * Default is every non-debate leader expanded. After the user toggles, only
+ * Default is every leader expanded. After the user toggles, only
  * explicitly collapsed leaders stay shut — a leader that appears later stays open.
  */
 export function resolveGraphExpandedUnits(opts: {

@@ -59,7 +59,6 @@ LEGACY_RULES_DIR_PATH = f"{AGENTCORE_ROOT}/{LEGACY_RULES_DIR_NAME}"
 DRAFTS_PREFIX = "工作稿/"
 RESEARCH_PREFIX = "research/"
 REVIEWS_PREFIX = "reviews/"
-DEBATE_PREFIX = "debate/"
 
 
 def internal_zone_base(*, root: Path, internal_root: Path | None) -> Path:
@@ -126,7 +125,6 @@ __all__ = [
     "DRAFTS_PREFIX",
     "RESEARCH_PREFIX",
     "REVIEWS_PREFIX",
-    "DEBATE_PREFIX",
     "internal_zone_base",
     "internal_zone_path",
     "rename_legacy_rules_leaf",

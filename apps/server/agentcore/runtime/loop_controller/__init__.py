@@ -207,9 +207,6 @@ class LoopController(
         # 成篇硬门：reviews/ 结构信号 — nudge 后仍不可直接 end_turn。
         self._audit_hard_required: bool = False
         self._audit_includes_review: bool = False
-        # Soft debate-commitment nudge: user picked a debate form on settled ask_user; at most once.
-        self._debate_gate_fired: bool = False
-        self._debate_executed: bool = False
         # Turn-token ceiling wrap-up steer (策略 A Step 2): at most once per run, captain-only.
         self._turn_token_budget_gate_fired: bool = False
         self._delegate_count: int = 0
@@ -281,24 +278,6 @@ class LoopController(
         self._audit_gate_fired = True
 
     @property
-    def debate_gate_fired(self) -> bool:
-        """True after the soft debate-commitment nudge has been injected (latched)."""
-        return self._debate_gate_fired
-
-    def mark_debate_gate_fired(self) -> None:
-        """Latch the one-shot debate-commitment gate so it cannot fire again this run."""
-        self._debate_gate_fired = True
-
-    @property
-    def debate_executed(self) -> bool:
-        """True once a successful ``debate`` tool return has been noted this run."""
-        return self._debate_executed
-
-    def mark_debate_executed(self) -> None:
-        """Record that ``debate`` completed successfully (suppresses the commitment nudge)."""
-        self._debate_executed = True
-
-    @property
     def turn_token_budget_gate_fired(self) -> bool:
         """True after the turn-token wrap-up steer has been injected (latched)."""
         return self._turn_token_budget_gate_fired
@@ -320,8 +299,6 @@ class LoopController(
             "first_batch_substantial": self._first_batch_substantial,
             "audit_hard_required": self._audit_hard_required,
             "audit_includes_review": self._audit_includes_review,
-            "debate_gate_fired": self._debate_gate_fired,
-            "debate_executed": self._debate_executed,
             "turn_token_budget_gate_fired": self._turn_token_budget_gate_fired,
             "validation_stopped_fps": sorted(self._validation_stopped_fps),
             "validation_thrash_latched": self._validation_thrash_latched,
@@ -335,8 +312,6 @@ class LoopController(
         self._first_batch_substantial = bool(seed.get("first_batch_substantial", False))
         self._audit_hard_required = bool(seed.get("audit_hard_required", False))
         self._audit_includes_review = bool(seed.get("audit_includes_review", False))
-        self._debate_gate_fired = bool(seed.get("debate_gate_fired", False))
-        self._debate_executed = bool(seed.get("debate_executed", False))
         self._turn_token_budget_gate_fired = bool(
             seed.get("turn_token_budget_gate_fired", False)
         )

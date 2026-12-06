@@ -97,12 +97,6 @@
   --agent-7: oklch(0.58 0.07 310);
   --agent-8: oklch(0.58 0.07 335);
 
-  /* 辩论二元对立（阵营色，非状态）：pro=蓝 / con=红，一眼可读 VS 对垒。
-   * 彩度 0.11 介于 agent(0.07) 与 status(~0.18+) 之间——比身份色更醒目、不像错误/运行徽章。
-   * 色相避开 status 带（primary 255 / destructive 27 / success 152 / warning 65）。 */
-  --debate-side-pro: oklch(0.58 0.11 225);
-  --debate-side-con: oklch(0.58 0.11 25);
-
   /* Creation-tool / catalog type identity (toolbox, file tree — not run status). */
   --artifact-doc: oklch(0.58 0.14 255);
   --artifact-mindmap: oklch(0.58 0.14 290);
@@ -214,9 +208,6 @@
   --agent-6: oklch(0.72 0.07 285);
   --agent-7: oklch(0.72 0.07 310);
   --agent-8: oklch(0.72 0.07 335);
-
-  --debate-side-pro: oklch(0.72 0.11 225);
-  --debate-side-con: oklch(0.72 0.11 25);
 
   --artifact-doc: oklch(0.72 0.14 255);
   --artifact-mindmap: oklch(0.72 0.14 290);

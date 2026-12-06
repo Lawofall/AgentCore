@@ -430,7 +430,7 @@ async def prepare_fresh_turn(
             _timed_phase("desk_map", build_desk_map(backend, density="map")),
         )
     )
-    deep_research_auto, deep_research_auto_debate_count = deep_research_state
+    deep_research_auto = deep_research_state
     from agentcore.core.inline_body import render_request_text
 
     materials_body = "\n\n".join(b for b in attachment_prompt.file_blocks if b)
@@ -492,7 +492,6 @@ async def prepare_fresh_turn(
             json.dumps(permission_axes.to_dict()) if permission_axes is not None else None
         ),
         deep_research_auto=deep_research_auto,
-        deep_research_auto_debate_count=deep_research_auto_debate_count,
         desktop_channel=desktop_channel,
         workspace_channel=workspace_channel,
         accepts_images=main_native_vision,

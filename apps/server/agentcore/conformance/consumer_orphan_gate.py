@@ -115,9 +115,6 @@ _EVENT_FACTORY_NAMES: frozenset[str] = frozenset(
         "run_skipped",
         "run_progress",
         "batch_metrics",
-        "debate_result",
-        "debate_round_started",
-        "debate_round",
     }
 )
 

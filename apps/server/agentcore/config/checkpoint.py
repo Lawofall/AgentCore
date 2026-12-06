@@ -6,7 +6,7 @@ from pydantic import BaseModel
 class CheckpointSettings(BaseModel):
     checkpoint_gate_enabled: bool = True
     # 提问确认交互统一 D2：默认无限等（None）；运维可设上限。同时覆盖 escalation /
-    # debate_round 挂起上限（经 prepare 注入）。timeout 逻辑保留。
+    # escalation 挂起上限（经 prepare 注入）。timeout 逻辑保留。
     checkpoint_timeout_seconds: float | None = None
 
     structured_suspension_persist_enabled: bool = True

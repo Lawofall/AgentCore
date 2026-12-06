@@ -65,15 +65,10 @@ class Conversation(Base):
         default=lambda: {"boundary": "computer"},
         server_default=text("'{\"boundary\":\"computer\"}'::jsonb"),
     )
-    # 深度研究自治（会话级独立旗标）: when True, CEO may auto-adopt worker motion_cards
-    # and call debate (prompt-layer fork). Only this column enables that path.
+    # 深度研究自治（会话级独立旗标）：when True, CEO may auto-adopt worker
+    # motion_cards (prompt-layer fork). Only this column enables that path.
     deep_research_auto: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false")
-    )
-    # Auto-adopted debates started under 深度研究自治 (explicit flag). Cap = 1
-    # per session; over the limit ceo_format gracefully degrades (no error).
-    deep_research_auto_debate_count: Mapped[int] = mapped_column(
-        Integer, server_default=text("0")
     )
     # Which assembly this conversation uses. Create writes the starred id or
     # the client's pick. Editing the assembly changes the next turn of every

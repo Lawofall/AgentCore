@@ -33,7 +33,6 @@ import {
   Package,
   PenLine,
   Pencil,
-  Scale,
   ScanText,
   ScrollText,
   Search,
@@ -80,9 +79,6 @@ export const TOOL_META: Record<string, { Icon: LucideIcon; label: string }> = {
   code_diagnostics: { Icon: Code2, label: "Check types" },
   delegate: { Icon: Users, label: "Delegate" },
   replan: { Icon: ListRestart, label: "Replan" },
-  // CEO 编排原语（组队辩论）：气泡侧只在参数组装心跳时露出，
-  // 图标与辩论形态一致（Scale）。
-  debate: { Icon: Scale, label: "Debate" },
   ask_user: { Icon: QuestionMark, label: "Ask you" },
   consult_skill: { Icon: BookOpen, label: "Consult skill" },
   consult_memory: { Icon: Brain, label: "Consult memory" },
@@ -179,12 +175,8 @@ const toolSummaryLabel = (
 /** 写盘家族：折叠标题已点名 file_path；类型诊断 peek 只认 write / edit。 */
 export const WRITE_FAMILY_TOOLS = new Set(["write", "edit"]);
 
-/** 组装心跳报字数：写盘（长正文）+ 编排原语（长 task / 辩题 JSON）。其余工具只出标签。 */
-const COMPOSING_CHAR_TOOLS = new Set([
-  ...WRITE_FAMILY_TOOLS,
-  "delegate",
-  "debate",
-]);
+/** 组装心跳报字数：写盘（长正文）+ 编排原语（长 task JSON）。其余工具只出标签。 */
+const COMPOSING_CHAR_TOOLS = new Set([...WRITE_FAMILY_TOOLS, "delegate"]);
 
 /** 组装心跳字数；不在报数字段或尚未出字返回 null。 */
 export function composingWriteChars(

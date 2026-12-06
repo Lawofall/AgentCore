@@ -68,7 +68,6 @@ __all__ = [
     "WorkerResultAccumulator",
     "aggregate_cost",
     "aggregate_usage_tokens",
-    "arena_run_cost",
     "captain_run_cost_from_state",
     "member_run_cost",
     "priced_call_cost",
@@ -135,11 +134,6 @@ def member_run_cost(
         rounds=state.rounds,
         duration_ms=state.duration_ms,
     )
-
-
-def arena_run_cost(spec: RunSpec, state: RunState, *, parent_run_id: str | None) -> RunCost:
-    """Debate-path ledger row (``role=arena``) — same reshape as :func:`member_run_cost`."""
-    return member_run_cost(spec, state, parent_run_id=parent_run_id, role=ROLE_ARENA)
 
 
 def _priced_model_from_route(route_or_model: str) -> str:

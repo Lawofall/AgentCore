@@ -57,7 +57,6 @@ _SKIP_KINDS = frozenset(
 )
 
 _TOOL_KINDS = frozenset({"tool_use_start", "tool_use_end", "tool_progress"})
-_DEBATE_PREFIX = "debate_"
 
 
 @dataclass(frozen=True)
@@ -159,33 +158,6 @@ def _render_journal_entry(entry: Mapping[str, Any]) -> list[str]:
         if not phase:
             return []
         return [f"- tool progress: {_clip(str(phase), 240)}", ""]
-
-    if kind.startswith(_DEBATE_PREFIX) or kind in {
-        "debate_result",
-        "debate_round",
-        "debate_round_started",
-    }:
-        lines = ["#### Debate", ""]
-        summary = (
-            payload.get("summary")
-            or payload.get("opening")
-            or payload.get("verdict")
-            or payload.get("text")
-            or payload.get("message")
-        )
-        lines.append(f"- `{kind}`")
-        if summary:
-            lines.append(_clip(str(summary), 2000))
-        else:
-            # Compact payload peek — avoid dumping huge debate state.
-            peek_keys = ("round", "side", "side_key", "status", "form")
-            bits = [
-                f"{k}={payload.get(k)}" for k in peek_keys if payload.get(k) is not None
-            ]
-            if bits:
-                lines.append("- " + "; ".join(bits))
-        lines.append("")
-        return lines
 
     if kind == KIND_TURN_END:
         fr = payload.get("finish_reason")

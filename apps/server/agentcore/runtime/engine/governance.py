@@ -58,7 +58,7 @@ def maybe_inject_turn_token_budget_gate(
 
 
 # Successful returns that enter post-delegate synthesis mode (G5: live/resume symmetric).
-_POST_DELEGATE_TOOLS = frozenset({"delegate", "debate"})
+_POST_DELEGATE_TOOLS = frozenset({"delegate"})
 
 
 def note_delegate_batches(
@@ -66,12 +66,10 @@ def note_delegate_batches(
     tool_calls: list[ToolCall],
     attempts: list[ToolAttempt],
 ) -> None:
-    """Inform the controller of each successful delegate/debate batch's shape (post-return)."""
+    """Inform the controller of each successful delegate batch's shape (post-return)."""
     for tc, attempt in zip(tool_calls, attempts, strict=False):
         if attempt.tool_name not in _POST_DELEGATE_TOOLS or not attempt.success:
             continue
-        if attempt.tool_name == "debate":
-            controller.mark_debate_executed()
         nodes = int(attempt.meta.get("batch_nodes") or 0)
         has_deps = bool(attempt.meta.get("batch_has_deps"))
         if nodes == 0:

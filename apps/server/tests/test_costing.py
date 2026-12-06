@@ -77,21 +77,6 @@ def test_member_run_cost_defaults_agent_id_to_run_id():
     assert row.parent_run_id is None
 
 
-def test_arena_run_cost_uses_arena_role():
-    from agentcore.runtime.costing import ROLE_ARENA, arena_run_cost
-
-    spec = RunSpec(run_id="mod-1", task="主持辩论", agent_id="mod-1", role="主持人")
-    state = RunState(
-        model=DEEPSEEK_V4_PRO,
-        usage={"input": 10, "output": 5},
-        cost={"input": 1, "cached": 0, "output": 2, "total": 3},
-    )
-    row = arena_run_cost(spec, state, parent_run_id="cap-1")
-    assert row.role == ROLE_ARENA
-    assert row.persona == "主持人"
-    assert row.parent_run_id == "cap-1"
-
-
 def test_resolve_run_models_arena_falls_back_to_main_not_worker():
     from agentcore.llm.profiles import TurnProfiles
     from agentcore.runtime.costing import ROLE_ARENA, ROLE_MEMBER, resolve_run_models

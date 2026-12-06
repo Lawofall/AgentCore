@@ -368,11 +368,8 @@ class ToolContext:
     # Session permission axes as JSON (PermissionAxes.to_dict()). Used by sandbox
     # network grading (P2: command=auto → restricted egress on cloud gVisor).
     permission_axes: str | None = None
-    # 深度研究自治：会话旗标 + 本会话已自动开辩次数（cap 见 runtime.deep_research_auto）。
-    # Set once on the pipeline base context; debate kickoff mutates the count in place
-    # after a waived auto-adopt start so a same-turn second debate sees the cap.
+    # 深度研究自治：会话旗标（Set once on the pipeline base context）。
     deep_research_auto: bool = False
-    deep_research_auto_debate_count: int = 0
     # Intra-batch write-conflict guard (并行写隔离·硬约束). Set per delegated-worker
     # node by ``build_agent_executor``; ``None`` for the CEO / tests (no concurrent
     # siblings to coordinate, so ``write`` skips the check). ``write_ancestors`` is
