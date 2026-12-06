@@ -61,6 +61,8 @@ export function splitMarkdownBlocks(content: string): string[] {
     let j = i + 1;
     while (j < lines.length && lines[j].trim() === "") j++;
     if (j >= lines.length) break; // 末尾只剩空行——其后无内容可冻结
+    // 跳过已扫描的空行，但让外层循环继续处理下一非空行（可能是开围栏）。
+    i = j - 1;
     if (CONTINUATION.test(lines[j])) continue; // 是续行 → 保持整组不切
     const cut = starts[j];
     // 同一段连续空行会对同一 j 反复命中；只记一次边界。
