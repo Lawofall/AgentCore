@@ -20,7 +20,6 @@ from . import (
     overview,
     platform_credentials,
     redemption_codes,
-    skill_store,
     system,
     usage,
     users,
@@ -41,7 +40,6 @@ router.include_router(conversations.router)
 router.include_router(observability.router)
 router.include_router(notices.router)
 router.include_router(beta_group.router)
-router.include_router(skill_store.router)
 router.include_router(redemption_codes.router)
 
 __all__ = ["router"]

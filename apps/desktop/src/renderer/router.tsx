@@ -42,7 +42,6 @@ import {
   ManualShell,
 } from "@/pages/toolbox/manual";
 import { APP_PATHS } from "@/pages/toolbox/manual/paths";
-import { MarketPage } from "@/pages/toolbox/market/MarketPage";
 import { Navigate, createHashRouter } from "react-router-dom";
 
 export const router = createHashRouter([
@@ -136,14 +135,6 @@ export const router = createHashRouter([
         ],
       },
       {
-        path: "toolbox/market",
-        element: (
-          <NarrowBlockedPage>
-            <MarketPage />
-          </NarrowBlockedPage>
-        ),
-      },
-      {
         path: "toolbox/guides",
         element: (
           <NarrowBlockedPage>
@@ -154,10 +145,6 @@ export const router = createHashRouter([
       {
         path: "toolbox/guidelines",
         element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,
-      },
-      {
-        path: "toolbox/store",
-        element: <Navigate to={APP_PATHS.toolbox.market} replace />,
       },
       {
         path: "toolbox/automations",
@@ -190,7 +177,7 @@ export const router = createHashRouter([
           { path: "reference", element: <ManualReference /> },
         ],
       },
-      // 旧书签 #/explore 收向提示词；市场在 #/toolbox/market。
+      // 旧书签 #/explore 收向提示词。
       {
         path: "explore",
         element: <Navigate to={APP_PATHS.toolbox.mine.skills} replace />,

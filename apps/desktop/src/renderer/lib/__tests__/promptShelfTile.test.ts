@@ -7,11 +7,9 @@ import {
 import {
   promptConnectorShelfCopy,
   promptItemShelfCopy,
-  promptMineShelfOpts,
   promptReadHeaderChips,
 } from "@/lib/promptShelfTile";
 import type { CapabilityTool } from "@/services/capabilities";
-import type { SkillStoreListing } from "@/services/skillStore";
 import { describe, expect, it } from "vitest";
 
 function sharedItem(): PromptCatalogItem {
@@ -108,23 +106,6 @@ function toolItem(over: {
   };
 }
 
-function listing(over: Partial<SkillStoreListing>): SkillStoreListing {
-  return {
-    id: "listing-1",
-    name: "合同审查",
-    description: "审合同时用",
-    author: "me",
-    version: "1",
-    group: "legal",
-    installed: false,
-    hasUpdate: false,
-    documentId: "x",
-    installDocumentId: null,
-    status: "published",
-    ...over,
-  };
-}
-
 describe("promptItemShelfCopy", () => {
   it("准则用产品简介，不把正文塞进卡面", () => {
     const shared = promptItemShelfCopy(sharedItem());
@@ -196,28 +177,6 @@ describe("promptItemShelfCopy", () => {
     ).toEqual([]);
   });
 
-  it("已上架带场景组；市场装来带回场景组，有更新走右上", () => {
-    const published = promptItemShelfCopy(mineItem({ label: "合同审查" }), {
-      listingStatus: "published",
-      sceneGroupLabel: "法律合规",
-    });
-    expect(published.accessory).toEqual([
-      { label: "我的" },
-      { label: "已上架" },
-    ]);
-    expect(published.tags).toEqual(["法律合规"]);
-    const market = promptItemShelfCopy(mineItem({ label: "合同审查" }), {
-      fromMarket: true,
-      hasUpdate: true,
-      sceneGroupLabel: "法律合规",
-    });
-    expect(market.accessory).toEqual([
-      { label: "市场" },
-      { label: "有更新", tone: "primary" },
-    ]);
-    expect(market.tags).toEqual(["法律合规"]);
-  });
-
   it("货架不标已停用，简介仍用一句话介绍", () => {
     const copy = promptItemShelfCopy(
       mineItem({
@@ -259,15 +218,14 @@ describe("promptItemShelfCopy", () => {
     ).toEqual(["工具", "需审批", "CEO"]);
   });
 
-  it("我的条目只打分组", () => {
+  it("我的条目不挂货架标签", () => {
     const copy = promptItemShelfCopy(
       mineItem({
         label: "合同审查",
         content: "---\napply: on_demand\ndescription: 审\n---\n怎么审",
       }),
-      { sceneGroupLabel: "法律合规" },
     );
-    expect(copy.tags).toEqual(["法律合规"]);
+    expect(copy.tags).toEqual([]);
   });
 
   it("读卡标题旁为列出的工具补开场即用", () => {
@@ -301,39 +259,6 @@ describe("promptItemShelfCopy", () => {
     expect(
       promptItemShelfCopy(sharedItem(), { alwaysChars: 1000 }).subtitle,
     ).toBe("1000 字");
-  });
-});
-
-describe("promptMineShelfOpts", () => {
-  it("已装副本用安装记录的组；作者上架用 listing", () => {
-    const item = mineItem({ label: "合同审查" });
-    expect(
-      promptMineShelfOpts(
-        item,
-        [],
-        [
-          listing({
-            installDocumentId: "x",
-            documentId: null,
-            hasUpdate: true,
-            group: "writing",
-          }),
-        ],
-      ),
-    ).toEqual({
-      fromMarket: true,
-      hasUpdate: true,
-      listingStatus: null,
-      sceneGroupLabel: "写作成稿",
-    });
-    expect(
-      promptMineShelfOpts(item, [listing({ status: "published" })], []),
-    ).toEqual({
-      fromMarket: false,
-      hasUpdate: false,
-      listingStatus: "published",
-      sceneGroupLabel: "法律合规",
-    });
   });
 });
 

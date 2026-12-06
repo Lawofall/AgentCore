@@ -79,8 +79,7 @@ export function AssemblyOverview({
   renderNames,
 }: {
   /**
-   * Pins the name row. `actions` is new / delete;
-   * the shelf places that cluster to the left of 市场.
+   * Pins the name row. `actions` is new / delete.
    */
   renderNames?: (names: ReactNode, actions?: ReactNode) => ReactNode;
 }) {

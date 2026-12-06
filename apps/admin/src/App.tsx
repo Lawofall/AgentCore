@@ -16,7 +16,6 @@ import { BetaGroupPage } from "@/pages/BetaGroupPage";
 import { NoticesPage } from "@/pages/NoticesPage";
 import { PlatformQuotaPage } from "@/pages/PlatformQuotaPage";
 import { RedemptionCodesPage } from "@/pages/RedemptionCodesPage";
-import { SkillStorePage } from "@/pages/SkillStorePage";
 import { UsersPage } from "@/pages/UsersPage";
 import { setUnauthorizedHandler } from "@/services/api";
 import { logout } from "@/services/auth";
@@ -123,7 +122,6 @@ export function App() {
           <Route path="preview" element={<PreviewPage />} />
           <Route path="audit" element={<AuditPage />} />
           <Route path="notices" element={<NoticesPage />} />
-          <Route path="store" element={<SkillStorePage />} />
           <Route path="beta-group" element={<BetaGroupPage />} />
           <Route path="quota" element={<PlatformQuotaPage />} />
           <Route path="redemption-codes" element={<RedemptionCodesPage />} />

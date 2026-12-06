@@ -64,10 +64,7 @@ describe("AssemblyShelf", () => {
     expect(screen.getByRole("heading", { name: "工具" })).toBeTruthy();
     expect(screen.getByTestId("envelopes")).toBeTruthy();
     expect(screen.getByTestId("prompts-body")).toBeTruthy();
-    const market = screen.getByRole("link", { name: "市场" });
-    const create = screen.getByRole("button", { name: "新建一份" });
-    expect(
-      create.compareDocumentPosition(market) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "市场" })).toBeNull();
+    expect(screen.getByRole("button", { name: "新建一份" })).toBeTruthy();
   });
 });

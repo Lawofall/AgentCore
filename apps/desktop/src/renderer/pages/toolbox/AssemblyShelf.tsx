@@ -2,11 +2,10 @@ import { EnvelopeSwitchList } from "@/components/tools/EnvelopeSwitchList";
 import { ToolSwitchList } from "@/components/tools/ToolSwitchList";
 import { AssemblyOverview } from "@/pages/toolbox/AssemblyOverview";
 import { GuidelinesPage } from "@/pages/toolbox/GuidelinesPage";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import { McpRoute } from "@/pages/toolbox/mcp/McpPage";
 import { useEditingAssembly } from "@/pages/toolbox/useEditingAssembly";
 import { useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 /**
  * One scroll for the assembly editor. Name chips and copy actions stick.
@@ -40,12 +39,6 @@ export function AssemblyShelfPage() {
               {names}
               <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-2">
                 {actions}
-                <Link
-                  to={APP_PATHS.toolbox.market}
-                  className="inline-flex h-8 shrink-0 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  市场
-                </Link>
               </div>
             </div>
           </div>

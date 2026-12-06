@@ -515,7 +515,7 @@ export const collaborationChapter: ManualChapterContent = {
         },
         {
           type: "paragraph",
-          text: "按需、我的、市场上来的：这一句同时说清干什么、什么时候该翻开。空着可以保存，但 CEO 不会主动翻；要当场用就 @。上架到市场必须有这句。",
+          text: "按需的、自己写的：这一句同时说清干什么、什么时候该翻开。空着可以保存，但 CEO 不会主动翻；要当场用就 @。",
         },
         {
           type: "doDont",
@@ -556,7 +556,7 @@ export const collaborationChapter: ManualChapterContent = {
               text: "工具箱",
               link: { kind: "go", to: APP_PATHS.toolbox.guidelines },
             },
-            " · 提示词（跨桌，仅桌面）。本桌规矩写在 AgentCore/rules。市场装来的是同一类提示词，装完也靠这一句被翻开。",
+            " · 提示词（跨桌，仅桌面）。本桌规矩写在 AgentCore/rules。这些提示词都靠那一句介绍被翻开。",
           ],
         },
       ],

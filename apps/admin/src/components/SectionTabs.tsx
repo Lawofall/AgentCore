@@ -60,7 +60,6 @@ export function OpsTabs() {
           label: "公告",
           active: pathname.startsWith("/notices"),
         },
-        { to: "/store", label: "商店", active: pathname.startsWith("/store") },
       ]}
     />
   );

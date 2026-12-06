@@ -2,7 +2,7 @@ import type { PromptCatalogItem, PromptRail } from "@/lib/promptCatalog";
 import { buildAlwaysRows } from "@/lib/promptSizes";
 
 /**
- * 工具箱「我的 / 市场」选区代数。
+ * 工具箱「我的」选区代数。
  *
  * 交互对齐文件树 / 桌面文件管理器：普通点击 = 单选并打开读卡，Ctrl/Cmd = 加减且不打开，
  * Shift = 从锚点连选，Esc = 清空。官方 HOW / 出厂工具不进这套选区。

@@ -13,7 +13,6 @@ from agentcore.db.repositories import (
     ConversationRepository,
     ConversationShareRepository,
     LlmModelProfileRepository,
-    SkillStoreRepository,
     UserLlmProviderRepository,
 )
 from agentcore.db.repositories.mcp_servers import UserMcpServerRepository
@@ -40,8 +39,7 @@ async def cleanup_account_resources(
     workspaces), revokes every public share link the user created (no shared snapshot
     outlives the account), drops all BYOK providers, search providers, model profiles, and Git PAT,
     removes the avatar object, cascades collaboration-desk membership
-    (owner folders stay for retention; member → drop membership rows + pending invites),
-    and drops skill-store listings/installs/reports. Installed skill document copies stay.
+    (owner folders stay for retention; member → drop membership rows + pending invites).
     ``avatar_key`` must be captured by the caller *before* the user row is anonymized
     (soft-delete nulls it). Each step is independently idempotent, so re-running on
     an already-注销 account is harmless. The append-only cost ledger and the
@@ -66,4 +64,3 @@ async def cleanup_account_resources(
     if folder_desk is not None:
         await folder_desk.cleanup_for_deleted_user(user_id)
     await conversations.delete_preferences_for_user(user_id)
-    await SkillStoreRepository(conversations._session).delete_all_for_user(user_id)

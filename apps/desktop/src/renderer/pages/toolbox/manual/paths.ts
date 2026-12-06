@@ -22,7 +22,6 @@ export const APP_PATHS = {
       automations: "/toolbox/mine/automations",
       workflows: "/toolbox/mine/workflows",
     },
-    market: "/toolbox/market",
     /** 旧官方深页。落到组装页，?tool= / ?skill= 打开读卡。 */
     official: "/toolbox/official",
     /** 旧说明书深页书签；?tool= / ?skill= 落到组装页读卡，其余收到交代。 */
@@ -30,7 +29,6 @@ export const APP_PATHS = {
     /** Canonical aliases — 旧名仍可用，指向现行壳。 */
     tools: "/toolbox/mine/tools",
     guidelines: "/toolbox/mine/skills",
-    store: "/toolbox/market",
     /** MCP 插头。 */
     mcp: "/toolbox/mcp",
     /** 旧书签，路由收向提示词。 */

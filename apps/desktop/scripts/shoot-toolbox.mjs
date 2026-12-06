@@ -1,4 +1,4 @@
-// Screenshot harness for 工具箱（官方 / 我的 / 市场三栏）.
+// Screenshot harness for 工具箱（官方 / 我的 两栏）. 
 //
 // Usage:
 //   node scripts/shoot-toolbox.mjs
@@ -64,7 +64,6 @@ const PAGES = [
     hash: "/toolbox",
     heading: "工具箱",
     ready: "必带",
-    expectMarketChrome: true,
   },
   {
     id: "02-tools",
@@ -73,7 +72,6 @@ const PAGES = [
     ready: "联网检索",
     click: "联网检索",
     afterClick: "要填",
-    expectMarketChrome: true,
   },
   {
     id: "03-guidelines",
@@ -82,31 +80,12 @@ const PAGES = [
     ready: "页面观感",
     click: "页面观感",
     afterClick: "动手前",
-    expectMarketChrome: true,
-  },
-  {
-    id: "04-store",
-    hash: "/toolbox/market",
-    heading: "工具箱",
-    ready: "审合同时用",
-    click: "合同审查",
-    afterClick: "先列争议条款",
-    expectMarketChrome: true,
   },
   {
     id: "08-connectors",
     hash: "/toolbox/mine/skills?connectors=1",
     heading: "工具箱",
     ready: "新建连接器",
-    expectMarketChrome: true,
-  },
-  {
-    id: "11-market-empty",
-    hash: "/toolbox/market",
-    heading: "工具箱",
-    ready: "还没有可安装的内容",
-    emptyPaths: ["/v1/skill-store"],
-    expectMarketChrome: true,
   },
 ];
 
@@ -527,117 +506,6 @@ const FIXTURES = new Map([
     },
   ],
 
-  // 能力商店（列表无正文；详情另见 pathname /v1/skill-store/:id）.
-  [
-    "/v1/skill-store",
-    {
-      data: [
-        {
-          id: "listing_contract",
-          name: "合同审查",
-          description: "审合同时用",
-          author: "甲",
-          version_n: 1,
-          installed: false,
-          has_update: false,
-          status: "published",
-          source_document_id: "doc_contract",
-        },
-        {
-          id: "listing_brief",
-          name: "竞品简报",
-          description: "每周出一份对照表",
-          author: "乙",
-          version_n: 2,
-          installed: true,
-          has_update: true,
-          status: "published",
-          source_document_id: "doc_brief",
-        },
-        {
-          id: "listing_weekly",
-          name: "周报助手",
-          description: "把本周材料收成一页",
-          author: "丙",
-          version_n: 1,
-          installed: false,
-          has_update: false,
-          status: "published",
-          source_document_id: "doc_weekly",
-        },
-        {
-          id: "listing_minutes",
-          name: "会议纪要",
-          description: "录音或笔记整理成待办",
-          author: "丁",
-          version_n: 1,
-          installed: false,
-          has_update: false,
-          status: "published",
-          source_document_id: "doc_minutes",
-        },
-        {
-          id: "listing_claim",
-          name: "报销核对",
-          description: "对照发票查缺漏项",
-          author: "戊",
-          version_n: 3,
-          installed: false,
-          has_update: false,
-          status: "published",
-          source_document_id: "doc_claim",
-        },
-        {
-          id: "listing_onboard",
-          name: "入职清单",
-          description: "新同事第一周要办的事",
-          author: "己",
-          version_n: 1,
-          installed: false,
-          has_update: false,
-          status: "published",
-          source_document_id: "doc_onboard",
-        },
-      ],
-      page: 1,
-      page_size: 24,
-      total: 6,
-    },
-  ],
-  [
-    "/v1/skill-store/mine",
-    {
-      data: [
-        {
-          id: "listing_ask",
-          name: "提问卡",
-          description: "问用户时用这份",
-          author: "我",
-          version_n: 1,
-          installed: false,
-          has_update: false,
-          status: "published",
-          source_document_id: "mine_1",
-        },
-      ],
-    },
-  ],
-  [
-    "/v1/skill-store/listing_contract",
-    {
-      id: "listing_contract",
-      name: "合同审查",
-      description: "审合同时用",
-      author: "甲",
-      version_n: 1,
-      installed: false,
-      has_update: false,
-      status: "published",
-      source_document_id: "doc_contract",
-      content: "先列争议条款，再对照模板改。\n",
-    },
-  ],
-
   // Workspaces back the task rows' 工作区 line and the sidebar tree.
   ["/v1/folders", FOLDERS],
 
@@ -749,7 +617,6 @@ async function auditPage(page) {
     const hrefPath = (a) => (a.getAttribute("href") ?? "").replace(/^#/, "");
     const nav = main.querySelector('nav[aria-label="工具箱能力"]');
     const kindNav = main.querySelector('nav[aria-label="工具箱种类"]');
-    const marketChips = main.querySelector('[aria-label="货架种类"]');
     const autoTabs = main.querySelector('nav[aria-label="自动化分区"]');
     const hasPageHeader = [...main.querySelectorAll("header h1")].some(
       (h) => !h.classList.contains("sr-only"),
@@ -765,11 +632,6 @@ async function auditPage(page) {
         (path === "/toolbox" || path === "/toolbox/mine/skills")
       );
     });
-    const hasMarketChrome = [...main.querySelectorAll("a")].some(
-      (a) =>
-        hrefPath(a) === "/toolbox/market" &&
-        (a.textContent ?? "").includes("市场"),
-    );
     const hasGuidesChrome = [...main.querySelectorAll("a")].some(
       (a) =>
         hrefPath(a) === "/toolbox/guides" &&
@@ -782,7 +644,6 @@ async function auditPage(page) {
     return {
       hasSegmentNav: !!nav,
       hasKindNav: !!kindNav,
-      hasMarketChips: !!marketChips,
       hasAutoTabs: !!autoTabs,
       h1: [...main.querySelectorAll("h1")].map((h) =>
         (h.textContent ?? "").trim(),
@@ -790,7 +651,6 @@ async function auditPage(page) {
       backLinks: backs.length,
       hasPageHeader,
       chromeOverflow,
-      hasMarketChrome,
       hasGuidesChrome,
       hasManualLink,
     };
@@ -816,20 +676,13 @@ function auditProblems(audit, spec) {
   if (spec.deep) {
     if (!audit.hasPageHeader) out.push("深页应有 PageHeader");
     if (audit.backLinks < 1) out.push("深页应有返回工具箱");
-    if (audit.hasMarketChrome) out.push("深页不应再挂市场入口");
     if (audit.hasGuidesChrome) out.push("深页不应再挂说明书入口");
   } else {
     if (!audit.hasPageHeader) out.push("目录页应有可见 PageHeader");
     if (audit.backLinks !== 0) {
       out.push(`壳内不应有返回工具箱链接，实际 ${audit.backLinks}`);
     }
-    if (spec.expectMarketChrome && !audit.hasMarketChrome) {
-      out.push("顶栏应有市场");
-    }
     if (audit.hasGuidesChrome) out.push("目录页不应再挂说明书");
-  }
-  if (spec.hash === "/toolbox/market" && audit.hasMarketChips) {
-    out.push("市场页不应再有货架种类 chip");
   }
   return out;
 }

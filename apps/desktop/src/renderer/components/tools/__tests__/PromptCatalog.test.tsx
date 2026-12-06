@@ -82,15 +82,6 @@ vi.mock("@/services/skillCatalog", async (importOriginal) => {
   };
 });
 
-vi.mock("@/services/skillStore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/skillStore")>();
-  return {
-    ...actual,
-    listMySkillListings: vi.fn(async () => []),
-    listInstalledSkills: vi.fn(async () => []),
-  };
-});
-
 vi.mock("@/hooks/useFolders", () => ({
   getFolders: () => [{ id: "F99", name: "白板" }],
   useFolders: () => [{ id: "F99", name: "白板" }],
@@ -128,7 +119,6 @@ vi.mock("@/services/llmModelProfiles", async (importOriginal) => {
 
 const { updateLlmModelProfile } = await import("@/services/llmModelProfiles");
 const { getSkillCatalog } = await import("@/services/skillCatalog");
-const { listInstalledSkills } = await import("@/services/skillStore");
 const {
   createRuleDocument,
   createRuleFolder,
@@ -182,10 +172,6 @@ function renderCatalog(
             element={<PromptCatalog data={data} />}
           />
           <Route
-            path="/toolbox/market"
-            element={<div data-testid="market-page" />}
-          />
-          <Route
             path="/toolbox/guides"
             element={<div data-testid="guides-page" />}
           />
@@ -228,8 +214,6 @@ beforeEach(() => {
     folderId: null,
     writable: true,
   });
-  vi.mocked(listInstalledSkills).mockReset();
-  vi.mocked(listInstalledSkills).mockResolvedValue([]);
   vi.mocked(listScopeEntries).mockReset();
   vi.mocked(listScopeEntries).mockResolvedValue([]);
   vi.mocked(createRuleFolder).mockReset();
@@ -526,22 +510,7 @@ describe("PromptCatalog 概览", () => {
     expect(screen.queryByRole("button", { name: "停用" })).toBeNull();
   });
 
-  it("市场装来的标题标市场，不标我的", async () => {
-    vi.mocked(listInstalledSkills).mockResolvedValue([
-      {
-        id: "listing-1",
-        name: "合同审查",
-        description: "审合同时用",
-        author: "官方",
-        version: "1",
-        installed: true,
-        hasUpdate: false,
-        documentId: null,
-        installDocumentId: "d1",
-        status: "published",
-        group: "legal",
-      },
-    ]);
+  it("我的条目不带来源徽标", async () => {
     vi.mocked(getSkillCatalog).mockResolvedValue({
       slots: [],
       mine: [
@@ -560,13 +529,11 @@ describe("PromptCatalog 概览", () => {
     await waitFor(() => {
       expect(previewText(onDemandRail(), "合同审查")).toBeTruthy();
     });
-    expect(onDemandRail().textContent).toContain("市场");
+    expect(onDemandRail().textContent).not.toContain("市场");
     expect(onDemandRail().textContent).not.toContain("我的");
-    expect(onDemandRail().textContent).not.toContain("法律合规");
     const dialog = await openReadDialog(onDemandRail(), "合同审查");
-    expect(within(dialog).getByText("市场")).toBeTruthy();
+    expect(within(dialog).queryByText("市场")).toBeNull();
     expect(within(dialog).queryByText("我的")).toBeNull();
-    expect(within(dialog).getByText("法律合规")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "上架" })).toBeNull();
   });
 });

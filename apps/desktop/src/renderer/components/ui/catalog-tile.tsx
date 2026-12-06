@@ -53,7 +53,7 @@ export interface CatalogTileProps {
 
 /**
  * Catalog shelf tile: identity row, two-line description, optional tags.
- * Skill store (市场) and the toolbox「官方」提示词 / 工具 shelf use this shell.
+ * The toolbox「官方」提示词 / 工具 shelf uses this shell.
 
  * The description slot always occupies two lines, even when copy is empty.
  *

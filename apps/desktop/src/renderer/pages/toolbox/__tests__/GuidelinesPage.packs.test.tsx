@@ -105,18 +105,6 @@ vi.mock("@/pages/toolbox/useEditingAssembly", () => ({
   useEditingAssembly: () => ({ profile: null, pending: false }),
 }));
 
-vi.mock("@/services/skillStore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/skillStore")>();
-  return {
-    ...actual,
-    listMySkillListings: vi.fn(async () => []),
-    listInstalledSkills: vi.fn(async () => []),
-    publishSkill: vi.fn(),
-    publishSkillVersion: vi.fn(),
-    unpublishSkill: vi.fn(),
-  };
-});
-
 const { getCapabilities } = await import("@/services/capabilities");
 const { getSkillCatalog } = await import("@/services/skillCatalog");
 const { listScopeEntries, createRuleDocument, createRuleFolder } = await import(

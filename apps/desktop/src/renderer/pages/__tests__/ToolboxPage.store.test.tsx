@@ -19,10 +19,6 @@ function renderShell(entry: string) {
           path="/toolbox/guides"
           element={<div data-testid="guides">旧说明书书签</div>}
         />
-        <Route
-          path="/toolbox/market"
-          element={<div data-testid="market">市场内容</div>}
-        />
       </Routes>
     </MemoryRouter>,
   );
@@ -62,11 +58,8 @@ describe("工具箱壳", () => {
     expect(skillsInner?.className).toContain("py-6");
   });
 
-  it("创作书签仍是已知路由", () => {
-    expect(APP_PATHS.toolbox.store).toBe("/toolbox/market");
-    expect(isKnownAppRoute(APP_PATHS.toolbox.market)).toBe(true);
+  it("旧书签仍是已知路由", () => {
     expect(isKnownAppRoute(APP_PATHS.toolbox.official)).toBe(true);
-    expect(isKnownAppRoute("/toolbox/store")).toBe(true);
     expect(isKnownAppRoute(APP_PATHS.toolbox.guides)).toBe(true);
     expect(isKnownAppRoute(APP_PATHS.toolbox.mine.creation)).toBe(true);
   });

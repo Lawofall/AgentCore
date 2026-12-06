@@ -97,14 +97,6 @@ import {
   getSkillCatalog,
   skillFileName,
 } from "@/services/skillCatalog";
-import {
-  type SkillStoreListing,
-  listInstalledSkills,
-  listMySkillListings,
-  publishSkill,
-  publishSkillVersion,
-  unpublishSkill,
-} from "@/services/skillStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import {
@@ -173,10 +165,6 @@ export function PromptCatalog({ data }: { data: Capabilities }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [overlay, setOverlay] = useState<SkillCatalog>(EMPTY_SKILL_CATALOG);
   const [accountEntries, setAccountEntries] = useState<AccountScopeEntry[]>([]);
-  const [listings, setListings] = useState<SkillStoreListing[]>([]);
-  const [installedListings, setInstalledListings] = useState<
-    SkillStoreListing[]
-  >([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rulesDirId, setRulesDirId] = useState<string | null>(null);
@@ -334,17 +322,6 @@ export function PromptCatalog({ data }: { data: Capabilities }) {
           setOverlay(EMPTY_SKILL_CATALOG);
           setAccountEntries([]);
         }
-      });
-    void Promise.all([listMySkillListings(), listInstalledSkills()])
-      .then(([mine, installed]) => {
-        if (cancelled) return;
-        setListings(mine);
-        setInstalledListings(installed);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setListings([]);
-        setInstalledListings([]);
       });
     return () => {
       cancelled = true;
@@ -818,12 +795,7 @@ export function PromptCatalog({ data }: { data: Capabilities }) {
 
   function requestDelete(rows: readonly MineSelectedItem[]) {
     if (rows.length === 0) return;
-    const hasMarket = rows.some((row) =>
-      installedListings.some(
-        (listing) => listing.installDocumentId === row.mineId,
-      ),
-    );
-    setDeleteConfirm({ items: rows, hasMarket, busy: false });
+    setDeleteConfirm({ items: rows, busy: false });
   }
 
   async function confirmDelete() {
@@ -1002,8 +974,6 @@ export function PromptCatalog({ data }: { data: Capabilities }) {
           otherFolder={otherDrop}
           renamingFolderId={renamingFolderId}
           busy={busy}
-          listings={listings}
-          installedListings={installedListings}
           factoryControl={{
             omitted: profile?.omitted_factory_skills ?? [],
             canToggle: profile?.kind === "user",
@@ -1043,9 +1013,6 @@ export function PromptCatalog({ data }: { data: Capabilities }) {
         open={dialogOpen}
         item={selectedItem}
         overlay={overlay}
-        listings={listings}
-        installedListings={installedListings}
-        busy={busy}
         showToolsHint={showToolsHint}
         toolsHint={TOOLS_GATE_HINT}
         toolCallingNames={TOOL_CALLING_TOOL_NAMES}
@@ -1083,32 +1050,6 @@ export function PromptCatalog({ data }: { data: Capabilities }) {
             },
             { lock: false },
           )
-        }
-        onPublishMine={(item, group) =>
-          void persist(async () => {
-            const existing = listings.find(
-              (row) => row.documentId === item.mineId,
-            );
-            if (existing?.status === "taken_down") return undefined;
-            if (existing?.status === "published") {
-              await publishSkillVersion(existing.id, item.mineId, group);
-            } else {
-              await publishSkill(item.mineId, group);
-            }
-            setListings(await listMySkillListings());
-            return undefined;
-          })
-        }
-        onUnpublishMine={(item) =>
-          void persist(async () => {
-            const existing = listings.find(
-              (row) => row.documentId === item.mineId,
-            );
-            if (!existing) return undefined;
-            await unpublishSkill(existing.id);
-            setListings(await listMySkillListings());
-            return undefined;
-          })
         }
       />
       <PromptCatalogBatchDialogs

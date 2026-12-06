@@ -12,7 +12,6 @@ import type { MineSelectedItem } from "@/lib/promptCatalogSelection";
 
 export interface MineBatchConfirmState {
   items: readonly MineSelectedItem[];
-  hasMarket: boolean;
   busy: boolean;
 }
 
@@ -44,16 +43,15 @@ function confirmCopy(confirm: MineBatchConfirmState | null): {
   description: string;
 } {
   const n = confirm?.items.length ?? 0;
-  const marketNote = confirm?.hasMarket ? " 市场装来的卸装后可再装。" : "";
   if (n === 1) {
     return {
       title: `删除「${confirm?.items[0]?.label ?? ""}」？`,
-      description: `此操作不可撤销。${marketNote}`,
+      description: "此操作不可撤销。",
     };
   }
   return {
     title: `删除这 ${n} 条？`,
-    description: `此操作不可撤销。${marketNote}`,
+    description: "此操作不可撤销。",
   };
 }
 

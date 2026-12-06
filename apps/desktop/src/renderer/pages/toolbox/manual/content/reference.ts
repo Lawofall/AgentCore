@@ -36,17 +36,6 @@ export const referenceChapter: ManualChapterContent = {
               ],
             },
             {
-              title: "市场",
-              desc: [
-                "工具箱顶栏 ",
-                {
-                  text: "市场",
-                  link: { kind: "go", to: APP_PATHS.toolbox.market },
-                },
-                "：安装＝复制进提示词目录。",
-              ],
-            },
-            {
               title: "A2A（规划中）",
               desc: "连接外部 Agent 的行业标准协议——尚未开放入口。",
             },
@@ -309,11 +298,11 @@ export const referenceChapter: ManualChapterContent = {
               ],
             },
             {
-              q: "怎么装提示词 / 市场在哪？",
+              q: "提示词从哪来？",
               a: [
                 {
                   type: "text",
-                  text: "仅桌面：工具箱顶栏右侧「市场」。安装＝复制进「交代」。手机无工具箱。",
+                  text: "出厂自带的在工具箱，自己写的新建或用 CEO 起草。装好的都进「交代」，按需那一句决定何时被翻开。手机无工具箱。",
                 },
               ],
             },

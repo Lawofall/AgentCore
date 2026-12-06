@@ -3,7 +3,7 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Trash2, X } from "lucide-react";
 
 /**
- * 我的 / 市场条目多选时的操作条。只在 ≥2 项时出现——单选仍走行上右键。
+ * 「我的」条目多选时的操作条。只在 ≥2 项时出现——单选仍走行上右键。
  * 搬家不给独立按钮：拖选区内一张卡，整批换档。
  */
 export function PromptCatalogSelectionBar({

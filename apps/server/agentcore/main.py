@@ -40,7 +40,6 @@ from agentcore.api.routes import (
     seats,
     sharing,
     skill_catalog,
-    skill_store,
     system,
     tool_switches,
     usage,
@@ -653,7 +652,6 @@ app.include_router(realtime.router, prefix="/v1")
 app.include_router(search.router, prefix="/v1")
 app.include_router(search_providers.router, prefix="/v1")
 app.include_router(skill_catalog.router, prefix="/v1")
-app.include_router(skill_store.router, prefix="/v1")
 # Public shares: conversation manage under /v1, plus /shared/{token} (no auth).
 app.include_router(sharing.router, prefix="/v1")
 app.include_router(sharing.public_router)

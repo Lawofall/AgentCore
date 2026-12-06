@@ -52,7 +52,6 @@ function renderShell(path: string, element: React.ReactNode = <div>页面内容<
           <Route path="/quota" element={element} />
           <Route path="/analytics/cost" element={element} />
           <Route path="/redemption-codes" element={element} />
-          <Route path="/store" element={element} />
           <Route path="/notices" element={element} />
           <Route path="/audit" element={element} />
           <Route path="/beta-group" element={element} />
@@ -87,8 +86,8 @@ describe("AdminShell navigation", () => {
     expect(currentNavLabel()).toBe("总览");
   });
 
-  it("marks 运营 on the store route", () => {
-    renderShell("/store");
+  it("marks 运营 on the notices route", () => {
+    renderShell("/notices");
     expect(currentNavLabel()).toBe("运营");
   });
 

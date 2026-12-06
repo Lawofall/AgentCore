@@ -375,7 +375,7 @@ describe("装配胶囊", () => {
     expect(rename).toHaveBeenCalledWith("草稿");
   });
 
-  it("新建和删除交给标题行，市场不在这一行里", () => {
+  it("新建和删除交给标题行，搜索不在这一行里", () => {
     editing.conversationId = "c1";
     editing.profile = mine;
     const client = new QueryClient({

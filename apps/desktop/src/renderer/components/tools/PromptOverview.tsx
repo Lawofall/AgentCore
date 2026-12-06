@@ -17,11 +17,9 @@ import {
   PROMPT_SHELF_AFFORDANCE,
   type PromptShelfChip,
   promptItemShelfCopy,
-  promptMineShelfOpts,
 } from "@/lib/promptShelfTile";
 import { buildAlwaysRows } from "@/lib/promptSizes";
 import { cn } from "@/lib/utils";
-import type { SkillStoreListing } from "@/services/skillStore";
 import { Pencil, Trash2 } from "lucide-react";
 import type { DragEvent, MouseEvent, ReactNode } from "react";
 import { useMemo, useState } from "react";
@@ -73,8 +71,6 @@ export function PromptOverview({
   dropDest,
   otherFolder,
   busy: _busy,
-  listings = [],
-  installedListings = [],
   renamingFolderId = null,
   factoryControl,
   dragging = false,
@@ -96,13 +92,11 @@ export function PromptOverview({
 }: {
   rail: PromptRail;
   selectedId: string | null;
-  /** 我的 / 市场多选高亮（catalog id）。与 selectedId（当前读卡）分开。 */
+  /** 「我的」多选高亮（catalog id）。与 selectedId（当前读卡）分开。 */
   pickedIds?: ReadonlySet<string>;
   dropDest: PromptDropDest | null;
   otherFolder: PromptRailFolder;
   busy: boolean;
-  listings?: SkillStoreListing[];
-  installedListings?: SkillStoreListing[];
   renamingFolderId?: string | null;
   factoryControl?: FactoryCatalogControl;
   /** True while a prompt card is being dragged. Drop strips exist only then. */
@@ -174,8 +168,6 @@ export function PromptOverview({
         alwaysChars={alwaysChars}
         selected={selectedId === item.id}
         picked={picked.has(item.id)}
-        listings={listings}
-        installedListings={installedListings}
         onOpen={(event) => onOpenItem(item.id, event)}
         renderMineTile={renderMineTile}
       />
@@ -248,8 +240,6 @@ export function PromptOverview({
                 item={item}
                 selected={selectedId === item.id}
                 picked={picked.has(item.id)}
-                listings={listings}
-                installedListings={installedListings}
                 onOpen={(event) => onOpenItem(item.id, event)}
                 renderMineTile={renderMineTile}
               />
@@ -660,8 +650,6 @@ function ItemCard({
   alwaysChars,
   selected,
   picked,
-  listings,
-  installedListings,
   onOpen,
   renderMineTile,
 }: {
@@ -669,19 +657,13 @@ function ItemCard({
   alwaysChars?: number;
   selected: boolean;
   picked?: boolean;
-  listings: SkillStoreListing[];
-  installedListings: SkillStoreListing[];
   onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
   renderMineTile?: (row: {
     item: PromptCatalogItem;
     children: ReactNode;
   }) => ReactNode;
 }) {
-  const mineOpts =
-    item.kind === "mine"
-      ? promptMineShelfOpts(item, listings, installedListings)
-      : {};
-  const copy = promptItemShelfCopy(item, { ...mineOpts, alwaysChars });
+  const copy = promptItemShelfCopy(item, { alwaysChars });
   const card = (
     <CatalogTile
       density="compact"

@@ -5,9 +5,7 @@ import {
 } from "@/components/tools/catalogMeta";
 import type { PromptCatalogItem } from "@/lib/promptCatalog";
 import { formatAlwaysRowChars } from "@/lib/promptSizes";
-import { skillStoreGroupLabel } from "@/pages/toolbox/market/skillStoreGroups";
 import type { CapabilitySkill } from "@/services/capabilities";
-import type { SkillStoreListing } from "@/services/skillStore";
 
 export type PromptShelfChipTone =
   | "muted"
@@ -35,10 +33,7 @@ export const PROMPT_SHELF_AFFORDANCE = {
 } as const;
 
 export type PromptMineShelfOpts = {
-  fromMarket?: boolean;
-  hasUpdate?: boolean;
-  listingStatus?: SkillStoreListing["status"] | null;
-  sceneGroupLabel?: string;
+  alwaysChars?: number;
 };
 
 function distinctLine(value: string | undefined, title: string): string {
@@ -60,39 +55,9 @@ function skillAudience(skill: CapabilitySkill): string[] {
   return audience && audience.length > 0 ? audience : ["ceo", "worker"];
 }
 
-export function promptMineShelfOpts(
-  item: Extract<PromptCatalogItem, { kind: "mine" }>,
-  listings: readonly SkillStoreListing[],
-  installed: readonly SkillStoreListing[],
-): PromptMineShelfOpts {
-  const rowInstalled = installed.find(
-    (row) => row.installDocumentId === item.mineId,
-  );
-  if (rowInstalled) {
-    return {
-      fromMarket: true,
-      hasUpdate: rowInstalled.hasUpdate,
-      listingStatus: null,
-      sceneGroupLabel: skillStoreGroupLabel(rowInstalled.group),
-    };
-  }
-  const authored = listings.find((row) => row.documentId === item.mineId);
-  const showGroup =
-    authored != null &&
-    (authored.status === "published" || authored.status === "taken_down");
-  return {
-    fromMarket: false,
-    hasUpdate: false,
-    listingStatus: authored?.status ?? null,
-    sceneGroupLabel: showGroup
-      ? skillStoreGroupLabel(authored.group)
-      : undefined,
-  };
-}
-
 export function promptItemShelfCopy(
   item: PromptCatalogItem,
-  opts: PromptMineShelfOpts & { alwaysChars?: number } = {},
+  opts: PromptMineShelfOpts = {},
 ): PromptShelfCopy {
   const subtitle =
     opts.alwaysChars == null
@@ -132,21 +97,20 @@ export function promptItemShelfCopy(
       accessory: [chip("官方")],
     };
   }
-  return mineShelfCopy(item, { ...opts, subtitle });
+  return mineShelfCopy(item, { subtitle });
 }
 
 function mineShelfCopy(
   item: Extract<PromptCatalogItem, { kind: "mine" }>,
-  opts: PromptMineShelfOpts & { subtitle?: string },
+  opts: { subtitle?: string },
 ): PromptShelfCopy {
   const description = distinctLine(item.description, item.label);
-  const tags = [...(opts.sceneGroupLabel ? [opts.sceneGroupLabel] : [])];
   return {
     title: item.label,
     subtitle: opts.subtitle,
     description: description || "",
-    tags,
-    accessory: mineAccessory(item, opts),
+    tags: [],
+    accessory: mineAccessory(item),
   };
 }
 
@@ -155,24 +119,8 @@ export const PROMPT_ALWAYS_LABEL = "常驻";
 
 function mineAccessory(
   item: Extract<PromptCatalogItem, { kind: "mine" }>,
-  opts: PromptMineShelfOpts,
 ): PromptShelfChip[] {
-  const inAlways = item.applyMode === "always";
-  if (opts.fromMarket) {
-    const chips: PromptShelfChip[] = [];
-    if (inAlways) chips.push(chip(PROMPT_ALWAYS_LABEL));
-    chips.push(chip("市场"));
-    if (opts.hasUpdate) chips.push(chip("有更新", "primary"));
-    return chips;
-  }
-  const published = opts.listingStatus === "published";
-  const takenDown = opts.listingStatus === "taken_down";
-  const chips: PromptShelfChip[] = [];
-  if (inAlways) chips.push(chip(PROMPT_ALWAYS_LABEL));
-  if (published || takenDown) chips.push(chip("我的"));
-  if (published) chips.push(chip("已上架"));
-  if (takenDown) chips.push(chip("平台已下架"));
-  return chips;
+  return item.applyMode === "always" ? [chip(PROMPT_ALWAYS_LABEL)] : [];
 }
 
 export function promptConnectorShelfCopy(row: {

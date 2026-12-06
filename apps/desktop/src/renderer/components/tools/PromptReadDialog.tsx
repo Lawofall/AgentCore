@@ -3,9 +3,8 @@ import {
   type PromptApplyMode,
   PromptWorkbench,
 } from "@/components/prompt/PromptWorkbench";
-import { PublishSkillDialog } from "@/components/tools/PublishSkillDialog";
 import { ToolInspector } from "@/components/tools/ToolInspector";
-import { Badge, Button, SegmentedControl } from "@/components/ui";
+import { Badge, SegmentedControl } from "@/components/ui";
 import {
   Dialog,
   DialogBody,
@@ -17,10 +16,8 @@ import {
 import type { PromptCatalogItem } from "@/lib/promptCatalog";
 import {
   promptItemShelfCopy,
-  promptMineShelfOpts,
   promptReadHeaderChips,
 } from "@/lib/promptShelfTile";
-import { publishBlockReason } from "@/lib/skillStoreCopy";
 import { cn } from "@/lib/utils";
 import { getDocument } from "@/services/documents";
 import {
@@ -28,7 +25,6 @@ import {
   parsePathPatterns,
   skillBodyFromContent,
 } from "@/services/skillCatalog";
-import type { SkillStoreGroup, SkillStoreListing } from "@/services/skillStore";
 import { useEffect, useState } from "react";
 
 type MineView = "preview" | "edit";
@@ -37,23 +33,15 @@ export function PromptReadDialog({
   open,
   item,
   overlay,
-  listings,
-  installedListings,
-  busy,
   showToolsHint,
   toolsHint,
   toolCallingNames,
   onOpenChange,
   onSaveMine,
-  onPublishMine,
-  onUnpublishMine,
 }: {
   open: boolean;
   item: PromptCatalogItem | null;
   overlay: SkillCatalog;
-  listings: SkillStoreListing[];
-  installedListings: SkillStoreListing[];
-  busy: boolean;
   showToolsHint: boolean;
   toolsHint: string;
   toolCallingNames: ReadonlySet<string>;
@@ -68,51 +56,13 @@ export function PromptReadDialog({
       paths: string;
     },
   ) => Promise<boolean>;
-  onPublishMine: (
-    item: Extract<PromptCatalogItem, { kind: "mine" }>,
-    group: SkillStoreGroup,
-  ) => void;
-  onUnpublishMine: (item: Extract<PromptCatalogItem, { kind: "mine" }>) => void;
 }) {
-  const [publishOpen, setPublishOpen] = useState(false);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: item id is an intentional re-run key
-  useEffect(() => {
-    setPublishOpen(false);
-  }, [item && "id" in item ? item.id : null]);
-
   const showItem = item != null;
   const mineItem =
     item?.kind === "mine"
       ? (item as Extract<PromptCatalogItem, { kind: "mine" }>)
       : null;
-  const fromMarket = Boolean(
-    mineItem?.mineId &&
-      installedListings.some(
-        (row) => row.installDocumentId === mineItem.mineId,
-      ),
-  );
-  const listing = mineItem
-    ? (listings.find((row) => row.documentId === mineItem.mineId) ?? null)
-    : null;
-  const header = readHeader({
-    showItem,
-    item,
-    listings,
-    installedListings,
-  });
-  const canPublish =
-    Boolean(mineItem) &&
-    overlay.writable &&
-    !fromMarket &&
-    mineItem?.applyMode === "on_demand" &&
-    listing?.status !== "taken_down";
-  const canUnpublish =
-    Boolean(mineItem) &&
-    overlay.writable &&
-    !fromMarket &&
-    listing?.status === "published";
-  const showPublish = Boolean(mineItem) && showItem;
+  const header = readHeader({ showItem, item });
 
   const surface = (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -127,30 +77,6 @@ export function PromptReadDialog({
                 {chip.label}
               </Badge>
             ))}
-            {canPublish || canUnpublish ? (
-              <div className="ml-auto flex shrink-0 items-center gap-2">
-                {canPublish ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => setPublishOpen(true)}
-                  >
-                    上架
-                  </Button>
-                ) : null}
-                {canUnpublish ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => mineItem && onUnpublishMine(mineItem)}
-                  >
-                    下架
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
           </div>
         </div>
         <DialogDescription className="sr-only">
@@ -174,33 +100,11 @@ export function PromptReadDialog({
           />
         ) : null}
       </DialogBody>
-      {showPublish && mineItem ? (
-        <PublishSkillDialog
-          open={publishOpen}
-          busy={busy}
-          initialGroup={listing?.group ?? null}
-          blockReason={publishBlockReason(
-            mineItem.description,
-            mineItem.content,
-          )}
-          onOpenChange={setPublishOpen}
-          onConfirm={(group) => {
-            setPublishOpen(false);
-            onPublishMine(mineItem, group);
-          }}
-        />
-      ) : null}
     </div>
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && publishOpen) return;
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size={mineItem ? "2xl" : "lg"}
         data-testid="prompt-read-dialog"
@@ -210,15 +114,6 @@ export function PromptReadDialog({
             ? "h-[min(80vh,40rem)] max-h-[min(80vh,40rem)]"
             : "max-h-[min(80vh,36rem)]",
         )}
-        onPointerDownOutside={(event) => {
-          if (publishOpen) event.preventDefault();
-        }}
-        onFocusOutside={(event) => {
-          if (publishOpen) event.preventDefault();
-        }}
-        onInteractOutside={(event) => {
-          if (publishOpen) event.preventDefault();
-        }}
       >
         {surface}
       </DialogContent>
@@ -229,24 +124,16 @@ export function PromptReadDialog({
 function readHeader({
   showItem,
   item,
-  listings,
-  installedListings,
 }: {
   showItem: boolean;
   item: PromptCatalogItem | null;
-  listings: SkillStoreListing[];
-  installedListings: SkillStoreListing[];
 }): {
   title: string;
   chips: ReturnType<typeof promptReadHeaderChips>;
   description: string;
 } {
   if (showItem && item) {
-    const mineOpts =
-      item.kind === "mine"
-        ? promptMineShelfOpts(item, listings, installedListings)
-        : {};
-    const copy = promptItemShelfCopy(item, mineOpts);
+    const copy = promptItemShelfCopy(item);
     return {
       title: copy.title,
       chips: promptReadHeaderChips(copy, item),
