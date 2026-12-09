@@ -255,7 +255,7 @@ jobs:
 
       - name: Upload preview shots on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: preview-shots
           path: apps/desktop/shoot-out/
@@ -274,7 +274,7 @@ jobs:
 
       - name: Upload web smoke shots on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-smoke-shots
           path: apps/desktop/smoke-out/
