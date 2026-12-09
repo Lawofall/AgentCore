@@ -125,11 +125,8 @@ async def _resolve_inference_credentials(
 ) -> ModelConfig:
     from agentcore.db.repositories import ConversationRepository, UserRepository
     from agentcore.llm.catalog import validate_model_choice
-    from agentcore.llm.resolve import (
-        resolve_account_default_model,
-        resolve_account_worker_selection,
-    )
-    from agentcore.runtime.costing import ROLE_MEMBER, ROLE_VISION
+    from agentcore.llm.resolve import resolve_account_default_model
+    from agentcore.runtime.costing import ROLE_VISION
 
     # Before any slot expand: sidecar must not mint a second reader.
     if cost_role == ROLE_VISION:
@@ -169,18 +166,6 @@ async def _resolve_inference_credentials(
                 + "。请改选可用模型，禁止 silent 回退。"
             )
         selection = explicit
-    elif cost_role == ROLE_MEMBER:
-        # Delegated workers without a node identity: profile Worker slot (else main).
-        # Captain / arena / product-chrome roles keep the conversation main model.
-        worker = await resolve_account_worker_selection(
-            session, user.user_id, conv=conv
-        )
-        if worker is not None and (
-            worker.model != selection.model
-            or worker.origin != selection.origin
-            or worker.provider_id != selection.provider_id
-        ):
-            selection = worker
 
     credentials = await preflight_llm_credentials(
         session=session,

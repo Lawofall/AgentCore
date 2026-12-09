@@ -33,7 +33,6 @@ from agentcore.tools.protocol import ToolContext
 from agentcore.tools.sandbox.browser.protocol import BrowserSessionError, BrowserSessionRequest
 from agentcore.tools.sandbox.subprocess import SubprocessSandbox
 from agentcore.workspace.server import ServerWorkspace
-from tests.delegate.conftest import LocalBackend
 
 
 class _FakeBridgeServer(ThreadingHTTPServer):
@@ -320,9 +319,8 @@ async def test_tool_navigate_via_fake_bridge_updates_registry(fake_bridge, tmp_p
         return await open_local_bridge_session(req)
 
     reg = BrowserSessionRegistry(factory=factory)
-    LocalBackend()
-    # LocalBackend may not be a full WorkspaceBackend for write_bytes — use ServerWorkspace
-    # for keyframe writes while keeping location=local via a thin wrapper.
+    # A local workspace still needs real write_bytes for keyframe writes, so wrap a
+    # ServerWorkspace and keep only ``location`` overridden.
     ws = ServerWorkspace(root=tmp_path, sandbox=SubprocessSandbox())
 
     class _LocalWs:

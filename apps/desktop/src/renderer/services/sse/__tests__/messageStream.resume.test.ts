@@ -1,22 +1,10 @@
 import { handleMessageStreamEvent } from "@/services/sse/handlers/messageStream";
 import { getRuntime, useConversationStore } from "@/stores/conversation";
-import {
-  type ExecutionPlan,
-  execRuntime,
-  useExecutionStore,
-} from "@/stores/execution";
+import { useExecutionStore } from "@/stores/execution";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const CID = "conv-resume-id";
 const SERVER_MID = "srv-turn-1";
-
-const plan: ExecutionPlan = {
-  id: "exec-1",
-  planType: "multi_agent",
-  taskSummary: "t",
-  agents: [{ id: "a1", role: "r" }],
-  runs: [{ id: "r1", agentId: "a1", task: "t", dependsOn: [] }],
-};
 
 beforeEach(() => {
   useConversationStore.setState({ currentConversationId: null, byId: {} });
@@ -31,12 +19,10 @@ function seedPausedTurn(): string {
     role: "user",
     content: "go",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   const clientId = conv.createAssistantMessage(CID);
   conv.setServerMessageIdOnLastMessage(SERVER_MID, CID);
-  useExecutionStore.getState().startExecution(plan, SERVER_MID);
   useExecutionStore.getState().setStatus("paused", SERVER_MID);
   conv.finalizeLastMessage(CID);
   return clientId;
@@ -66,10 +52,8 @@ describe("message_start resume identity (Option A)", () => {
     expect(assistants[0].isStreaming).toBe(true);
     expect(getRuntime(CID).isGenerating).toBe(true);
     // Execution stays under the server turn id (aligned on first stamp).
-    expect(execRuntime(useExecutionStore.getState(), SERVER_MID).plan?.id).toBe(
-      "exec-1",
-    );
-    expect(execRuntime(useExecutionStore.getState(), clientId).plan).toBeNull();
+    expect(useExecutionStore.getState().byId[SERVER_MID]).toBeTruthy();
+    expect(useExecutionStore.getState().byId[clientId]).toBeUndefined();
   });
 
   it("is idempotent when the bubble is already streaming", () => {

@@ -51,7 +51,6 @@ def _to_response(view: ModelProfileView) -> LlmModelProfileView:
         is_default=view.is_default,
         recipe=view.recipe,  # type: ignore[arg-type]
         main=_slot(view.main),  # type: ignore[arg-type]
-        worker=_slot(view.worker),  # type: ignore[arg-type]
         reasoning_effort=view.reasoning_effort,
         context_budget=view.context_budget,
         enabled_mcp_server_ids=list(view.enabled_mcp_server_ids),
@@ -144,7 +143,6 @@ async def update_model_profile(
             enabled_mcp_server_ids=body.enabled_mcp_server_ids,
             omitted_factory_skills=body.omitted_factory_skills,
             main=_as_slot(body.main) if "main" in fields else None,
-            worker=_as_slot(body.worker) if "worker" in fields else None,
             reasoning_effort=body.reasoning_effort,
             context_budget=body.context_budget,
             fields_set=fields,

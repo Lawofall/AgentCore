@@ -12,7 +12,6 @@ from agentcore.runtime.turn.delivery import (
     DeliveryBlockedError,
     NoLiveTurnError,
     deliver_in_flight,
-    deliver_queued_item_to_captain,
     delivery_json_ack,
     edit_queued_item,
     queued_turns_json,
@@ -359,51 +358,6 @@ class DeliveryMixin:
             )
             return
         await self._reply(request_id, {"ok": True})
-
-    async def _on_deliver_queued_turn_to_captain(
-        self, request_id: Any, params: dict[str, Any]
-    ) -> None:
-        if not self._initialized:
-            await self._send(
-                protocol.make_error(
-                    request_id, protocol.NOT_INITIALIZED, "initialize must be called first"
-                )
-            )
-            return
-        conversation_id = str(params.get("conversationId") or "").strip()
-        queue_id = str(params.get("queueId") or "").strip()
-        if not conversation_id or not queue_id:
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.INVALID_PARAMS,
-                    "deliverQueuedTurnToCaptain requires conversationId and queueId",
-                )
-            )
-            return
-        result = await deliver_queued_item_to_captain(conversation_id, queue_id)
-        if result.status == "missing":
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.QUEUED_TURN_NOT_FOUND,
-                    "queued turn not found",
-                    data={"code": "queued_turn_not_found"},
-                )
-            )
-            return
-        await self._reply(
-            request_id,
-            {
-                "status": result.status,
-                "queueId": queue_id,
-                **(
-                    {"interjectionId": result.interjection_id}
-                    if result.interjection_id
-                    else {}
-                ),
-            },
-        )
 
     async def _on_edit_queued_turn(self, request_id: Any, params: dict[str, Any]) -> None:
         if not self._initialized:

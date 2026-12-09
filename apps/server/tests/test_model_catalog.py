@@ -1022,92 +1022,6 @@ async def test_platform_selection_passes_through_to_turn(monkeypatch):
     assert profiles.model == "deepseek-v4-pro"
 
 
-async def test_resolve_turn_profiles_no_worker_slot_follows_main(monkeypatch):
-    """worker 空槽 → model_overrides 无 agent；CEO/worker 同 model。"""
-    from agentcore.conversation.common import resolve_turn_profiles
-    from agentcore.llm.credentials import LLMCredentials
-    from agentcore.llm.model_profiles import ExpandedProfile
-    from agentcore.llm.resolve import ModelSelection
-
-    expanded = ExpandedProfile(
-        profile_id="p",
-        name="当前配置",
-        kind="user",
-        main=ModelSelection(model="main-model", origin="byok", provider_id="p1"),
-        worker=None,
-    )
-    monkeypatch.setattr(
-        "agentcore.llm.model_profiles.LlmModelProfileService.expand_for_conversation",
-        AsyncMock(return_value=expanded),
-    )
-    conv = SimpleNamespace(assembly_id="p")
-    creds = LLMCredentials(api_key="sk", base_url="https://x", default_model="main-model")
-    profiles = await resolve_turn_profiles(None, conv, "u1", credentials=creds)
-    assert profiles.model == "main-model"
-    assert "agent" not in profiles.model_overrides
-    assert profiles.model_for("agent") == "main-model"
-    assert profiles.agent_provider_id is None
-
-
-async def test_resolve_turn_profiles_worker_slot_overrides_agent(monkeypatch):
-    """配了 worker 槽 → model_for(agent)=worker；model_for(chat) 仍为主模型。"""
-    from agentcore.conversation.common import resolve_turn_profiles
-    from agentcore.llm.credentials import LLMCredentials
-    from agentcore.llm.model_profiles import ExpandedProfile
-    from agentcore.llm.resolve import ModelSelection
-
-    expanded = ExpandedProfile(
-        profile_id="p",
-        name="当前配置",
-        kind="user",
-        main=ModelSelection(model="ceo-pro", origin="byok", provider_id="p1"),
-        worker=ModelSelection(model="worker-flash", origin="byok", provider_id="p2"),
-    )
-    monkeypatch.setattr(
-        "agentcore.llm.model_profiles.LlmModelProfileService.expand_for_conversation",
-        AsyncMock(return_value=expanded),
-    )
-    conv = SimpleNamespace(assembly_id="p")
-    creds = LLMCredentials(api_key="sk", base_url="https://x", default_model="ceo-pro")
-    profiles = await resolve_turn_profiles(None, conv, "u1", credentials=creds)
-    assert profiles.model == "ceo-pro"
-    assert profiles.model_for("chat") == "ceo-pro"
-    assert profiles.model_for("agent") == "worker-flash"
-    assert profiles.agent_provider_id == "p2"
-    assert profiles.route_model_for("agent") == "p2/worker-flash"
-
-
-async def test_resolve_turn_profiles_worker_platform_with_byok_main(monkeypatch):
-    """主 byok、worker platform → agent_provider_id=platform 哨兵。"""
-    from agentcore.conversation.common import resolve_turn_profiles
-    from agentcore.llm.credentials import LLMCredentials
-    from agentcore.llm.model_profiles import ExpandedProfile
-    from agentcore.llm.profiles import PLATFORM_PROVIDER_SENTINEL
-    from agentcore.llm.resolve import ModelSelection
-
-    expanded = ExpandedProfile(
-        profile_id="p",
-        name="当前配置",
-        kind="user",
-        main=ModelSelection(model="ceo-pro", origin="byok", provider_id="p1"),
-        worker=ModelSelection(
-            model="deepseek-v4-flash", origin="platform", provider_id=None
-        ),
-    )
-    monkeypatch.setattr(
-        "agentcore.llm.model_profiles.LlmModelProfileService.expand_for_conversation",
-        AsyncMock(return_value=expanded),
-    )
-    conv = SimpleNamespace(assembly_id="p")
-    creds = LLMCredentials(
-        api_key="sk", base_url="https://x", default_model="ceo-pro", provider_id="p1"
-    )
-    profiles = await resolve_turn_profiles(None, conv, "u1", credentials=creds)
-    assert profiles.model_for("agent") == "deepseek-v4-flash"
-    assert profiles.agent_provider_id == PLATFORM_PROVIDER_SENTINEL
-    assert profiles.route_model_for("agent", turn_provider_id="p1") == (
-        f"{PLATFORM_PROVIDER_SENTINEL}/deepseek-v4-flash"
-    )
 
 
 async def test_resolve_account_default_from_profile(monkeypatch):
@@ -1131,29 +1045,6 @@ async def test_resolve_account_default_from_profile(monkeypatch):
     assert sel.model == "deepseek-v4-pro"
 
 
-async def test_resolve_turn_profiles_dangling_worker_follows_main(monkeypatch):
-    """worker 槽展开为 None（删服务商后）→ 跟随主模型。"""
-    from agentcore.conversation.common import resolve_turn_profiles
-    from agentcore.llm.credentials import LLMCredentials
-    from agentcore.llm.model_profiles import ExpandedProfile
-    from agentcore.llm.resolve import ModelSelection
-
-    expanded = ExpandedProfile(
-        profile_id="p",
-        name="当前配置",
-        kind="user",
-        main=ModelSelection(model="ceo-pro", origin="byok", provider_id="p1"),
-        worker=None,
-    )
-    monkeypatch.setattr(
-        "agentcore.llm.model_profiles.LlmModelProfileService.expand_for_conversation",
-        AsyncMock(return_value=expanded),
-    )
-    conv = SimpleNamespace(assembly_id="p")
-    creds = LLMCredentials(api_key="sk", base_url="https://x", default_model="ceo-pro")
-    profiles = await resolve_turn_profiles(None, conv, "u1", credentials=creds)
-    assert profiles.model_for("agent") == "ceo-pro"
-    assert "agent" not in profiles.model_overrides
 
 
 async def test_conversation_profile_pin_expands_main(monkeypatch):
@@ -1362,52 +1253,6 @@ async def test_patch_conversation_null_repins_account_default(monkeypatch):
     )
     assert written == {"assembly_id": "sys-default"}
     assert result.assembly_id == "sys-default"
-
-
-async def test_patch_conversation_persists_delegate_mode(monkeypatch):
-    from datetime import datetime
-
-    from agentcore.api.routes.conversations import crud
-    from agentcore.api.schemas import UpdateConversationRequest
-
-    written: dict = {}
-    conv = SimpleNamespace(
-        id="c1",
-        title="t",
-        updated_at=datetime.now(),
-        created_at=datetime.now(),
-        message_count=0,
-        folder_id=None,
-        local_container_root_id=None,
-        pinned=False,
-        archived=False,
-        permission_preset="workspace",
-        deep_research_auto=False,
-        assembly_id="asm-1",
-        delegate_mode=False,
-    )
-
-    class _Repo:
-        _session = None
-
-        async def get_by_id(self, _cid, *, user_id):
-            return conv
-
-        async def preference_flags_for(self, _user_id, _ids):
-            return {}
-
-        async def set_delegate_mode(self, _cid, enabled, *, user_id):
-            written["delegate_mode"] = enabled
-            conv.delegate_mode = enabled
-            return conv
-
-    monkeypatch.setattr(crud, "_require_conversation_write", AsyncMock())
-    body = UpdateConversationRequest(delegate_mode=True)
-    result = await crud.update_conversation(
-        "c1", body, SimpleNamespace(user_id="u1"), repo=_Repo()
-    )
-    assert written == {"delegate_mode": True}
-    assert result.delegate_mode is True
 
 
 async def test_create_conversation_snapshots_account_default(monkeypatch):

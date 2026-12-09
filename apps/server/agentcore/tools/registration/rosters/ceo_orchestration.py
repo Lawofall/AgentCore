@@ -10,13 +10,9 @@ from __future__ import annotations
 def load_roster() -> tuple[type, ...]:
     from agentcore.tools.builtin.ask_user import AskUserTool
     from agentcore.tools.builtin.consult import ConsultTool
-    from agentcore.tools.builtin.delegate import DelegateTool
     from agentcore.tools.builtin.folders import FoldersTool
-    from agentcore.tools.builtin.replan import ReplanTool
 
     return (
-        DelegateTool,
-        ReplanTool,
         ConsultTool,
         FoldersTool,
         AskUserTool,

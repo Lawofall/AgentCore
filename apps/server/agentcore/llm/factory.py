@@ -137,56 +137,6 @@ def build_router_around(
     return ProviderRouter(default=default, providers=providers)
 
 
-async def build_turn_router(
-    credentials: LLMCredentials | None = None,
-    *,
-    user_id: str | None = None,
-    profiles: object | None = None,
-    purpose: ProviderPurpose = "user_facing",
-) -> ProviderRouter:
-    """Build the turn ProviderRouter, injecting cross-provider / platform worker when needed.
-
-    ``profiles.agent_provider_id`` (from ``model_selection.select_turn_profiles``)
-    that differs from the turn's chat credentials causes that provider to be
-    registered under its id so ``TurnProfiles.route_model_for("agent")`` can
-    dispatch with a ``provider_id/model`` prefix. ``PLATFORM_PROVIDER_SENTINEL``
-    registers :func:`build_platform_provider` (per-model credentials). Same-provider
-    BYOK overrides need no extras.
-    """
-    from agentcore.db.base import async_session_factory
-    from agentcore.llm.profiles import PLATFORM_PROVIDER_SENTINEL, TurnProfiles
-    from agentcore.llm.resolve import platform_llm_credentials, resolve_provider_credentials
-
-    if credentials is None:
-        raise MissingLLMCredentialsError(
-            "build_turn_router requires explicit credentials (no silent platform key)"
-        )
-
-    extras: dict[str, LLMProvider] = {}
-    turn_provider_id = credentials.provider_id
-    agent_provider_id = getattr(profiles, "agent_provider_id", None) if profiles else None
-    if (
-        isinstance(profiles, TurnProfiles)
-        and agent_provider_id
-        and agent_provider_id != turn_provider_id
-    ):
-        if agent_provider_id == PLATFORM_PROVIDER_SENTINEL:
-            worker_model = profiles.model_for("agent")
-            if platform_llm_credentials(model=worker_model) is not None:
-                extras[PLATFORM_PROVIDER_SENTINEL] = build_platform_provider(purpose=purpose)
-        elif user_id:
-            async with async_session_factory() as session:
-                agent_creds = await resolve_provider_credentials(
-                    session, user_id, agent_provider_id
-                )
-            if agent_creds is not None:
-                extras[agent_provider_id] = build_provider(agent_creds, purpose=purpose)
-    return build_router_around(
-        build_provider(credentials, purpose=purpose),
-        extra_providers=extras or None,
-    )
-
-
 def build_router(
     credentials: LLMCredentials | None = None,
     *,

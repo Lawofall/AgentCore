@@ -202,29 +202,10 @@ class ResolveClientToolInteraction(BaseModel):
     error: WorkspaceOpError | None = None
 
 
-class ResolveEscalationInteraction(BaseModel):
-    """Settle a worker's blocking escalate (``escalation`` interaction, 阻塞式求决策 §4.5).
-
-    Raised when a delegated worker hit a「只有用户能定、且猜错就作废」fork and suspended
-    itself. Classic (non-coordination) path asks the user; coordination path awaits the CEO
-    telling that worker via ``replan`` tell (Invariant B: only while a coordination session
-    is active — classic blocking has no free CEO inside ``delegate``). The user either answers
-    (``answer``) or chooses 按假设继续 (``use_assumption`` true → wire status ``assumed``).
-    Write-lock conflicts may set ``transfer_ownership`` to path-handoff to the escalator.
-    A wall-clock miss is ``timed_out``. A late resolve falls through as 404.
-    """
-
-    kind: Literal["escalation"] = "escalation"
-    answer: str = Field("", max_length=4000)
-    use_assumption: bool = False
-    transfer_ownership: bool = False
-
-
 # Discriminated union body for the unified resolve endpoint.
 ResolveInteractionRequest = (
     ResolveApprovalInteraction
     | ResolveClientToolInteraction
-    | ResolveEscalationInteraction
 )
 
 
@@ -251,14 +232,6 @@ def interaction_result_from_body(body: ResolveInteractionRequest) -> Any:
             "ok": body.ok,
             "value": body.value,
             "error": body.error.model_dump() if body.error else None,
-        }
-    if isinstance(body, ResolveEscalationInteraction):
-        # 阻塞式求决策: the escalate channel awaits {answer} | {use_assumption};
-        # transfer_ownership 为写权冲突结构化裁决。
-        return {
-            "answer": body.answer,
-            "use_assumption": body.use_assumption,
-            "transfer_ownership": body.transfer_ownership,
         }
 
     raise ValueError(f"unknown interaction kind: {getattr(body, 'kind', None)!r}")
@@ -988,11 +961,6 @@ def normalize_local_turn_tool_failure_code(message: str, *, code: str | None = N
         return "exec_timeout"
     if raw_code == "exec_forced_stop":
         return "exec_forced_stop"
-    # Empty-tasks reject (structured template, not free-text intent scan).
-    from agentcore.tools.builtin.delegate.schema import is_empty_delegate_error
-
-    if is_empty_delegate_error(message or ""):
-        return "declaration_empty"
     from agentcore.tools.sandbox.exec_env import (
         is_disaster_timeout_text,
         looks_like_exec_timeout_text,

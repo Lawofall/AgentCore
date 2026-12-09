@@ -102,8 +102,7 @@ def test_llm_gateway_does_not_import_db() -> None:
       (boot/refresh opens a session; hot-path pick lives in db-free ``platform_pool``)
     - ``model_profiles`` — combo CRUD + expand (derived from catalog 上架; not metadata owner)
     - ``turn_catalog`` — this turn's catalog: cloud opens a session; a sidecar ticket uses account HTTP
-    - ``factory`` — ``build_turn_router`` may open a session to inject a cross-provider
-      worker (agent provider_id ≠ chat provider)
+    - ``factory`` — provider construction (session-free in single-agent mode)
     """
     bridge = {
         "provider_service.py",
@@ -146,7 +145,6 @@ def test_core_has_no_upward_business_deps() -> None:
         "agentcore.conversation",
         "agentcore.memory",
         "agentcore.doc",
-        "agentcore.evals",
         "agentcore.assist",
         "agentcore.sidecar",
         "agentcore.conformance",
@@ -159,7 +157,7 @@ def test_core_has_no_upward_business_deps() -> None:
 def test_leaf_web_tools_do_not_import_runtime_or_llm() -> None:
     """Leaf tools are self-contained — no reach into runtime/llm.
 
-    Orchestration primitives (delegate/debate) legitimately drive the runtime.
+    Non-leaf builtin tools (browser / run* / folders) legitimately drive the runtime.
     ``named_desk_read`` is the one-shot other-Folder bind: it loads a Folder and
     builds a desk, so it is not a leaf I/O module. Account search connection
     and choice live in ``agentcore.search`` (db + credential bridge), not here.
@@ -261,25 +259,6 @@ def test_runtime_conversation_imports_are_allowlisted() -> None:
     assert found == _RUNTIME_CONVERSATION_ALLOWLIST
 
 
-def test_runtime_drive_and_coordination_do_not_import_tools_delegate() -> None:
-    """Delegate drive / coordination sit in runtime — no tools.builtin.delegate edge.
-
-    Composition roots (pipeline / resolve / recover) may still construct
-    ``DelegateTool``; the forbidden cycle was ``coordination.host`` ↔
-    ``tools.builtin.delegate.drive``. After the lift, ``runtime.delegate`` and
-    ``runtime.coordination`` must not import the tools-side package at all.
-    """
-    files = _py_files("runtime/delegate", "runtime/coordination")
-    assert _violations(files, ("agentcore.tools.builtin.delegate",)) == {}
-
-
-def test_delegate_tools_package_is_thin_adapter() -> None:
-    """``tools.builtin.delegate`` hosts schema + thin execute + nesting mint only."""
-    allowed = {"__init__.py", "schema.py", "tool.py", "nesting.py"}
-    present = {p.name for p in _py_files("tools/builtin/delegate")}
-    assert present <= allowed, f"unexpected delegate tool modules: {present - allowed}"
-
-
 def test_engine_stream_uses_public_retry_constants() -> None:
     """``engine.stream`` takes retry/backoff from ``llm.provider.protocol``, not privates."""
     stream = _PKG_ROOT / "runtime" / "engine" / "stream.py"
@@ -314,17 +293,8 @@ _RUNTIME_LINE_SOFT_MAX = 800
 _RUNTIME_OVERSIZE_EXEMPT: frozenset[str] = frozenset(
     {
         # Grandfathered at P3-A land (do not grow this set casually).
-        "coordination/host.py",
-        "coordination/session.py",
-        "delegate/delivery_status.py",
         "engine/loop.py",
         "engine/tool_exec_call.py",
-        "runs/builder.py",
-        "runs/executor/context.py",
-        "runs/wave.py",
-        "turn/runs.py",
-        # Journal → SSE replay is one path (cursor, segment deltas, hot orphan).
-        "events/attach_replay.py",
     }
 )
 
@@ -390,7 +360,6 @@ def test_runs_executor_has_no_flat_shims() -> None:
     for root in (
         _PKG_ROOT / "runtime",
         _PKG_ROOT / "tools",
-        _PKG_ROOT / "evals",
         _SERVER_ROOT / "tests",
     ):
         if not root.is_dir():
@@ -424,7 +393,6 @@ def test_prompt_profile_has_no_flat_root_shim() -> None:
     for scan_root in (
         _PKG_ROOT / "runtime",
         _PKG_ROOT / "tools",
-        _PKG_ROOT / "evals",
         _SERVER_ROOT / "tests",
     ):
         if not scan_root.is_dir():
@@ -476,7 +444,6 @@ def test_p3a_clusters_have_no_flat_root_shims() -> None:
     for scan_root in (
         _PKG_ROOT / "runtime",
         _PKG_ROOT / "tools",
-        _PKG_ROOT / "evals",
         _SERVER_ROOT / "tests",
     ):
         if not scan_root.is_dir():

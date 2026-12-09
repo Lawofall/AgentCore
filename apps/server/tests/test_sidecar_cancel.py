@@ -15,13 +15,6 @@ from agentcore.memory.account_prepare_cache import (
     clear_account_rules_memory_cache,
 )
 from agentcore.runtime.conversation_store import reset_conversation_store_for_tests
-from agentcore.runtime.coordination.session import (
-    CoordinationSession,
-    active_coordination,
-    clear_active_coordination,
-    release_turn_coordination,
-    set_active_coordination,
-)
 from agentcore.runtime.events import EventSink, EventType, FinishReason
 from agentcore.runtime.journal import KIND_TURN_END
 from agentcore.runtime.suspension import AskUserSuspension
@@ -64,9 +57,7 @@ def _req(request_id: int, method: str, params: dict[str, Any]) -> str:
 
 @pytest.fixture(autouse=True)
 def _clear_coord():
-    clear_active_coordination()
     yield
-    clear_active_coordination()
     reset_conversation_store_for_tests()
 
 
@@ -117,71 +108,6 @@ async def _await_pending_sends(server: SidecarServer) -> None:
     pending = [t for t in list(server._pending_sends) if not t.done()]
     if pending:
         await asyncio.gather(*pending)
-
-
-async def test_sidecar_cancel_cascades_user_stop_not_detach():
-    """cancel marks user_stopped + cancels drive — release clears (no detach continue)."""
-    lines, write_line = _recorder()
-    server = SidecarServer(write_line)
-    server._initialized = True
-
-    conversation_id = "conv-sidecar-stop"
-    turn_id = "turn-1"
-    session = CoordinationSession(
-        execution_id="e-sidecar-stop",
-        total_workers=1,
-        conversation_id=conversation_id,
-    )
-    session._running_workers["w1"] = "研究员"
-
-    async def _hang() -> None:
-        await asyncio.Event().wait()
-
-    session.drive_task = asyncio.create_task(_hang())
-    set_active_coordination(session)
-
-    async def _turn_hang() -> None:
-        await asyncio.Event().wait()
-
-    turn_task = asyncio.create_task(_turn_hang())
-    server._register_turn(turn_id, turn_task, conversation_id=conversation_id)
-
-    await server.handle_line(
-        _req(
-            99,
-            "cancel",
-            {
-                "turnId": turn_id,
-                "conversationId": conversation_id,
-                "reason": "user_stop",
-            },
-        )
-    )
-
-    assert session.user_stopped is True
-    assert "w1" in session.cancel_ids
-    await asyncio.sleep(0)
-    assert turn_task.cancelled() or turn_task.done()
-    assert session.drive_task.cancelled() or session.drive_task.done()
-    from agentcore.sidecar.server_pkg.cancel_mark import (
-        CANCEL_REASON_ATTR,
-        cancel_reason_from_task,
-    )
-
-    assert getattr(turn_task, CANCEL_REASON_ATTR, None) == "user_stop"
-    assert cancel_reason_from_task(turn_task) == "user_stop"
-
-    # Same as cloud /stop: release clears instead of detach-and-continue.
-    release_turn_coordination("e-sidecar-stop")
-    assert active_coordination("e-sidecar-stop") is None
-
-    replies = [m for m in lines if m.get("id") == 99]
-    assert replies and replies[0].get("result", {}).get("cancelled") is True
-
-    if not turn_task.done():
-        turn_task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await turn_task
 
 
 async def test_sidecar_cancel_logs_fingerprint_without_coordination():
@@ -239,41 +165,6 @@ async def test_cancel_reason_from_task_defaults_without_rpc_stamp():
     task = asyncio.create_task(_noop())
     await task
     assert cancel_reason_from_task(task) == "cancelled_without_rpc"
-
-
-async def test_sidecar_cancel_resolves_conversation_from_turn_map():
-    """conversationId may be omitted when startTurn registered the mapping."""
-    _lines, write_line = _recorder()
-    server = SidecarServer(write_line)
-    server._initialized = True
-
-    conversation_id = "conv-mapped"
-    turn_id = "turn-map"
-    session = CoordinationSession(
-        execution_id="e-map", total_workers=1, conversation_id=conversation_id
-    )
-
-    async def _hang() -> None:
-        await asyncio.Event().wait()
-
-    session.drive_task = asyncio.create_task(_hang())
-    set_active_coordination(session)
-
-    turn_task = asyncio.create_task(_hang())
-    server._register_turn(turn_id, turn_task, conversation_id=conversation_id)
-
-    await server.handle_line(
-        _req(7, "cancel", {"turnId": turn_id, "reason": "user_stop"})
-    )
-
-    assert session.user_stopped is True
-
-    if not turn_task.done():
-        turn_task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await turn_task
-    release_turn_coordination("e-map")
-    assert active_coordination("e-map") is None
 
 
 def test_cancel_tombstone_expires_and_evicts_oldest(monkeypatch: pytest.MonkeyPatch):

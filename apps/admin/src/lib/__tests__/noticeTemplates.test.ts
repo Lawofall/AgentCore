@@ -10,41 +10,16 @@ import {
 
 describe("noticeTemplates", () => {
   it("exposes operational templates with required fields", () => {
-    expect(NOTICE_TEMPLATES).toHaveLength(12);
+    expect(NOTICE_TEMPLATES).toHaveLength(10);
     for (const t of NOTICE_TEMPLATES) {
       expect(t.id).toBeTruthy();
       expect(t.title.trim().length).toBeGreaterThan(0);
       expect(t.body.trim().length).toBeGreaterThan(0);
       expect(t.slots.length).toBeGreaterThan(0);
       expect(["critical", "high", "normal"]).toContain(t.severity);
-      expect(["banner", "inbox", "both", "modal"]).toContain(t.surface);
+      expect(["banner", "modal"]).toContain(t.surface);
       expect(["once", "never"]).toContain(t.dismiss_policy);
-      expect(["service", "article", undefined]).toContain(t.card_template);
     }
-  });
-
-  it("defaults ops templates to service; article/changelog use article", () => {
-    for (const id of [
-      "hotfix",
-      "release",
-      "maintenance",
-      "policy",
-      "quota_unavailable",
-      "quota_platform_restored",
-      "outage",
-      "feature",
-      "security",
-      "campaign",
-    ]) {
-      const t = NOTICE_TEMPLATES.find((x) => x.id === id)!;
-      expect(t.card_template ?? "service").toBe("service");
-    }
-    expect(NOTICE_TEMPLATES.find((x) => x.id === "article")!.card_template).toBe(
-      "article",
-    );
-    expect(
-      NOTICE_TEMPLATES.find((x) => x.id === "changelog")!.card_template,
-    ).toBe("article");
   });
 
   it("never pairs modal with dismiss=never", () => {
@@ -60,7 +35,7 @@ describe("noticeTemplates", () => {
       const seed = templateToFormSeed(NOTICE_TEMPLATES.find((x) => x.id === id)!);
       expect(seed.cta_label).toBe(RELEASE_CHECK_UPDATE_CTA.cta_label);
       expect(seed.cta_url).toBe(RELEASE_CHECK_UPDATE_CTA.cta_url);
-      expect(seed.card_template).toBe("service");
+      expect(seed.surface).toBe("banner");
     }
   });
 
@@ -71,9 +46,6 @@ describe("noticeTemplates", () => {
     expect(seed.severity).toBe(maintenance.severity);
     expect(seed.cta_label).toBe("");
     expect(seed.end_at).toBe("");
-    expect(seed.card_template).toBe("service");
-    expect(seed.summary).toBe("");
-    expect(seed.cover_url).toBe("");
   });
 
   it("quota_unavailable seeds Key-access copy without CTA", () => {
@@ -84,12 +56,11 @@ describe("noticeTemplates", () => {
     expect(seed.body).toContain("平台提供的额度暂时不可用");
     expect(seed.body).toContain("设置 · 服务商");
     expect(seed.body).toContain("接入自己的 Key");
-    expect(seed.body).toContain("「通知」页");
-    expect(seed.body).not.toMatch(/注册|充值/);
+    expect(seed.body).not.toMatch(/注册|充值|「通知」页/);
     expect(seed.cta_label).toBe("");
     expect(seed.cta_url).toBe("");
     expect(seed.severity).toBe("high");
-    expect(seed.surface).toBe("both");
+    expect(seed.surface).toBe("banner");
     expect(seed.dismiss_policy).toBe("once");
     const withNote = buildFromSlots(t, { note: "预计明日恢复" });
     expect(withNote.body).toContain("补充：预计明日恢复");
@@ -107,7 +78,7 @@ describe("noticeTemplates", () => {
     expect(seed.body).not.toMatch(/OpenCode|zero-retention|零留存|2026-08-31/);
     expect(seed.body).not.toMatch(/Flash Free|限时免费|模型配置/);
     expect(seed.body).not.toMatch(/送\s*\d+\s*元/);
-    expect(seed.surface).toBe("both");
+    expect(seed.surface).toBe("banner");
     expect(seed.severity).toBe("normal");
     expect(t.endHint).toBe("发前先归档进行中的 quota_unavailable");
     const withNote = buildFromSlots(t, { note: "额度数字不变" });
@@ -125,7 +96,6 @@ describe("noticeTemplates", () => {
     );
     expect(built.body).toContain("今天约 14:30");
     expect(built.body).toContain("修复消息发送超时");
-    expect(built.summary).toBeUndefined();
   });
 
   it("buildFromSlots keeps skeleton when slots empty", () => {
@@ -154,37 +124,9 @@ describe("noticeTemplates", () => {
     expect(built.body).not.toContain("不会出现");
   });
 
-  it("article/changelog build returns summary for card face", () => {
-    const article = NOTICE_TEMPLATES.find((t) => t.id === "article")!;
-    const built = buildFromSlots(article, {
-      title: "协作图入门",
-      summary: "三分钟看懂协作图",
-      body: "正文很长…",
-    });
-    expect(built.title).toBe("协作图入门");
-    expect(built.summary).toBe("三分钟看懂协作图");
-    expect(built.body).toBe("正文很长…");
-    const seed = templateToFormSeed(article);
-    expect(seed.card_template).toBe("article");
-    expect(seed.summary.length).toBeGreaterThan(0);
-
-    const changelog = NOTICE_TEMPLATES.find((t) => t.id === "changelog")!;
-    const ch = buildFromSlots(changelog, {
-      version: "0.5.0",
-      summary: "消息与协作改进",
-      highlights: "消息编辑\n协作图预览",
-    });
-    expect(ch.title).toBe("版本亮点 · 0.5.0");
-    expect(ch.summary).toBe("消息与协作改进");
-    expect(ch.body).toContain("1. 消息编辑");
-    expect(templateToFormSeed(changelog).cta_url).toBe(
-      RELEASE_CHECK_UPDATE_CTA.cta_url,
-    );
-  });
-
-  it("surfacePublishHint warns on invalid modal+never", () => {
+  it("surfacePublishHint warns on invalid modal+never and describes banner/modal", () => {
     expect(surfacePublishHint("modal", "never")).toMatch(/仅支持/);
-    expect(surfacePublishHint("both", "once")).toMatch(/横幅/);
-    expect(surfacePublishHint("both", "once")).toMatch(/官方/);
+    expect(surfacePublishHint("banner", "once")).toMatch(/顶栏横幅/);
+    expect(surfacePublishHint("modal", "once")).toMatch(/一次性弹窗/);
   });
 });

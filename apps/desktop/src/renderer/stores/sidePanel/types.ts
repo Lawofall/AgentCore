@@ -94,25 +94,6 @@ export function browserDismissKey(conversationId: string | null): string {
   return conversationId ? `browser:${conversationId}` : "browser";
 }
 
-/**
- * A run-detail tab — one per revision chain (tab id = chain root) or standalone
- * run. Clicking an inline graph node pins that run here (前端UX设计.md §四);
- * switching rounds/chips updates `runId` in place without a new tab. Scoped by
- * message so two turns that each pin a run never collide in the strip (§9.3).
- */
-export interface RunDetailTab {
-  /** Discriminator: a worker run's structured detail (RunDetailBody). */
-  kind: "run";
-  /** Dedup identity: `run-detail:<messageId>:<chainRootOrRunId>`. */
-  id: string;
-  /** Label shown in the tab strip (the agent's role). */
-  title: string;
-  /** The assistant message whose execution slot holds this run. */
-  messageId: string;
-  /** The run currently shown in this tab (may be a revision of the chain root). */
-  runId: string;
-}
-
 /** Which endpoint a content tab stands for — drives its tab-strip icon (提问 vs
  * 最终回答), mirroring the graph endpoint nodes (用户输入 / CEO 汇聚点). */
 export type EndpointKind = "prompt" | "answer";
@@ -226,7 +207,6 @@ export interface TurnTraceTab {
 
 /** A side-panel content tab (详情 / 终端 / 文件 / 浏览器 / 这一回合). */
 export type DetailTab =
-  | RunDetailTab
   | ContentDetailTab
   | SimpleTurnDetailTab
   | TerminalDetailTab
@@ -235,7 +215,7 @@ export type DetailTab =
   | TurnTraceTab;
 
 /** Kinds that may leave the dock as an in-app float (Move). */
-export type FloatableTabKind = "run" | "file" | "workspace" | "changes";
+export type FloatableTabKind = "file" | "workspace" | "changes";
 
 /** Session-level geometry for one float chrome (落盘二期). */
 export interface FloatLayout {
@@ -264,9 +244,6 @@ export type SidePanelFocusSurface =
 /** Tab-strip id for a run detail. Prefer the continuation-chain root so all beats
  * of the same speaker share one tab; pass the root (or the run itself when it
  * has no `continuesRunId`). */
-export const runDetailTabId = (messageId: string, runId: string): string =>
-  `run-detail:${messageId}:${runId}`;
-
 export const contentDetailTabId = (
   messageId: string,
   contentMessageId: string,
@@ -391,12 +368,6 @@ export interface SidePanelState {
   reorderContentTabs: (orderedIds: string[]) => void;
   /** Activate a dock tab, or focus the float if that id is floating (Move). */
   setActiveTab: (id: string) => void;
-  /**
-   * Pin a run (of a specific message's turn) and reveal it. The inline graph
-   * highlights whatever run tab is active for that turn, so opening / switching
-   * / closing tabs keeps the graph in sync (§9.3).
-   */
-  showRunDetail: (messageId: string, runId: string, title?: string) => void;
   /**
    * Pin an endpoint chat bubble (the turn's prompt / final answer) and reveal it.
    * The 全屏放大态 surfaces an endpoint here (no chat column alongside); the inline

@@ -1,19 +1,13 @@
 /**
  * 「浏览器」tab 存在性判定（conversationHasBrowserActivity）单测。
  *
- * 走真实 execution store 折叠（startExecution + recordFrame）而非手搓投影——判定的坐标系
- * （`assistantProjectionId` 键 + `agent.toolCalls`）必须与 sidePanel / 终端 tab 一致，手搓
- * 会把这条一致性测掉。覆盖：无活动 / worker 用过浏览器 / CEO process 直调 navigate /
- * 用完（turn 结束）仍为真 / 只按本会话消息计（不串其他会话）。
+ * 单 Agent：一次浏览器活动只可能落在该回合的 `message.process` 里，所以判定就是
+ * 「这条会话的过程线里有没有 browser_* 工具」。覆盖：无活动 / 非浏览器工具 /
+ * 统一 browser 工具 / 历史 browser_* 名字 / 用完（turn 结束）仍为真 / 只看传进来的消息。
  */
 
 import type { Message } from "@/stores/conversation/types";
-import {
-  type ExecutionPlan,
-  type RunFrame,
-  useExecutionStore,
-} from "@/stores/execution";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   conversationHasBrowserActivity,
   isBrowserTool,
@@ -21,82 +15,31 @@ import {
 
 const MID = "a1";
 
-const plan: ExecutionPlan = {
-  id: "exec-1",
-  planType: "multi_agent",
-  taskSummary: "查资料",
-  agents: [{ id: "agent-1", role: "研究员" }],
-  runs: [{ id: "run-1", agentId: "agent-1", task: "查", dependsOn: [] }],
-};
-
-/** 一条 assistant 消息（`assistantProjectionId` 无 serverMessageId 时落本地 id）。 */
+/** 一条 assistant 消息（带可选过程线）。 */
 function assistantMessage(id: string, process?: Message["process"]): Message {
   return {
     id,
     role: "assistant",
     content: "",
     createdAt: "2026-07-26T00:00:00.000Z",
-    executionId: null,
     isStreaming: false,
     ...(process ? { process } : {}),
   };
 }
 
-/** 让 `messageId` 这一回合的 worker 调一次 `toolName`（可选 end 掉，模拟 turn 已结束）。 */
-function seedWorkerToolCall(
-  messageId: string,
+function toolStep(
   toolName: string,
-  opts?: { end?: boolean },
-): void {
-  const exec = useExecutionStore.getState();
-  const done: RunFrame[] = [
-    {
-      t: 3,
-      kind: "tool_use_end",
-      toolCallId: "tc-1",
-      result: "ok",
-      status: "success",
-    },
-    {
-      t: 4,
-      kind: "run_completed",
-      runId: "run-1",
-      agentId: "agent-1",
-      outputSummary: "done",
-      durationMs: 10,
-    },
-  ];
-  exec.startExecution(plan, messageId);
-  const frames: RunFrame[] = [
-    {
-      t: 1,
-      kind: "run_started",
-      agentId: "agent-1",
-      runId: "run-1",
-      parentRunId: null,
-      runKind: "agent",
-      continuesRunId: null,
-    },
-    {
-      t: 2,
-      kind: "tool_use_start",
-      toolCallId: "tc-1",
-      toolName,
-      arguments: { url: "https://example.com" },
-      runId: "run-1",
-    },
-    ...(opts?.end ? done : []),
-  ];
-  // Structural frames (incl. run_completed) go through recordFrame — the production
-  // path that reconciles 收口. recordFrames is delta-only and does not settle.
-  for (const frame of frames) {
-    exec.recordFrame(frame, messageId);
-  }
+  status: "running" | "success" = "running",
+): NonNullable<Message["process"]>[number] {
+  return {
+    kind: "tool",
+    id: "tc-1",
+    tool_name: toolName,
+    arguments: { url: "https://example.com" },
+    result: null,
+    status,
+  };
 }
-
-beforeEach(() => {
-  useExecutionStore.setState({ byId: {} });
-});
 
 describe("isBrowserTool", () => {
   it("matches exact browser plus historical browser_* names", () => {
@@ -110,124 +53,46 @@ describe("isBrowserTool", () => {
 });
 
 describe("conversationHasBrowserActivity", () => {
-  it("is false with no messages / no execution", () => {
-    expect(conversationHasBrowserActivity([], {})).toBe(false);
-    expect(
-      conversationHasBrowserActivity(
-        [assistantMessage(MID)],
-        useExecutionStore.getState().byId,
-      ),
-    ).toBe(false);
+  it("is false with no messages / no process", () => {
+    expect(conversationHasBrowserActivity([])).toBe(false);
+    expect(conversationHasBrowserActivity([assistantMessage(MID)])).toBe(false);
   });
 
   it("is false when the turn used other tools", () => {
-    seedWorkerToolCall(MID, "web_search");
     expect(
-      conversationHasBrowserActivity(
-        [assistantMessage(MID)],
-        useExecutionStore.getState().byId,
-      ),
+      conversationHasBrowserActivity([
+        assistantMessage(MID, [toolStep("web_search")]),
+      ]),
     ).toBe(false);
   });
 
-  it("is true once a worker called a browser_* tool", () => {
-    seedWorkerToolCall(MID, "browser_navigate");
+  it("is true once a browser_* tool ran", () => {
     expect(
-      conversationHasBrowserActivity(
-        [assistantMessage(MID)],
-        useExecutionStore.getState().byId,
-      ),
+      conversationHasBrowserActivity([
+        assistantMessage(MID, [toolStep("browser_navigate")]),
+      ]),
     ).toBe(true);
   });
 
-  it("is true once a worker called the unified browser tool", () => {
-    seedWorkerToolCall(MID, "browser");
+  it("is true once the unified browser tool ran", () => {
     expect(
-      conversationHasBrowserActivity(
-        [assistantMessage(MID)],
-        useExecutionStore.getState().byId,
-      ),
+      conversationHasBrowserActivity([
+        assistantMessage(MID, [toolStep("browser")]),
+      ]),
     ).toBe(true);
-  });
-
-  it("is true when CEO process has browser_navigate only", () => {
-    expect(
-      conversationHasBrowserActivity(
-        [
-          assistantMessage(MID, [
-            {
-              kind: "tool",
-              id: "tc-ceo",
-              tool_name: "browser_navigate",
-              arguments: { url: "https://example.com" },
-              result: null,
-              status: "running",
-            },
-          ]),
-        ],
-        {},
-      ),
-    ).toBe(true);
-  });
-
-  it("is true when CEO process has unified browser only", () => {
-    expect(
-      conversationHasBrowserActivity(
-        [
-          assistantMessage(MID, [
-            {
-              kind: "tool",
-              id: "tc-ceo",
-              tool_name: "browser",
-              arguments: { action: "navigate", url: "https://example.com" },
-              result: null,
-              status: "running",
-            },
-          ]),
-        ],
-        {},
-      ),
-    ).toBe(true);
-  });
-
-  it("is false when CEO process has only non-browser tools", () => {
-    expect(
-      conversationHasBrowserActivity(
-        [
-          assistantMessage(MID, [
-            {
-              kind: "tool",
-              id: "tc-ceo",
-              tool_name: "web_search",
-              arguments: { query: "x" },
-              result: null,
-              status: "running",
-            },
-          ]),
-        ],
-        {},
-      ),
-    ).toBe(false);
   });
 
   it("stays true after the turn finished (入口窗口 ≠ running 窗口)", () => {
-    seedWorkerToolCall(MID, "browser_navigate", { end: true });
     expect(
-      conversationHasBrowserActivity(
-        [assistantMessage(MID)],
-        useExecutionStore.getState().byId,
-      ),
+      conversationHasBrowserActivity([
+        assistantMessage(MID, [toolStep("browser_navigate", "success")]),
+      ]),
     ).toBe(true);
   });
 
-  it("only counts this conversation's messages", () => {
-    seedWorkerToolCall("other-turn", "browser_navigate");
-    // 本会话的消息里没有那一回合 → 判定为假（execution.byId 是跨会话全局表）。
-    expect(
-      conversationHasBrowserActivity(
-        [assistantMessage(MID)],
-        useExecutionStore.getState().byId,
-      ),
-    ).toBe(false);
+  it("only counts the messages it was given", () => {
+    const other = assistantMessage("other-turn", [toolStep("browser_navigate")]);
+    expect(conversationHasBrowserActivity([other])).toBe(true);
+    expect(conversationHasBrowserActivity([assistantMessage(MID)])).toBe(false);
   });
 });

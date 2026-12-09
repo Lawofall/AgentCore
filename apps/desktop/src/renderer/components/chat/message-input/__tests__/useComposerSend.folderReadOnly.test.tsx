@@ -130,7 +130,6 @@ function useSendHarness() {
     agentMentions: draft?.agentMentions ?? [],
     setAgentMentions,
     isGenerating: false,
-    backgroundMode: false,
     isLocal: false,
     closeMenu: () => {},
   });

@@ -2,35 +2,11 @@
  * Orphan empty-bubble settle: stop the spinner, do not invent interrupted.
  */
 import { useConversationStore } from "@/stores/conversation";
-import {
-  type ExecutionPlan,
-  type RunFrame,
-  useExecutionStore,
-} from "@/stores/execution";
+import { useExecutionStore } from "@/stores/execution";
 import { beforeEach, describe, expect, it } from "vitest";
 import { settleOrphanEmptyAssistants } from "../turns/recovery";
 
 const CID = "conv-orphan-empty";
-
-const plan: ExecutionPlan = {
-  id: "exec-orphan",
-  planType: "multi_agent",
-  taskSummary: "t",
-  agents: [{ id: "w1", role: "研究员" }],
-  runs: [{ id: "r1", agentId: "w1", task: "调研", dependsOn: [] }],
-};
-
-function started(): RunFrame {
-  return {
-    t: 1,
-    kind: "run_started",
-    agentId: "w1",
-    runId: "r1",
-    parentRunId: null,
-    runKind: "agent",
-    continuesRunId: null,
-  };
-}
 
 beforeEach(() => {
   useConversationStore.setState({ currentConversationId: null, byId: {} });
@@ -47,7 +23,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "user",
         content: "q",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       CID,
@@ -58,7 +33,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: true,
         status: "running",
       },
@@ -84,7 +58,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: false,
         status: "incomplete",
       },
@@ -109,7 +82,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: false,
         status: "incomplete",
         finishReason: "cancelled",
@@ -134,7 +106,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "partial answer",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: true,
         status: "running",
       },
@@ -159,22 +130,18 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: "exec-orphan",
         isStreaming: true,
         status: "running",
       },
       CID,
     );
     const exec = useExecutionStore.getState();
-    exec.startExecution(plan, "a-graph");
-    exec.recordFrame(started(), "a-graph");
+    exec.setStatus("running", "a-graph");
 
     settleOrphanEmptyAssistants(CID);
 
     const rt = useExecutionStore.getState().byId["a-graph"];
-    expect(rt?.plan).toBeTruthy();
     expect(rt?.status).toBe("cancelled");
-    expect(rt?.frames.length).toBe(1);
   });
 
   it("leaves paused+running empty bubble alone (cold-load latch)", () => {
@@ -186,7 +153,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: false,
         status: "running",
         finishReason: "paused",
@@ -213,7 +179,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "user",
         content: "q",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       CID,
@@ -224,7 +189,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: true,
       },
       CID,
@@ -235,7 +199,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: true,
       },
       CID,
@@ -257,7 +220,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "user",
         content: "你好",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       CID,
@@ -268,7 +230,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: true,
       },
       CID,
@@ -292,7 +253,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "user",
         content: "q",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
         serverMessageId: "srv-u1",
       },
@@ -304,7 +264,6 @@ describe("settleOrphanEmptyAssistants", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: true,
       },
       CID,

@@ -194,7 +194,7 @@ async def _capture_prepare_registry(
     async def _fake_router(*_a, **_k):
         return object()
 
-    monkeypatch.setattr("agentcore.runtime.pipeline.build_turn_router", _fake_router)
+    monkeypatch.setattr("agentcore.runtime.pipeline.build_router", _fake_router)
 
     channel_built = False
 
@@ -227,26 +227,6 @@ async def _capture_prepare_registry(
             x_client_platform="desktop",
         )
     return ei.value
-
-
-async def test_prepare_owner_desktop_wires_channel_and_worker_online(
-    tmp_path, monkeypatch
-):
-    captured = await _capture_prepare_registry(
-        monkeypatch, tmp_path, member_turn=False
-    )
-    assert captured.channel_built is True
-    assert captured.kwargs["desktop_online"] is True
-
-
-async def test_prepare_member_desktop_skips_channel_and_worker_offline(
-    tmp_path, monkeypatch
-):
-    captured = await _capture_prepare_registry(
-        monkeypatch, tmp_path, member_turn=True
-    )
-    assert captured.channel_built is False
-    assert captured.kwargs["desktop_online"] is False
 
 
 async def _capture_resume_registry(
@@ -309,21 +289,3 @@ async def _capture_resume_registry(
     return ei.value
 
 
-async def test_resume_owner_desktop_wires_channel_and_worker_online(
-    tmp_path, monkeypatch
-):
-    captured = await _capture_resume_registry(
-        monkeypatch, tmp_path, member_turn=False
-    )
-    assert captured.channel_built is True
-    assert captured.kwargs["desktop_online"] is True
-
-
-async def test_resume_member_desktop_skips_channel_and_worker_offline(
-    tmp_path, monkeypatch
-):
-    captured = await _capture_resume_registry(
-        monkeypatch, tmp_path, member_turn=True
-    )
-    assert captured.channel_built is False
-    assert captured.kwargs["desktop_online"] is False

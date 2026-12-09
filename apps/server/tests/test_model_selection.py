@@ -57,29 +57,6 @@ def test_turn_profiles_overlays_effort_on_thinking_scenarios():
     assert title.thinking is False
 
 
-def test_select_for_scenario_uses_worker_route_prefix():
-    turn = TurnProfiles(
-        model="ceo-pro",
-        model_overrides={"agent": "worker-flash"},
-        agent_provider_id="p2",
-    )
-    selected = select_for_scenario(turn, "agent", turn_provider_id="p1")
-    assert selected.model == "p2/worker-flash"
-    assert selected.profile.name == "agent"
-
-    chat = select_for_scenario(turn, "chat")
-    assert chat.model == "ceo-pro"
-    assert chat.profile.name == "chat"
-
-
-def test_select_for_scenario_platform_worker_sentinel():
-    turn = TurnProfiles(
-        model="byok-main",
-        model_overrides={"agent": "deepseek-v4-flash"},
-        agent_provider_id=PLATFORM_PROVIDER_SENTINEL,
-    )
-    selected = select_for_scenario(turn, "agent", turn_provider_id="p1")
-    assert selected.model == f"{PLATFORM_PROVIDER_SENTINEL}/deepseek-v4-flash"
 
 
 def test_build_selected_request_packs_without_extra_strategy():
@@ -126,7 +103,6 @@ async def test_select_turn_profiles_overlays_combo_effort(monkeypatch):
         name="combo",
         kind="user",
         main=ModelSelection(model="deepseek-v4-flash", origin="platform"),
-        worker=None,
         reasoning_effort="low",
     )
     monkeypatch.setattr(

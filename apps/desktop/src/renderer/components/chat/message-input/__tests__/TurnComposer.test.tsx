@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * TurnComposer：空草稿卡片上方常显工作区 · 权限 · 能力 · 统筹，＋打开引用目录。
+ * TurnComposer：空草稿卡片上方常显工作区 · 权限 · 能力，＋打开引用目录。
  * 有会话后世界行与＋收进「更多」。`bar` 输入与按钮同一行。
  * 收到的上下文贴在整块输入框外侧右边。
  */
@@ -291,7 +291,6 @@ import {
   COMPOSER_CONTINUE_PLACEHOLDER,
   COMPOSER_EMPTY_INTERRUPTED_HINT,
 } from "@/lib/composerContinueHint";
-import { setComposerDraftDelegateMode } from "@/lib/composerDelegateMode";
 import { useComposerProfileDraftStore } from "@/lib/composerModelProfile";
 import { LLM_RATE_LIMIT_MESSAGE, LLM_RATE_LIMIT_WHY } from "@/lib/errors";
 import type { FolderMeta } from "@/services/folders";
@@ -305,7 +304,7 @@ import {
   useConversationStore,
 } from "@/stores/conversation";
 import { DRAFT_KEY, EMPTY_RUNTIME } from "@/stores/conversation/runtime";
-import { type ExecutionPlan, useExecutionStore } from "@/stores/execution";
+import { useExecutionStore } from "@/stores/execution";
 import { useFoldersStore } from "@/stores/folders";
 import { useServerHealthStore } from "@/stores/serverHealth";
 import { useUIStore } from "@/stores/ui";
@@ -324,7 +323,6 @@ function seedLastAssistant(
     role: "assistant",
     content: "",
     createdAt: new Date().toISOString(),
-    executionId: "exec-1",
     isStreaming: false,
     traceId: "trace-1",
     ...partial,
@@ -341,21 +339,6 @@ function seedLastAssistant(
   });
 }
 
-const TEAM_PLAN: ExecutionPlan = {
-  id: "exec-team",
-  planType: "multi_agent",
-  taskSummary: "调研",
-  agents: [{ id: "a-w", role: "研究员" }],
-  runs: [
-    {
-      id: "r-w",
-      agentId: "a-w",
-      task: "查资料",
-      dependsOn: [],
-    },
-  ],
-};
-
 function seedCoordinationActive() {
   useConversationStore.setState({
     currentConversationId: OUTCOME_CID,
@@ -369,14 +352,13 @@ function seedCoordinationActive() {
             role: "assistant",
             content: "",
             createdAt: new Date().toISOString(),
-            executionId: "exec-team",
             isStreaming: true,
           },
         ],
       },
     },
   });
-  useExecutionStore.getState().startExecution(TEAM_PLAN, COORD_MID);
+  useExecutionStore.getState().setStatus("running", COORD_MID);
 }
 
 function seedCoordinationLampOff() {
@@ -393,14 +375,13 @@ function seedCoordinationLampOff() {
             role: "assistant",
             content: "换打法",
             createdAt: new Date().toISOString(),
-            executionId: "exec-team",
             isStreaming: false,
           },
         ],
       },
     },
   });
-  useExecutionStore.getState().startExecution(TEAM_PLAN, COORD_MID);
+  useExecutionStore.getState().setStatus("running", COORD_MID);
 }
 
 function renderComposer(variant?: "card" | "bar") {
@@ -511,7 +492,6 @@ beforeEach(async () => {
     fillToken: 0,
     dockFlipToken: 0,
   });
-  setComposerDraftDelegateMode(false);
   useComposerProfileDraftStore.setState({
     profileId: null,
     assemblyId: null,
@@ -530,15 +510,13 @@ afterEach(cleanup);
 function expectWorldThenSend(root: ParentNode = document) {
   const workspace = screen.getByLabelText("在哪工作");
   const assembly = screen.getByLabelText(/能力：/);
-  const delegate = screen.getByRole("switch", { name: "统筹" });
   const permission = screen.getByLabelText(/权限：/);
   const model = screen.getByLabelText(/模型：/);
   const order = [...root.querySelectorAll("button, [aria-label]")];
   expect(order.indexOf(workspace)).toBeGreaterThanOrEqual(0);
   expect(order.indexOf(permission)).toBeGreaterThan(order.indexOf(workspace));
   expect(order.indexOf(assembly)).toBeGreaterThan(order.indexOf(permission));
-  expect(order.indexOf(delegate)).toBeGreaterThan(order.indexOf(assembly));
-  expect(order.indexOf(model)).toBeGreaterThan(order.indexOf(delegate));
+  expect(order.indexOf(model)).toBeGreaterThan(order.indexOf(assembly));
 }
 
 describe("TurnComposer variants", () => {
@@ -568,29 +546,22 @@ describe("TurnComposer variants", () => {
     const assembly = screen.getByLabelText(/能力：/);
     const permission = screen.getByLabelText(/权限：/);
     const send = screen.getByRole("button", { name: "发送" });
-    const delegate = screen.getByRole("switch", { name: "统筹" });
     const attach = screen.getByRole("button", { name: "添加" });
     expect(world?.contains(workspace)).toBe(true);
     expect(world?.contains(assembly)).toBe(true);
-    expect(world?.contains(delegate)).toBe(true);
     expect(world?.contains(permission)).toBe(true);
     expect(card?.contains(workspace)).toBe(false);
     expect(card?.contains(assembly)).toBe(false);
-    expect(card?.contains(delegate)).toBe(false);
     expect(actions?.contains(attach)).toBe(true);
     expect(actions?.contains(send)).toBe(true);
     expect(sendCluster?.contains(model)).toBe(true);
-    expect(sendCluster?.contains(delegate)).toBe(false);
     expect(sendCluster?.contains(send)).toBe(true);
     expect(sendCluster?.contains(workspace)).toBe(false);
     expect(sendCluster?.contains(assembly)).toBe(false);
-    expect(delegate.getAttribute("aria-checked")).toBe("false");
-    expect((delegate as HTMLButtonElement).disabled).toBe(false);
     expectWorldThenSend(container);
     const order = [...container.querySelectorAll("button, [aria-label]")];
     expect(order.indexOf(permission)).toBeGreaterThan(order.indexOf(workspace));
     expect(order.indexOf(assembly)).toBeGreaterThan(order.indexOf(permission));
-    expect(order.indexOf(delegate)).toBeGreaterThan(order.indexOf(assembly));
     expect(order.indexOf(send)).toBeGreaterThan(order.indexOf(model));
   });
 
@@ -602,19 +573,6 @@ describe("TurnComposer variants", () => {
     expect(screen.getByTestId("composer-body").textContent ?? "").not.toContain(
       "@",
     );
-  });
-
-  it("极简时统筹灰掉", () => {
-    profileRows.data = [{ ...PROFILE_FULL }, { ...PROFILE_CHAT }];
-    folderLists.conversations = [
-      { ...listedConv("c-chat", null), assemblyId: "sys-chat" },
-    ];
-    seedOpenConversation("c-chat");
-    renderComposer();
-    fireEvent.click(screen.getByRole("button", { name: "更多" }));
-    const btn = screen.getByRole("switch", { name: "统筹" });
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
-    expect(btn.getAttribute("aria-checked")).toBe("false");
   });
 
   it("bar draft: world row stays visible; ＋ opens browse, not a settings dump", () => {
@@ -630,7 +588,6 @@ describe("TurnComposer variants", () => {
     expect(screen.getByLabelText(/能力：/)).toBeTruthy();
     expect(screen.getByLabelText(/权限：/)).toBeTruthy();
     expect(screen.queryByLabelText("@ 引用")).toBeNull();
-    expect(screen.getByRole("switch", { name: "统筹" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "发送" })).toBeTruthy();
     const world = document.querySelector("[data-composer-world]");
     const card = document.querySelector('[data-composer-variant="bar"]');
@@ -652,7 +609,6 @@ describe("TurnComposer variants", () => {
     expect(document.querySelector("[data-composer-world]")).toBeNull();
     expect(screen.queryByRole("button", { name: "添加" })).toBeNull();
     expect(screen.queryByLabelText(/能力：/)).toBeNull();
-    expect(screen.queryByRole("switch", { name: "统筹" })).toBeNull();
     const more = screen.getByRole("button", { name: "更多" });
     const actions = document.querySelector("[data-composer-actions]");
     expect(actions?.contains(more)).toBe(true);
@@ -663,7 +619,6 @@ describe("TurnComposer variants", () => {
     const add = within(menu).getByTestId("composer-more-add");
     const permissionInMenu = within(menu).getByLabelText(/权限：/);
     const assemblyInMenu = within(menu).getByLabelText(/能力：/);
-    const delegateInMenu = within(menu).getByRole("switch", { name: "统筹" });
     expect(add).toBeTruthy();
     const menuOrder = [...menu.querySelectorAll("button, [aria-label]")];
     expect(menuOrder.indexOf(permissionInMenu)).toBeGreaterThan(
@@ -671,9 +626,6 @@ describe("TurnComposer variants", () => {
     );
     expect(menuOrder.indexOf(assemblyInMenu)).toBeGreaterThan(
       menuOrder.indexOf(permissionInMenu),
-    );
-    expect(menuOrder.indexOf(delegateInMenu)).toBeGreaterThan(
-      menuOrder.indexOf(assemblyInMenu),
     );
     expect(menu.contains(screen.getByLabelText(/模型：/))).toBe(false);
   });
@@ -701,7 +653,6 @@ describe("TurnComposer variants", () => {
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
               captainContext: [
                 {
@@ -987,7 +938,6 @@ describe("TurnComposer variants", () => {
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
               process: [
                 {
@@ -1094,7 +1044,6 @@ describe("TurnComposer variants", () => {
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
               process: [
                 {
@@ -1224,9 +1173,6 @@ describe("TurnComposer variants", () => {
       expect(world).toBeTruthy();
       expect(world?.contains(workspace)).toBe(true);
       expect(world?.contains(assembly)).toBe(true);
-      expect(
-        world?.contains(screen.getByRole("switch", { name: "统筹" })),
-      ).toBe(true);
       expect(world?.contains(screen.getByLabelText(/权限：/))).toBe(true);
       expect(world?.querySelector(".composer-fill-git")).toBeTruthy();
       expect(world?.contains(model)).toBe(false);
@@ -1240,9 +1186,6 @@ describe("TurnComposer variants", () => {
       expect(
         actions?.contains(screen.getByRole("button", { name: "发送" })),
       ).toBe(true);
-      expect(
-        actions?.contains(screen.getByRole("switch", { name: "统筹" })),
-      ).toBe(false);
       expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
       expect(screen.queryByLabelText("@ 引用")).toBeNull();
       expect(actions?.contains(screen.getByTestId("composer-body"))).toBe(
@@ -1279,14 +1222,6 @@ describe("TurnComposer variants", () => {
       expect(
         plus.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(
-        actions?.contains(screen.getByRole("switch", { name: "统筹" })),
-      ).toBe(false);
-      expect(
-        document
-          .querySelector("[data-composer-world]")
-          ?.contains(screen.getByRole("switch", { name: "统筹" })),
-      ).toBe(true);
       expect(document.querySelector("[data-composer-name-row]")).toBeNull();
       expect(screen.getByLabelText("在哪工作")).toBeTruthy();
       expect(
@@ -1438,12 +1373,12 @@ describe("TurnComposer variants", () => {
     expect(screen.queryByRole("button", { name: "复制排查包" })).toBeNull();
   });
 
-  it("team-graph user-stop does not paint 已停止 as a composer warning banner", () => {
+  it("user-stop with a partial draft does not paint 已停止 as a composer warning banner", () => {
     seedLastAssistant(
       {
         finishReason: "cancelled",
         content: "半成品导语",
-        process: [{ kind: "team", execution_id: "exec-1" }],
+        process: [{ kind: "content", text: "半成品导语" }],
       },
       "已停止",
     );

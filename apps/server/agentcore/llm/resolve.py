@@ -45,7 +45,6 @@ __all__ = [
     "platform_llm_credentials",
     "platform_wire_model",
     "resolve_account_default_model",
-    "resolve_account_worker_selection",
     "resolve_background_user_fallback",
     "resolve_conversation_model_selection",
     "resolve_credentials",
@@ -330,26 +329,6 @@ async def resolve_conversation_model_selection(
 
     expanded = await LlmModelProfileService(session).expand_for_conversation(user_id, conv)
     return expanded.main
-
-
-async def resolve_account_worker_selection(
-    session: AsyncSession,
-    user_id: str,
-    *,
-    conv=None,
-) -> ModelSelection | None:
-    """Worker slot from the effective profile, or None when follow_main.
-
-    When ``conv`` is given, uses that conversation's profile pin (else account default).
-    """
-    from agentcore.llm.model_profiles import LlmModelProfileService
-
-    svc = LlmModelProfileService(session)
-    if conv is not None:
-        expanded = await svc.expand_for_conversation(user_id, conv)
-    else:
-        expanded = await svc.expand(user_id, None)
-    return expanded.worker
 
 
 def _model_config_from_creds(creds: LLMCredentials, model: str, purpose: str) -> ModelConfig:

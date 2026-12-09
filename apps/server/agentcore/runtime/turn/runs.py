@@ -278,12 +278,6 @@ class TurnRunRegistry:
                 new_run_id=run_id,
             )
             self._mark_superseded(existing)
-            with contextlib.suppress(Exception):
-                from agentcore.runtime.coordination.session import (
-                    cancel_coordination_on_user_stop,
-                )
-
-                cancel_coordination_on_user_stop(conversation_id)
             self._cancel_once(existing)
         self._runs[conversation_id] = TurnRun(
             run_id=run_id,
@@ -632,12 +626,6 @@ class TurnRunRegistry:
             return False
         self._mark_user_stopped(run)
         self._emit_user_stop_close(run)
-        with contextlib.suppress(Exception):
-            from agentcore.runtime.coordination.session import (
-                cancel_coordination_on_user_stop,
-            )
-
-            cancel_coordination_on_user_stop(conversation_id)
         signalled = self._cancel_once(run)
         logger.info(
             "turn_run.stop",
@@ -737,12 +725,6 @@ class TurnRunRegistry:
         tasks: list[asyncio.Task] = []
         for run in live:
             self._mark_user_stopped(run)
-            with contextlib.suppress(Exception):
-                from agentcore.runtime.coordination.session import (
-                    cancel_coordination_on_user_stop,
-                )
-
-                cancel_coordination_on_user_stop(run.conversation_id)
             if not run.task.done():
                 self._cancel_once(run)
                 tasks.append(run.task)

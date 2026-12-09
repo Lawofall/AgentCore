@@ -71,7 +71,6 @@ class AttentionKind(StrEnum):
     """
 
     APPROVAL = "approval"
-    ESCALATION = "escalation"
     ASK_USER = "ask_user"
 
 
@@ -87,7 +86,6 @@ if frozenset(k.value for k in AttentionKind) != ATTENTION_KINDS:
 # separately (no "AI" prefix — the user is already in the product).
 _KIND_HEADLINE: Mapping[AttentionKind, str] = {
     AttentionKind.APPROVAL: "AI 需要你的授权",
-    AttentionKind.ESCALATION: "AI 需要你的决定",
     AttentionKind.ASK_USER: "AI 需要你的回应",
 }
 

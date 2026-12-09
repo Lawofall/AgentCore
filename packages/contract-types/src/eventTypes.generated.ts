@@ -5,7 +5,6 @@ export type SSEEventType =
   | "approval_required"
   | "approval_resolved"
   | "auto_folder_created"
-  | "batch_metrics"
   | "browser_live_frame"
   | "browser_live_status"
   | "checkpoint_required"
@@ -13,44 +12,19 @@ export type SSEEventType =
   | "citations"
   | "content_delta"
   | "content_reset"
-  | "coordination_wait"
-  | "delivery_status"
   | "desk_provision_wait"
   | "error"
-  | "escalation_required"
-  | "escalation_resolved"
   | "evidence_ledger"
-  | "execution_completed"
-  | "execution_detached"
   | "external_mount_required"
-  | "handoff_apply_done"
-  | "handoff_job_started"
-  | "handoff_snapshot_done"
   | "host_op_required"
   | "interaction_orphaned"
   | "mcp_op_required"
   | "message_end"
   | "message_start"
-  | "plan_revised"
   | "reasoning_delta"
   | "resume_deferred"
   | "resume_settled"
-  | "run_cancelled"
-  | "run_completed"
   | "run_context"
-  | "run_escalation"
-  | "run_escalation_gate"
-  | "run_failed"
-  | "run_output_delta"
-  | "run_output_reset"
-  | "run_phase"
-  | "run_plan"
-  | "run_progress"
-  | "run_reasoning_delta"
-  | "run_skipped"
-  | "run_spend"
-  | "run_started"
-  | "run_tool_progress"
   | "title_generated"
   | "tool_progress"
   | "tool_use_end"
@@ -64,15 +38,12 @@ export type SSEEventType =
   | "user_interjection"
   | "window_prompt"
   | "workspace_lock_wait"
-  | "workspace_op_required"
-  | "workspace_snapshot_done"
-  | "workspace_snapshot_failed";
+  | "workspace_op_required";
 
 export const SSE_EVENT_TYPE_VALUES = [
   "approval_required",
   "approval_resolved",
   "auto_folder_created",
-  "batch_metrics",
   "browser_live_frame",
   "browser_live_status",
   "checkpoint_required",
@@ -80,44 +51,19 @@ export const SSE_EVENT_TYPE_VALUES = [
   "citations",
   "content_delta",
   "content_reset",
-  "coordination_wait",
-  "delivery_status",
   "desk_provision_wait",
   "error",
-  "escalation_required",
-  "escalation_resolved",
   "evidence_ledger",
-  "execution_completed",
-  "execution_detached",
   "external_mount_required",
-  "handoff_apply_done",
-  "handoff_job_started",
-  "handoff_snapshot_done",
   "host_op_required",
   "interaction_orphaned",
   "mcp_op_required",
   "message_end",
   "message_start",
-  "plan_revised",
   "reasoning_delta",
   "resume_deferred",
   "resume_settled",
-  "run_cancelled",
-  "run_completed",
   "run_context",
-  "run_escalation",
-  "run_escalation_gate",
-  "run_failed",
-  "run_output_delta",
-  "run_output_reset",
-  "run_phase",
-  "run_plan",
-  "run_progress",
-  "run_reasoning_delta",
-  "run_skipped",
-  "run_spend",
-  "run_started",
-  "run_tool_progress",
   "title_generated",
   "tool_progress",
   "tool_use_end",
@@ -132,6 +78,4 @@ export const SSE_EVENT_TYPE_VALUES = [
   "window_prompt",
   "workspace_lock_wait",
   "workspace_op_required",
-  "workspace_snapshot_done",
-  "workspace_snapshot_failed",
 ] as const satisfies readonly SSEEventType[];

@@ -71,7 +71,6 @@ beforeEach(() => {
     role: "user",
     content: "这一轮",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
 });

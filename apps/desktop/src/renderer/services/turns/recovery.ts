@@ -235,8 +235,8 @@ async function settleDroppedTurnFromRecovery(
 }
 
 /**
- * Settle a live execution slot to cancelled so {@link finalizeFold} freezes
- * in-flight nodes. No-op when there is no plan (avoids inventing empty slots).
+ * Settle a live execution slot to cancelled. No-op when the slot was never
+ * created (avoids inventing empty slots).
  */
 function finalizeRunningExecutionSlots(
   messageId: string,
@@ -245,12 +245,8 @@ function finalizeRunningExecutionSlots(
   const exec = useExecutionStore.getState();
   const settle = (id: string) => {
     const rt = exec.byId[id];
-    if (!rt?.plan) return;
-    if (
-      rt.status === "running" ||
-      rt.status === "planning" ||
-      rt.status === "paused"
-    ) {
+    if (!rt) return;
+    if (rt.status === "running" || rt.status === "paused") {
       exec.setStatus("cancelled", id);
     }
   };

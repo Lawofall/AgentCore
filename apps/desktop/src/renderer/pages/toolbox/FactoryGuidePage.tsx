@@ -1,4 +1,4 @@
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
+import { APP_PATHS } from "@/lib/appPaths";
 import { Navigate, useSearchParams } from "react-router-dom";
 
 /** 旧 /toolbox/guides：?tool= / ?skill= 落到组装页并打开读卡，其余收到交代。 */

@@ -10,7 +10,6 @@ import {
   type WorkspaceBinding,
   bindLocalWorkspace,
 } from "@/services/workspaceBinding";
-import { useBackgroundTasksStore } from "@/stores/backgroundTasks";
 import type { AddRootResult, FsRoot } from "@shared/ipc-contract";
 import { toast } from "sonner";
 
@@ -188,16 +187,6 @@ export async function pickAndBindLocalFolder(
         localRootId: binding.rootId,
       });
     }
-    useBackgroundTasksStore.setState((s) => ({
-      modeByConversation: {
-        ...s.modeByConversation,
-        [conversationId]: binding.mode,
-      },
-      rootIdByConversation: {
-        ...s.rootIdByConversation,
-        [conversationId]: binding.rootId,
-      },
-    }));
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent(WORKSPACE_BINDING_CHANGED, {

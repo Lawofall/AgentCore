@@ -1,4 +1,4 @@
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
+import { APP_PATHS } from "@/lib/appPaths";
 import { McpPage } from "@/pages/toolbox/mcp/McpPage";
 import type { McpServerListItem } from "@shared/mcp-contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

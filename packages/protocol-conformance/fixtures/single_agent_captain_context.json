@@ -1,0 +1,162 @@
+{
+  "name": "single_agent_captain_context",
+  "description": "单聊：主 Agent 收到的上下文 (run_context → captainContext)",
+  "events": [
+    {
+      "type": "message_start",
+      "payload": {
+        "message_id": "m1",
+        "conversation_id": "conv_demo"
+      },
+      "timestamp": "2026-01-01T00:00:00.001Z"
+    },
+    {
+      "type": "run_context",
+      "payload": {
+        "run_id": "c1",
+        "agent_id": "c1",
+        "blocks": [
+          {
+            "channel": "system",
+            "heading": "系统提示（本回合实际遵循的系统指令）",
+            "body": "你是智能工作台助手，直接协助用户完成目标。",
+            "chars": 21,
+            "truncated": false,
+            "source_role": "",
+            "source_run_id": "",
+            "fidelity": "",
+            "files": []
+          },
+          {
+            "channel": "history",
+            "heading": "对话历史（本回合之前的往来）",
+            "body": "用户：你好\n\n助手：你好，有什么可以帮你？",
+            "chars": 21,
+            "truncated": false,
+            "source_role": "",
+            "source_run_id": "",
+            "fidelity": "",
+            "files": []
+          },
+          {
+            "channel": "request",
+            "heading": "原始用户请求",
+            "body": "帮我把这段话润色一下。",
+            "chars": 11,
+            "truncated": false,
+            "source_role": "",
+            "source_run_id": "",
+            "fidelity": "",
+            "files": []
+          }
+        ]
+      },
+      "timestamp": "2026-01-01T00:00:00.002Z"
+    },
+    {
+      "type": "reasoning_delta",
+      "payload": {
+        "delta": "先理解用户的润色诉求。"
+      },
+      "timestamp": "2026-01-01T00:00:00.003Z"
+    },
+    {
+      "type": "content_delta",
+      "payload": {
+        "delta": "润色后的版本如下：……"
+      },
+      "timestamp": "2026-01-01T00:00:00.004Z"
+    },
+    {
+      "type": "message_end",
+      "payload": {
+        "finish_reason": "end_turn",
+        "cost": {
+          "input": 240000,
+          "cached": 64000,
+          "output": 120000,
+          "total": 360000,
+          "currency": "CNY",
+          "pricing_source": "curated"
+        },
+        "usage": {
+          "input_tokens": 1200,
+          "output_tokens": 300,
+          "reasoning_tokens": 0,
+          "cache_hit_tokens": 0,
+          "cache_miss_tokens": 0
+        },
+        "rounds": 0
+      },
+      "timestamp": "2026-01-01T00:00:00.005Z"
+    }
+  ],
+  "projected": {
+    "status": "completed",
+    "finishReason": "end_turn",
+    "outcome": "ok",
+    "error": null,
+    "content": "润色后的版本如下：……",
+    "reasoning": "先理解用户的润色诉求。",
+    "captainContext": [
+      {
+        "channel": "system",
+        "heading": "系统提示（本回合实际遵循的系统指令）",
+        "body": "你是智能工作台助手，直接协助用户完成目标。",
+        "chars": 21,
+        "truncated": false,
+        "source_role": "",
+        "source_run_id": "",
+        "fidelity": "",
+        "files": []
+      },
+      {
+        "channel": "history",
+        "heading": "对话历史（本回合之前的往来）",
+        "body": "用户：你好\n\n助手：你好，有什么可以帮你？",
+        "chars": 21,
+        "truncated": false,
+        "source_role": "",
+        "source_run_id": "",
+        "fidelity": "",
+        "files": []
+      },
+      {
+        "channel": "request",
+        "heading": "原始用户请求",
+        "body": "帮我把这段话润色一下。",
+        "chars": 11,
+        "truncated": false,
+        "source_role": "",
+        "source_run_id": "",
+        "fidelity": "",
+        "files": []
+      }
+    ],
+    "process": [
+      {
+        "kind": "reasoning",
+        "text": "先理解用户的润色诉求。"
+      },
+      {
+        "kind": "content",
+        "text": "润色后的版本如下：……"
+      }
+    ],
+    "citations": [],
+    "evidenceLedger": [],
+    "citedIds": [],
+    "interactions": [],
+    "cost": {
+      "input": 240000,
+      "cached": 64000,
+      "output": 120000,
+      "total": 360000,
+      "currency": "CNY",
+      "pricing_source": "curated"
+    },
+    "turnWarning": null,
+    "autoFolder": null,
+    "userInterjections": []
+  }
+}

@@ -1,28 +1,13 @@
-import {
-  type FileArtifact,
-  fileArtifactsFromProcess,
-  mergeArtifacts,
-} from "@/lib/fileArtifacts";
-import type { ExecutionJournal } from "@/stores/execution/types";
+import { type FileArtifact, fileArtifactsFromProcess } from "@/lib/fileArtifacts";
 import type { ProcessStep } from "@/types/events";
 
 /**
  * B′paste：本轮成功写盘产物——复用 fileArtifactsFromProcess（成功 write / edit / file_delete）。
- * 多 Agent：合并 journal.runProcesses 各 run（与 unproductive 同源 journal；
- * 勿把 delivery_status 验收 artifacts 当写盘成功）。
  */
 export function collectSuccessfulFileWrites(
   process: ProcessStep[] | undefined,
-  journal?: ExecutionJournal | null,
 ): FileArtifact[] {
-  const lists: FileArtifact[][] = [fileArtifactsFromProcess(process)];
-  const runProcesses = journal?.runProcesses;
-  if (runProcesses) {
-    for (const steps of Object.values(runProcesses)) {
-      lists.push(fileArtifactsFromProcess(steps));
-    }
-  }
-  return mergeArtifacts(...lists);
+  return fileArtifactsFromProcess(process);
 }
 
 /**

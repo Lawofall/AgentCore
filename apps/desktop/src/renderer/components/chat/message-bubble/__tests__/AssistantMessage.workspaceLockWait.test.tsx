@@ -27,7 +27,6 @@ function emptyStreamingAssistant(): Message {
     role: "assistant",
     content: "",
     createdAt: new Date().toISOString(),
-    executionId: null,
     isStreaming: true,
   };
 }

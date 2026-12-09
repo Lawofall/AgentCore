@@ -28,7 +28,7 @@ from agentcore.runtime.facts import TurnFactLog, TurnPausedFact, record_turn_fac
 from agentcore.runtime.journal.entries import attach_journal_error_type
 from agentcore.runtime.ledger_channel import emit_turn_evidence_ledger
 from agentcore.runtime.pipeline.finalize import _journal_entries_for_turn
-from agentcore.runtime.runs import RunPhase
+from agentcore.runtime.captain import RunPhase
 from agentcore.runtime.turn.ceo_continue import (
     is_ceo_rate_limit_pause,
     mark_host_turn_paused,
@@ -73,12 +73,6 @@ def _salvage_reply_and_outcome(
         finish_reason=finish,
         has_error=sink.last_turn_error() is not None,
     )
-    if outcome == "ok":
-        from agentcore.runtime.delegate.delivery_status import read_delivery_verdict
-
-        verdict = read_delivery_verdict()
-        if verdict is not None and verdict.state == "partial":
-            outcome = "partial"
     return content, outcome
 
 
@@ -97,13 +91,7 @@ async def settle_successful_turn(
     journal_writer: Any,
 ) -> dict:
     """Fold usage/cost/citations and emit message_end for a successful captain run."""
-    # 受监督的波循环 P5「Edge」: if the CEO yielded at a delegate boundary (scope)
-    # but ended the turn without a ``replan``, fold the已完成 workers' usage / ledger /
-    # citations in and release the dangling supervised plan (implicit stop) — else that
-    # work would be unbilled and its sources unshown. No-op when nothing is paused, so a
-    # normal turn is untouched. Must run BEFORE the turn usage / cost / citations fold.
-    await delegate_tool.dispose_open_supervised()
-
+    _ = delegate_tool
     final_content = captain_state.content
     final_reasoning = captain_state.reasoning
     rounds = captain_state.rounds
@@ -134,33 +122,12 @@ async def settle_successful_turn(
     # non-terminal, so the captain loop never metered their tokens; the cache
     # split rides along so the folded total stays priceable.
     captain_usage = TokenUsage.from_usage_dict(captain_state.usage)
-    turn_usage = (
-        captain_usage
-        + TokenUsage.from_usage_dict(delegate_tool.usage)
-    )
+    turn_usage = captain_usage
     captain_prompt_tokens = captain_usage.last_prompt_tokens
 
-    # Per-run cost ledger for 落账 (决策②: captain root + one row per member).
-    # The captain was priced once in the executor (captain_state.cost); read it
-    # into the captain ledger row (no re-price). Members were priced onto their
-    # RunState in the executor and collected on the delegate tool. Built before
-    # message_end so the turn total can ride on it (回合总账实时); the service
-    # then attaches the user/conversation/message envelope and persists the
-    # rows (warning-only on failure).
     captain_cost = captain_run_cost_from_state(captain_run_id, captain_state)
-    cost_runs = [
-        asdict(captain_cost),
-        *(asdict(r) for r in delegate_tool.run_ledger),
-    ]
+    cost_runs = [asdict(captain_cost)]
     turn_cost = aggregate_cost(cost_runs)
-
-    # Fold the delegated workers' web sources into the turn's shared card
-    # (deduped/capped against the CEO's own searches). The CEO collected its
-    # sources live during the loop (numbered + cited inline); workers collected
-    # theirs un-numbered, so appending them here keeps the CEO's [n] stable and
-    # still surfaces the WHOLE team's research to the user. Mirrors how worker
-    # usage/cost are folded back off the delegate tool instance above.
-    merge_citations(citations, delegate_tool.citations)
 
     # 引用出口：正文不剥号。来源卡 = 已登记非 blocked（含 search-only）；
     # 未登记 #rN / 悬空 [n] 留白字，只记观测。
@@ -204,16 +171,7 @@ async def settle_successful_turn(
     if citations:
         sink.emit(citations_event(citations))
 
-    collab = {
-        **delegate_tool.collab,
-        "revises": delegate_tool.continuation_count,
-        # 上一行的子集：用户点「立即改此人」促成的那几次。运营口径读 revises 总数不变；
-        # 用户面减掉这份，才不会把用户自己的操作说成队友互检。
-        "revises_by_user": delegate_tool.user_continuation_count,
-        "audit_drops": audit_recorder.drops,
-    }
-    # Same meter as the pause snapshot: this segment's tokens/rounds join the
-    # message. Cost rows above stay this segment's new calls only.
+    collab = None
     turn_usage, rounds = fold_active_meter(turn_usage, rounds)
     duration_ms = turn_wall_ms()
     sink.emit(
@@ -227,7 +185,6 @@ async def settle_successful_turn(
             last_prompt_tokens=captain_prompt_tokens,
             rounds=rounds,
             cost=turn_cost,
-            collab=collab,
             outcome=outcome,
             duration_ms=duration_ms,
         )

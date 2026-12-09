@@ -51,10 +51,9 @@ _BROWSER_CEO_ORDER = [
     "browser",
 ]
 
-_WORKER_ONLY_ORDER = [
-    "escalate",
-    "handoff",
-]
+# No worker-only tool survives the collaboration-graph retirement: every declared
+# tool now includes the CEO audience, so this roster is empty by construction.
+_WORKER_ONLY_ORDER: list[str] = []
 
 # manual_wire conversation log tools: catalog-advertised, not in default
 # ``build_worker_registry`` — wired after assemble (CEO + worker).
@@ -67,8 +66,6 @@ _CEO_BUILTIN_ORDER = list(_BUILTIN_ORDER) + _HOST_ORDER
 
 # CEO_ORCHESTRATION *surface* roster order (wiring / catalog append), not ToolFace.
 _CATALOG_ORCHESTRATION_ORDER = [
-    "delegate",
-    "replan",
     "consult",
     "folders",
     "ask_user",
@@ -89,13 +86,9 @@ _CATALOG_AVAILABLE_TO: dict[str, tuple[str, ...]] = {
     "file_batch": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
     "run": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
     "host": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
-    "escalate": (AVAILABLE_TO_WORKER,),
-    "handoff": (AVAILABLE_TO_WORKER,),
     "search_conversations": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
     "read_conversation": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
     # CEO orchestration (catalog advertise)
-    "delegate": (AVAILABLE_TO_CEO,),
-    "replan": (AVAILABLE_TO_CEO,),
     "consult": (AVAILABLE_TO_CEO, AVAILABLE_TO_WORKER),
     "folders": (AVAILABLE_TO_CEO,),
     "ask_user": (AVAILABLE_TO_CEO,),
@@ -297,15 +290,12 @@ def test_tool_registry_declarations_cover_roster():
         for cls in declared_tools(surface=ToolSurface.CEO_ORCHESTRATION)
     }
     assert wire_by_name == {
-        "delegate": CeoWire.ALWAYS,
-        "replan": CeoWire.COORDINATION,
         "consult": CeoWire.CONSULT,
         "folders": CeoWire.ALWAYS,
         "ask_user": CeoWire.CHECKPOINT,
     }
 
     # 指挥面「CEO 永不持 GRANTABLE」：文件夹生杀给人侧，模型面只留 list/resolve。
-    # 走目录取 schema——delegate / debate 是重依赖手工装配，直接 cls() 构不出来。
     catalog_approvals = {e.schema.name: e.schema.approval for e in build_capability_catalog()}
     for name in _CATALOG_ORCHESTRATION_ORDER:
         assert catalog_approvals[name] is ToolApproval.NEVER, name

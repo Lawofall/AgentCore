@@ -1,4 +1,3 @@
-import { ComposerPlusBackHeader } from "@/components/chat/message-input/ComposerPlusMenu";
 import { Badge } from "@/components/ui/badge";
 import {
   Popover,
@@ -31,18 +30,13 @@ import { catalogContextLength } from "@/lib/windowFill";
 import {
   type ComposerChoice,
   ComposerKnobs,
-  TUNE_TRIGGER_CLASS,
-  TuneRow,
 } from "@/pages/more/ComposerModelKnobs";
-import {
-  type ModelProfileSlot,
-  slotDisplayName,
-} from "@/services/llmModelProfiles";
+import type { ModelProfileSlot } from "@/services/llmModelProfiles";
 import {
   type ModelCatalogItem,
   catalogReasoningEffort,
 } from "@/services/models";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -68,7 +62,6 @@ import {
  * 点一行才写入这场。
  * 有目录时底栏只留「管理模型」；未列出的 id 到设置 · 模型该渠道节底手填。
  * 目录为空时主体就是输入框。平台档不手填。
- * 组队队员点开后占用左侧目录（最上钉跟随、有返回），不另开一层。
  */
 
 export type ShelfLayout = "columns" | "stack";
@@ -77,7 +70,6 @@ export type ComposerModelShelfProps = {
   layout: ShelfLayout;
   groups: DefaultProviderGroup[];
   main: ModelProfileSlot | null;
-  worker?: ModelProfileSlot | null;
   catalogModels: ModelCatalogItem[];
   /** Account last effort / context per catalog ref. Hover/pick restore that leaf. */
   modelKnobs?: Record<string, ComposerModelKnobs>;
@@ -86,9 +78,7 @@ export type ComposerModelShelfProps = {
   busy?: boolean;
   effort: ComposerChoice | null;
   budget: ComposerChoice | null;
-  followLabel?: string;
   onPickMain: (next: ModelProfileSlot | null) => void;
-  onPickWorker?: (next: ModelProfileSlot | null) => void;
   /** 浮出的卡片改的是另一行时，连主模型一起写入。 */
   onTune: (
     slot: ModelProfileSlot,
@@ -120,15 +110,12 @@ export function ComposerModelShelf({
   layout,
   groups,
   main,
-  worker = null,
   catalogModels,
   modelKnobs,
   busy,
   effort,
   budget,
-  followLabel = "跟随主模型",
   onPickMain,
-  onPickWorker,
   onTune,
   slots,
   messages,
@@ -150,28 +137,24 @@ export function ComposerModelShelf({
     null,
   );
   const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const [pane, setPane] = useState<"main" | "worker">("main");
   const listedAnywhere = channelHasListedModels(groups);
-  const drilling = Boolean(onPickWorker) && pane === "worker";
-  const activeSlot = drilling ? worker : main;
+  const activeSlot = main;
   const activePid = providerIdOf(activeSlot);
   const activeIsCustom = isCustomSlot(groups, activeSlot);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: drilling is the pane-switch re-run key
   useEffect(() => {
     if (!listedAnywhere) {
       customInputRef.current?.focus({ preventScroll: true });
       return;
     }
     searchRef.current?.focus({ preventScroll: true });
-  }, [listedAnywhere, drilling]);
+  }, [listedAnywhere]);
 
   useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: drilling is the pane-switch re-run key
   useLayoutEffect(() => {
     revealSelectedPickerOption(listRef.current);
-  }, [drilling]);
+  }, []);
 
   useEffect(() => {
     if (!editingProviderId) return;
@@ -225,15 +208,7 @@ export function ComposerModelShelf({
     return "";
   };
 
-  const emitSlot = (next: ModelProfileSlot | null, stay = false) => {
-    if (drilling) {
-      onPickWorker?.(next);
-      if (!stay) {
-        setPane("main");
-        setPreviewKey(null);
-      }
-      return;
-    }
+  const emitSlot = (next: ModelProfileSlot | null) => {
     onPickMain(next);
   };
 
@@ -251,13 +226,6 @@ export function ComposerModelShelf({
     });
   };
 
-  const pickFollow = () => {
-    if (busy) return;
-    clearCustomEdit();
-    setQuery("");
-    emitSlot(null);
-  };
-
   const beginCustomEdit = (pid: string, model: string) => {
     if (busy) return;
     setEditingProviderId(pid);
@@ -270,29 +238,13 @@ export function ComposerModelShelf({
     setDraft({ pid, text });
     const trimmed = text.trim();
     if (!pid || !trimmed) {
-      emitSlot(null, true);
+      emitSlot(null);
       return;
     }
-    emitSlot({ origin: "byok", provider_id: pid, model: trimmed }, true);
+    emitSlot({ origin: "byok", provider_id: pid, model: trimmed });
   };
 
-  const workerLabel = worker
-    ? slotDisplayName(worker, catalogModels) || worker.model
-    : followLabel;
-  const workerNav = onPickWorker ? (
-    <WorkerNavRow
-      label="组队队员"
-      value={workerLabel}
-      disabled={busy}
-      onOpen={() => {
-        setPane("worker");
-        setQuery("");
-        clearCustomEdit();
-        setPreviewKey(null);
-      }}
-    />
-  ) : null;
-  const cardSlots = drilling ? undefined : (workerNav ?? slots);
+  const cardSlots = slots;
 
   const catalog = (
     <div className="flex min-h-0 flex-col">
@@ -300,17 +252,6 @@ export function ComposerModelShelf({
         <div className="p-3">{empty}</div>
       ) : (
         <>
-          {drilling ? (
-            <ComposerPlusBackHeader
-              title="组队队员"
-              onBack={() => {
-                setPane("main");
-                setPreviewKey(null);
-                setQuery("");
-                clearCustomEdit();
-              }}
-            />
-          ) : null}
           {listedAnywhere ? (
             <>
               <div className="border-b border-border p-2">
@@ -327,13 +268,11 @@ export function ComposerModelShelf({
                   aria-label="筛选模型"
                 />
               </div>
-              {drilling ? null : (
-                <CatalogRateLegend
-                  groups={groups}
-                  hiddenRefs={hiddenRefs}
-                  enabledRefs={enabledRefs}
-                />
-              )}
+              <CatalogRateLegend
+                groups={groups}
+                hiddenRefs={hiddenRefs}
+                enabledRefs={enabledRefs}
+              />
             </>
           ) : null}
           <div
@@ -341,20 +280,13 @@ export function ComposerModelShelf({
             id={listId}
             // biome-ignore lint/a11y/useSemanticElements: searchable catalog; native select cannot host this popup.
             role="listbox"
-            aria-label={drilling ? "组队队员" : "模型"}
+            aria-label="模型"
             tabIndex={-1}
             className={cn(
               "py-1",
               layout === "columns" && "max-h-[min(22rem,70vh)] overflow-y-auto",
             )}
           >
-            {drilling ? (
-              <FollowRow
-                selected={!worker?.model}
-                label={followLabel}
-                onPick={pickFollow}
-              />
-            ) : null}
             {!hasPickerRows ? (
               <p className="px-2.5 py-2 text-xs text-muted-foreground">
                 无匹配模型
@@ -415,10 +347,8 @@ export function ComposerModelShelf({
                                 title={hovered.option.label}
                                 facts={modelOptionCardFacts(hovered.option)}
                                 effort={
-                                  drilling
-                                    ? null
-                                    : pointerValue(hovered.slot) ===
-                                          pointerValue(main) && effort
+                                  pointerValue(hovered.slot) ===
+                                        pointerValue(main) && effort
                                       ? effort
                                       : effortChoice(
                                           hovered.slot,
@@ -431,9 +361,7 @@ export function ComposerModelShelf({
                                         )
                                 }
                                 budget={
-                                  drilling
-                                    ? null
-                                    : pointerValue(hovered.slot) ===
+                                    pointerValue(hovered.slot) ===
                                           pointerValue(main) && budget
                                       ? budget
                                       : budgetChoice(
@@ -462,7 +390,7 @@ export function ComposerModelShelf({
                                 }
                                 busy={busy}
                                 slots={cardSlots}
-                                messages={drilling ? undefined : messages}
+                                messages={messages}
                               />
                             </AnchoredModelDetail>
                           ) : null
@@ -508,7 +436,7 @@ export function ComposerModelShelf({
             )}
           </div>
           <PickerCatalogFooter />
-          {!listedAnywhere && !drilling ? (
+          {!listedAnywhere ? (
             <div className="border-t border-border p-3">
               <ComposerKnobs
                 effort={effort}
@@ -524,41 +452,36 @@ export function ComposerModelShelf({
     </div>
   );
 
-  const hideKnobs = drilling;
   const card = hovered ? (
     <PreviewCard
       pin={layout === "stack" ? "stack" : "popover"}
       title={hovered.option.label}
       facts={modelOptionCardFacts(hovered.option)}
       effort={
-        hideKnobs
-          ? null
-          : pointerValue(hovered.slot) === pointerValue(main) && effort
-            ? effort
-            : effortChoice(hovered.slot, catalogModels, modelKnobs, (token) =>
-                onTune(hovered.slot, { reasoningEffort: token }),
-              )
+        pointerValue(hovered.slot) === pointerValue(main) && effort
+          ? effort
+          : effortChoice(hovered.slot, catalogModels, modelKnobs, (token) =>
+              onTune(hovered.slot, { reasoningEffort: token }),
+            )
       }
       budget={
-        hideKnobs
-          ? null
-          : pointerValue(hovered.slot) === pointerValue(main) && budget
-            ? budget
-            : budgetChoice(hovered.slot, catalogModels, modelKnobs, (token) => {
-                const steps = contextBudgetSteps(
-                  catalogContextLength(catalogModels, { slot: hovered.slot }),
-                );
-                const picked = Number(token);
-                const windowStep = steps?.[steps.length - 1];
-                onTune(hovered.slot, {
-                  contextBudget:
-                    windowStep != null && picked === windowStep ? null : picked,
-                });
-              })
+        pointerValue(hovered.slot) === pointerValue(main) && budget
+          ? budget
+          : budgetChoice(hovered.slot, catalogModels, modelKnobs, (token) => {
+              const steps = contextBudgetSteps(
+                catalogContextLength(catalogModels, { slot: hovered.slot }),
+              );
+              const picked = Number(token);
+              const windowStep = steps?.[steps.length - 1];
+              onTune(hovered.slot, {
+                contextBudget:
+                  windowStep != null && picked === windowStep ? null : picked,
+              });
+            })
       }
       busy={busy}
       slots={cardSlots}
-      messages={drilling ? undefined : messages}
+      messages={messages}
     />
   ) : null;
 
@@ -577,7 +500,6 @@ export function ComposerModelShelf({
         ref={rootRef}
         data-testid="assembly-model-row"
         data-shelf-layout="stack"
-        data-catalog-pane={drilling ? "worker" : "main"}
         className="flex flex-col"
         onMouseLeave={leave}
       >
@@ -592,7 +514,6 @@ export function ComposerModelShelf({
       ref={rootRef}
       data-testid="assembly-model-row"
       data-shelf-layout="columns"
-      data-catalog-pane={drilling ? "worker" : "main"}
       className="relative w-52"
       onMouseLeave={leave}
     >
@@ -831,65 +752,5 @@ function CatalogRow({
       {row}
       {detail}
     </div>
-  );
-}
-
-function FollowRow({
-  selected,
-  label,
-  onPick,
-}: {
-  selected: boolean;
-  label: string;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      // biome-ignore lint/a11y/useSemanticElements: listbox option must stay a button for Enter/click; native <option> is not focusable in this popup.
-      role="option"
-      aria-selected={selected}
-      className={cn(
-        "flex w-full shrink-0 items-center gap-2 border-b border-border px-2.5 py-1.5 text-left text-sm",
-        selected
-          ? "bg-primary/10 text-foreground"
-          : "text-foreground hover:bg-accent/50",
-      )}
-      onClick={onPick}
-    >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {selected ? <Check size={14} className="shrink-0 text-primary" /> : null}
-    </button>
-  );
-}
-
-function WorkerNavRow({
-  label,
-  value,
-  disabled,
-  onOpen,
-}: {
-  label: string;
-  value: string;
-  disabled?: boolean;
-  onOpen: () => void;
-}) {
-  return (
-    <TuneRow label={label}>
-      <button
-        type="button"
-        id="profile-worker"
-        aria-label={label}
-        aria-haspopup="listbox"
-        disabled={disabled}
-        onClick={onOpen}
-        className={TUNE_TRIGGER_CLASS}
-      >
-        <span className="min-w-0 truncate" title={value}>
-          {value}
-        </span>
-        <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
-      </button>
-    </TuneRow>
   );
 }

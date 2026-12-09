@@ -1,3 +1,4 @@
+import { APP_PATHS } from "@/lib/appPaths";
 import { hasLocalFiles, hasWindowControls } from "@/lib/capabilities";
 import { setComposerChannelPreference } from "@/lib/composerChannelPreference";
 import {
@@ -13,7 +14,6 @@ import { startNewConversation } from "@/lib/newConversation";
 import { pickAndOpenLocalFolder } from "@/lib/openLocalFolder";
 import { chord } from "@/lib/shortcuts";
 import { notifyError } from "@/lib/toast";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import { exportConversation } from "@/services/conversations";
 import { openCurrentConversationTerminal } from "@/services/terminalActions";
 import { useConversationStore } from "@/stores/conversation";
@@ -27,8 +27,6 @@ import {
 } from "@shared/window-contract";
 import {
   BarChart3,
-  Bell,
-  BookOpen,
   CloudUpload,
   Cpu,
   CreditCard,
@@ -59,7 +57,6 @@ import {
   Terminal,
   Unplug,
   UserCog,
-  Workflow,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -360,14 +357,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
       run: go("/files"),
     },
     {
-      id: "nav-notifications",
-      title: "通知",
-      category: "前往",
-      icon: Bell,
-      keywords: ["notifications", "notice", "gonggao", "tongzhi"],
-      run: go("/notifications"),
-    },
-    {
       id: "nav-toolbox",
       title: "工具箱",
       category: "前往",
@@ -419,22 +408,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
         "出厂",
       ],
       run: go(`${APP_PATHS.toolbox.root}#tools`),
-    },
-    {
-      id: "nav-manual",
-      title: "产品手册",
-      category: "前往",
-      icon: BookOpen,
-      keywords: ["manual", "guide", "docs", "help", "shouce", "chanpin"],
-      run: go("/toolbox/manual"),
-    },
-    {
-      id: "nav-mechanism",
-      title: "看懂协作（手册）",
-      category: "前往",
-      icon: Workflow,
-      keywords: ["team", "mechanism", "graph", "tuandui", "xiezuo", "manual"],
-      run: go("/toolbox/manual/mechanism?s=panorama"),
     },
     {
       id: "nav-settings",

@@ -23,8 +23,6 @@ _JOURNAL_EVENT_TYPES = DURABLE_EVENT_TYPES
 # 升级闸）不是 InteractionKind，留在下面这张小表。
 _NON_INTERACTION_JOURNAL_SURFACES = frozenset(
     {
-        EventType.RUN_PLAN.value,
-        EventType.RUN_ESCALATION.value,
         EventType.USER_INTERJECTION.value,
     }
 )
@@ -108,16 +106,12 @@ _HISTORY_SKIP_TYPES = frozenset(
         # phase ping is live-stream only — not replayed on reload (the tool is already done)
         # and never journaled / accumulated into the process timeline.
         EventType.TOOL_USE_PROGRESS,
-        EventType.RUN_TOOL_PROGRESS,
         EventType.MESSAGE_END,
         EventType.ERROR,
         EventType.WORKSPACE_OP_REQUIRED,
-        EventType.HANDOFF_SNAPSHOT_DONE,
-        EventType.HANDOFF_JOB_STARTED,
-        EventType.HANDOFF_APPLY_DONE,
     }
 )
 
 _HISTORY_COALESCE_TURN = frozenset({EventType.CONTENT_DELTA, EventType.REASONING_DELTA})
 
-_HISTORY_COALESCE_RUN = frozenset({EventType.RUN_OUTPUT_DELTA, EventType.RUN_REASONING_DELTA})
+_HISTORY_COALESCE_RUN: frozenset[EventType] = frozenset()

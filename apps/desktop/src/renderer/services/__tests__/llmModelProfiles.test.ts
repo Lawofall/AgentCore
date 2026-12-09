@@ -10,7 +10,6 @@ type ProfileRow = {
   kind: "user";
   is_default: boolean;
   main: { origin: "byok"; model: string; provider_id: string };
-  worker: { origin: "byok"; model: string; provider_id: string } | null;
   reasoning_effort?: string | null;
 };
 
@@ -45,7 +44,6 @@ function profile(overrides: Partial<ProfileRow> = {}): ProfileRow {
       model: "deepseek-v4-pro",
       provider_id: "prov-deepseek",
     },
-    worker: null,
     is_default: false,
     ...overrides,
   };
@@ -82,25 +80,8 @@ describe("slotDisplayName", () => {
 });
 
 describe("profileSlotSummary", () => {
-  it("shows 主 · Worker and 跟随主模型 when worker is empty", () => {
-    expect(profileSlotSummary(profile(), CATALOG)).toBe(
-      "DeepSeek V4 Pro · 跟随主模型",
-    );
-  });
-
-  it("shows worker display name when set", () => {
-    expect(
-      profileSlotSummary(
-        profile({
-          worker: {
-            origin: "byok",
-            model: "gpt-4o-mini",
-            provider_id: "prov-openai",
-          },
-        }),
-        CATALOG,
-      ),
-    ).toBe("DeepSeek V4 Pro · GPT-4o mini");
+  it("names the single main slot", () => {
+    expect(profileSlotSummary(profile(), CATALOG)).toBe("DeepSeek V4 Pro");
   });
 
   it("appends vendor effort token when the main model sends reasoning_effort", () => {
@@ -112,10 +93,10 @@ describe("profileSlotSummary", () => {
       ...CATALOG.slice(1),
     ];
     expect(profileSlotSummary(profile(), catalog)).toBe(
-      "DeepSeek V4 Pro · 跟随主模型 · high",
+      "DeepSeek V4 Pro · high",
     );
     expect(
       profileSlotSummary(profile({ reasoning_effort: "low" }), catalog),
-    ).toBe("DeepSeek V4 Pro · 跟随主模型 · low");
+    ).toBe("DeepSeek V4 Pro · low");
   });
 });

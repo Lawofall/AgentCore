@@ -1,10 +1,8 @@
-import { hasLocalFiles } from "@/lib/capabilities";
 import { BASE_URL, api } from "@/services/api";
 import {
   type FilePreview,
   type WorkspaceEditDoc,
   type WorkspaceListing,
-  type WorkspaceSnapshot,
   type WorkspaceTrashEntry,
   type WorkspaceWriteOutcome,
   authedFetch,
@@ -13,15 +11,12 @@ import {
   encodePath,
   listQuery,
   saveBlob,
-  toSnapshot,
   toTrashEntry,
   toWorkspaceFile,
 } from "@/services/workspaceHttp";
 import type { components } from "@/types/api.generated";
 
-// Snapshot / trash shapes moved to the neutral wire module (both clients speak
-// them); re-exported so existing `@/services/workspace` importers keep working.
-export type { WorkspaceSnapshot, WorkspaceTrashEntry };
+export type { WorkspaceTrashEntry };
 
 type Schemas = components["schemas"];
 
@@ -240,43 +235,6 @@ export async function writeWorkspaceFileText(
   return { ok: res.ok, mtimeMs: res.mtime_ms, conflict: res.conflict };
 }
 
-// --- Snapshots (axis-3 persistence: backup / kept versions / download) ---
-
-/** Server snapshot payload (`/snapshots`), generated from OpenAPI. */
-type BackendSnapshot = Schemas["SnapshotSummary"];
-
-/** List the conversation's workspace snapshots (newest first). */
-export async function listSnapshots(
-  conversationId: string,
-): Promise<WorkspaceSnapshot[]> {
-  const res = await api.get<Schemas["SnapshotListResponse"]>(
-    `/v1/conversations/${conversationId}/snapshots`,
-  );
-  return res.data.map(toSnapshot);
-}
-
-/** Take a manual snapshot; a non-empty `label` keeps it as a named version. */
-export async function createSnapshot(
-  conversationId: string,
-  label?: string,
-): Promise<WorkspaceSnapshot> {
-  const res = await api.post<BackendSnapshot>(
-    `/v1/conversations/${conversationId}/snapshots`,
-    { label: label?.trim() || null },
-  );
-  return toSnapshot(res);
-}
-
-/** Restore the workspace to a snapshot (overwrites current files). */
-export async function restoreSnapshot(
-  conversationId: string,
-  snapshotId: string,
-): Promise<void> {
-  await api.post(
-    `/v1/conversations/${conversationId}/snapshots/${snapshotId}/restore`,
-  );
-}
-
 // --- AgentCore/trash (soft-delete restore; not OS recycle bin) ---
 
 /** List AgentCore/trash for a cloud conversation workspace (newest first). */
@@ -302,53 +260,9 @@ export async function restoreTrash(
   );
 }
 
-/** Download a snapshot's zip archive and save it via the browser. */
-export async function downloadSnapshot(
-  conversationId: string,
-  snapshotId: string,
-): Promise<void> {
-  const res = await authedFetch(
-    `${BASE_URL}/v1/conversations/${conversationId}/snapshots/${snapshotId}/download`,
-  );
-  await saveBlob(await res.blob(), `workspace-${snapshotId}.zip`);
-}
-
-/** Snapshot current cloud workspace files and download as a zip (产物导出 · web / 兜底). */
-export async function exportWorkspaceZip(
-  conversationId: string,
-): Promise<void> {
-  const snap = await createSnapshot(conversationId, "导出");
-  await downloadSnapshot(conversationId, snap.snapshotId);
-}
-
-export type ExportWorkspaceToLocalResult =
-  | { ok: true; destName: string; fileCount: number }
-  | { ok: false; reason: "cancelled" }
-  | { ok: false; reason: "unavailable" }
-  | { ok: false; reason: "error"; message: string };
-
 /**
- * 云 scratch → 本机单向 checkout（§八.7 / §7.6）：快照 → 用户选目录解压落地。
- * 不必登记合回落点；合回落点写出走 Diff 勾选合回。非桌面 → unavailable。
- */
-export async function exportWorkspaceToLocal(
-  conversationId: string,
-): Promise<ExportWorkspaceToLocalResult> {
-  if (!hasLocalFiles() || !window.fsApi?.checkoutArchive) {
-    return { ok: false, reason: "unavailable" };
-  }
-  const snap = await createSnapshot(conversationId, "导出到本地");
-  const res = await authedFetch(
-    `${BASE_URL}/v1/conversations/${conversationId}/snapshots/${snap.snapshotId}/download`,
-  );
-  const archiveBase64 = await blobToBase64(await res.blob());
-  return window.fsApi.checkoutArchive(archiveBase64);
-}
-
-/**
- * 「在浏览器打开」云端工作区里的某个页面：快照 → 下载 zip → 主进程解压临时目录 →
- * 系统默认浏览器打开该文件。真实浏览器 = 完整 JS + 多文件相对资源（面板内只显示
- * 源码，效果一律出面板看）。桌面专属；失败抛异常（供 UI toast）。
+ * 「在浏览器打开」云端工作区里的某个页面：拉取实时工作区 zip（不写快照）→
+ * 主进程解压临时目录 → 系统默认浏览器打开该文件。桌面专属；失败抛异常。
  */
 export async function openWorkspaceInBrowser(
   conversationId: string,
@@ -356,9 +270,8 @@ export async function openWorkspaceInBrowser(
 ): Promise<void> {
   const preview = window.fsApi?.previewArchive;
   if (!preview) throw new Error("此环境不支持在浏览器打开");
-  const snap = await createSnapshot(conversationId, "浏览器预览");
   const res = await authedFetch(
-    `${BASE_URL}/v1/conversations/${conversationId}/snapshots/${snap.snapshotId}/download`,
+    `${BASE_URL}/v1/conversations/${conversationId}/workspace/archive`,
   );
   const archiveBase64 = await blobToBase64(await res.blob());
   const result = await preview(archiveBase64, htmlPath);

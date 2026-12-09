@@ -41,28 +41,11 @@ class Disposition(StrEnum):
 # EventType → (处置, 一行理由)。穷尽覆盖全部 EventType（由测试强制）。
 EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
     # ---- DURABLE：落 turn_journal，reload 由 fold 重放（= 现 _JOURNAL_EVENT_TYPES） ----
-    EventType.RUN_PLAN: (Disposition.DURABLE, "团队图/单体计划——重放团队结构与过程时间线的锚"),
-    EventType.RUN_STARTED: (Disposition.DURABLE, "某 run 起始——重放该节点的开始"),
-    EventType.RUN_CONTEXT: (Disposition.DURABLE, "派发给 run 的上下文/依赖——重放收到的上下文"),
-    EventType.RUN_COMPLETED: (Disposition.DURABLE, "run 完成（含 message_final）——重放产出/发言"),
-    EventType.RUN_FAILED: (Disposition.DURABLE, "run 失败——重放失败态与原因"),
-    EventType.RUN_CANCELLED: (
-        Disposition.DURABLE,
-        "run 中途取消（redirect/user_stop/stop）——重放停态，避免假 working",
-    ),
-    EventType.RUN_SKIPPED: (
-        Disposition.DURABLE,
-        "run 未执行（cascade/abort）——重放「未执行」，避免假排队中",
-    ),
-    EventType.RUN_PROGRESS: (Disposition.DURABLE, "run 阶段进度里程碑——重放过程节拍"),
-    EventType.BATCH_METRICS: (Disposition.DURABLE, "调度埋点量化——journal 重放；产品不展示"),
+    EventType.RUN_CONTEXT: (Disposition.DURABLE, "回合开场上下文——重放收到的上下文"),
     EventType.TOOL_USE_START: (Disposition.DURABLE, "工具调用开始——重放工具时间线条目"),
     EventType.TOOL_USE_END: (Disposition.DURABLE, "工具调用结束（结果）——重放工具结果"),
     EventType.CHECKPOINT_REQUIRED: (Disposition.DURABLE, "检查点挂起（耐久帧）——reload 重现待裁决卡"),
     EventType.CHECKPOINT_RESOLVED: (Disposition.DURABLE, "检查点已裁决——重放裁决结果"),
-    EventType.PLAN_REVISED: (Disposition.DURABLE, "自主再绑定「计划已调整」轻痕迹——重放"),
-    EventType.ESCALATION_REQUIRED: (Disposition.DURABLE, "升级请求（单一发射者）——重放升级"),
-    EventType.ESCALATION_RESOLVED: (Disposition.DURABLE, "升级已处理——重放结果"),
     EventType.APPROVAL_REQUIRED: (
         Disposition.DURABLE,
         "审批门挂起——reload 重现待答卡（提问确认交互统一 P1）",
@@ -83,15 +66,10 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
         Disposition.DURABLE,
         "裸聊写盘自动建文件夹——DURABLE；对话内不再渲染落点条，文件夹进「我的文件」",
     ),
-    EventType.DELIVERY_STATUS: (
-        Disposition.DURABLE,
-        "交付状态结构化对账（已交付/缺口/元数据）——同 execution_id 保最新；供 finish_guard 读路径（用户面无验收大卡、无聊天流产物清单卡）",
-    ),
     EventType.USER_INTERJECTION: (
         Disposition.DURABLE,
-        "运行中用户插话（经典+协调共用）——同 interjection_id 保最新 status"
-        "（协调 received→injected→addressed|queued|failed；"
-        "经典 received→injected|queued|failed）；刷新可回看",
+        "运行中用户插话（经典 steer）——同 interjection_id 保最新 status"
+        "（received→injected|queued|failed）；刷新可回看",
     ),
     EventType.TURN_QUEUED: (
         Disposition.EPHEMERAL,
@@ -113,21 +91,13 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
         Disposition.EPHEMERAL,
         "冷 resume 幂等成功 ack（帧已被消费）——传输态；决策事实本身已在 journal，reload 无需重放",
     ),
-    EventType.EXECUTION_DETACHED: (
-        Disposition.DURABLE,
-        "执行转后台（回合收口/CEO 提前收口仍有队员在跑）——重放「团队后台继续」态",
-    ),
-    EventType.EXECUTION_COMPLETED: (
-        Disposition.DURABLE,
-        "后台执行终态——重放完成态；不再自动新开思考轮",
-    ),
     # ---- DERIVED：经专用列 / 其它投影持久化，reload 时重建（非 journal allow-list） ----
     EventType.CONTENT_DELTA: (Disposition.DERIVED, "正文流——最终态落 Message.content 列"),
     EventType.REASONING_DELTA: (Disposition.DERIVED, "思考流——最终态落 Message.reasoning_content 列"),
     EventType.CITATIONS: (Disposition.DERIVED, "联网来源——落 Message.citations 列"),
     EventType.EVIDENCE_LEDGER: (
         Disposition.DERIVED,
-        "回合调研台账/检索痕迹——落 Message.evidence_ledger 列（不占 citations_event；对称辩论 O1）",
+        "回合调研台账/检索痕迹——落 Message.evidence_ledger 列",
     ),
     EventType.MESSAGE_END: (
         Disposition.DERIVED,
@@ -138,26 +108,15 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
         "回合错误——落 journal turn_end + usage.status=failed（不完整回合持久化）",
     ),
     EventType.TITLE_GENERATED: (Disposition.DERIVED, "回合后标题——回写 Conversation.title 列"),
-    EventType.RUN_OUTPUT_DELTA: (Disposition.DERIVED, "worker 正文流——由 message_final 事实合成重放"),
-    EventType.RUN_REASONING_DELTA: (Disposition.DERIVED, "worker 思考流——由 message_final 事实合成重放"),
-    EventType.RUN_ESCALATION: (
-        Disposition.DURABLE,
-        "非阻塞 raised 升级（统一时间线二期 D6）——重放 raised 轻行 + 节点 ⚠️ 徽标 + 时间线标记",
-    ),
-    EventType.RUN_ESCALATION_GATE: (
-        Disposition.DERIVED,
-        "Escalation Gate 方案层判定实时信号——耐久记录并入 RunState.escalations / escalate 通道",
-    ),
     # ---- EPHEMERAL：有意不持久化，reload 后按设计丢失（显式取舍，非漏） ----
     EventType.MESSAGE_START: (Disposition.EPHEMERAL, "回合起始控制帧——reload 即已开始，无需重放"),
     EventType.CONTENT_RESET: (Disposition.EPHEMERAL, "流内纠正（丢弃已流内容重来）——重载以最终列为准"),
-    EventType.RUN_OUTPUT_RESET: (Disposition.EPHEMERAL, "run 流内纠正——重载以 message_final 为准"),
     EventType.TURN_SAVED: (Disposition.EPHEMERAL, "落库确认控制帧——reload 本身即已保存态"),
     EventType.TOOL_PROGRESS: (Disposition.EPHEMERAL, "工具参数流式心跳——传输态，工具已完成"),
     EventType.TOOL_USE_PROGRESS: (Disposition.EPHEMERAL, "工具执行阶段心跳——传输态，工具已完成"),
     EventType.WINDOW_PROMPT: (
         Disposition.EPHEMERAL,
-        "CEO 窗口占用——每轮模型调用 usage 返回后的最近一次 prompt；reload 读落盘水位",
+        "窗口占用——每轮模型调用 usage 返回后的最近一次 prompt；reload 读落盘水位",
     ),
     EventType.WORKSPACE_LOCK_WAIT: (
         Disposition.EPHEMERAL,
@@ -166,21 +125,6 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
     EventType.DESK_PROVISION_WAIT: (
         Disposition.EPHEMERAL,
         "云桌开通短等——传输态；waiting 进出；空气泡准备云端环境，reload 无需重放",
-    ),
-    EventType.COORDINATION_WAIT: (
-        Disposition.EPHEMERAL,
-        "CEO 协调等待心跳——传输态（waiting true/false）；reload 时等待已结束或由 live SSE 重挂",
-    ),
-    EventType.RUN_TOOL_PROGRESS: (Disposition.EPHEMERAL, "run 工具进度心跳——传输态"),
-    EventType.RUN_PHASE: (
-        Disposition.EPHEMERAL,
-        "worker 活动相位（thinking/tool/waiting_children/winding_down）——传输态；"
-        "queued/skipped 走 RunStatus；reload 后由 status 兜底",
-    ),
-    EventType.RUN_SPEND: (
-        Disposition.EPHEMERAL,
-        "run 累计用量——每次模型调用返回后推已入账的 token 与金额；"
-        "reload 读终态帧 / 台账，不重放这条心跳",
     ),
     EventType.WORKSPACE_OP_REQUIRED: (Disposition.EPHEMERAL, "客户端工具请求（请求/响应交换，非回合内容）"),
     EventType.EXTERNAL_MOUNT_REQUIRED: (
@@ -195,24 +139,13 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
         Disposition.EPHEMERAL,
         "本机 Host 客户端工具请求（非回合内容）",
     ),
-    EventType.HANDOFF_SNAPSHOT_DONE: (Disposition.EPHEMERAL, "接管快照控制帧——传输态"),
-    EventType.HANDOFF_JOB_STARTED: (Disposition.EPHEMERAL, "接管任务启动控制帧——传输态"),
-    EventType.HANDOFF_APPLY_DONE: (Disposition.EPHEMERAL, "接管应用完成控制帧——传输态"),
-    EventType.WORKSPACE_SNAPSHOT_DONE: (
-        Disposition.EPHEMERAL,
-        "回合后自动备份成功——传输态，清失败横幅",
-    ),
-    EventType.WORKSPACE_SNAPSHOT_FAILED: (
-        Disposition.EPHEMERAL,
-        "回合后自动备份失败——传输态 toast/横幅，不挡回合",
-    ),
     EventType.BROWSER_LIVE_FRAME: (
         Disposition.EPHEMERAL,
-        "团队浏览器直播帧（base64 jpeg）——D13 旁路 SSE 通道推送，永不落 journal/history",
+        "浏览器直播帧（base64 jpeg）——D13 旁路 SSE 通道推送，永不落 journal/history",
     ),
     EventType.BROWSER_LIVE_STATUS: (
         Disposition.EPHEMERAL,
-        "团队浏览器直播状态（started/no_session/session_closed）——D13 旁路 SSE，永不落 journal",
+        "浏览器直播状态（started/no_session/session_closed）——D13 旁路 SSE，永不落 journal",
     ),
 }
 

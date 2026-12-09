@@ -96,7 +96,7 @@ export interface ToolUseProgressPayload {
   tool_call_id: string;
   tool_name: string;
   phase: string;
-  /** Present for a delegated worker's call. */
+  /** Present when the call is scoped to one run. */
   run_id?: string;
 }
 
@@ -147,9 +147,7 @@ export type ProcessStep =
   | { kind: "reasoning"; text: string }
   | { kind: "content"; text: string }
   | { kind: "tool"; id: string; tool_name: string; arguments: Record<string, unknown>; result: string | null; status: "running" | "success" | "error" | "redirect"; display?: ToolDisplay | null; failure?: ToolFailure; phase?: ToolPhase }
-  | { kind: "team"; execution_id: string }
   | { kind: "checkpoint"; checkpoint_id: string }
-  | { kind: "escalation"; escalation_id: string }
   | { kind: "approval"; approval_id: string }
   | { kind: "user_interjection"; interjection_id: string };
 
@@ -237,70 +235,8 @@ export interface CheckpointResolvedPayload {
   selected?: string[];
 }
 
-export type PlanRevisionKind = "bind" | "steer";
-
-export interface PlanRevision {
-  run_id: string;
-  kind: PlanRevisionKind;
-}
-
-export interface PlanRevisedPayload {
-  execution_id: string;
-  revisions: PlanRevision[];
-}
-
-export interface PlanAgentPayload {
-  id: string;
-  role: string;
-  thinking: boolean;
-}
-
-export interface RunPlanRunEntry {
-  id: string;
-  agent_id: string;
-  task: string;
-  depends_on: string[];
-  parent_run_id?: string;
-  kind?: RunKind;
-  replaces_run_id?: string;
-}
-
-export type ActKind = "multi_agent";
-
-/** 幕声明（批 A1）：一张 execution 图由 1..N 幕组成；本批仅首幕 act-1。
- * 
- * runs 归属 = 该 run_plan 声明的幕（``RunPlanRunEntry`` 不加字段）。 */
-export interface RunPlanAct {
-  act_id: string;
-  kind: ActKind;
-  title?: string;
-  anchor_run_id?: string;
-}
-
-export interface RunPlanPayload {
-  execution_id: string;
-  plan_type: "single_agent" | "multi_agent";
-  task_summary: string;
-  agents: PlanAgentPayload[];
-  runs: RunPlanRunEntry[];
-  host_message_id?: string;
-  prev_execution_id?: string;
-  act?: RunPlanAct;
-}
-
-export type RunKind = "captain" | "agent";
-
-export interface RunStartedPayload {
-  run_id: string;
-  agent_id: string;
-  parent_run_id: string | null;
-  kind: RunKind;
-  continues_run_id?: string;
-  replaces_run_id?: string;
-}
-
 export interface ContextBlockWire {
-  channel: "system" | "tools" | "history" | "request" | "materials" | "team_position" | "dependency" | "workspace" | "task" | "deliverable" | "team_brief" | "gate_notes" | "steer" | "team_result" | "round_focus" | "opponent" | "challenge" | "interjection" | "continuation" | "cross_exam" | "witness_exam" | "closing" | "attack" | "defense" | "rebuttal" | "thread" | "crux";
+  channel: "system" | "tools" | "history" | "request" | "materials" | "workspace" | "interjection";
   heading: string;
   body: string;
   chars: number;
@@ -317,285 +253,22 @@ export interface RunContextPayload {
   blocks: ContextBlockWire[];
 }
 
-export interface RunOutputDeltaPayload {
-  run_id: string;
-  agent_id: string;
-  delta: string;
-  /** This frame carries the COMPLETE current text of the channel's last still-open text block, not an increment: fold it by REPLACING that block (recomputing the scalar) instead of appending. Absent on live frames and on plain incremental deltas. When the channel's tail is not an open text block (a tool / marker step closed it), the frame folds as an ordinary new block. */
-  replace?: boolean;
-}
-
-export interface RunOutputResetPayload {
-  run_id: string;
-  agent_id: string;
-  reason: ResetReason;
-}
-
-export interface RunReasoningDeltaPayload {
-  run_id: string;
-  agent_id: string;
-  delta: string;
-  /** This frame carries the COMPLETE current text of the channel's last still-open text block, not an increment: fold it by REPLACING that block (recomputing the scalar) instead of appending. Absent on live frames and on plain incremental deltas. When the channel's tail is not an open text block (a tool / marker step closed it), the frame folds as an ordinary new block. */
-  replace?: boolean;
-}
-
-export interface RunToolProgressPayload {
-  run_id: string;
-  agent_id: string;
-  tool_name: string;
-  chars: number;
-}
-
-export type WorkerRunPhase =
-  | "thinking"
-  | "tool"
-  | "waiting_children"
-  | "winding_down";
-
-/** 累计用量（``run_spend``）：该 run 到目前为止已经返回的模型调用。
- * 
- * EPHEMERAL。``usage`` / ``cost`` 是累计值，不是这一次调用的增量。
- * 金额是逐次 ``calculate_cost`` 相加，不把 token 合计后再计价（峰谷价随调用时间）。 */
-export interface RunSpendPayload {
-  run_id: string;
-  agent_id: string;
-  role: string;
-  model: string;
-  usage: UsageBreakdown;
-  cost: CostBreakdown;
-}
-
-/** Worker 活动相位（``run_phase``）：等 LLM / 跑工具 / 等子 / 超时·token 收尾。
- * 
- * EPHEMERAL——传输态；``tool_name`` 仅 ``phase=tool`` 时有意义。``winding_down``
- * 在投影侧粘性覆盖 thinking/tool，直到 run 终态。 */
-export interface RunPhasePayload {
-  run_id: string;
-  agent_id: string;
-  phase: WorkerRunPhase;
-  tool_name?: string;
-}
-
-export type EscalationKind = "wait" | "adjust";
-
-export type RunFailureKind = "model" | "call";
-
-/** 升级实时可见: ``escalate(reason=scope|dep)`` 或引擎早停，工人继续干。
- * 
- * JOURNALED (DURABLE): ``escalation_id`` keys the raised timeline marker.
- * Wait 走 ``escalation_required``，不走本事件。
- * 
- * ``source`` 区分早停 / 打转（``validation_thrash`` / ``ceiling_backstop``）；
- * 工具请示带 ``kind`` = scope|dep。 */
-export interface RunEscalationPayload {
-  escalation_id: string;
-  run_id: string;
-  agent_id: string;
-  question: string;
-  assumption: string;
-  kind?: EscalationKind;
-  source?: string;
-}
-
-export interface RunEscalationGatePayload {
-  run_id: string;
-  agent_id: string;
-  layer: "execution" | "scheme";
-  action: "continue" | "escalate";
-  signals: Record<string, unknown>[];
-}
-
-/** ``escalate(reason=wait)``: worker SUSPENDED awaiting a decision.
- * 
- * JOURNALED; the turn never flips to ``paused`` (siblings keep running).
- * 
- * ``awaiting``: ``user`` (经典路径，可答卡) or ``ceo`` (协调模式下等主管仲裁，初始不可答)。 */
-export interface EscalationRequiredPayload {
-  escalation_id: string;
-  run_id: string;
-  agent_id: string;
-  question: string;
-  assumption: string;
-  /** Structured forks (同 ask_user 的 questions). Absent on old journaled events (fold with `?? []`); empty for a free-text ask. */
-  questions?: AskQuestion[];
-  /** wait / adjust。缺省按 wait。 */
-  kind?: EscalationKind;
-  /** 谁在仲裁：user=经典可答卡；ceo=协调模式等主管。旧流缺字段按 user。 */
-  awaiting?: "user" | "ceo";
-  /** 写权冲突路径列表；有值时前端呈现「移交写权 / 保持原主」。旧流缺字段按无。 */
-  ownership_paths?: string[];
-  /** 当前写权持有者 run_id。旧流缺字段按无。 */
-  lock_owner_run_id?: string;
-  /** 本次挂起的墙钟上限（秒）——仅运维配了 checkpoint_timeout_seconds 才有值，届时回落 assumption 发 timed_out。缺省 = 默认的无限期等待（D2）：不答就不会自动继续。卡面文案据此二选一，不得无条件承诺「未答则按假设继续」。 */
-  timeout_seconds?: number;
-}
-
-/** 阻塞式求决策 settlement. Emitted by the suspending tool's awaiter ONLY; journaled.
- * 
- * ``status`` 三分（对 worker 回落假设的实现可共享，对外语义必须分开）：
- * - ``resolved`` — 有裁决/答复（``answer`` 非空语义由调用方保证）
- * - ``assumed`` — 用户或主管显式选了「按假设继续」
- * - ``timed_out`` — 墙钟时限内未答复
- * 
- * ``arbitrated_by`` / ``via_user`` annotate CEO 协调仲裁可见性（经典用户直答路径可缺省）。 */
-export interface EscalationResolvedPayload {
-  escalation_id: string;
-  run_id: string;
-  agent_id: string;
-  status: "resolved" | "assumed" | "timed_out" | "orphaned";
-  answer: string;
-  /** 裁决方：user=用户直答；ceo=主管仲裁。旧流缺字段按 user。 */
-  arbitrated_by?: "user" | "ceo";
-  /** 仅 arbitrated_by=ceo 时有意义：true=主管经 ask_user 转交用户后再 resolve。 */
-  via_user?: boolean;
-}
-
 /** pending 交互失效（假卡消灭）。热路 kind。 */
 export interface InteractionOrphanedPayload {
   interaction_id: string;
-  kind: "approval" | "escalation";
+  kind: "approval";
   /** 可选失效原因；缺省不传，旧客户端忽略。 */
   reason?: string;
 }
 
-/** CEO 协调等待（``coordination_wait``）：captain 空等团队事件时的前端 UX 信号。
- * 
- * ``waiting=true`` 进入/心跳刷新；``waiting=false`` 清除。``completed``/``total`` 为
- * session 计数（已完成 worker / 总 worker）。EPHEMERAL——不落 journal。 */
-export interface CoordinationWaitPayload {
-  execution_id: string;
-  waiting: boolean;
-  completed: number;
-  total: number;
-}
-
-/** 同 folder 写锁短等（``workspace_lock_wait``）：跨会话串行时的前端 UX 信号。
- * 
- * ``waiting=true`` 即将阻塞在 ``workspace_lock``；``waiting=false`` 已拿到锁。
- * 与同对话 FIFO ``turn_queued`` 正交。EPHEMERAL——不落 journal。 */
 export interface WorkspaceLockWaitPayload {
   conversation_id: string;
   waiting: boolean;
 }
 
-/** 云桌开通短等（``desk_provision_wait``）：绑定当前云桌时的前端 UX 信号。
- * 
- * ``waiting=true`` 即将阻塞在 ``ensure_workspace_desk``；结束（成功或失败）后
- * ``waiting=false``。EPHEMERAL——空气泡「正在准备云端环境」，禁空 Thinking… 冒充开机。 */
 export interface DeskProvisionWaitPayload {
   conversation_id: string;
   waiting: boolean;
-}
-
-/** Overall verdict of a delegate batch's delivery reconciliation (交付诚实性):
- * delivered = 无缺口且有落盘产物; partial = 有产物也有缺口; blocked = 有缺口且
- * 无落盘产物. */
-export type DeliveryState =
-  | "delivered"
-  | "partial"
-  | "blocked"
-  | "notes";
-
-/** One undelivered piece in the wrap-up reconciliation (交付诚实性): the worker
- * ``role`` it belongs to (or a batch-level label like「验收」) + a one-line
- * ``description`` of what never landed (contract shortfall / degraded handoff /
- * completion criteria unmet / failed worker).
- * 
- * Optional ``reason`` is a machine-readable cutoff / shortfall code when the gap
- * comes from a structured engine signal — known:
- * ``token_budget`` / ``worker_timeout`` / ``max_rounds`` / ``degraded_handoff`` /
- * ``unverified_note`` (soft 示例/虚构自注；不单独把 state 打成 notes) /
- * ``files_not_landed`` (零落盘 soft tip：per-worker「本队员本波未交卷」/
- * 批次「本批未见落盘」；甲⁺ 起不挡收工) /
- * ``verify_failed`` (验证形工具失败：browser navigate / test_run /
- * verify 形 code_execute·terminal).
- * Absent for ordinary contract / criteria prose gaps that have not been projected.
- * Clients may badge known codes and ignore unknown ones (forward-compatible).
- * 
- * Optional ``severity``: ``warning`` = soft reminder (待核实等，不单独撑起
- * partial/blocked); absent or ``blocking`` = real shortfall. Old clients that
- * ignore unknown fields still see the row; new clients split summary / card state.
- * 
- * Optional ``paths``: workspace-relative files implicated by a soft note (for
- * 「打开相关文件」); absent on ordinary blocking gaps. */
-export interface DeliveryGap {
-  role: string;
-  description: string;
-  reason?: string;
-  severity?: "blocking" | "warning";
-  paths?: string[];
-}
-
-/** One user action that would close a delivery gap. ``kind`` is a widened string
- * on the wire (like ``ToolPhase``) so the backend can add kinds without a client
- * bump — known: ``bind_local_folder`` (wire kind；产品文案按会话分流：
- * 工程尚在本机 → 云协作「云上做完再写入」（命令面板，不经 Composer）优先；
- * 远程仓进当前云桌走 git clone /
- * Composer「从 Git 克隆」；**已是云端会话但沙箱未装配** →
- * 禁止再导「云上做完再写入」，改稍后重试 / export_to_local / 本机传统；
- * 桌面默认同通道（本地对话 / 打开本机文件夹），≠离线；云端对话并列可选)；
- * ``export_to_local`` (云端已有 delivered_files → 导出到本机文件夹后即可 npm install / 本地运行；
- * 与 bind_local_folder 可并存但语义不同);
- * ``continue_skipped_runs`` (turn/nested 额度 SKIPPED 未跑节点 → 下一回合续跑);
- * unknown kinds render as a plain hint.
- * （成篇未写完改由对话框接着说——不另挂一键续写按钮。）
- * 
- * Optional ``prompt`` is the exact user-turn text a client should send for
- * kinds that open a new message (e.g. ``continue_skipped_runs``). Absent for
- * non-message actions like ``bind_local_folder`` / ``export_to_local``. */
-export interface DeliveryAction {
-  kind: string;
-  description: string;
-  prompt?: string;
-}
-
-/** One path-level acceptance row on ``delivery_status`` (主清单数据源).
- * 
- * ``status=accepted`` → counts toward ``delivered_files`` / CEO「已交付」;
- * ``rejected`` carries ``reason`` (e.g. ``run_failed``)
- * and optional ``detail`` for the file checklist. Undeclared extras are omitted
- * (not rejected). Draft is out of scope for block 1.
- * ``workspace_id``: landing desk when the plan node set ``target_folder_id``
- * (``folder:{id}``); omit → client falls back to the session birth desk.
- * 
- * ``kind`` / ``derived_from`` are the producing tool's OWN self-report
- * (``tools/file_products.py``), carried verbatim from the run-level ledger:
- * ``kind`` is the normalized product type (``md`` / ``docx`` / ``pdf`` / ``code``
- * / ``image`` / ``file`` …); ``derived_from`` names the source this product was
- * EXPORTED from (``md_export``: docx ← 源 md), so a client can demote that source
- * to 中间稿 the same way ``fold_exported_sources`` does server-side. Absent when the
- * producer did not self-report — clients must NOT guess lineage from extensions or
- * tool names, and must keep every accepted path reachable (fold ≠ drop). */
-export interface DeliveryArtifact {
-  path: string;
-  status: "accepted" | "rejected";
-  reason?: string;
-  detail?: string;
-  workspace_id?: string;
-  kind?: string;
-  derived_from?: string;
-}
-
-/** 交付状态（能力闸门与交付诚实性）: the structured delivery reconciliation a
- * delegate batch emits at wrap-up — 已交付文件 / 缺口 / 待用户操作 — so the client
- * renders an honest delivery card instead of mining the CEO's prose.
- * Folds keep the LATEST per ``execution_id`` (the event already unions
- * declared-and-landed paths across hops of that execution).
- * ``state``: delivered = 无 blocking 缺口且有落盘产物; partial = 有产物也有
- * blocking 缺口; blocked = 有 blocking 缺口且无落盘产物;
- * notes = 仍有 soft 提醒且非「仅 unverified_note」（轻提醒，非「部分未满足」）；
- * 声明路径未落盘为 path_mismatch warning，不挡 delivered；声明未命中时实际落盘进
- * ``artifacts``。声明命中时备份仍不进卡。
- * ``artifacts``: path-level acceptance (accepted+rejected) for declared landings;
- * ``delivered_files`` remains accepted-only for older clients. */
-export interface DeliveryStatusPayload {
-  execution_id: string;
-  state: DeliveryState;
-  summary: string;
-  delivered_files: string[];
-  gaps: DeliveryGap[];
-  actions: DeliveryAction[];
-  artifacts?: DeliveryArtifact[];
 }
 
 /** Attachment metadata on a mid-flight interjection (no inline text body). */
@@ -605,19 +278,13 @@ export interface UserInterjectionAttachment {
   binary?: boolean;
 }
 
-/** Soft @Agent chip on a mid-flight interjection (prompt hint, not a hard route). */
+/** Soft mention chip on a mid-flight interjection. */
 export interface UserInterjectionAgentMention {
   agent_id: string;
   role: string;
 }
 
-/** Mid-flight user interjection into a live turn (经典 steer + 协调插话共用).
- * 
- * Lifecycle:
- * - 协调与经典: ``received`` → ``injected`` (终态) / ``failed``
- * - 经典另有赶不上下一步的 ``queued``
- * - ``addressed`` 与协调侧改排的 ``queued`` 新回合不发；旧日记回放仍合法
- * ``injected`` = 内容真正写入模型上下文的那一刻。 */
+/** Mid-flight user interjection into a live turn (classic steer). */
 export interface UserInterjectionPayload {
   interjection_id: string;
   execution_id: string;
@@ -629,14 +296,7 @@ export interface UserInterjectionPayload {
   user_message_id?: string;
 }
 
-/** FIFO queue ack on the send SSE while another turn is in-flight (D9 · 发送即有流).
- * 
- * Replaces the retired HTTP 202 ``SendMessageQueuedResponse`` JSON. Same visibility
- * fields; the waiting connection later continues with the drained turn on this stream.
- * ``degraded_from=steer`` when an accepted classic steer missed the next tool
- * step and was promoted at turn close. A steer that never entered the
- * accepting window is a normal queue and does not carry this field.
- * Coordination interjections do not set it. */
+/** FIFO queue ack on the send SSE while another turn is in-flight. */
 export interface TurnQueuedPayload {
   queue_id: string;
   position: number;
@@ -645,10 +305,7 @@ export interface TurnQueuedPayload {
   degraded_from?: "steer";
 }
 
-/** Same fields as REST ``QueuedTurnItem`` / send-turn ``MessageAttachment``.
- * 
- * Nested on ``turn_queue_started`` so the timeline entrance frame is self-describing
- * (not the thinner ``UserInterjectionAttachment``). */
+/** Same fields as REST ``QueuedTurnItem`` / send-turn ``MessageAttachment``. */
 export interface MessageAttachment {
   name: string;
   path: string;
@@ -667,15 +324,7 @@ export interface AgentMention {
   role: string;
 }
 
-/** FIFO dequeue, early timeline insert for connections that already have this frame.
- * 
- * Emitted as the **first frame** of the drained turn's EventSink (after ``pop_next``,
- * before ``stream_chat`` / ``message_start``). ``content`` is the queued user text.
- * ``user_message_id`` is the persisted user row (same id as the queue snapshot).
- * The entrance authority is the same binding copied onto that turn's ``message_start``;
- * this frame is the early same insert, not a signal followers must replay.
- * Empty ``attachments`` / ``agent_mentions`` are absent. ``remaining_depth`` is the
- * queue length after this item left the FIFO. EPHEMERAL — reload 靠 REST; 不落 journal. */
+/** FIFO dequeue, early timeline insert for connections that already have this frame. */
 export interface TurnQueueStartedPayload {
   queue_id: string;
   conversation_id: string;
@@ -686,34 +335,20 @@ export interface TurnQueueStartedPayload {
   agent_mentions?: AgentMention[];
 }
 
-/** Per-item queue cancel ack (同对话再发 · drain 前取消). EPHEMERAL — multi-client UI clear. */
+/** Per-item queue cancel ack (multi-client UI clear). */
 export interface TurnQueueCancelledPayload {
   queue_id: string;
   conversation_id: string;
 }
 
-/** Cold resume deferred while a live turn holds the slot. EPHEMERAL — same-connection wait.
- * 
- * Settlement is already prewritten; claim + continuation start after the slot frees.
- * ``busy_reason=wrap_up`` when the live sink is still this ``message_id`` (host winding
- * down); ``live_turn`` when another turn occupies the conversation slot. */
+/** Cold resume deferred while a live turn holds the slot. */
 export interface ResumeDeferredPayload {
   message_id: string;
   conversation_id: string;
   busy_reason: "wrap_up" | "live_turn";
 }
 
-/** Cold resume that found its frame already consumed. EPHEMERAL — idempotent success.
- * 
- * The conclusion is durable in ``paused_turn_outcomes``, stamped by whoever won the
- * atomic claim on the paused frame; this frame relays THAT decision — which card
- * (``kind`` + ``checkpoint_id``), what was decided (``decision``) and when
- * (``decided_at``) — never the decision the caller itself just submitted.
- * 
- * ``turn_status`` answers a separate question: where the TURN stands (the assistant
- * row's ``usage.status``), so a client knows whether to close out its streaming
- * bubble. ``running`` means the continuation is still going and the bubble stays
- * open; this connection then carries its stream when the run is on this server. */
+/** Cold resume that found its frame already consumed. */
 export interface ResumeSettledPayload {
   message_id: string;
   conversation_id: string;
@@ -722,27 +357,6 @@ export interface ResumeSettledPayload {
   decision: string;
   decided_at: string;
   turn_status: "running" | "complete" | "incomplete" | "failed" | "unknown";
-}
-
-/** 执行转后台（``execution_detached``）：附着回合已收口，团队继续跑。 */
-export interface ExecutionDetachedPayload {
-  execution_id: string;
-  conversation_id: string;
-  completed: number;
-  total: number;
-  reason?: string;
-  host_turn_id?: string;
-}
-
-/** 后台执行终态（``execution_completed``）：drive 到齐、收割者可发起收口。 */
-export interface ExecutionCompletedPayload {
-  execution_id: string;
-  conversation_id: string;
-  completed: number;
-  total: number;
-  status?: "completed" | "failed" | "cancelled";
-  host_turn_id?: string;
-  error?: string;
 }
 
 /** Token counts in the ledger short-key form. `cache_hit + cache_miss === input`.
@@ -771,93 +385,6 @@ export interface CostBreakdown {
   pricing_source?: string;
   estimated_total?: number;
   estimated_currency?: string;
-}
-
-/** 完工交接简报 — every field optional; absent when the worker did not call `handoff`. */
-export interface RunDebrief {
-  summary?: string | null;
-  key_points?: string[] | null;
-  assumptions?: string | null;
-  next_steps?: string | null;
-}
-
-export interface RunCompletedPayload {
-  run_id: string;
-  agent_id: string;
-  output_summary: string;
-  duration_ms: number;
-  role: string;
-  model: string;
-  usage: UsageBreakdown;
-  cost: CostBreakdown;
-  /** Vendor thinking-effort token actually sent (e.g. low/high/max). Absent on old journals, thinking-off runs, and leaves that do not send the field. */
-  reasoning_effort?: string;
-  debrief?: RunDebrief;
-  output_files?: string[];
-  gaps?: DeliveryGap[];
-  execution_id?: string;
-}
-
-export interface RunFailedPayload {
-  run_id: string;
-  agent_id: string;
-  error: string;
-  failure_kind?: RunFailureKind;
-  debrief?: RunDebrief;
-  execution_id?: string;
-  product_landed?: boolean;
-  error_code?: string;
-  retryable?: boolean;
-  retry_after?: number;
-  usage?: UsageBreakdown;
-  cost?: CostBreakdown;
-}
-
-export interface RunCancelledPayload {
-  run_id: string;
-  agent_id: string;
-  reason: "redirect" | "stop" | "user_stop" | "worker_timeout";
-  execution_id?: string;
-  usage?: UsageBreakdown;
-  cost?: CostBreakdown;
-}
-
-export interface RunSkippedPayload {
-  run_id: string;
-  agent_id: string;
-  reason: "cascade" | "abort";
-}
-
-export interface RunProgressPayload {
-  completed: number;
-  total: number;
-}
-
-export interface NodeTimingPayload {
-  run_id: string;
-  start_ms: number;
-  end_ms: number;
-  outcome: string;
-}
-
-export interface BatchMetricsPayload {
-  execution_id: string;
-  nodes: number;
-  width: number;
-  peak_running: number;
-  wall_ms: number;
-  busy_ms: number;
-  slot_starved: number;
-  completed: number;
-  failed: number;
-  skipped: number;
-  cancelled: number;
-  bind_boundaries: number;
-  scope_boundaries: number;
-  checkpoint_boundaries: number;
-  escalations: number;
-  scope_escalations: number;
-  timeline: NodeTimingPayload[];
 }
 
 /** 回合调研台账条目（辩论 ``EvidenceLedgerEntry`` 超集）。
@@ -890,28 +417,6 @@ export interface EvidenceLedgerPayload {
   cited_ids?: string[];
 }
 
-/** 协作质量: turn-level orchestration signals for 诊断模式. Omitted on single-agent
- * turns and legacy streams. */
-export interface TurnCollabMetrics {
-  boundary_yields: number;
-  scope_signals: number;
-  revises: number;
-  escalations: number;
-  /** 审计采集降级计数 (turn_metrics.audit_drops); 诊断模式 only. */
-  audit_drops?: number;
-  /** boundary_yields 中由用户拍板造成的那部分。 */
-  boundary_yields_by_user?: number;
-  /** revises 中由用户「立即改此人」促成的那部分 (redirect 热修)。 */
-  revises_by_user?: number;
-}
-
-/** 本回合团队状态（turn journal 派生）：no_batch / in_flight / settled。
- * 没派工是确定态，不是信息缺失。worker_count = 本波 kickoff 编制，不含 captain。 */
-export type TeamBatchStatus =
-  | { kind: "no_batch" }
-  | { kind: "in_flight"; worker_count: number }
-  | { kind: "settled"; worker_count: number };
-
 /** Turn token totals (long-key form, contrast `UsageBreakdown` short keys on runs).
  * 
  * ``last_prompt_tokens`` is the CEO's latest single-request prompt (window fill),
@@ -932,15 +437,12 @@ export interface MessageEndPayload {
   usage?: MessageEndUsage;
   cost?: CostBreakdown;
   rounds?: number;
-  collab?: TurnCollabMetrics;
-  /** 本回合团队状态（turn journal 派生）。没派工是 no_batch，不是缺字段。 */
-  team_batch?: TeamBatchStatus;
   duration_ms?: number;
   /** Sum of per-call LLM decode windows (first output chunk → stream end). Excludes tools and waits. Absent on old journals. */
   generation_ms?: number;
-  /** Earlier positive captain first-stream clock (reasoning or content/tool). Absent when neither was marked. Old journals omit it. */
+  /** Earlier positive first-stream clock (reasoning or content/tool). Absent when neither was marked. Old journals omit it. */
   ttft_ms?: number;
-  /** Turn-level result quality, independent of finish_reason. partial = landed product with gaps. paused is reserved (not produced this wave). */
+  /** Turn-level result quality, independent of finish_reason. partial = landed product with gaps. paused = rate-limit continuable pause. */
   outcome?: "ok" | "partial" | "paused" | "error";
 }
 
@@ -1097,47 +599,6 @@ export interface AutoFolderCreatedPayload {
   name: string;
 }
 
-export interface HandoffSnapshotDonePayload {
-  snapshot_id: string;
-  conversation_id: string;
-  size_bytes: number;
-}
-
-export interface HandoffJobStartedPayload {
-  job_id: string;
-  conversation_id: string;
-  job_conversation_id: string;
-}
-
-export interface HandoffApplyResult {
-  path: string;
-  status: "applied" | "skipped" | "conflict" | "error";
-  change_type: "added" | "modified" | "deleted" | null;
-  detail: string;
-}
-
-export interface HandoffApplyDonePayload {
-  job_id: string;
-  conversation_id: string;
-  results: HandoffApplyResult[];
-  applied: number;
-  skipped: number;
-  conflicts: number;
-  errors: number;
-}
-
-/** Post-turn auto-backup succeeded (EPHEMERAL — clears failure UX). */
-export interface WorkspaceSnapshotDonePayload {
-  snapshot_id: string;
-  conversation_id: string;
-  size_bytes: number;
-}
-
-/** Post-turn auto-backup failed (EPHEMERAL — toast / panel banner; no error detail). */
-export interface WorkspaceSnapshotFailedPayload {
-  conversation_id: string;
-}
-
 export type SSEPayloadMap = {
   message_start: MessageStartPayload;
   content_delta: ContentDeltaPayload;
@@ -1151,39 +612,16 @@ export type SSEPayloadMap = {
   approval_resolved: ApprovalResolvedPayload;
   checkpoint_required: CheckpointRequiredPayload;
   checkpoint_resolved: CheckpointResolvedPayload;
-  plan_revised: PlanRevisedPayload;
-  run_plan: RunPlanPayload;
-  run_started: RunStartedPayload;
   run_context: RunContextPayload;
-  run_output_delta: RunOutputDeltaPayload;
-  run_output_reset: RunOutputResetPayload;
-  run_reasoning_delta: RunReasoningDeltaPayload;
-  run_tool_progress: RunToolProgressPayload;
-  run_phase: RunPhasePayload;
-  run_spend: RunSpendPayload;
-  run_completed: RunCompletedPayload;
-  run_failed: RunFailedPayload;
-  run_cancelled: RunCancelledPayload;
-  run_skipped: RunSkippedPayload;
-  run_progress: RunProgressPayload;
-  batch_metrics: BatchMetricsPayload;
-  run_escalation: RunEscalationPayload;
-  run_escalation_gate: RunEscalationGatePayload;
-  escalation_required: EscalationRequiredPayload;
-  escalation_resolved: EscalationResolvedPayload;
   interaction_orphaned: InteractionOrphanedPayload;
-  coordination_wait: CoordinationWaitPayload;
   workspace_lock_wait: WorkspaceLockWaitPayload;
   desk_provision_wait: DeskProvisionWaitPayload;
-  delivery_status: DeliveryStatusPayload;
   user_interjection: UserInterjectionPayload;
   turn_queued: TurnQueuedPayload;
   turn_queue_started: TurnQueueStartedPayload;
   turn_queue_cancelled: TurnQueueCancelledPayload;
   resume_deferred: ResumeDeferredPayload;
   resume_settled: ResumeSettledPayload;
-  execution_detached: ExecutionDetachedPayload;
-  execution_completed: ExecutionCompletedPayload;
   message_end: MessageEndPayload;
   window_prompt: WindowPromptPayload;
   error: ErrorPayload;
@@ -1199,9 +637,4 @@ export type SSEPayloadMap = {
   host_op_required: HostOpRequiredPayload;
   mcp_op_required: McpOpRequiredPayload;
   auto_folder_created: AutoFolderCreatedPayload;
-  handoff_snapshot_done: HandoffSnapshotDonePayload;
-  handoff_job_started: HandoffJobStartedPayload;
-  handoff_apply_done: HandoffApplyDonePayload;
-  workspace_snapshot_done: WorkspaceSnapshotDonePayload;
-  workspace_snapshot_failed: WorkspaceSnapshotFailedPayload;
 };

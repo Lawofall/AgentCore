@@ -68,7 +68,6 @@ function messageIdsForTab(
   }
   const tab = tabs.find((t) => t.id === tabId);
   if (!tab) return ids;
-  if (tab.kind === "run") ids.add(tab.messageId);
   if (tab.kind === "content") ids.add(tab.contentMessageId);
   if (tab.kind === "simple-turn") {
     ids.add(tab.promptMessageId);

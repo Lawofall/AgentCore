@@ -4,12 +4,6 @@ import {
   browserResultPeek,
   isBrowserDisplay,
 } from "@/components/chat/BrowserActivityCard";
-import {
-  debriefFromHandoffArgs,
-  handoffSummaryPeek,
-  hasDebriefDetails,
-  isSuccessfulHandoff,
-} from "@/components/chat/handoffBrief";
 import { DiffRows } from "@/components/diff/DiffRows";
 import { PromptDocument } from "@/components/prompt/PromptDocument";
 import { cleanSourceTitle } from "@/lib/citations";
@@ -206,11 +200,6 @@ export function hasToolResultBody(d: ToolResultData): boolean {
     // Compact title ("改用搜索") is the whole user face; do not expand a paragraph.
     return false;
   }
-  // Successful handoff: expandable only when the brief has details (not summary-only).
-  // The protocol receipt is never a body.
-  if (isSuccessfulHandoff(d.toolName, d.status)) {
-    return hasDebriefDetails(debriefFromHandoffArgs(d.args));
-  }
   const diagForBody = extractCodeDiagnostics(d.display);
   if (d.toolName === "code_diagnostics" && diagForBody) {
     if (
@@ -313,9 +302,6 @@ export function toolLineTitleStat(d: ToolResultData): ToolLineTitleStat | null {
  * `result`. Absent `failure` (旧服务端 / 历史 journal) keeps the legacy
  * result-first-line fallback when a display summary is not available. */
 export function toolResultPeek(d: ToolResultData): string {
-  if (isSuccessfulHandoff(d.toolName, d.status)) {
-    return clampLine(handoffSummaryPeek(d.args));
-  }
   // Title already names the query or verb. Hit counts / empty lines are
   // model-facing; expand the row to read hits. Do not fall through to the
   // first-line peek (that would paste a regex or a raw hit).
@@ -717,11 +703,6 @@ function PlainToolError({ data }: { data: ToolResultData }) {
 
 function renderRichToolResult(data: ToolResultData): ReactNode {
   const diagnostics = extractCodeDiagnostics(data.display);
-
-  // Successful handoff face lives on HandoffBriefCard (ToolLine), not this expand body.
-  if (isSuccessfulHandoff(data.toolName, data.status)) {
-    return <></>;
-  }
 
   if (isWebSearchDisplay(data.display)) {
     return <WebSearchResult display={data.display} />;

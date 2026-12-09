@@ -1,4 +1,3 @@
-import { InlineTeamGraph } from "@/components/chat/InlineTeamGraph";
 import { InterjectionTimeline } from "@/components/chat/InterjectionTimeline";
 import { Markdown } from "@/components/chat/Markdown";
 import {
@@ -6,9 +5,6 @@ import {
   ToolLine,
   ToolLineGroup,
 } from "@/components/chat/ToolLine";
-import { shouldShowTeamGraph } from "@/components/chat/teamGraphGate";
-import { absorbHandoffBriefContent } from "@/components/chat/handoffBrief";
-import { executionGraphCapabilities } from "@/components/graph/planCapabilities";
 import {
   type ProcessTurnLane,
   type TimelineNode,
@@ -20,20 +16,18 @@ import {
 import { trimMarkdownLeadingPad } from "@/lib/trimMarkdownLeadingPad";
 import type { CheckpointDisplay } from "@/stores/conversation";
 import { useStreamAwareDisclosure } from "@/stores/disclosure";
-import { type ExecutionJournal, useMessageExecution } from "@/stores/execution";
 import { renderTimelineInteractionCard } from "@/stores/interactions/registryUi";
 import type {
   Citation,
   ProcessStep,
-  RunDebrief,
   TurnEvidenceLedgerEntry,
 } from "@/types/events";
 import { type ReactNode, memo } from "react";
 import { LiveWaitLabel } from "./LiveFlow";
 import { ThinkingHeader } from "./Thinking";
 
-/** Thought 折叠覆盖面：推理/工具 + 弱式决策痕迹（批准/委派授权/推进卡）
- * + 已答复 ask / 已结算开工复核。用户可见正文（含中间段）、待拍板、协作图、插话仍外置可见。
+/** Thought 折叠覆盖面：推理/工具 + 弱式决策痕迹（批准 / 推进卡)
+ * + 已答复 ask / 已结算开工复核。用户可见正文（含中间段）、待拍板、插话仍外置可见。
  * 收起摘要是答案 caption（Cursor / ChatGPT），不与答案平级占时间线行距。 */
 
 type ProcessTurnFace = "summary" | ProcessTurnLane;
@@ -159,8 +153,8 @@ const ProcessRow = memo(function ProcessRow({
       </div>
     );
   }
-  // Positional markers (team/checkpoint) are resolved in the timeline
-  // map, never routed here — only a `tool` step reaches this tail.
+  // Positional markers (checkpoint / approval / interjection) are resolved in
+  // the timeline map, never routed here — only a `tool` step reaches this tail.
   if (step.kind === "tool")
     return (
       <ToolLine step={step} turnKey={turnKey} conversationId={conversationId} />
@@ -176,7 +170,6 @@ export function TimelineNodeView({
   knownLedgerIds = null,
   evidenceLedger = null,
   messageId,
-  journal,
   conversationId,
   checkpoints,
   isStreaming,
@@ -188,20 +181,10 @@ export function TimelineNodeView({
   knownLedgerIds?: ReadonlySet<string> | null;
   evidenceLedger?: readonly TurnEvidenceLedgerEntry[] | null;
   messageId?: string;
-  journal?: ExecutionJournal;
   conversationId: string | null;
   checkpoints: CheckpointDisplay[];
   isStreaming: boolean;
 }) {
-  if (node.kind === "team") {
-    return messageId ? (
-      <InlineTeamGraph
-        messageId={messageId}
-        executionId={node.execution_id}
-        journal={journal}
-      />
-    ) : null;
-  }
   if (node.kind === "user_interjection") {
     return messageId ? (
       <InterjectionTimeline
@@ -210,11 +193,7 @@ export function TimelineNodeView({
       />
     ) : null;
   }
-  if (
-    node.kind === "checkpoint" ||
-    node.kind === "escalation" ||
-    node.kind === "approval"
-  ) {
+  if (node.kind === "checkpoint" || node.kind === "approval") {
     const card = renderTimelineInteractionCard(
       node.kind,
       node,
@@ -256,30 +235,20 @@ export function TimelineNodeView({
   );
 }
 
-/** Marker that anchors the collaboration graph slot. */
-export function graphSlotExecutionId(
-  step: ProcessStep | undefined,
-): string | null {
-  if (step?.kind === "team") return step.execution_id;
-  return null;
-}
-
 /**
  * In-stream fallback: generic Thinking… when the tail has no live node.
- * Live chrome = running tool, streaming reasoning/content,
- * composing tool, visible collaboration graph (StatusStrip) at the tail, or a
- * pending user gate. Markers are not live by themselves — delegate omits
- * tool steps (isMarkerStandinTool) and stand in as `team` / interaction markers.
+ * Live chrome = running tool, streaming reasoning/content, composing tool, or a
+ * pending user gate. Markers are not live by themselves — `ask_user` omits the
+ * tool step (isMarkerStandinTool) and stands in as a checkpoint marker.
  */
 export function shouldShowThinkingTail(args: {
   isStreaming: boolean;
   composingTool: boolean;
   last: ProcessStep | undefined;
-  graphVisibleAtTail: boolean;
   pendingUserGate: boolean;
 }): boolean {
   if (!args.isStreaming || args.composingTool) return false;
-  if (args.pendingUserGate || args.graphVisibleAtTail) return false;
+  if (args.pendingUserGate) return false;
   const last = args.last;
   if (!last) return true;
   if (last.kind === "reasoning" || last.kind === "content") return false;
@@ -289,35 +258,24 @@ export function shouldShowThinkingTail(args: {
   return true;
 }
 
-/** Composing-tool + Thinking… tail — bubble and run-detail foot share this. */
+/** Composing-tool + Thinking… tail under the timeline. */
 export function ProcessEndChrome({
   process,
   isStreaming,
   composingTool,
-  messageId,
   checkpoints,
 }: {
   process: ProcessStep[];
   isStreaming: boolean;
   composingTool: { toolName: string; chars: number } | null;
-  messageId?: string;
   checkpoints: CheckpointDisplay[];
 }) {
-  const execution = useMessageExecution(messageId ?? null);
   const last = process[process.length - 1];
-  const graphVisibleAtTail = (() => {
-    const slotExecutionId = graphSlotExecutionId(last);
-    if (!slotExecutionId) return false;
-    if (!execution || execution.id !== slotExecutionId) return false;
-    if (!executionGraphCapabilities(execution).showsTeamGraph) return false;
-    return shouldShowTeamGraph(execution.runs);
-  })();
   const pendingUserGate = checkpoints.some((c) => c.status === "pending");
   const showThinkingTail = shouldShowThinkingTail({
     isStreaming,
     composingTool: Boolean(composingTool),
     last,
-    graphVisibleAtTail,
     pendingUserGate,
   });
   return (
@@ -339,13 +297,10 @@ export function ProcessTimeline({
   composingTool,
   fallbackContent,
   messageId,
-  journal,
   conversationId,
   checkpoints,
-  /** When false, never collapse reasoning/tool rows into a summary.
-   * Default true keeps CEO bubble chrome. */
+  /** When false, never collapse reasoning/tool rows into a summary. */
   collapseProcessSteps = true,
-  handoffDebrief = null,
 }: {
   process: ProcessStep[];
   isStreaming: boolean;
@@ -355,20 +310,15 @@ export function ProcessTimeline({
   composingTool: { toolName: string; chars: number } | null;
   fallbackContent: string;
   messageId?: string;
-  journal?: ExecutionJournal;
   conversationId: string | null;
   checkpoints: CheckpointDisplay[];
   collapseProcessSteps?: boolean;
-  /** Harvested `run.debrief` — fills an empty successful handoff row. */
-  handoffDebrief?: RunDebrief | null;
 }) {
   const hasContentStep = process.some((s) => s.kind === "content");
 
   // 摘要步数与可见行同源，避免「Thought 10」展开只剩 3 行。
-  const nodes = groupToolRuns(
-    absorbHandoffBriefContent(process, handoffDebrief),
-  );
-  // 稳定 key（时间线一期）：insertBeforeTeam 中段插入不再位移后续行的 React key。
+  const nodes = groupToolRuns(process);
+  // 稳定 key（时间线一期）：标记中段插入不再位移后续行的 React key。
   const nodeKeys = timelineNodeKeys(nodes);
 
   const { reasoningCount, toolCount } = countProcessStats(nodes);
@@ -389,15 +339,7 @@ export function ProcessTimeline({
   );
   const processSummary = formatProcessSummary(reasoningCount, toolCount);
 
-  // 协作图应在 CEO 回复下方: when prose only exists as fallbackContent (no content
-  // step), slot it before the first team marker — never after the
-  // whole timeline (that put the graph above the CEO lead-in).
-  const fallbackBeforeTeamIdx =
-    !hasContentStep && fallbackContent
-      ? nodes.findIndex((n) => n.kind === "team")
-      : -1;
-  const showFallbackAfter =
-    !hasContentStep && Boolean(fallbackContent) && fallbackBeforeTeamIdx < 0;
+  const showFallbackAfter = !hasContentStep && Boolean(fallbackContent);
 
   const answerMarkdown = (
     <div className="process-narration min-w-0 max-w-full text-foreground">
@@ -421,7 +363,6 @@ export function ProcessTimeline({
       knownLedgerIds={knownLedgerIds}
       evidenceLedger={evidenceLedger}
       messageId={messageId}
-      journal={journal}
       conversationId={conversationId}
       checkpoints={checkpoints}
       isStreaming={isStreaming}
@@ -450,13 +391,6 @@ export function ProcessTimeline({
   };
 
   for (let i = 0; i < nodes.length; i++) {
-    if (i === fallbackBeforeTeamIdx) {
-      items.push({
-        key: "fallback-before-team",
-        face: "answer",
-        node: answerMarkdown,
-      });
-    }
     if (shouldCollapseProcess && foldMask[i]) {
       if (!processExpanded) {
         pushSummary(`sum-${nodeKeys[i] ?? String(i)}`);
@@ -485,13 +419,10 @@ export function ProcessTimeline({
           {item.node}
         </div>
       ))}
-      {/* 无 team 标记的图兜底已移除（时间线一期）：多 Agent 回合必有 `team` 标记
-          （live 盖章 + reload journal 补齐），图只在标记槽渲染。 */}
       <ProcessEndChrome
         process={process}
         isStreaming={isStreaming}
         composingTool={composingTool}
-        messageId={messageId}
         checkpoints={checkpoints}
       />
     </div>

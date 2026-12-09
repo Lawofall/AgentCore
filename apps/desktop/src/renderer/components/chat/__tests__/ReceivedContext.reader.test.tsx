@@ -60,7 +60,7 @@ describe("ReceivedContextSection reader", () => {
             body: "调研主流竞品的定价并给出建议。",
             chars: 16,
           }),
-          block({ channel: "team_position", body: "你是撰写员。" }),
+          block({ channel: "workspace", body: "桌面已连接。" }),
         ]}
       />,
     );
@@ -71,7 +71,7 @@ describe("ReceivedContextSection reader", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: /原始请求/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /对话历史/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /团队位置/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /工作区/ })).toBeNull();
     expect(screen.queryByText("本回合")).toBeNull();
     expect(screen.queryByText("此前对话")).toBeNull();
     expect(screen.queryByText("环境")).toBeNull();
@@ -214,7 +214,7 @@ describe("ReceivedContextSection reader", () => {
         blocks={[
           block({ channel: "request", body: "团队目标" }),
           block({
-            channel: "dependency",
+            channel: "materials",
             body: "竞品 A/B/C 的定价区间……",
             source_role: "调研员",
             source_run_id: "run-up",
@@ -228,7 +228,7 @@ describe("ReceivedContextSection reader", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "上下文" }));
     const materialBtn = screen.getByRole("button", {
-      name: /前置 · 调研员/,
+      name: /材料 · 调研员/,
     });
     expect(materialBtn.getAttribute("aria-current")).toBe("true");
     expect(materialBtn.textContent).toContain("18 字");
@@ -244,17 +244,16 @@ describe("ReceivedContextSection reader", () => {
     render(
       <ReceivedContextSection
         blocks={[
-          block({ channel: "team_position", body: "你是撰写员。" }),
-          block({ channel: "team_brief", body: "本回合共识。" }),
+          block({ channel: "workspace", body: "桌面已连接。" }),
+          block({ channel: "workspace", body: "共享目录：/work。" }),
         ]}
       />,
     );
     expect(screen.queryByText("环境")).toBeNull();
-    expect(screen.queryByRole("button", { name: /团队位置/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /工作区/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "上下文" }));
     expect(screen.getByText("环境")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /团队位置/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /团队共识/ })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /工作区/ })).toHaveLength(2);
   });
 
   it("does not badge pointer as 已截断 even when the wire stamp is true", () => {
@@ -262,7 +261,7 @@ describe("ReceivedContextSection reader", () => {
       <ReceivedContextSection
         blocks={[
           block({
-            channel: "team_result",
+            channel: "materials",
             body: "交接结论：已落盘。",
             source_role: "案卷作者",
             source_run_id: "run-up",
@@ -275,7 +274,7 @@ describe("ReceivedContextSection reader", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "上下文" }));
     expect(
-      screen.getByRole("button", { name: /回传 · 案卷作者/ }),
+      screen.getByRole("button", { name: /材料 · 案卷作者/ }),
     ).toBeTruthy();
     expect(screen.queryByText("来自 案卷作者")).toBeNull();
     expect(screen.queryByText("递指针")).toBeNull();
@@ -432,38 +431,14 @@ describe("ReceivedContextDialog reader", () => {
     );
   });
 
-  it("does not repeat team_result files already inlined in the body", () => {
+  it("lists material files under the body", () => {
     render(
       <ReceivedContextDialog
         open
         onOpenChange={() => undefined}
         blocks={[
           block({
-            channel: "team_result",
-            heading: "工程与数据层工程师（completed）",
-            body: "交接结论：骨架已落盘。\n\n> 文件产出（路径已核）：`src/lib/store.ts`",
-            files: ["src/lib/store.ts", "package.json"],
-            source_role: "工程与数据层工程师",
-            source_run_id: "run-boot",
-          }),
-        ]}
-        preferMaterial
-      />,
-    );
-    expect(screen.queryByTestId("received-context-files")).toBeNull();
-    expect(screen.getByTestId("received-context-body").textContent).toContain(
-      "src/lib/store.ts",
-    );
-  });
-
-  it("lists dependency files under the body", () => {
-    render(
-      <ReceivedContextDialog
-        open
-        onOpenChange={() => undefined}
-        blocks={[
-          block({
-            channel: "dependency",
+            channel: "materials",
             heading: "前置结果（来自 骨架）",
             body: "digest",
             files: ["src/lib/store.ts"],
@@ -593,7 +568,7 @@ describe("ReceivedContextDialog reader", () => {
         onOpenChange={() => undefined}
         blocks={[
           block({
-            channel: "dependency",
+            channel: "materials",
             heading: "前置结果（来自 骨架）",
             body: "digest",
             chars: 100,
@@ -603,9 +578,9 @@ describe("ReceivedContextDialog reader", () => {
             source_role: "骨架",
           }),
           block({
-            channel: "team_result",
-            heading: "工程（completed）",
-            body: "交接结论：已落盘。",
+            channel: "workspace",
+            heading: "工作区",
+            body: "桌面已连接。",
             chars: 8,
             truncated: true,
             fidelity: "pointer",

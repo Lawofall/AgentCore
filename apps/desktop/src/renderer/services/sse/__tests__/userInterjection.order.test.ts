@@ -33,38 +33,25 @@ afterEach(() => {
 });
 
 describe("user_interjection process marker order", () => {
-  it("pins marker between team and later content (solo coordinate shape)", () => {
+  it("pins the marker where it happened, between the steps around it", () => {
     emit({
       type: "message_start",
       payload: { message_id: "m1", conversation_id: CID },
     });
-    emit({ type: "content_delta", payload: { delta: "我派一名工程师去做。" } });
+    emit({ type: "content_delta", payload: { delta: "先看一眼现有实现。" } });
     emit({
       type: "tool_use_start",
       payload: {
-        tool_call_id: "dc1",
-        tool_name: "delegate",
-        arguments: {
-          tasks: [{ role: "工程师", task: "实现功能" }],
-          coordinate: true,
-        },
-      },
-    });
-    emit({
-      type: "run_plan",
-      payload: {
-        execution_id: "exec1",
-        plan_type: "multi_agent",
-        task_summary: "单人协调",
-        agents: [{ id: "w1", role: "工程师", thinking: true }],
-        runs: [{ id: "r1", agent_id: "w1", task: "实现功能", depends_on: [] }],
+        tool_call_id: "rd1",
+        tool_name: "read",
+        arguments: { file_path: "src/a.ts" },
       },
     });
     emit({
       type: "tool_use_end",
       payload: {
-        tool_call_id: "dc1",
-        tool_name: "delegate",
+        tool_call_id: "rd1",
+        tool_name: "read",
         status: "success",
         result: "ok",
       },
@@ -110,7 +97,7 @@ describe("user_interjection process marker order", () => {
     );
     expect(assistant?.process?.map((s) => s.kind)).toEqual([
       "content",
-      "team",
+      "tool",
       "user_interjection",
       "content",
       "tool",

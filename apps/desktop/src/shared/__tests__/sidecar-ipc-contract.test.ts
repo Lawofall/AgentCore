@@ -119,21 +119,6 @@ describe("sidecar IPC contract (TS ↔ Python single source)", () => {
     // Explicit null clears sidecar sticky env / prior turn.
     const clearBridge = buildSidecarResumeRpcParams(req, undefined, null);
     expect(clearBridge.browserBridge).toBeNull();
-
-    const withDelegate = buildSidecarResumeRpcParams({
-      ...req,
-      session: { ...BARE_SESSION, delegateMode: true },
-    });
-    expect(
-      (withDelegate.session as SidecarConversationSnapshot).delegateMode,
-    ).toBe(true);
-    const delegateOff = buildSidecarResumeRpcParams({
-      ...req,
-      session: { ...BARE_SESSION, delegateMode: false },
-    });
-    expect(
-      (delegateOff.session as SidecarConversationSnapshot).delegateMode,
-    ).toBe(false);
   });
 
   it("buildSidecarResumeRpcParams 可选透传 userId", () => {

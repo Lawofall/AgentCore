@@ -11,7 +11,7 @@ import { useExecutionStore } from "@/stores/execution";
 import { useInteractionStore } from "@/stores/interactions";
 import {
   WORKSPACE_TAB_ID,
-  runDetailTabId,
+  contentDetailTabId,
   useSidePanelStore,
 } from "@/stores/sidePanel";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -40,9 +40,9 @@ beforeEach(() => {
 });
 
 describe("floatWindowSync", () => {
-  it("buildFloatProjectionSnapshot captures run tab + execution + messages", () => {
+  it("buildFloatProjectionSnapshot captures content tab + execution + messages", () => {
     const mid = "msg-1";
-    const tabId = runDetailTabId(mid, "run-a");
+    const tabId = contentDetailTabId(mid, mid);
     useConversationStore.setState({
       currentConversationId: "c1",
       byId: {
@@ -53,7 +53,6 @@ describe("floatWindowSync", () => {
               role: "user",
               content: "hi",
               createdAt: "2026-01-01T00:00:00Z",
-              executionId: null,
               isStreaming: false,
             },
             {
@@ -61,7 +60,6 @@ describe("floatWindowSync", () => {
               role: "assistant",
               content: "ok",
               createdAt: "2026-01-01T00:00:01Z",
-              executionId: null,
               isStreaming: false,
             },
           ],
@@ -88,24 +86,17 @@ describe("floatWindowSync", () => {
       },
     });
     useSidePanelStore.getState().openTab({
-      kind: "run",
+      kind: "content",
       id: tabId,
-      title: "Worker",
+      title: "最终回答",
       messageId: mid,
-      runId: "run-a",
+      contentMessageId: mid,
+      endpoint: "answer",
     });
     useExecutionStore.setState({
       byId: {
         [mid]: {
-          plan: null,
-          frames: [],
-          playhead: null,
           status: "running",
-                workerToolPhases: {},
-          runProcesses: null,
-          coordinationWait: null,
-          executionDetached: null,
-          deliveryStatus: null,
           userInterjections: [],
           attestedOutcome: null,
         },
@@ -120,17 +111,18 @@ describe("floatWindowSync", () => {
   });
 
   it("applyFloatProjectionSnapshot hydrates float-window stores", () => {
-    const tabId = runDetailTabId("msg-1", "run-a");
+    const tabId = contentDetailTabId("msg-1", "msg-1");
     applyFloatProjectionSnapshot({
       conversationId: "c1",
       tabId,
       tabs: [
         {
-          kind: "run",
+          kind: "content",
           id: tabId,
-          title: "Worker",
+          title: "最终回答",
           messageId: "msg-1",
-          runId: "run-a",
+          contentMessageId: "msg-1",
+          endpoint: "answer",
         },
       ],
       changesFocusMessageId: null,
@@ -140,21 +132,12 @@ describe("floatWindowSync", () => {
           role: "assistant",
           content: "stream",
           createdAt: "2026-01-01T00:00:00Z",
-          executionId: null,
           isStreaming: false,
         },
       ],
       executions: {
         "msg-1": {
-          plan: null,
-          frames: [],
-          playhead: null,
           status: "completed",
-                workerToolPhases: {},
-          runProcesses: null,
-          coordinationWait: null,
-          executionDetached: null,
-          deliveryStatus: null,
           userInterjections: [],
           attestedOutcome: null,
         },

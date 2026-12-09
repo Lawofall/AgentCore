@@ -106,7 +106,7 @@ describe("SettledElsewhereNotices", () => {
     expect(screen.queryByTestId("settled-elsewhere")).toBeNull();
   });
 
-  it("空快照留桩：审批 / 升级出「已由另一端处理」", () => {
+  it("空快照留桩：审批出「已由另一端处理」", () => {
     render(<SettledElsewhereNotices />);
     act(() => {
       useInteractionStore.getState().upsertRequired({
@@ -116,24 +116,12 @@ describe("SettledElsewhereNotices", () => {
         origin: "server",
         payload: { approval_id: "a-h", tool_name: "", arguments: {} },
       });
-      useInteractionStore.getState().upsertRequired({
-        kind: "escalation",
-        conversationId: CID,
-        messageId: MID,
-        origin: "server",
-        payload: {
-          escalation_id: "e-h",
-          question: "q",
-          assumption: "a",
-        },
-      });
       useInteractionStore.getState().hydratePending(CID, [], {
         confirmed: ["server"],
       });
     });
 
-    expect(screen.getAllByText("已由另一端处理")).toHaveLength(2);
+    expect(screen.getAllByText("已由另一端处理")).toHaveLength(1);
     expect(screen.getByText(INTERACTION_CARD_NAME.approval)).toBeTruthy();
-    expect(screen.getByText(INTERACTION_CARD_NAME.escalation)).toBeTruthy();
   });
 });

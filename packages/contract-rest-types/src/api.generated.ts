@@ -452,8 +452,7 @@ export interface paths {
          * @description Admin: publish a notice (sets published_at).
          *
          *     Publish is the single act: ``product_notices`` is the one source of truth for
-         *     banner / modal / inbox, and each surface is read by the client's notice poll.
-         *     Nothing is copied into a chat thread — there is no chat layer to mirror into.
+         *     banner / modal, and each surface is read by the client's notice poll.
          */
         post: operations["publish_notice_v1_admin_notices__notice_id__publish_post"];
         delete?: never;
@@ -473,13 +472,13 @@ export interface paths {
          * Observability Conversation
          * @description 会话复盘 (观测 P2): one conversation's merged timeline — the message thread
          *     (bodies) overlaid with each turn's outcome/quality (turn_metrics), spend
-         *     (cost_events), execution spans, and multi-agent runs (turn_journal), joined by
+         *     (cost_events), and execution spans (turn_journal), joined by
          *     trace_id / message_id. Per-message ``models`` / ``credential_source`` come from
          *     ``cost_calls`` (message_id; bare turn markers fall back to trace_id).
          *
-         *     Assistant-row ``runs_payload`` / ``projected`` stay off this list (always
-         *     null) so a long thread does not re-inflate the payload ``ReplaySpan`` was
-         *     built to drop. ``has_final_state`` marks turns whose pair is available via
+         *     Assistant-row ``runs_payload`` / ``projected`` stay off this list so a long
+         *     thread does not re-inflate the payload ``ReplaySpan`` was built to drop.
+         *     ``has_final_state`` marks turns whose pair is available via
          *     ``GET .../messages/{id}/final-state``. The thread is the latest window
          *     (not oldest-first 500). Soft-deleted conversations are readable (roster
          *     default includes them).
@@ -487,7 +486,7 @@ export interface paths {
          *     Admin-only and cross-user (any account's conversation), unlike the owner-scoped
          *     ``/v1/conversations/*``. The drill-down target of the 近期错误 feed: open a
          *     failed turn in full context (prompt + reply/error + rounds/latency + ¥ + the
-         *     turn's tool/LLM spans + member tree).
+         *     turn's tool/LLM spans).
          */
         get: operations["observability_conversation_v1_admin_observability_conversations__conversation_id__get"];
         put?: never;
@@ -1838,143 +1837,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/conversations/{conversation_id}/handoff/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Handoff Jobs
-         * @description A conversation's local→云 handoff jobs, newest first (双模式工作区 P2e / e2).
-         *
-         *     Backs the client's job badge / PR list: poll this to learn when a dispatched
-         *     cloud run finishes (status succeeded / failed). 404 if the conversation is not
-         *     owned.
-         */
-        get: operations["list_handoff_jobs_v1_conversations__conversation_id__handoff_jobs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Handoff Job
-         * @description One handoff job's status + result snapshots (双模式工作区 P2e / e2).
-         *
-         *     404 if the conversation is not owned, or the job is unknown / belongs to a
-         *     different source conversation.
-         */
-        get: operations["get_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Apply Handoff Job
-         * @description Apply a finished handoff's selected changes back to the local workspace (P2e / e3).
-         *
-         *     The last leg of the 本地→云 round trip: the user's per-file decisions (take cloud /
-         *     keep local, with the locally-observed hash) are replayed onto their machine over
-         *     the channel. Streams SSE: ``workspace_op_required`` (WRITE_BYTES / DELETE) the
-         *     bound desktop fulfils, then a ``handoff_apply_done`` with the per-file outcomes.
-         *     The conflict gate is server-authoritative — a file that diverged locally since the
-         *     base is refused (status ``conflict``) unless its selection ``force``\s it.
-         *
-         *     On a successful apply pass the job becomes ``applied`` and the cloud host enters
-         *     soft-delete reclaim (§7.6) — not an immediate destroy.
-         *
-         *     Binding resolution matches turn routing (``resolve_local_binding``).
-         *     404 if the conversation is not owned or the job is unknown / from another source;
-         *     409 while the job has not succeeded yet, or after applied/discarded; 422 when the
-         *     conversation is not in local mode (nothing local to apply onto).
-         */
-        post: operations["apply_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__apply_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}/diff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Handoff Job Diff
-         * @description A finished handoff's result diff — the change set for the local apply (P2e / e3).
-         *
-         *     Compares the team's result snapshot against the base it ran on and returns the
-         *     per-file change set (added / modified / deleted) the desktop replays onto the
-         *     user's local files; each entry carries the base hash for the client's three-way
-         *     conflict check (clean / already-applied / conflict). 404 if the conversation is
-         *     not owned or the job is unknown / from another source conversation; 409 while the
-         *     job has not succeeded yet (no result to diff).
-         */
-        get: operations["get_handoff_job_diff_v1_conversations__conversation_id__handoff_jobs__job_id__diff_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}/discard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Discard Handoff Job
-         * @description Abandon a finished handoff's cloud replica without applying (§7.6 结束可收).
-         *
-         *     Marks the job ``discarded`` and soft-deletes the hidden job host so retention
-         *     can reclaim it. Succeeded (未合回) and failed jobs may be discarded; already
-         *     discarded is idempotent. 409 if the job is still running / pending, or already
-         *     applied. Diff may still work until retention hard-purges snapshots.
-         *
-         *     Uses the request-scoped repos (not a detached session) so the status write and
-         *     host soft-delete share the same DB binding as list/get.
-         */
-        post: operations["discard_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__discard_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/conversations/{conversation_id}/interactions/{interaction_id}": {
         parameters: {
             query?: never;
@@ -2264,33 +2126,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/conversations/{conversation_id}/messages/{message_id}/accept-outcome": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept Run Outcome
-         * @description Record the user's explicit accept of a run's terminal outcome (跑一半改方向 Step 4).
-         *
-         *     Closes the loop for two audit-surfaced dead ends in a delegated turn: a
-         *     ``deterministic_failure`` (retry徒劳) or a ``redirect_ignored`` (a「立即改此人」steer that could
-         *     not apply mid-run). Replaces the old frontend-only ``clearExecution`` with a durable
-         *     「用户主动接受此结果」row on the SAME append-only audit trail the run detail already reads — no
-         *     new table, no new SSE event. Owner-scoped (对话归属校验防 IDOR) and idempotent per (turn, run):
-         *     a second accept for the same run is a no-op (``recorded=false``).
-         */
-        post: operations["accept_run_outcome_v1_conversations__conversation_id__messages__message_id__accept_outcome_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/conversations/{conversation_id}/messages/{message_id}/audit": {
         parameters: {
             query?: never;
@@ -2348,6 +2183,26 @@ export interface paths {
         get: operations["get_turn_files_diff_v1_conversations__conversation_id__messages__message_id__files_diff_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}/messages/{message_id}/files/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Turn Files Baseline
+         * @description Restore the cloud workspace to this turn's baseline snapshot (overlay).
+         */
+        post: operations["restore_turn_files_baseline_v1_conversations__conversation_id__messages__message_id__files_restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2595,29 +2450,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/conversations/{conversation_id}/queued-turns/{queue_id}/to-captain": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Deliver Queued Turn To Captain
-         * @description Hand this queued line to the live captain and drop it from the FIFO.
-         *
-         *     The team keeps running. The user row stays (hidden until the interjection
-         *     is injected). No live coordination → 409 and the item stays queued.
-         */
-        post: operations["deliver_queued_turn_to_captain_v1_conversations__conversation_id__queued_turns__queue_id__to_captain_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/conversations/{conversation_id}/recovery": {
         parameters: {
             query?: never;
@@ -2635,60 +2467,6 @@ export interface paths {
         get: operations["get_conversation_recovery_v1_conversations__conversation_id__recovery_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/run-redirect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit Run Redirect
-         * @description Queue a mid-flight redirect for one worker in the current delegate batch.
-         *
-         *     The CEO is blocked inside ``delegate`` — this endpoint is the user直控 channel
-         *     (WaveScheduler cancels the run, then hot ``continue_run`` or cold ``_redir``接手).
-         *
-         *     The response says whether the engine actually took it (``accepted``): a run the
-         *     live plan can't reach never enters the queue, and never reports success.
-         */
-        post: operations["submit_run_redirect_v1_conversations__conversation_id__run_redirect_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/run-stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit Run Stop
-         * @description Queue a mid-flight stop for one or all workers in the current delegate batch.
-         *
-         *     The CEO is blocked inside ``delegate`` — this endpoint is the user直控 channel
-         *     (same posture as ``run-redirect``). Unlike redirect, stop never triggers hot
-         *     revision or cold ``_redir``; WaveScheduler cancels / withdraws targets so drive
-         *     converges and the CEO keeps the turn.
-         *
-         *     Not fire-and-forget: the response says whether the engine actually took it
-         *     (``accepted``) — 够不着的 run 上不入队，也不拿整条执行的排队计数冒充成功。
-         */
-        post: operations["submit_run_stop_v1_conversations__conversation_id__run_stop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2740,76 +2518,6 @@ export interface paths {
          *     conversation isn't owned or the share is unknown / already revoked.
          */
         delete: operations["revoke_share_v1_conversations__conversation_id__shares__share_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/snapshots": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Conversation Snapshots
-         * @description List the conversation's workspace snapshots (newest first).
-         */
-        get: operations["list_conversation_snapshots_v1_conversations__conversation_id__snapshots_get"];
-        put?: never;
-        /**
-         * Create Conversation Snapshot
-         * @description Take a manual snapshot of the workspace (a ``label`` keeps it as a version).
-         *
-         *     Local-mode conversations are refused (409) — same gate as
-         *     ``POST /v1/workspaces/{ws_id}/snapshots``; use handoff ARCHIVE instead.
-         */
-        post: operations["create_conversation_snapshot_v1_conversations__conversation_id__snapshots_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/snapshots/{snapshot_id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download Conversation Snapshot
-         * @description Download a snapshot archive (zip) of the workspace at that point in time.
-         */
-        get: operations["download_conversation_snapshot_v1_conversations__conversation_id__snapshots__snapshot_id__download_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/snapshots/{snapshot_id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Restore Conversation Snapshot
-         * @description Restore the workspace to a snapshot (overwrites current files).
-         *
-         *     Local-mode conversations are refused (409) — restore would rewrite the unused
-         *     server-side mirror, not the user's machine.
-         */
-        post: operations["restore_conversation_snapshot_v1_conversations__conversation_id__snapshots__snapshot_id__restore_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2975,6 +2683,26 @@ export interface paths {
          * @description Restore one ``AgentCore/trash`` entry (cloud workspace only).
          */
         post: operations["restore_conversation_trash_v1_conversations__conversation_id__trash__entry_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}/workspace/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Workspace Root Archive
+         * @description Download the entire cloud conversation workspace as a live zip (no snapshot stored).
+         */
+        get: operations["download_workspace_root_archive_v1_conversations__conversation_id__workspace_archive_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3253,68 +2981,6 @@ export interface paths {
          * @description Delete a file or directory from the conversation's scratch workspace.
          */
         delete: operations["delete_workspace_file_v1_conversations__conversation_id__workspace_files__path__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/workspace/handoff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Handoff Local Workspace
-         * @description Snapshot a local-mode workspace to the cloud over the channel (双模式工作区 P2e / e1).
-         *
-         *     Local-mode files live on the user's machine, so the post-turn OSS backup skips
-         *     them; this is the explicit, on-demand 本地→云 snapshot (§四). Streams SSE: a
-         *     ``workspace_op_required`` (the ARCHIVE op) the bound desktop fulfils, then a
-         *     ``handoff_snapshot_done`` carrying the new snapshot id (it lands in the same
-         *     snapshot list / restore / download as cloud-mode versions). 422 when the
-         *     conversation is not in local mode — a cloud workspace already snapshots itself,
-         *     and there is nothing on the user's disk to fetch.
-         *
-         *     Binding resolution matches turn routing (``resolve_local_binding``): project
-         *     chats inherit the folder bind; 裸聊 uses ``local_root_id`` or container root.
-         */
-        post: operations["handoff_local_workspace_v1_conversations__conversation_id__workspace_handoff_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/workspace/handoff/dispatch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Dispatch Handoff Job
-         * @description Hand a task off to a cloud team seeded from the local workspace (P2e / e2).
-         *
-         *     The 本地→云 交接 (§四): snapshot the user's local files, then run an Agent team on
-         *     that snapshot in the cloud — autonomously, in the background — so a parallel team
-         *     is not bottlenecked by the single desktop channel. Streams SSE: a
-         *     ``workspace_op_required`` (the ARCHIVE op) the bound desktop fulfils, then a
-         *     ``handoff_job_started`` carrying the job id; the cloud run continues detached
-         *     after the stream closes (poll ``GET …/handoff/jobs`` for its status). 422 when
-         *     the conversation is not in local mode (nothing local to hand off).
-         *
-         *     Binding resolution matches turn routing (``resolve_local_binding``).
-         *     Gated like ``send_message`` (it spends tokens): rate limit → ownership → quota.
-         */
-        post: operations["dispatch_handoff_job_v1_conversations__conversation_id__workspace_handoff_dispatch_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3962,7 +3628,7 @@ export interface paths {
         };
         /**
          * Get Active Notices
-         * @description Return banner (≤1), modal (≤1, undismissed), and inbox for the signed-in user.
+         * @description Return banner (≤1) and modal (≤1, undismissed) for the signed-in user.
          *
          *     Priority: ``critical`` banner > undismissed modal > non-critical banner.
          *     When an undismissed modal is present and the banner candidate is not
@@ -4790,6 +4456,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Workspace Root Archive
+         * @description Download the entire cloud workspace root as a live zip (no snapshot stored).
+         */
+        get: operations["download_workspace_root_archive_v1_workspaces__ws_id__archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws_id}/archive/{path}": {
         parameters: {
             query?: never;
@@ -5042,76 +4728,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/workspaces/{ws_id}/snapshots": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Workspace Snapshots
-         * @description List a workspace's snapshots (newest first). Allowed for local too —
-         *     snapshots are object-store backed and keyed by ws (§五).
-         */
-        get: operations["list_workspace_snapshots_v1_workspaces__ws_id__snapshots_get"];
-        put?: never;
-        /**
-         * Create Workspace Snapshot
-         * @description Take a manual snapshot of a cloud workspace (a ``label`` keeps it as a
-         *     version). Local workspaces snapshot via the desktop archive channel, not
-         *     here (§五), so they are rejected with 409.
-         */
-        post: operations["create_workspace_snapshot_v1_workspaces__ws_id__snapshots_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/workspaces/{ws_id}/snapshots/{snapshot_id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download Workspace Snapshot
-         * @description Download a snapshot archive (zip). Allowed for local too (read-only).
-         */
-        get: operations["download_workspace_snapshot_v1_workspaces__ws_id__snapshots__snapshot_id__download_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/workspaces/{ws_id}/snapshots/{snapshot_id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Restore Workspace Snapshot
-         * @description Restore a cloud workspace to a snapshot (overwrites current files).
-         *
-         *     Refused (409) for local workspaces: it would rewrite the unused server-side
-         *     mirror, not the user's machine.
-         */
-        post: operations["restore_workspace_snapshot_v1_workspaces__ws_id__snapshots__snapshot_id__restore_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/workspaces/{ws_id}/trash": {
         parameters: {
             query?: never;
@@ -5198,48 +4814,6 @@ export interface components {
         AbortLocalTurnResponse: {
             /** Aborted */
             aborted: boolean;
-        };
-        /**
-         * AcceptRunOutcomeRequest
-         * @description User explicitly accepts a run's terminal outcome that could not be auto-recovered
-         *     (跑一半改方向 Step 4 · 忽略路径收口).
-         *
-         *     Triggers surfaced from the audit trail / status strip: a ``deterministic_failure``
-         *     (non-retryable upstream failure — 重试徒劳), a ``redirect_ignored`` (「立即改此人」steer
-         *     that arrived too late), or ``recovery_ignored`` (status-strip「忽略」救火 abandon).
-         *     Recording the acceptance (后端记录) replaces the old frontend-only ``clearExecution`` so
-         *     the delegated-turn audit trail carries「用户主动接受此结果」. Idempotent per (turn, run).
-         */
-        AcceptRunOutcomeRequest: {
-            /** Execution Id */
-            execution_id?: string | null;
-            /** Note */
-            note?: string | null;
-            /**
-             * Reason
-             * @enum {string}
-             */
-            reason: "deterministic_failure" | "redirect_ignored" | "recovery_ignored";
-            /** Run Id */
-            run_id: string;
-        };
-        /** AcceptRunOutcomeResponse */
-        AcceptRunOutcomeResponse: {
-            /**
-             * Action
-             * @default run.outcome_accepted
-             */
-            action: string;
-            /**
-             * Ok
-             * @default true
-             */
-            ok: boolean;
-            /**
-             * Recorded
-             * @description True if newly recorded; False if already accepted (idempotent no-op).
-             */
-            recorded: boolean;
         };
         /** AccountRuleCatalogItem */
         AccountRuleCatalogItem: {
@@ -5369,10 +4943,6 @@ export interface components {
         ActiveNotice: {
             /** Body */
             body: string;
-            /** Card Template */
-            card_template: string;
-            /** Cover Url */
-            cover_url: string | null;
             /** Cta Label */
             cta_label: string | null;
             /** Cta Url */
@@ -5387,8 +4957,6 @@ export interface components {
             published_at: string | null;
             /** Severity */
             severity: string;
-            /** Summary */
-            summary: string | null;
             /** Surface */
             surface: string;
             /** Title */
@@ -5397,8 +4965,6 @@ export interface components {
         /** ActiveNoticesResponse */
         ActiveNoticesResponse: {
             banner: components["schemas"]["ActiveNotice"] | null;
-            /** Inbox */
-            inbox: components["schemas"]["ActiveNotice"][];
             modal: components["schemas"]["ActiveNotice"] | null;
         };
         /**
@@ -6186,18 +5752,6 @@ export interface components {
             used_chars: number;
         };
         /**
-         * ApplyHandoffRequest
-         * @description Apply selected result changes from a finished handoff back to local files.
-         *
-         *     ``selections`` carries one entry per file the user decided on; files not listed
-         *     are left untouched locally. The apply streams SSE (it drives WRITE_BYTES / DELETE
-         *     ops the bound desktop fulfils) and ends with a ``handoff_apply_done`` event.
-         */
-        ApplyHandoffRequest: {
-            /** Selections */
-            selections: components["schemas"]["HandoffApplySelection"][];
-        };
-        /**
          * ApprovalDecision
          * @description How the user (or a timeout / orphan) settled a tool-approval request.
          * @enum {string}
@@ -6765,7 +6319,6 @@ export interface components {
             main: components["schemas"]["ModelProfileSlot"];
             /** Reasoning Effort */
             reasoning_effort?: string | null;
-            worker?: components["schemas"]["ModelProfileSlot"] | null;
         };
         /** ConversationReadRequest */
         ConversationReadRequest: {
@@ -6962,11 +6515,6 @@ export interface components {
              * @default false
              */
             deep_research_auto: boolean;
-            /**
-             * Delegate Mode
-             * @default false
-             */
-            delegate_mode: boolean;
             /** Folder Id */
             folder_id?: string | null;
             /** Id */
@@ -7102,11 +6650,6 @@ export interface components {
             assembly_id?: string | null;
             /** Client Request Id */
             client_request_id?: string | null;
-            /**
-             * Delegate Mode
-             * @default false
-             */
-            delegate_mode: boolean;
             /** Folder Id */
             folder_id?: string | null;
             /** Local Container Root Id */
@@ -7208,10 +6751,6 @@ export interface components {
         CreateNoticeRequest: {
             /** Body */
             body: string;
-            /** Card Template */
-            card_template?: ("service" | "article") | null;
-            /** Cover Url */
-            cover_url?: string | null;
             /** Cta Label */
             cta_label?: string | null;
             /** Cta Url */
@@ -7232,14 +6771,12 @@ export interface components {
             severity: "critical" | "high" | "normal";
             /** Start At */
             start_at?: string | null;
-            /** Summary */
-            summary?: string | null;
             /**
              * Surface
-             * @default both
+             * @default banner
              * @enum {string}
              */
-            surface: "banner" | "inbox" | "both" | "modal";
+            surface: "banner" | "modal";
             /** Title */
             title: string;
         };
@@ -7309,18 +6846,6 @@ export interface components {
              * @default 30
              */
             expires_in_days: (7 | 30) | null;
-        };
-        /**
-         * CreateSnapshotRequest
-         * @description Take a manual snapshot of a conversation's workspace.
-         *
-         *     A non-empty ``label`` is a user-pinned kept version when it is not a system
-         *     label (turn-baseline / handoff / export·merge). Automatic post-turn backups
-         *     use ``label=null``.
-         */
-        CreateSnapshotRequest: {
-            /** Label */
-            label?: string | null;
         };
         /**
          * DailyCost
@@ -7541,14 +7066,6 @@ export interface components {
             id: string;
             /** Platform */
             platform: string;
-        };
-        /**
-         * DispatchHandoffRequest
-         * @description Hand a task off to a cloud team seeded from the local workspace snapshot.
-         */
-        DispatchHandoffRequest: {
-            /** Task */
-            task: string;
         };
         /** DocumentContentRequest */
         DocumentContentRequest: {
@@ -8135,137 +7652,6 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
-         * HandoffApplySelection
-         * @description One file's apply decision in a handoff PR review (双模式工作区 P2e / e3).
-         *
-         *     ``decision`` is ``cloud`` (take the team's version) or ``local`` (keep the
-         *     user's). ``local_sha`` is the hash the desktop currently sees for the file — the
-         *     third input to the server's authoritative three-way conflict check (null when
-         *     the file is absent locally). ``force`` applies the cloud version even when the
-         *     server judges a conflict (the user's explicit override after seeing it flagged).
-         */
-        HandoffApplySelection: {
-            /**
-             * Decision
-             * @default cloud
-             * @enum {string}
-             */
-            decision: "cloud" | "local";
-            /**
-             * Force
-             * @default false
-             */
-            force: boolean;
-            /** Local Sha */
-            local_sha?: string | null;
-            /** Path */
-            path: string;
-        };
-        /**
-         * HandoffDiffResponse
-         * @description A finished handoff's result diff: the change set to apply back to local files.
-         *
-         *     ``data`` is the per-file change set (sorted by path); ``added`` / ``modified`` /
-         *     ``deleted`` are counts for the PR-card header.
-         */
-        HandoffDiffResponse: {
-            /** Added */
-            added: number;
-            /** Data */
-            data: components["schemas"]["HandoffFileChange"][];
-            /** Deleted */
-            deleted: number;
-            /** Job Id */
-            job_id: string;
-            /** Modified */
-            modified: number;
-            /** Total */
-            total: number;
-        };
-        /**
-         * HandoffFileChange
-         * @description One file's base→result delta in a finished handoff (双模式工作区 P2e / e3).
-         *
-         *     ``base_sha`` / ``result_sha`` are sha256 hex on each side (null when absent:
-         *     base for an add, result for a delete). ``content`` is the result's UTF-8 text
-         *     for an add/modify (null for a delete, or for a binary result — ``is_binary``
-         *     flags the latter, fetched via snapshot download). The desktop hashes its current
-         *     local copy and three-way-classifies each entry against ``base_sha`` before
-         *     applying (clean / already-applied / conflict).
-         */
-        HandoffFileChange: {
-            /** Base Sha */
-            base_sha: string | null;
-            /**
-             * Change Type
-             * @enum {string}
-             */
-            change_type: "added" | "modified" | "deleted";
-            /** Content */
-            content: string | null;
-            /** Is Binary */
-            is_binary: boolean;
-            /** Path */
-            path: string;
-            /** Result Sha */
-            result_sha: string | null;
-            /** Size Bytes */
-            size_bytes: number;
-        };
-        /** HandoffJobListResponse */
-        HandoffJobListResponse: {
-            /** Data */
-            data: components["schemas"]["HandoffJobSummary"][];
-            /** Total */
-            total: number;
-        };
-        /**
-         * HandoffJobSummary
-         * @description One local→云 handoff job: its lifecycle + the snapshots bracketing it.
-         *
-         *     ``base_snapshot_id`` is the user's local files the cloud team ran on (the e3
-         *     diff base, under the source conversation's storage key); ``result_snapshot_id``
-         *     is the team's output (under the hidden job conversation's key), NULL until the
-         *     run succeeds. ``job_conversation_id`` hosts the team's replayable graph.
-         *
-         *     ``status`` for the cloud-replica reclaim surface (§7.6): ``succeeded`` = 可合回
-         *     (Diff/apply open); ``applied`` = 已合回; ``discarded`` = 已丢弃. Pending /
-         *     running / failed are the run phase before that.
-         */
-        HandoffJobSummary: {
-            /** Base Snapshot Id */
-            base_snapshot_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Error */
-            error: string | null;
-            /** Finished At */
-            finished_at: string | null;
-            /** Id */
-            id: string;
-            /** Job Conversation Id */
-            job_conversation_id: string;
-            /** Result Snapshot Id */
-            result_snapshot_id: string | null;
-            /** Source Conversation Id */
-            source_conversation_id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "running" | "succeeded" | "failed" | "applied" | "discarded";
-            /** Task */
-            task: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /**
          * HiddenModelRefsUpdate
          * @description ``PUT /v1/users/me/models/hidden`` — replace picker membership.
          */
@@ -8512,7 +7898,6 @@ export interface components {
              * @description Ignorable BYOK model reachability hints from the last save (empty on list/get). Save still succeeds when non-empty.
              */
             warnings?: string[];
-            worker?: components["schemas"]["ModelProfileSlot"] | null;
         };
         /**
          * LlmProviderView
@@ -9362,10 +8747,6 @@ export interface components {
         NoticeSummary: {
             /** Body */
             body: string;
-            /** Card Template */
-            card_template: string;
-            /** Cover Url */
-            cover_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -9391,8 +8772,6 @@ export interface components {
             start_at: string | null;
             /** Status */
             status: string;
-            /** Summary */
-            summary: string | null;
             /** Surface */
             surface: string;
             /** Title */
@@ -9953,16 +9332,13 @@ export interface components {
          *     trace_id), spend (``cost_total``, summed from cost_events by message_id), and the
          *     turn's execution spans (``spans``, projected from turn_journal); user messages
          *     have none. ``content`` is the raw message text (the prompt / reply) — the
-         *     substance of the post-mortem. Multi-agent turns also carry ``runs`` (lightweight
-         *     tree nodes for triage — not the desktop team canvas).
+         *     substance of the post-mortem.
          *
          *     The conversation list is deliberately summary-sized: compressed ``spans`` /
-         *     lightweight ``runs`` / ``metrics`` / ``cost_total`` travel with every row.
-         *     The user-end final-state pair (``runs_payload`` + ``projected``) does **not** —
-         *     it is fetched per assistant turn via
-         *     ``GET .../messages/{id}/final-state`` when ``has_final_state`` is true.
-         *     Those two fields stay on this model so the admin client can merge the
-         *     on-demand pair onto the same row; on the list endpoint they are always null.
+         *     ``metrics`` / ``cost_total`` travel with every row. The user-end final-state
+         *     pair (``runs_payload`` + ``projected``) does **not** — it is fetched per
+         *     assistant turn via ``GET .../messages/{id}/final-state`` when
+         *     ``has_final_state`` is true.
          *
          *     ``models`` / ``credential_source`` come from ``cost_calls`` (call authority):
          *     message rows join by ``message_id``; bare text-less turn markers join by
@@ -10007,20 +9383,10 @@ export interface components {
             models: string[];
             /** Origin */
             origin?: string | null;
-            /** Projected */
-            projected?: {
-                [key: string]: unknown;
-            } | null;
             /** Reasoning Content */
             reasoning_content?: string | null;
             /** Role */
             role: string;
-            /**
-             * Runs
-             * @default []
-             */
-            runs: components["schemas"]["ReplayRun"][];
-            runs_payload?: components["schemas"]["RunsPayload"] | null;
             /**
              * Spans
              * @default []
@@ -10028,56 +9394,6 @@ export interface components {
             spans: components["schemas"]["ReplaySpan"][];
             /** Trace Id */
             trace_id: string | null;
-        };
-        /**
-         * ReplayRun
-         * @description One agent run in a turn's multi-agent tree (会话复盘 · 协作树节点).
-         *
-         *     Lightweight triage projection — NOT the full ``RunsPayload.events``. Sourced
-         *     from ``turn_journal`` via the existing display fold
-         *     (``runs_from_entries`` → ``project_turn``) plus ``message_final`` for full
-         *     worker text. ``spans`` stay on the parent ``ReplayMessage`` and are grouped
-         *     client-side by ``run_id``.
-         */
-        ReplayRun: {
-            /** Agent Id */
-            agent_id: string;
-            /** Content */
-            content?: string | null;
-            /** Debrief */
-            debrief?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Depends On
-             * @default []
-             */
-            depends_on: string[];
-            /** Error */
-            error?: string | null;
-            /**
-             * Kind
-             * @default agent
-             */
-            kind: string;
-            /** Output Summary */
-            output_summary?: string | null;
-            /** Parent Run Id */
-            parent_run_id?: string | null;
-            /** Role */
-            role?: string | null;
-            /** Run Id */
-            run_id: string;
-            /**
-             * Status
-             * @default pending
-             */
-            status: string;
-            /**
-             * Task
-             * @default
-             */
-            task: string;
         };
         /**
          * ReplaySpan
@@ -10146,40 +9462,6 @@ export interface components {
             ok: boolean;
             /** Value */
             value?: unknown | null;
-        };
-        /**
-         * ResolveEscalationInteraction
-         * @description Settle a worker's blocking escalate (``escalation`` interaction, 阻塞式求决策 §4.5).
-         *
-         *     Raised when a delegated worker hit a「只有用户能定、且猜错就作废」fork and suspended
-         *     itself. Classic (non-coordination) path asks the user; coordination path awaits the CEO
-         *     telling that worker via ``replan`` tell (Invariant B: only while a coordination session
-         *     is active — classic blocking has no free CEO inside ``delegate``). The user either answers
-         *     (``answer``) or chooses 按假设继续 (``use_assumption`` true → wire status ``assumed``).
-         *     Write-lock conflicts may set ``transfer_ownership`` to path-handoff to the escalator.
-         *     A wall-clock miss is ``timed_out``. A late resolve falls through as 404.
-         */
-        ResolveEscalationInteraction: {
-            /**
-             * Answer
-             * @default
-             */
-            answer: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "escalation";
-            /**
-             * Transfer Ownership
-             * @default false
-             */
-            transfer_ownership: boolean;
-            /**
-             * Use Assumption
-             * @default false
-             */
-            use_assumption: boolean;
         };
         /**
          * ResumeTurnRequest
@@ -10620,30 +9902,6 @@ export interface components {
             /** Summary */
             summary: string;
         };
-        /** SnapshotListResponse */
-        SnapshotListResponse: {
-            /** Data */
-            data: components["schemas"]["SnapshotSummary"][];
-            /** Total */
-            total: number;
-        };
-        /**
-         * SnapshotSummary
-         * @description One persisted workspace snapshot (kept version or automatic backup).
-         */
-        SnapshotSummary: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Label */
-            label: string | null;
-            /** Size Bytes */
-            size_bytes: number;
-            /** Snapshot Id */
-            snapshot_id: string;
-        };
         /** StatusResponse */
         StatusResponse: {
             /**
@@ -10709,103 +9967,6 @@ export interface components {
             truncated: boolean;
             /** Workspace Path */
             workspace_path?: string | null;
-        };
-        /**
-         * SubmitRunRedirectRequest
-         * @description User mid-flight steer for one running worker (中间可见性 Phase 2a).
-         *
-         *     Queued while ``delegate`` drives; the scheduler drains and applies cancel + re-run
-         *     in a later step. Does not pause the turn (parallel siblings keep running).
-         */
-        SubmitRunRedirectRequest: {
-            /** Execution Id */
-            execution_id: string;
-            /** Feedback */
-            feedback: string;
-            /** Run Id */
-            run_id: string;
-        };
-        /** SubmitRunRedirectResponse */
-        SubmitRunRedirectResponse: {
-            /**
-             * Accepted
-             * @description Engine took this steer into a live drive loop. False = nothing was queued; the client must not claim the worker is being redirected.
-             * @default true
-             */
-            accepted: boolean;
-            /**
-             * Detail
-             * @description One user-facing sentence; all clients render this verbatim.
-             * @default
-             */
-            detail: string;
-            /**
-             * Ok
-             * @default true
-             */
-            ok: boolean;
-            /**
-             * Queued
-             * @description Pending redirect count for this execution after enqueue.
-             */
-            queued: number;
-            /**
-             * Reason
-             * @description queued | no_live_drive (batch left the engine) | unknown_run (not in the live plan).
-             * @default queued
-             * @enum {string}
-             */
-            reason: "queued" | "no_live_drive" | "unknown_run";
-        };
-        /**
-         * SubmitRunStopRequest
-         * @description User mid-flight stop for one or all workers in a delegate batch (只停这项工作).
-         *
-         *     Queued while ``delegate`` drives; WaveScheduler drains via the same
-         *     ``cancel_run_ids`` channel as redirect / ``cancel_worker``, but **without** hot
-         *     revision or cold ``_redir`` follow-up. Does not abort the turn, kill the CEO, or
-         *     clear FIFO queued turns.
-         *
-         *     ``run_id`` omitted / null → stop every in-flight and queued worker for
-         *     ``execution_id``; otherwise only that run.
-         */
-        SubmitRunStopRequest: {
-            /** Execution Id */
-            execution_id: string;
-            /** Run Id */
-            run_id?: string | null;
-        };
-        /** SubmitRunStopResponse */
-        SubmitRunStopResponse: {
-            /**
-             * Accepted
-             * @description Engine took this stop into a live drive loop. False = nothing was queued; the client must not claim the worker is being stopped.
-             * @default true
-             */
-            accepted: boolean;
-            /**
-             * Detail
-             * @description One user-facing sentence; all clients render this verbatim.
-             * @default
-             */
-            detail: string;
-            /**
-             * Ok
-             * @default true
-             */
-            ok: boolean;
-            /**
-             * Queued
-             * @description Pending stop count for this execution after enqueue.
-             */
-            queued: number;
-            /**
-             * Reason
-             * @description queued | no_live_drive (batch left the engine) | unknown_run (not in the live plan).
-             * @default queued
-             * @enum {string}
-             */
-            reason: "queued" | "no_live_drive" | "unknown_run";
         };
         /**
          * SuspensionKind
@@ -11301,8 +10462,6 @@ export interface components {
             assembly_id?: string | null;
             /** Deep Research Auto */
             deep_research_auto?: boolean | null;
-            /** Delegate Mode */
-            delegate_mode?: boolean | null;
             model_override?: components["schemas"]["ConversationModelOverride"] | null;
             /** Pinned */
             pinned?: boolean | null;
@@ -11352,7 +10511,6 @@ export interface components {
             omitted_factory_skills?: string[] | null;
             /** Reasoning Effort */
             reasoning_effort?: string | null;
-            worker?: components["schemas"]["ModelProfileSlot"] | null;
         };
         /**
          * UpdateLlmProviderRequest
@@ -11386,10 +10544,6 @@ export interface components {
         UpdateNoticeRequest: {
             /** Body */
             body?: string | null;
-            /** Card Template */
-            card_template?: ("service" | "article") | null;
-            /** Cover Url */
-            cover_url?: string | null;
             /** Cta Label */
             cta_label?: string | null;
             /** Cta Url */
@@ -11402,10 +10556,8 @@ export interface components {
             severity?: ("critical" | "high" | "normal") | null;
             /** Start At */
             start_at?: string | null;
-            /** Summary */
-            summary?: string | null;
             /** Surface */
-            surface?: ("banner" | "inbox" | "both" | "modal") | null;
+            surface?: ("banner" | "modal") | null;
             /** Title */
             title?: string | null;
         };
@@ -15251,189 +14403,6 @@ export interface operations {
             };
         };
     };
-    list_handoff_jobs_v1_conversations__conversation_id__handoff_jobs_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HandoffJobListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                job_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HandoffJobSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    apply_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__apply_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                job_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApplyHandoffRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_handoff_job_diff_v1_conversations__conversation_id__handoff_jobs__job_id__diff_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                job_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HandoffDiffResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    discard_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__discard_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                job_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HandoffJobSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     resolve_interaction_v1_conversations__conversation_id__interactions__interaction_id__post: {
         parameters: {
             query?: never;
@@ -15451,7 +14420,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResolveApprovalInteraction"] | components["schemas"]["ResolveClientToolInteraction"] | components["schemas"]["ResolveEscalationInteraction"];
+                "application/json": components["schemas"]["ResolveApprovalInteraction"] | components["schemas"]["ResolveClientToolInteraction"];
             };
         };
         responses: {
@@ -15908,46 +14877,6 @@ export interface operations {
             };
         };
     };
-    accept_run_outcome_v1_conversations__conversation_id__messages__message_id__accept_outcome_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                message_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptRunOutcomeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AcceptRunOutcomeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_turn_audit_v1_conversations__conversation_id__messages__message_id__audit_get: {
         parameters: {
             query?: {
@@ -16046,6 +14975,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnFilesDiffResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_turn_files_baseline_v1_conversations__conversation_id__messages__message_id__files_restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                conversation_id: string;
+                message_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16404,42 +15369,6 @@ export interface operations {
             };
         };
     };
-    deliver_queued_turn_to_captain_v1_conversations__conversation_id__queued_turns__queue_id__to_captain_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                queue_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_conversation_recovery_v1_conversations__conversation_id__recovery_get: {
         parameters: {
             query?: never;
@@ -16462,84 +15391,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnRecoveryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    submit_run_redirect_v1_conversations__conversation_id__run_redirect_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitRunRedirectRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmitRunRedirectResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    submit_run_stop_v1_conversations__conversation_id__run_stop_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitRunStopRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmitRunStopResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16636,152 +15487,6 @@ export interface operations {
             path: {
                 conversation_id: string;
                 share_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_conversation_snapshots_v1_conversations__conversation_id__snapshots_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SnapshotListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_conversation_snapshot_v1_conversations__conversation_id__snapshots_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSnapshotRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SnapshotSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_conversation_snapshot_v1_conversations__conversation_id__snapshots__snapshot_id__download_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                snapshot_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    restore_conversation_snapshot_v1_conversations__conversation_id__snapshots__snapshot_id__restore_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                snapshot_id: string;
             };
             cookie?: {
                 access_token?: string | null;
@@ -17015,6 +15720,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_workspace_root_archive_v1_conversations__conversation_id__workspace_archive_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -17690,80 +16430,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    handoff_local_workspace_v1_conversations__conversation_id__workspace_handoff_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    dispatch_handoff_job_v1_conversations__conversation_id__workspace_handoff_dispatch_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DispatchHandoffRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -20997,6 +19663,41 @@ export interface operations {
             };
         };
     };
+    download_workspace_root_archive_v1_workspaces__ws_id__archive_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ws_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_workspace_archive_v1_workspaces__ws_id__archive__path__get: {
         parameters: {
             query?: never;
@@ -21504,152 +20205,6 @@ export interface operations {
                 "application/json": components["schemas"]["MoveFileRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_workspace_snapshots_v1_workspaces__ws_id__snapshots_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                ws_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SnapshotListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_workspace_snapshot_v1_workspaces__ws_id__snapshots_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                ws_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSnapshotRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SnapshotSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_workspace_snapshot_v1_workspaces__ws_id__snapshots__snapshot_id__download_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                ws_id: string;
-                snapshot_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    restore_workspace_snapshot_v1_workspaces__ws_id__snapshots__snapshot_id__restore_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                ws_id: string;
-                snapshot_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

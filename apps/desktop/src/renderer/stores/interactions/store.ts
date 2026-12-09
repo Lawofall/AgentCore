@@ -656,18 +656,14 @@ function localNeverSettled(prev: InteractionEntry | undefined): boolean {
 /**
  * 这一帧的收口是**有人**答的吗？
  *
- * 「本端没提交过」离「另一端的人拍的」还差一步：有些收口根本没有人参与——升级卡可由 CEO
- * 裁决，或按假设推进 / 超时兜底，线材里 `status` 与 `arbitrated_by` 说得明明白白。这类要
- * 是也算到用户头上，就成了替他认领一个他没做过的动作。其余几类的 `*_resolved` 今天只有
- * 「人答了」这一个生产者（冷卡的收口帧出自 resume 路，热审批出自决策路）。
+ * 今天所有 `*_resolved` 只有「人答了」这一个生产者（冷卡的收口帧出自 resume 路，
+ * 热审批出自决策路），所以恒为真；留这个函数是为了让调用点说出它依赖的语义。
  */
 function answeredByAPerson(
-  kind: InteractionKind,
-  payload: Record<string, unknown>,
+  _kind: InteractionKind,
+  _payload: Record<string, unknown>,
 ): boolean {
-  if (kind !== "escalation") return true;
-  if (payload.status !== "resolved") return false; // assumed / timed_out = 运行时兜底
-  return !payload.arbitrated_by; // CEO 裁决（含 via_user：人答的是 CEO 的问，不是这张卡）
+  return true;
 }
 
 /**

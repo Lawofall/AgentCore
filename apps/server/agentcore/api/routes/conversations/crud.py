@@ -236,7 +236,6 @@ async def create_conversation(
                 permission_axes=axes,
                 assembly_id=pin,
                 model_override=override_payload,
-                delegate_mode=body.delegate_mode,
             )
         else:
             conv, created = await repo.create_idempotent(
@@ -248,7 +247,6 @@ async def create_conversation(
                 permission_axes=axes,
                 assembly_id=pin,
                 model_override=override_payload,
-                delegate_mode=body.delegate_mode,
             )
 
     # The create itself was invisible in production: the 8 duplicate-conversation
@@ -323,7 +321,6 @@ async def duplicate_conversation(
             if isinstance(getattr(src, "model_override", None), dict)
             else None
         ),
-        delegate_mode=bool(getattr(src, "delegate_mode", False)),
     )
     count = await msg_repo.copy_through(
         conversation_id, new_conv.id, until_message_id=body.until_message_id
@@ -710,7 +707,6 @@ async def update_conversation(
         "deep_research_auto",
         "assembly_id",
         "model_override",
-        "delegate_mode",
     }
     if shared_write:
         await _require_conversation_write(conversation_id, user.user_id, repo._session)
@@ -726,12 +722,6 @@ async def update_conversation(
     if "deep_research_auto" in fields and body.deep_research_auto is not None:
         updated = await repo.set_deep_research_auto(
             conversation_id, body.deep_research_auto, user_id=user.user_id
-        )
-        if updated:
-            conv = updated
-    if "delegate_mode" in fields and body.delegate_mode is not None:
-        updated = await repo.set_delegate_mode(
-            conversation_id, body.delegate_mode, user_id=user.user_id
         )
         if updated:
             conv = updated

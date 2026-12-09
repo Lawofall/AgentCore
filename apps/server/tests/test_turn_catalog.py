@@ -19,10 +19,6 @@ from agentcore.llm.turn_catalog import (
     catalog_from_wire,
     load_turn_model_catalog,
 )
-from agentcore.runtime.delegate.task_models import (
-    items_need_model_catalog,
-    load_catalog_for_items,
-)
 
 
 def _entry(
@@ -62,11 +58,6 @@ def test_catalog_from_wire_roundtrip() -> None:
     assert restored.models[0].available is True
 
 
-def test_items_need_catalog_when_a_task_names_a_model() -> None:
-    assert items_need_model_catalog([{"model": ""}]) is False
-    assert items_need_model_catalog([{"model": "@platform/glm-5.2"}]) is True
-
-
 @pytest.mark.asyncio
 async def test_ticketed_turn_loads_catalog_over_http_not_postgres(monkeypatch) -> None:
     catalog = _catalog(_entry("plat-a"))
@@ -101,21 +92,6 @@ async def test_ticketed_http_failure_does_not_open_postgres(monkeypatch) -> None
         pytest.raises(TurnCatalogUnavailableError, match="account_http"),
     ):
         await load_turn_model_catalog("user-1")
-
-
-@pytest.mark.asyncio
-async def test_delegate_named_model_on_sidecar_reports_catalog_miss(monkeypatch) -> None:
-    async def fake_list(_creds: AccountCredentials) -> dict:
-        raise AccountCloudError("down")
-
-    monkeypatch.setattr("agentcore.account.credentials.cloud_list_models", fake_list)
-    with account_credentials_scope(_creds()):
-        catalog, err = await load_catalog_for_items(
-            [{"model": "@platform/glm-5.2"}], user_id="user-1"
-        )
-    assert catalog is None
-    assert err == DELEGATE_CATALOG_UNAVAILABLE
-    assert "稍后重试" not in err
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ Thin CLI over ``agentcore.observability.query.patrol``. Run from apps/server:
 
 纯只读：不进 ``release:gate``、不挡 PR、不碰产品运行路径、不做任何拦截或自动开案。
 快照落 ``logs/`` 下（gitignore），不入仓。默认排除合成流量 ``traffic=eval|test``。
-见 rules/conversation-logs.md。
+见 docs/06-工程规则/日志与凭据.md。
 """
 
 from __future__ import annotations

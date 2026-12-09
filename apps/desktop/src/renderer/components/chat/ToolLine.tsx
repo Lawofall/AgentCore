@@ -1,8 +1,3 @@
-import { HandoffBriefCard } from "@/components/chat/HandoffBriefCard";
-import {
-  debriefFromHandoffArgs,
-  isSuccessfulHandoff,
-} from "@/components/chat/handoffBrief";
 import {
   type ToolLineTitleStat,
   type ToolResultData,
@@ -29,7 +24,6 @@ import {
 import { notifyActionError } from "@/lib/toast";
 import { openCloudPreview } from "@/services/openCloudPreview";
 import { useStreamAwareDisclosure } from "@/stores/disclosure";
-import { useMessageExecution } from "@/stores/execution";
 import { useToolOutputLiveStore } from "@/stores/toolOutputLive";
 import type { ProcessStep } from "@/types/events";
 import {
@@ -55,10 +49,8 @@ import {
   LiveFlowText,
 } from "./message-bubble/LiveFlow";
 import {
-  RUN_TARGET_ARG_TOOLS,
   WRITE_FAMILY_TOOLS,
   composingWriteChars,
-  looksLikeInternalId,
   toolDetail,
   toolGroupSummary,
   toolMeta,
@@ -175,49 +167,6 @@ export function ComposingToolLine({
       )}
     </LiveFlow>
   );
-}
-
-/**
- * 「撤回队员」/「裁决求助」的标题落谁头上——协作图上那个角色名。
- *
- * CEO 的处置动作是用户判断「这步做得对不对」的关键一行，可它的参数是 run_id。用户在图上
- * 见过的是「调研员」「审校」，见到 `r-a3f2e1c8-…` 只能放弃对账。这里按回合的协作图把目标
- * run 翻成角色名；翻不出来（历史回合无图 / 节点已不在）就什么都不显示，绝不退回摆 id。
- */
-function runTargetArgument(
-  step: Extract<ProcessStep, { kind: "tool" }>,
-): string {
-  if (!RUN_TARGET_ARG_TOOLS.has(step.tool_name)) return "";
-  if (typeof step.arguments.run_id === "string") {
-    return step.arguments.run_id.trim();
-  }
-  const tell = step.arguments.tell;
-  if (!Array.isArray(tell) || tell.length !== 1) return "";
-  const first = tell[0];
-  if (
-    first &&
-    typeof first === "object" &&
-    typeof (first as { run_id?: unknown }).run_id === "string"
-  ) {
-    return (first as { run_id: string }).run_id.trim();
-  }
-  return "";
-}
-
-function useRunTargetRole(
-  step: Extract<ProcessStep, { kind: "tool" }>,
-  turnKey: string | undefined,
-): string {
-  const raw = runTargetArgument(step);
-  const execution = useMessageExecution(raw ? (turnKey ?? null) : null);
-  if (!raw) return "";
-  const run = execution?.runs.find((r) => r.id === raw);
-  if (run) {
-    const role =
-      execution?.agents.find((a) => a.id === run.agentId)?.role ?? run.role;
-    if (role?.trim()) return role.trim();
-  }
-  return looksLikeInternalId(raw) ? "" : raw;
 }
 
 /** edit +/- (omit zeros), write「N 行」, or a read window
@@ -444,7 +393,6 @@ export function ToolLine({
     ? toolMeta(redirectFace.toolName, {}).Icon
     : ToolIcon;
   const label = redirectFace?.label ?? toolLabel;
-  const targetRole = useRunTargetRole(step, turnKey);
   const browserTail =
     status === "success" && isBrowserDisplay(step.display)
       ? browserResultTail(step.display) || null
@@ -455,7 +403,7 @@ export function ToolLine({
     ? ""
     : browserTail
       ? ""
-      : targetRole || toolDetail(step.arguments, step.tool_name);
+      : toolDetail(step.arguments, step.tool_name);
   const data: ToolResultData = {
     toolName: step.tool_name,
     args: step.arguments,
@@ -468,7 +416,6 @@ export function ToolLine({
     liveStderr: running ? liveOut?.stderr : undefined,
   };
   const hasBody = hasToolResultBody(data);
-  const successfulHandoff = isSuccessfulHandoff(step.tool_name, status);
   const peek = toolResultPeek(data);
   const verifyBudgetExceeded =
     step.status === "error" && isVerifyBudgetExceeded(step.display);
@@ -529,14 +476,6 @@ export function ToolLine({
     }
     return null;
   })();
-  if (successfulHandoff) {
-    return (
-      <HandoffBriefCard
-        debrief={debriefFromHandoffArgs(step.arguments)}
-        persistKey={turnKey ? `${turnKey}:tool:${step.id}` : null}
-      />
-    );
-  }
   const preview = runCloudPreview(step, conversationId);
   const openConversationId = readConversationOpenId(step);
   const titleBtn = (

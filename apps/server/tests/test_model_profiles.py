@@ -623,9 +623,7 @@ async def test_create_slot_warns_on_unreachable_byok_model_but_saves():
     svc._users.set_default_model_profile = AsyncMock()
     svc._users.enable_picker_refs = AsyncMock()
     created = _profile_db_row(
-        worker_origin="byok",
-        worker_provider_id="prov-1",
-        worker_model="gpt5.6",
+        main_model="gpt5.6",
     )
     svc._repo = MagicMock()
     svc._repo.get = AsyncMock(return_value=created)
@@ -645,15 +643,14 @@ async def test_create_slot_warns_on_unreachable_byok_model_but_saves():
         view = await svc.update_profile(
             "u1",
             "prof-1",
-            main=ProfileSlot(origin="byok", model="gpt-4o", provider_id="prov-1"),
-            worker=ProfileSlot(
+            main=ProfileSlot(
                 origin="byok", model="gpt5.6", provider_id="prov-1"
             ),
-            fields_set={"main", "worker"},
+            fields_set={"main"},
         )
     assert view.id == "prof-1"
-    assert view.worker is not None
-    assert view.worker.model == "gpt5.6"
+    assert view.main is not None
+    assert view.main.model == "gpt5.6"
     assert len(view.warnings) == 1
     assert "gpt5.6" in view.warnings[0]
     assert "gpt5.6" in fake.probe_models
@@ -671,9 +668,7 @@ async def test_create_slot_ark_ep_not_in_list_no_warning():
     svc._providers.get = AsyncMock(return_value=_prov_row())
     svc._users = MagicMock()
     created = _profile_db_row(
-        worker_origin="byok",
-        worker_provider_id="prov-1",
-        worker_model=ep,
+        main_model=ep,
     )
     svc._repo = MagicMock()
     svc._repo.get = AsyncMock(return_value=created)
@@ -693,9 +688,8 @@ async def test_create_slot_ark_ep_not_in_list_no_warning():
         view = await svc.update_profile(
             "u1",
             "prof-1",
-            main=ProfileSlot(origin="byok", model="gpt-4o", provider_id="prov-1"),
-            worker=ProfileSlot(origin="byok", model=ep, provider_id="prov-1"),
-            fields_set={"main", "worker"},
+            main=ProfileSlot(origin="byok", model=ep, provider_id="prov-1"),
+            fields_set={"main"},
         )
     assert view.warnings == ()
     assert ep in fake.probe_models
@@ -713,9 +707,7 @@ async def test_create_slot_list_fetch_failure_saves_without_warning():
     svc._providers.get = AsyncMock(return_value=_prov_row())
     svc._users = MagicMock()
     created = _profile_db_row(
-        worker_origin="byok",
-        worker_provider_id="prov-1",
-        worker_model="gpt5.6",
+        main_model="gpt5.6",
     )
     svc._repo = MagicMock()
     svc._repo.get = AsyncMock(return_value=created)
@@ -735,11 +727,10 @@ async def test_create_slot_list_fetch_failure_saves_without_warning():
         view = await svc.update_profile(
             "u1",
             "prof-1",
-            main=ProfileSlot(origin="byok", model="gpt-4o", provider_id="prov-1"),
-            worker=ProfileSlot(
+            main=ProfileSlot(
                 origin="byok", model="gpt5.6", provider_id="prov-1"
             ),
-            fields_set={"main", "worker"},
+            fields_set={"main"},
         )
     assert view.id == "prof-1"
     assert view.warnings == ()
@@ -1023,7 +1014,6 @@ async def test_normalize_conversation_override_writes_complete_snapshot():
             main=ModelProfileSlot(
                 origin="byok", provider_id="p1", model="deepseek-v4-flash"
             ),
-            worker=None,
             reasoning_effort="low",
             context_budget=None,
         ),
@@ -1033,6 +1023,7 @@ async def test_normalize_conversation_override_writes_complete_snapshot():
         "provider_id": "p1",
         "model": "deepseek-v4-flash",
     }
-    assert payload["worker"] is None
+    # Single-slot snapshot: the retired worker slot is no longer written.
+    assert "worker" not in payload
     assert payload["reasoning_effort"] == "low"
     assert payload["context_budget"] is None

@@ -49,8 +49,6 @@ from agentcore.runtime.events.stream_checkpointer import (
 from agentcore.runtime.events.types import EventType, FinishReason, SSEEvent
 from agentcore.runtime.facts import EXECUTION_ONLY_KINDS, FactKind
 from agentcore.runtime.journal.entries import _PROCESS_PREFIX, _RUN_PROCESS_PREFIX, KIND_TURN_END
-from agentcore.runtime.runs.types import RunKind
-from agentcore.runtime.terminal import RUN_PRODUCT_EVENT_TYPES
 
 _DURABLE_KIND_VALUES = frozenset(t.value for t in DURABLE_EVENT_TYPES)
 
@@ -76,35 +74,7 @@ def _process_step_to_sse(
     seq: int | None,
     ts: str,
 ) -> SSEEvent | None:
-    """Translate a journaled process / run_process text step into a foldable delta."""
-    if kind.startswith(_RUN_PROCESS_PREFIX):
-        suffix = kind[len(_RUN_PROCESS_PREFIX) :]
-        if suffix in _PROCESS_STRUCTURAL_SUFFIXES:
-            return None
-        run_id = payload.get("run_id") or ""
-        agent_id = payload.get("agent_id") or ""
-        if suffix == "reasoning":
-            text = payload.get("text") or ""
-            if not run_id or not text:
-                return None
-            return SSEEvent(
-                type=EventType.RUN_REASONING_DELTA,
-                payload={"run_id": run_id, "agent_id": agent_id, "delta": text},
-                timestamp=ts,
-                seq=seq,
-            )
-        if suffix == "content":
-            text = payload.get("text") or ""
-            if not run_id or not text:
-                return None
-            return SSEEvent(
-                type=EventType.RUN_OUTPUT_DELTA,
-                payload={"run_id": run_id, "agent_id": agent_id, "delta": text},
-                timestamp=ts,
-                seq=seq,
-            )
-        return None
-
+    """Translate a journaled process text step into a foldable delta."""
     if kind.startswith(_PROCESS_PREFIX):
         suffix = kind[len(_PROCESS_PREFIX) :]
         if suffix in _PROCESS_STRUCTURAL_SUFFIXES:
@@ -135,30 +105,7 @@ def _process_step_to_sse(
 
 
 def journal_rows_to_sse(rows: list[dict[str, Any]]) -> list[SSEEvent]:
-    """Convert ``load_after`` rows into live-shaped SSE events (with ``seq`` on DURABLE).
-
-    Process-lane facts are emitted as synthetic deltas **in journal order**, interleaved
-    with tool/team DURABLE events so a client that reset on the segment head rebuilds the
-    CEO / worker timelines with correct interleaving (process progressive persistence
-    invariant).
-    """
-    final_outputs: dict[str, dict[str, str]] = {}
-    agent_run_ids: dict[str, str] = {}
-    for row in rows:
-        kind = str(row.get("kind") or "")
-        payload = dict(row.get("payload") or {})
-        if kind == FactKind.MESSAGE_FINAL.value:
-            run_id = payload.get("run_id")
-            if run_id:
-                final_outputs[str(run_id)] = {
-                    "content": payload.get("content") or "",
-                    "reasoning": payload.get("reasoning") or "",
-                }
-        elif kind == EventType.RUN_STARTED.value and payload.get("kind") == RunKind.AGENT.value:
-            run_id = payload.get("run_id")
-            if run_id:
-                agent_run_ids[str(run_id)] = payload.get("agent_id") or ""
-
+    """Convert ``load_after`` rows into live-shaped SSE events (with ``seq`` on DURABLE)."""
     out: list[SSEEvent] = []
     for row in rows:
         kind = str(row.get("kind") or "")
@@ -172,52 +119,16 @@ def journal_rows_to_sse(rows: list[dict[str, Any]]) -> list[SSEEvent]:
         if kind in EXECUTION_ONLY_KINDS:
             continue
 
-        # Progressive process lane — fold as deltas in order (skip structural mirrors).
-        if kind.startswith(_PROCESS_PREFIX) or kind.startswith(_RUN_PROCESS_PREFIX):
-            # Fill agent_id on run_process text steps when the payload omitted it.
-            if kind.startswith(_RUN_PROCESS_PREFIX) and not payload.get("agent_id"):
-                rid = payload.get("run_id")
-                if rid and str(rid) in agent_run_ids:
-                    payload = {**payload, "agent_id": agent_run_ids[str(rid)]}
+        if kind.startswith(_PROCESS_PREFIX):
             synthetic = _process_step_to_sse(kind, payload, seq=seq_i, ts=ts)
             if synthetic is not None:
                 out.append(synthetic)
             continue
+        if kind.startswith(_RUN_PROCESS_PREFIX):
+            continue
 
         if kind not in _DURABLE_KIND_VALUES:
             continue
-
-        if kind in RUN_PRODUCT_EVENT_TYPES:
-            run_id = payload.get("run_id")
-            final = final_outputs.get(str(run_id)) if run_id else None
-            agent_id = None
-            if run_id:
-                agent_id = agent_run_ids.get(str(run_id)) or payload.get("agent_id") or None
-            if final is not None and agent_id is not None and run_id:
-                if final["reasoning"]:
-                    out.append(
-                        SSEEvent(
-                            type=EventType.RUN_REASONING_DELTA,
-                            payload={
-                                "run_id": run_id,
-                                "agent_id": agent_id,
-                                "delta": final["reasoning"],
-                            },
-                            timestamp=ts,
-                        )
-                    )
-                if final["content"]:
-                    out.append(
-                        SSEEvent(
-                            type=EventType.RUN_OUTPUT_DELTA,
-                            payload={
-                                "run_id": run_id,
-                                "agent_id": agent_id,
-                                "delta": final["content"],
-                            },
-                            timestamp=ts,
-                        )
-                    )
 
         out.append(
             SSEEvent(
@@ -257,11 +168,7 @@ def journal_is_structured(rows: list[dict[str, Any]]) -> bool:
         if kind in (
             EventType.TOOL_USE_START.value,
             EventType.TOOL_USE_END.value,
-            EventType.RUN_PLAN.value,
-            EventType.RUN_STARTED.value,
             EventType.CHECKPOINT_REQUIRED.value,
-            "plan_review_required",
-            "team_preview_required",
         ):
             return True
     return False
@@ -379,10 +286,6 @@ def _text_channel(event: SSEEvent) -> str | None:
         return "captain:content"
     if event.type == EventType.REASONING_DELTA:
         return "captain:reasoning"
-    if event.type == EventType.RUN_OUTPUT_DELTA:
-        return f"{event.payload.get('run_id') or ''}:content"
-    if event.type == EventType.RUN_REASONING_DELTA:
-        return f"{event.payload.get('run_id') or ''}:reasoning"
     return None
 
 
@@ -390,8 +293,6 @@ def _closes_text_channel(event: SSEEvent) -> str | None:
     """The channel a ``*_reset`` frame empties (its next delta starts a fresh block)."""
     if event.type == EventType.CONTENT_RESET:
         return "captain:content"
-    if event.type == EventType.RUN_OUTPUT_RESET:
-        return f"{event.payload.get('run_id') or ''}:content"
     return None
 
 
@@ -467,47 +368,7 @@ def synthesize_segment_deltas(
                 payload={"delta": cap_content, "replace": True},
             )
         )
-
-    partial: dict[str, dict[str, str]] = {}
-    for channel, text in by_channel.items():
-        parsed = parse_run_channel(channel)
-        if parsed is None or not text:
-            continue
-        run_id, kind = parsed
-        slot = partial.setdefault(run_id, {"content": "", "reasoning": ""})
-        if kind == "output":
-            slot["content"] = text
-        else:
-            slot["reasoning"] = text
-
-    for run_id, texts in partial.items():
-        if run_id in covered_run_ids or run_id not in agent_run_ids:
-            continue
-        agent_id = agent_run_ids.get(run_id) or ""
-        if texts.get("reasoning"):
-            extra.append(
-                SSEEvent(
-                    type=EventType.RUN_REASONING_DELTA,
-                    payload={
-                        "run_id": run_id,
-                        "agent_id": agent_id,
-                        "delta": texts["reasoning"],
-                        "replace": True,
-                    },
-                )
-            )
-        if texts.get("content"):
-            extra.append(
-                SSEEvent(
-                    type=EventType.RUN_OUTPUT_DELTA,
-                    payload={
-                        "run_id": run_id,
-                        "agent_id": agent_id,
-                        "delta": texts["content"],
-                        "replace": True,
-                    },
-                )
-            )
+    _ = (agent_run_ids, covered_run_ids)
     return extra
 
 
@@ -680,9 +541,7 @@ def _turn_end_close_event(rows: list[dict[str, Any]]) -> SSEEvent | None:
             finish = FinishReason.END_TURN
         raw_outcome = (row.get("payload") or {}).get("outcome")
         outcome = raw_outcome if raw_outcome in ("ok", "partial", "paused", "error") else None
-        from agentcore.runtime.journal.team_batch import team_batch_from_entries
-
-        return replay_close_event(finish, outcome=outcome, team_batch=team_batch_from_entries(rows))
+        return replay_close_event(finish, outcome=outcome)
     return None
 
 
@@ -734,15 +593,6 @@ async def build_cursor_replay(
 
     agent_ids = dict(memory_agent_ids)
     covered: set[str] = set(process_covered_runs)
-    for ev in journal_events:
-        if ev.type == EventType.RUN_STARTED and ev.payload.get("kind") == RunKind.AGENT.value:
-            rid = ev.payload.get("run_id")
-            if rid:
-                agent_ids.setdefault(str(rid), ev.payload.get("agent_id") or "")
-        if ev.type in (EventType.RUN_OUTPUT_DELTA, EventType.RUN_REASONING_DELTA):
-            rid = ev.payload.get("run_id")
-            if rid:
-                covered.add(str(rid))
 
     # Judgements above saw the whole turn; only shipping is narrowed from here.
     skip_reason = _incremental_verdict(

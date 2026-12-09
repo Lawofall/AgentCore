@@ -29,7 +29,7 @@ async def _user_id(client: httpx.AsyncClient) -> str:
 
 
 async def _cloud_folder(client: httpx.AsyncClient, name: str) -> dict:
-    r = await client.post("/v1/folders", json={"name": name})
+    r = await client.post("/v1/folders", json={"name": name, "mode": "cloud"})
     assert r.status_code == 201, r.text
     return r.json()
 

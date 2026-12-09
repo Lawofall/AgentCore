@@ -98,7 +98,6 @@ function useSendHarness() {
     agentMentions,
     setAgentMentions,
     isGenerating: false,
-    backgroundMode: false,
     isLocal: false,
     closeMenu: () => {},
   });

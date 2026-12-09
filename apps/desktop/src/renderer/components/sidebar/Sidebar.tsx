@@ -10,11 +10,9 @@ import { isWebClient } from "@/lib/capabilities";
 import { startNewConversation } from "@/lib/newConversation";
 import { RailHotkeySlotsProvider } from "@/lib/railHotkeys";
 import { cn } from "@/lib/utils";
-import { useProductNoticesUndismissedCount } from "@/stores/productNotices";
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
 import {
-  Bell,
   Files,
   MessageSquare,
   PanelLeft,
@@ -35,7 +33,6 @@ import { WorkspaceGroups } from "./WorkspaceGroups";
 const NAV_ITEMS = [
   { icon: MessageSquare, label: "新对话", route: "/" },
   { icon: Files, label: "文件", route: "/files" },
-  { icon: Bell, label: "通知", route: "/notifications" },
   { icon: Wrench, label: "工具箱", route: "/toolbox" },
 ] as const;
 
@@ -70,7 +67,6 @@ export function Sidebar({
   const resetWidth = useSidebarStore((s) => s.resetWidth);
   const toggleCollapsed = useSidebarStore((s) => s.toggleCollapsed);
   const openSearch = useUIStore((s) => s.openSearch);
-  const noticeCount = useProductNoticesUndismissedCount();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -192,7 +188,6 @@ export function Sidebar({
         />
         {navItems.map((item) => {
           const active = isNavActive(item.route);
-          const showBadge = item.route === "/notifications" && noticeCount > 0;
           // 折叠仅图标：补 aria-label + SimpleTooltip，与用户区习惯一致。
           if (collapsed) {
             return (
@@ -204,12 +199,6 @@ export function Sidebar({
                   className="touch-row relative h-8 justify-center px-0 font-medium"
                 >
                   <item.icon size={16} className="shrink-0" />
-                  {showBadge && (
-                    <span
-                      aria-label={`${noticeCount} 条未读通知`}
-                      className="absolute right-2 top-1.5 size-2 rounded-full bg-primary"
-                    />
-                  )}
                 </SurfaceRowButton>
               </CollapsedNavTip>
             );
@@ -225,11 +214,6 @@ export function Sidebar({
             >
               <item.icon size={16} className="shrink-0" />
               <span>{item.label}</span>
-              {showBadge && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-medium text-primary-foreground">
-                  {noticeCount > 99 ? "99+" : noticeCount}
-                </span>
-              )}
             </SurfaceRowButton>
           );
         })}

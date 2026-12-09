@@ -26,7 +26,7 @@ import { loadFixtures } from "@agentcore/protocol-conformance";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 /** Timeline-kind interactions = the ones whose card/痕迹 rides a process marker. */
-const TIMELINE_KINDS: InteractionKind[] = ["ask_user", "escalation"];
+const TIMELINE_KINDS: InteractionKind[] = ["ask_user"];
 
 /** Weak-form kinds (D5): marker required; row gated on resolved/orphaned — not in strong card invariant. */
 const TRACE_KINDS: InteractionKind[] = ["approval"];
@@ -97,14 +97,6 @@ describe("timeline projection key + marker invariant (fixtures)", () => {
           `${fx.name}: marker for ${e.kind}:${e.id} in process[] (${process
             .map((s) => s.kind)
             .join("→")})`,
-        ).toBe(true);
-      }
-
-      // (3) 多 Agent 回合必有 team 标记（协作图只在标记槽渲染，无兜底）。
-      if (fx.events.some((ev: { type: string }) => ev.type === "run_plan")) {
-        expect(
-          process.some((s) => s.kind === "team"),
-          "run_plan turn carries a team marker",
         ).toBe(true);
       }
 

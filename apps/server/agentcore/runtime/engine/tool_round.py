@@ -20,11 +20,9 @@ from .ask_user_absorb import (
     prepare_blocking_ask_user_tool_calls,
 )
 from .directive import LoopDirective, Return
-from .escalation_gate import apply_escalation_gate
 from .governance import (
     apply_circuit_breaker,
     govern_after_tools,
-    note_delegate_batches,
 )
 from .outcome import RoundOutcome
 from .tool_exec import execute_tools
@@ -123,15 +121,7 @@ async def handle_tool_calls_round(
         disabled_tools=disabled_tools,
     )
     messages.extend(tool_results)
-    if gate_escalation_sink is not None and role == "worker":
-        apply_escalation_gate(
-            attempts=attempts,
-            tool_results=tool_results,
-            sink=sink,
-            run_id=run_id,
-            agent_id=tool_context.agent_id,
-            gate_escalation_sink=gate_escalation_sink,
-        )
+    _ = gate_escalation_sink
     outcome = replace(
         outcome,
         tool_results=tool_results,
@@ -192,32 +182,10 @@ async def handle_tool_calls_round(
     # still roll back: skip only when the live bubble already holds
     # post-inject visible close (same predicate as harvest skip).
     if deliverable_only and round_result_content and not outcome.all_tools_failed:
-        # A run whose LIVE display shares the deliverable channel (worker /
-        # debater / revision: on_reset routes run_output_reset, and the card
-        # replays from the message_final fact) must also clear the streamed
-        # narration off its card, so 直播 == the rolled-back deliverable ==
-        # 重载 (合成自 message_final) — the conformance invariant. The CEO
-        # streams to a SEPARATE process timeline (on_reset is None): its
-        # narration stays visible there (透明可见), only its persisted content
-        # (messages.content, 旁路 conformance) is trimmed.
-        from agentcore.runtime.coordination.session import (
-            attached_inject_closed_visibly,
-            resolve_coordination_session,
-        )
-
-        coord = resolve_coordination_session(tool_context.execution_id)
-        attached_inject_closing = (
-            on_reset is None
-            and coord is not None
-            and attached_inject_closed_visibly(coord)
-        )
-        if not attached_inject_closing:
-            if on_reset is not None:
-                emit_reset("narration")
-            final_content = content_before_round
+        if on_reset is not None:
+            emit_reset("narration")
+        final_content = content_before_round
     controller.record(outcome.attempts)
-    # Mark post-delegate mode if delegate was called
-    note_delegate_batches(controller, tool_calls, outcome.attempts)
     breaker = apply_circuit_breaker(
         controller,
         messages=messages,

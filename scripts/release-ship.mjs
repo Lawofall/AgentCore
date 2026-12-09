@@ -13,7 +13,7 @@
  *   收口 = 验收后 --phase done（全端必发；纯后端可感知再发）
  *   预告 = 例外（破坏性迁移 / 无法空闲切）才 --phase preview
  *
- * 权威命令细节 → rules/deploy.md · docs/05 发布与门禁 / 产品公告文案模板
+ * 权威命令细节 → docs/06-工程规则/发布与部署.md · docs/05 发布与门禁 / 产品公告文案模板
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

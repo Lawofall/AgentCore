@@ -27,7 +27,6 @@ from agentcore.config import settings
 from agentcore.llm.credentials import LLMCredentials
 from agentcore.llm.profiles import (
     PLATFORM_MODEL_FLASH,
-    PLATFORM_PROVIDER_SENTINEL,
     ProfileParams,
     TurnProfiles,
     build_request,
@@ -87,7 +86,7 @@ def select_for_scenario(
 ) -> SelectedCall:
     """Pair turn-resolved model with scenario ProfileParams."""
     return SelectedCall(
-        model=turn.route_model_for(scenario, turn_provider_id=turn_provider_id),
+        model=turn.model_for(scenario),
         profile=turn.get(scenario),
     )
 
@@ -156,8 +155,7 @@ async def select_turn_profiles(
     """Resolve model + static profiles for this turn.
 
     Expands the conversation's model combination profile (or account default) into
-    main + optional worker override. Empty worker slot → workers follow main.
-    Cross-origin / cross-provider worker credentials land in ``agent_provider_id``.
+    the single model this turn runs on.
     """
     from agentcore.llm.model_profiles import LlmModelProfileService
     from agentcore.llm.resolve import resolve_credentials
@@ -167,26 +165,8 @@ async def select_turn_profiles(
     expanded = await LlmModelProfileService(session).expand_for_conversation(
         user_id, conv
     )
-    selection = expanded.main
-    overrides: dict[str, str] = {}
-    agent_provider_id: str | None = None
-    worker = expanded.worker
-    if worker is not None and (
-        worker.model != selection.model
-        or worker.origin != selection.origin
-        or worker.provider_id != selection.provider_id
-    ):
-        overrides["agent"] = worker.model
-        if worker.origin != selection.origin or worker.provider_id != selection.provider_id:
-            agent_provider_id = (
-                PLATFORM_PROVIDER_SENTINEL
-                if worker.origin == "platform"
-                else worker.provider_id
-            )
     return TurnProfiles(
-        model=selection.model,
-        model_overrides=overrides,
-        agent_provider_id=agent_provider_id,
+        model=expanded.main.model,
         reasoning_effort=expanded.reasoning_effort,
         context_budget=expanded.context_budget,
     )

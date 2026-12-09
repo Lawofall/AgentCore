@@ -201,33 +201,18 @@ async def test_local_workspace_rejects_server_side_ops(client, _fs_data_dir):
     assert (
         await client.post(f"/v1/workspaces/{ws}/copy", json={"src": "a", "dst": "b"})
     ).status_code == 409
-    assert (await client.post(f"/v1/workspaces/{ws}/snapshots", json={})).status_code == 409
-    assert (await client.post(f"/v1/workspaces/{ws}/snapshots/x/restore")).status_code == 409
-    assert (await client.get(f"/v1/workspaces/{ws}/snapshots")).status_code == 200
+    assert (await client.get(f"/v1/workspaces/{ws}/archive")).status_code == 409
 
 
-async def test_snapshot_lifecycle_by_ws_id(client, _fs_data_dir):
-    await register_and_login(client, "wsxsnap")
-    conv_id = await _new_conversation(client, "Snaps")
+async def test_root_archive_by_ws_id(client, _fs_data_dir):
+    await register_and_login(client, "wsxarch")
+    conv_id = await _new_conversation(client, "Archive")
     ws = f"conv:{conv_id}"
 
     await client.put(f"/v1/workspaces/{ws}/files/doc.txt", content=b"v1")
-    r = await client.post(f"/v1/workspaces/{ws}/snapshots", json={"label": "m1"})
-    assert r.status_code == 201, r.text
-    sid = r.json()["snapshot_id"]
-
-    assert sid in {
-        s["snapshot_id"]
-        for s in (await client.get(f"/v1/workspaces/{ws}/snapshots")).json()["data"]
-    }
-
-    await client.put(f"/v1/workspaces/{ws}/files/doc.txt", content=b"v2")
-    assert (await client.post(f"/v1/workspaces/{ws}/snapshots/{sid}/restore")).status_code == 200
-    assert (await client.get(f"/v1/workspaces/{ws}/files/doc.txt")).content == b"v1"
-
-    r = await client.get(f"/v1/workspaces/{ws}/snapshots/{sid}/download")
+    r = await client.get(f"/v1/workspaces/{ws}/archive")
     assert r.status_code == 200 and r.content[:2] == b"PK"
-    assert (await client.post(f"/v1/workspaces/{ws}/snapshots/nope/restore")).status_code == 404
+    assert r.headers["content-type"] == "application/zip"
 
 
 async def test_trash_list_restore_by_ws_id(client, _fs_data_dir):

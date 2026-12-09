@@ -22,7 +22,7 @@
     uv run python scripts/archive/probe_multiend.py --keep        # 失败时保留会话便于查日志
 
 凭据同 `probe_turn.py`（`dev` / `devpassword`，`DEV_USERNAME` / `DEV_PASSWORD` 可覆盖）。
-真跑要烧 LLM 额度（每个场景 1–2 个回合），走 dev 账号 BYOK — `rules/local-llm-dogfood.md`。
+真跑要烧 LLM 额度（每个场景 1–2 个回合），走 dev 账号 BYOK — `docs/06-工程规则/日志与凭据.md`。
 """
 
 from __future__ import annotations

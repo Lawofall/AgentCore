@@ -233,7 +233,6 @@ describe("ipc-validate（IPC 边界结构校验 · IPC-004）", () => {
             subpath: "scratch",
             session: {
               permissionAxes: { boundary: "folder" },
-              delegateMode: true,
               folderId: null,
               localRootId: null,
               localSubpath: null,
@@ -277,7 +276,6 @@ describe("ipc-validate（IPC 边界结构校验 · IPC-004）", () => {
             userMessageId: "u",
             session: {
               permissionAxes: { boundary: "computer" },
-              delegateMode: false,
               folderId: null,
               localRootId: null,
               localSubpath: null,

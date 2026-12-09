@@ -398,25 +398,7 @@ export interface WorkspaceWriteOutcome {
   conflict: boolean;
 }
 
-// --- Snapshots / AgentCore-trash wire shapes (会话 · ws-id 两个客户端共用) ---
-
-/** One persisted workspace snapshot (a kept version, or an automatic backup). */
-export interface WorkspaceSnapshot {
-  snapshotId: string;
-  /** A user-pinned name (手动留版本), or null for an automatic post-turn backup. */
-  label: string | null;
-  createdAt: string;
-  sizeBytes: number;
-}
-
-export function toSnapshot(s: Schemas["SnapshotSummary"]): WorkspaceSnapshot {
-  return {
-    snapshotId: s.snapshot_id,
-    label: s.label,
-    createdAt: s.created_at,
-    sizeBytes: s.size_bytes,
-  };
-}
+// --- AgentCore-trash wire shapes (会话 · ws-id 两个客户端共用) ---
 
 /** One reversible soft-delete under ``AgentCore/trash`` (not the OS recycle bin). */
 export interface WorkspaceTrashEntry {

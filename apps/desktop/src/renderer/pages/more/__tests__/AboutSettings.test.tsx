@@ -1,16 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Tests for 设置·关于 — 品牌区 / 产品手册入口 / 版本溯源 / 法律入口。软件更新分支见
+ * Tests for 设置·关于 — 品牌区 / 版本溯源 / 法律入口。软件更新分支见
  * AboutSettings.update.test.tsx。
  */
 import { useNarrowLayoutState } from "@/lib/narrowLayout";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -51,7 +45,6 @@ function renderPage() {
     <MemoryRouter>
       <Routes>
         <Route path="/" element={<AboutSettings />} />
-        <Route path="/toolbox/manual" element={<p>手册页</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -119,19 +112,7 @@ describe("AboutSettings", () => {
     ).toBe("https://fashitianxia.xyz");
   });
 
-  it("opens the product manual from a quiet about-page row", () => {
-    renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "产品手册" }));
-    expect(screen.getByText("手册页")).toBeTruthy();
-  });
-
-  it("does not offer the product manual on a narrow screen", () => {
-    vi.mocked(useNarrowLayoutState).mockReturnValue({
-      isNarrow: true,
-      hideChrome: false,
-      conversationDrawerOpen: false,
-      setConversationDrawerOpen: () => undefined,
-    });
+  it("does not host an in-app product manual entry", () => {
     renderPage();
     expect(screen.queryByRole("button", { name: "产品手册" })).toBeNull();
   });

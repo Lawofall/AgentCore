@@ -76,7 +76,6 @@ function assistant(over: Partial<Message> = {}): Message {
     role: "assistant",
     content: "",
     createdAt: new Date().toISOString(),
-    executionId: null,
     isStreaming: false,
     ...over,
   };
@@ -88,7 +87,6 @@ function user(over: Partial<Message> = {}): Message {
     role: "user",
     content: "hi",
     createdAt: new Date().toISOString(),
-    executionId: null,
     isStreaming: false,
     ...over,
   };
@@ -182,7 +180,7 @@ describe("ComposerReceivedContextButton", () => {
     fireEvent.click(screen.getByTestId("composer-received-context"));
     expect(screen.getByRole("dialog", { name: "收到的上下文" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /原始请求/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /回传/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /材料/ })).toBeNull();
 
     act(() => {
       seed([
@@ -191,8 +189,8 @@ describe("ComposerReceivedContextButton", () => {
           captainContext: [
             block({ channel: "request", body: "调研竞品定价。", chars: 7 }),
             block({
-              channel: "team_result",
-              body: "队员成稿",
+              channel: "materials",
+              body: "竞品清单",
               chars: 4,
               source_role: "研究员",
             }),
@@ -212,7 +210,9 @@ describe("ComposerReceivedContextButton", () => {
       ]);
     });
 
-    expect(screen.getByRole("button", { name: /回传/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /材料 · 研究员/ }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /查阅 · 定价口径/ }),
     ).toBeTruthy();

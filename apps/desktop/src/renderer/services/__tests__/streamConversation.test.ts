@@ -596,13 +596,12 @@ describe("attachConversation (实时重连续看 1b)", () => {
       seen.push(event.type);
     });
     vi.spyOn(dispatchMod, "flushPendingContent").mockImplementation(() => {});
-    vi.spyOn(dispatchMod, "flushPendingFrames").mockImplementation(() => {});
 
     const body = [
-      'data: {"type":"run_started","timestamp":"t","payload":{"run_id":"w1","agent_id":"a","kind":"agent"}}\n\n',
-      'data: {"type":"run_completed","timestamp":"t","payload":{"run_id":"w1","agent_id":"a"}}\n\n',
+      'data: {"type":"message_start","timestamp":"t","payload":{"message_id":"srv-1"}}\n\n',
+      'data: {"type":"content_delta","timestamp":"t","payload":{"delta":"上半场"}}\n\n',
       `: ${ATTACH_CAUGHT_UP_COMMENT}\n\n`,
-      'data: {"type":"run_output_delta","timestamp":"t","payload":{"run_id":"w2","agent_id":"b","delta":"x"}}\n\n',
+      'data: {"type":"reasoning_delta","timestamp":"t","payload":{"delta":"想"}}\n\n',
       'data: {"type":"message_end","timestamp":"t","payload":{"finish_reason":"end_turn"}}\n\n',
     ].join("");
 
@@ -622,9 +621,9 @@ describe("attachConversation (实时重连续看 1b)", () => {
 
     await expect(attachConversation("c1")).resolves.toBe("attached");
     expect(seen).toEqual([
-      "run_started",
-      "run_completed",
-      "run_output_delta",
+      "message_start",
+      "content_delta",
+      "reasoning_delta",
       "message_end",
     ]);
     // Occupancy lamp is not transport liveness: mocked fold 不关灯，终态帧仍算收口。
@@ -637,11 +636,10 @@ describe("attachConversation (实时重连续看 1b)", () => {
       seen.push(event.type);
     });
     vi.spyOn(dispatchMod, "flushPendingContent").mockImplementation(() => {});
-    vi.spyOn(dispatchMod, "flushPendingFrames").mockImplementation(() => {});
 
     const body = [
-      'data: {"type":"run_started","timestamp":"t","payload":{"run_id":"w1","agent_id":"a","kind":"agent"}}\n\n',
-      'data: {"type":"run_completed","timestamp":"t","payload":{"run_id":"w1","agent_id":"a"}}\n\n',
+      'data: {"type":"message_start","timestamp":"t","payload":{"message_id":"srv-1"}}\n\n',
+      'data: {"type":"content_delta","timestamp":"t","payload":{"delta":"上半场"}}\n\n',
     ].join("");
 
     vi.stubGlobal(

@@ -141,9 +141,7 @@ export function PreviewPage() {
     const t = setTimeout(() => {
       const cid = convIdFor(selected);
       const msgs = getRuntime(cid).messages;
-      const turn =
-        [...msgs].reverse().find((m) => m.executionId != null) ??
-        [...msgs].reverse().find((m) => m.role === "assistant");
+      const turn = [...msgs].reverse().find((m) => m.role === "assistant");
       if (turn) {
         navigate(turnDetailPath(cid, turn.id), { replace: true });
       }

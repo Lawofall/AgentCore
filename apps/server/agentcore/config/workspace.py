@@ -15,12 +15,9 @@ class WorkspaceSettings(BaseModel):
     s3_addressing_style: str = "path"
 
     workspace_snapshot_enabled: bool = True
-    workspace_auto_snapshot_max: int = 10
-    # System snapshots (turn-baseline / handoff / export·merge labels): D+C —
-    # keep newest N AND within TTL; user-named kept versions are never pruned here.
-    # Pins (skipped): open handoff Diff bases, plus each conversation's newest
-    # baselines that are still inside this TTL. Historical baseline_snapshot_id
-    # rows are not pins — that exemption kept every turn zip forever.
+    # Cloud turn-baseline snapshots (and legacy system snapshot cleanup): D+C —
+    # keep newest N AND within TTL. Each conversation's newest baselines inside
+    # the TTL are pinned. Historical baseline_snapshot_id rows are not pins.
     # TTL defaults align with workspace_retention_days (soft-delete grace).
     workspace_system_baseline_snapshot_max: int = 5
     workspace_system_other_snapshot_max: int = 10
@@ -75,7 +72,6 @@ class WorkspaceSettings(BaseModel):
     # IO is unaffected.
     prepare_local_io_budget_seconds: float = 20.0
     workspace_execute_timeout_slack_seconds: float = 30.0
-    workspace_handoff_timeout_seconds: float = 300.0
     # Desktop CLIENT_TOOL channel timeout (host / mcp / external_mount). Same class
     # as the workspace-op deadline above.
     board_op_timeout_seconds: float = 60.0

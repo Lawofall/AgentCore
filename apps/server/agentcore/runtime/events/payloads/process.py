@@ -49,25 +49,9 @@ class ProcessToolStep(WirePayload):
     )
 
 
-class ProcessTeamStep(WirePayload):
-    """The multi-agent collaboration graph slot (emitted at the turn's first `run_plan`)."""
-
-    kind: Literal["team"]
-    execution_id: str
-
-
 class ProcessCheckpointStep(WirePayload):
     kind: Literal["checkpoint"]
     checkpoint_id: str
-
-
-class ProcessEscalationStep(WirePayload):
-    """升级卡时间线落点 (统一时间线二期 D1/D2): one escalation's own slot in the CEO
-    timeline — required 系三态落于 ``escalation_required``，非阻塞 raised 落于
-    ``run_escalation``（同一 ``escalation_id`` 键，二者互斥）。"""
-
-    kind: Literal["escalation"]
-    escalation_id: str
 
 
 class ProcessApprovalStep(WirePayload):
@@ -91,9 +75,7 @@ PROCESS_STEP_MEMBERS: tuple[type[WirePayload], ...] = (
     ProcessReasoningStep,
     ProcessContentStep,
     ProcessToolStep,
-    ProcessTeamStep,
     ProcessCheckpointStep,
-    ProcessEscalationStep,
     ProcessApprovalStep,
     ProcessUserInterjectionStep,
 )

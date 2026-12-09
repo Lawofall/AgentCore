@@ -315,10 +315,6 @@ async def test_stream_chat_persists_agent_mentions(monkeypatch):
     monkeypatch.setattr(turns_mod, "maybe_delete_zero_output_send", AsyncMock())
     monkeypatch.setattr(turns_mod, "run_and_persist", AsyncMock())
     monkeypatch.setattr(turns_mod, "schedule_title_generation", lambda **_k: None)
-    monkeypatch.setattr(
-        "agentcore.runtime.coordination.await_live_detached_drive",
-        AsyncMock(),
-    )
 
     mentions = [{"agent_id": "w1", "role": "研究员"}]
     sink = EventSink()
@@ -399,10 +395,6 @@ async def test_regenerate_forwards_stored_agent_mentions(monkeypatch):
     )
     monkeypatch.setattr(turns_mod, "compact_before_turn", AsyncMock())
     monkeypatch.setattr(turns_mod, "run_and_persist", _run)
-    monkeypatch.setattr(
-        "agentcore.runtime.coordination.await_live_detached_drive",
-        AsyncMock(),
-    )
 
     sink = EventSink()
     await turns_mod.regenerate_chat(
@@ -482,10 +474,6 @@ async def test_regenerate_replaces_agent_mentions_when_edit_sends_empty(monkeypa
     )
     monkeypatch.setattr(turns_mod, "compact_before_turn", AsyncMock())
     monkeypatch.setattr(turns_mod, "run_and_persist", _run)
-    monkeypatch.setattr(
-        "agentcore.runtime.coordination.await_live_detached_drive",
-        AsyncMock(),
-    )
 
     sink = EventSink()
     await turns_mod.regenerate_chat(

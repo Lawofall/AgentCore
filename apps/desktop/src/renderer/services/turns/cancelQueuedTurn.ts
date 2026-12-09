@@ -162,62 +162,6 @@ export async function reorderQueuedTurns(
   }
 }
 
-/** 送给主管：已交给在跑的团队，或团队已不在（条目仍排队），或条目已不在队。 */
-export type DeliverToCaptainOutcome =
-  | "delivered"
-  | "no_captain"
-  | "already_gone";
-
-/**
- * 把一条已排队的话送给在跑的主管，并把它撤出 FIFO。团队继续做。
- * 用户行留着，读到之前不进时间线。团队已散 → ``no_captain``，条不动。
- */
-export async function deliverQueuedTurnToCaptain(
-  conversationId: string,
-  queueId: string,
-): Promise<DeliverToCaptainOutcome> {
-  const clearKept = () => {
-    clearQueuedTurnLocally(conversationId, queueId, { dropBubble: false });
-  };
-  if (routesQueuedTurnToSidecar(conversationId)) {
-    const target = await resolveSidecarQueueTarget(conversationId);
-    if (!target) throw new Error("本地引擎未运行，无法送给主管");
-    const ack = await window.sidecarApi.deliverQueuedTurnToCaptain({
-      rootId: target.rootId,
-      subpath: target.subpath,
-      conversationId,
-      queueId,
-    });
-    if (ack.status === "no_captain") return "no_captain";
-    if (ack.status === "not_found") {
-      clearKept();
-      return "already_gone";
-    }
-    clearKept();
-    return "delivered";
-  }
-
-  try {
-    await api.post(
-      `/v1/conversations/${conversationId}/queued-turns/${queueId}/to-captain`,
-      {},
-    );
-    clearKept();
-    return "delivered";
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 409) return "no_captain";
-    if (
-      err instanceof ApiError &&
-      err.status === 404 &&
-      (err.serverMessage ?? "").includes("排队项不存在")
-    ) {
-      clearKept();
-      return "already_gone";
-    }
-    throw err;
-  }
-}
-
 /**
  * 就地改正文、附件、@。先改本地条，失败再回滚。
  * 404 / ``not_found``（已开跑）回滚本地条并返回 ``already_gone``，不另排一条。

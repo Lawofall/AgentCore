@@ -1,5 +1,4 @@
 import { purgeConversationRuntimeState } from "@/lib/purgeConversationRuntimeState";
-import { useBackgroundTasksStore } from "@/stores/backgroundTasks";
 import { useBrowserSessionsStore } from "@/stores/browserSessions";
 import { useInteractionStore } from "@/stores/interactions";
 import { type PendingResume, usePausedTurnStore } from "@/stores/pausedTurns";
@@ -30,17 +29,12 @@ beforeEach(() => {
   usePausedTurnStore.getState().clear();
   useInteractionStore.getState().clear();
   useQueuedTurnsStore.setState({ byConversation: {} });
-  useBackgroundTasksStore.setState({
-    byConversation: {},
-    modeByConversation: {},
-    rootIdByConversation: {},
-  });
   useBrowserSessionsStore.setState({ pages: [], activePageId: null });
   vi.unstubAllGlobals();
 });
 
 describe("purgeConversationRuntimeState", () => {
-  it("删会话清空 pausedTurns / interactions（及 backgroundTasks）", () => {
+  it("删会话清空 pausedTurns / interactions", () => {
     usePausedTurnStore.getState().addLiveResume(resume(CID, "cp-1"));
     usePausedTurnStore.getState().addLiveResume(resume(OTHER, "cp-2"));
     useInteractionStore.getState().upsertRequired({
@@ -55,14 +49,6 @@ describe("purgeConversationRuntimeState", () => {
       messageId: "m2",
       payload: { checkpoint_id: "cp-ix-2", question: "q2" },
     });
-    useBackgroundTasksStore.setState({
-      byConversation: {
-        [CID]: [],
-        [OTHER]: [],
-      },
-      modeByConversation: { [CID]: "local", [OTHER]: "cloud" },
-      rootIdByConversation: { [CID]: "root-1", [OTHER]: null },
-    });
 
     purgeConversationRuntimeState(CID);
 
@@ -73,12 +59,6 @@ describe("purgeConversationRuntimeState", () => {
     expect(
       useInteractionStore.getState().listForConversation(OTHER),
     ).toHaveLength(1);
-    expect(
-      useBackgroundTasksStore.getState().byConversation[CID],
-    ).toBeUndefined();
-    expect(useBackgroundTasksStore.getState().modeByConversation[OTHER]).toBe(
-      "cloud",
-    );
   });
 
   it("清 browserSessions 并调用 browserApi.closeConversation", () => {

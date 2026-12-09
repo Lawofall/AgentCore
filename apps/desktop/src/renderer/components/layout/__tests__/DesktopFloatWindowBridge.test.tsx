@@ -3,7 +3,7 @@ import { DesktopFloatWindowBridge } from "@/components/layout/DesktopFloatWindow
 import { useConversationStore } from "@/stores/conversation";
 import {
   WORKSPACE_TAB_ID,
-  runDetailTabId,
+  fileTabId,
   useSidePanelStore,
 } from "@/stores/sidePanel";
 import type {
@@ -35,6 +35,13 @@ beforeEach(() => {
   useConversationStore.setState({ currentConversationId: "c1" });
 });
 
+/** 可浮动夹具：文件 tab（§十 只允许 file / 工作区 / 改动 浮动）。 */
+function openFloatableFile(title: string): string {
+  const path = `src/${title}.ts`;
+  useSidePanelStore.getState().showFile(path, title);
+  return fileTabId(path);
+}
+
 describe("DesktopFloatWindowBridge closed wiring", () => {
   it("onClosed user/dock → dockTab; destroy → destroyFloat", () => {
     let closedCb: Parameters<FloatWindowApi["onClosed"]>[0] | null = null;
@@ -51,15 +58,7 @@ describe("DesktopFloatWindowBridge closed wiring", () => {
     };
     window.floatWindowApi = api;
 
-    const mid = "msg-1";
-    const tabId = runDetailTabId(mid, "run-a");
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: tabId,
-      title: "Worker",
-      messageId: mid,
-      runId: "run-a",
-    });
+    const tabId = openFloatableFile("Worker");
     useSidePanelStore.getState().floatTab(tabId);
 
     render(<DesktopFloatWindowBridge />);
@@ -94,23 +93,8 @@ describe("DesktopFloatWindowBridge open dedupe", () => {
       onClosed: () => () => undefined,
     };
 
-    const mid = "msg-1";
-    const a = runDetailTabId(mid, "run-a");
-    const b = runDetailTabId(mid, "run-b");
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: a,
-      title: "A",
-      messageId: mid,
-      runId: "run-a",
-    });
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: b,
-      title: "B",
-      messageId: mid,
-      runId: "run-b",
-    });
+    const a = openFloatableFile("A");
+    const b = openFloatableFile("B");
 
     render(<DesktopFloatWindowBridge />);
 

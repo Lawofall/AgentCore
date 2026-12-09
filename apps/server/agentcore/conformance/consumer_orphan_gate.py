@@ -14,7 +14,7 @@ trust this comment alone):
 
 * Repo root: walk parents from this file until ``apps/server/agentcore`` and
   ``packages/contract-types`` both exist.
-* Producers: ``apps/server/agentcore/**/*.py`` except ``conformance/``, ``evals/``.
+* Producers: ``apps/server/agentcore/**/*.py`` except ``conformance/``.
   Process-step also reads ``conformance/projection.py``.
 * SSE registry: live ``EventType`` values ∪ ``packages/contract-types/src/eventTypes.generated.ts``.
 * Interaction registry: ``packages/contract-types/src/interactionKinds.generated.ts``.
@@ -44,7 +44,6 @@ SurfaceKind = Literal["sse", "interaction", "process_step"]
 
 _SKIP_AGENTCORE_PREFIXES = (
     "agentcore/conformance/",
-    "agentcore/evals/",
 )
 
 # Event factories exported from runtime.events (construction path single source).
@@ -71,49 +70,21 @@ _EVENT_FACTORY_NAMES: frozenset[str] = frozenset(
         "host_op_required",
         "mcp_op_required",
         "auto_folder_created",
-        "handoff_snapshot_done",
-        "handoff_job_started",
-        "handoff_apply_done",
-        "workspace_snapshot_done",
-        "workspace_snapshot_failed",
         "message_end",
         "error_event",
         "title_generated",
         "turn_saved",
         "turn_warning",
-        "run_plan",
-        "plan_revised",
-        "run_started",
         "run_context",
-        "run_output_delta",
-        "run_output_reset",
-        "run_reasoning_delta",
-        "run_phase",
-        "run_spend",
-        "run_tool_progress",
-        "escalation_raised",
-        "escalation_required",
-        "escalation_resolved",
         "interaction_orphaned",
-        "run_escalation_gate",
-        "coordination_wait",
         "workspace_lock_wait",
         "desk_provision_wait",
-        "delivery_status",
         "user_interjection",
         "turn_queued",
         "turn_queue_started",
         "turn_queue_cancelled",
         "resume_deferred",
         "resume_settled",
-        "execution_detached",
-        "execution_completed",
-        "run_completed",
-        "run_failed",
-        "run_cancelled",
-        "run_skipped",
-        "run_progress",
-        "batch_metrics",
     }
 )
 
@@ -154,7 +125,6 @@ _SSE_LIVE_EXTRA_FILES: tuple[tuple[str, str], ...] = (
         "desktop client-tool ingress",
     ),
     ("apps/desktop/src/renderer/services/browserLive.ts", "desktop browser live"),
-    ("apps/desktop/src/renderer/services/handoff.ts", "desktop handoff"),
     (
         "apps/desktop/src/renderer/types/interactionExt.ts",
         "desktop interaction_orphaned wire",
@@ -882,7 +852,7 @@ def format_coverage(result: ConsumerOrphanResult) -> list[str]:
         f"  repo_root: {cov.repo_root}",
         (
             f"  producers: {cov.producer_py_count} py under apps/server/agentcore"
-            " (skip conformance/evals)"
+            " (skip conformance)"
         ),
         (
             "  registered keys: "

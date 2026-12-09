@@ -5,7 +5,7 @@
  */
 import { ApprovalTrace } from "@/components/chat/HotDecisionTrace";
 import { useConversationStore } from "@/stores/conversation";
-import { execRuntime, useExecutionStore } from "@/stores/execution";
+import { useExecutionStore } from "@/stores/execution";
 import type { InteractionEntry } from "@/stores/interactions";
 import { useInteractionStore } from "@/stores/interactions";
 import type { ProcessStep } from "@/types/events";
@@ -57,7 +57,6 @@ function seed(entries: InteractionEntry[], process: ProcessStep[]) {
             role: "assistant",
             content: "",
             createdAt: new Date().toISOString(),
-            executionId: null,
             isStreaming: false,
             process,
           },
@@ -65,27 +64,6 @@ function seed(entries: InteractionEntry[], process: ProcessStep[]) {
       },
     },
   } as never);
-}
-
-function seedWorkerFrames(
-  frames: Array<{ toolCallId: string; toolName: string; runId: string }>,
-) {
-  const base = execRuntime(useExecutionStore.getState(), "absent");
-  useExecutionStore.setState({
-    byId: {
-      [MESSAGE_ID]: {
-        ...base,
-        frames: frames.map((f, i) => ({
-          t: i + 1,
-          kind: "tool_use_start" as const,
-          toolCallId: f.toolCallId,
-          toolName: f.toolName,
-          arguments: {},
-          runId: f.runId,
-        })),
-      },
-    },
-  });
 }
 
 beforeEach(() => {
@@ -110,22 +88,6 @@ describe("ApprovalTrace · 本轮授权的知情痕迹", () => {
     const text = screen.getByTestId("approval-trace").textContent ?? "";
     expect(text).toContain("本轮内都允许");
     expect(text).toContain("此后 2 次未再问你");
-  });
-
-  it("队员发起的调用也算进去（协作图 frame 流）", () => {
-    seed(
-      [approvalEntry("t1", "terminal", "approve_always")],
-      [toolStep("t1", "terminal")],
-    );
-    seedWorkerFrames([
-      { toolCallId: "t1", toolName: "terminal", runId: "" },
-      { toolCallId: "w1", toolName: "terminal", runId: "r1" },
-      { toolCallId: "w2", toolName: "terminal", runId: "r2" },
-    ]);
-    render(<ApprovalTrace approvalId="t1" messageId={MESSAGE_ID} />);
-    expect(screen.getByTestId("approval-trace").textContent).toContain(
-      "此后 2 次未再问你",
-    );
   });
 
   it("文件类授权说出更宽的范围，并覆盖同类其它工具", () => {

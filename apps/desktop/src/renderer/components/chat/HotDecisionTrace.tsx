@@ -15,11 +15,9 @@
 import {
   type ObservedToolCall,
   countUnaskedSinceGrant,
-  observedCallSpine,
   turnGrantScope,
 } from "@/lib/turnGrantSkips";
 import { useActiveMessageProcess } from "@/stores/conversation";
-import { type RunFrame, useExecutionStore } from "@/stores/execution";
 import { toolLabel } from "@/stores/execution/types";
 import {
   type InteractionEntry,
@@ -49,15 +47,6 @@ function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function toolCallsFromFrames(frames: readonly RunFrame[]): ObservedToolCall[] {
-  const out: ObservedToolCall[] = [];
-  for (const f of frames) {
-    if (f.kind !== "tool_use_start") continue;
-    out.push({ toolCallId: f.toolCallId, toolName: f.toolName });
-  }
-  return out;
-}
-
 function toolCallsFromProcess(
   process: readonly ProcessStep[],
 ): ObservedToolCall[] {
@@ -73,8 +62,8 @@ function toolCallsFromProcess(
  * 本轮授权之后，同类操作有多少次没再问过用户。
  *
  * 服务端对被授权覆盖的调用直接短路，线材上没有「因授权免问」的事件，所以只能减出来：
- * 本回合观察到的调用（CEO 过程线 + 协作图 frame，含队员）减去弹过卡的。`scope` 为
- * null（不是授权类决定）时恒为 0，不做任何遍历。
+ * 本回合观察到的那条过程线减去弹过卡的。`scope` 为 null（不是授权类决定）时恒为 0，
+ * 不做任何遍历。
  */
 function useUnaskedSinceGrant({
   conversationId,
@@ -87,18 +76,11 @@ function useUnaskedSinceGrant({
   grantToolCallId: string;
   scope: ReadonlySet<string> | null;
 }): number {
-  const frames = useExecutionStore((s) =>
-    messageId ? s.byId[messageId]?.frames : undefined,
-  );
   const process = useActiveMessageProcess(messageId || null);
   const interactions = useInteractionStore((s) => s.byId);
   return useMemo(() => {
     if (!scope || !grantToolCallId) return 0;
-    const calls = observedCallSpine({
-      processCalls: toolCallsFromProcess(process),
-      frameCalls: frames ? toolCallsFromFrames(frames) : [],
-      grantToolCallId,
-    });
+    const calls = toolCallsFromProcess(process);
     const askedToolCallIds = new Set<string>();
     for (const e of interactions.values()) {
       if (e.kind !== "approval") continue;
@@ -111,7 +93,7 @@ function useUnaskedSinceGrant({
       scope,
       askedToolCallIds,
     });
-  }, [conversationId, frames, grantToolCallId, interactions, process, scope]);
+  }, [conversationId, grantToolCallId, interactions, process, scope]);
 }
 
 /** 本轮授权覆盖面的短文案（回看时得知道当初批出去的是多大范围）。 */

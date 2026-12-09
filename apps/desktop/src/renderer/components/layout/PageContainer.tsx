@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 
 /**
- * 页面宽度档位（见 `rules/desktop-layout.md`）：
+ * 页面宽度档位（见 `docs/06-工程规则/布局与页头.md`）：
  * - `content` 896px：线性阅读（设置、详情、表单）
  * - `canvas` 1200px：网格/多列（探索、列表、工具箱）
  * - `full`：不限宽

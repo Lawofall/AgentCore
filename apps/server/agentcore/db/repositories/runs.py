@@ -1,5 +1,5 @@
-"""Execution-domain data access: handoff jobs, recoverable run sessions, paused
-turns, the turn journal (唯一事实源) and per-turn metrics (观测看板)."""
+"""Execution-domain data access: recoverable run sessions, paused turns,
+the turn journal (唯一事实源) and per-turn metrics (观测看板)."""
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -17,17 +17,15 @@ from agentcore.db.models import (
     PAUSED_TURN_EXPIRED,
     PAUSED_TURN_SETTLED,
     Conversation,
-    HandoffJob,
     Message,
     PausedTurnOutcomeRow,
     PausedTurnRow,
-    RunSessionRow,
     TurnJournalRow,
     TurnMetricsRow,
     User,
 )
 
-from ._base import commit_or_flush, strip_nul
+from ._base import strip_nul
 
 # Emission order: created_at (prefix rewrite preserves it), then band-local seq.
 # ``band`` is a tie-break so live sorts before overflow at an identical timestamp.
@@ -36,222 +34,6 @@ _JOURNAL_EMIT_ORDER = (
     TurnJournalRow.seq.asc(),
     TurnJournalRow.band.asc(),
 )
-
-
-class HandoffJobRepository:
-    """Local→云 handoff jobs (双模式工作区 P2e / e2): a dispatched cloud team run.
-
-    Tracks one job's lifecycle (pending → running → succeeded/failed, then
-    applied/discarded for cloud-replica reclaim) and the two snapshot ids that
-    bracket it (the base it ran on, the result it produced). All reads are
-    owner-scoped so a non-owner gets nothing (IDOR-safe), mirroring the
-    conversation repo.
-    """
-
-    def __init__(self, session: AsyncSession):
-        self._session = session
-
-    async def create(
-        self,
-        *,
-        user_id: str,
-        source_conversation_id: str,
-        job_conversation_id: str,
-        base_snapshot_id: str,
-        task: str,
-        commit: bool = True,
-    ) -> HandoffJob:
-        job = HandoffJob(
-            id=new_id(),
-            user_id=user_id,
-            source_conversation_id=source_conversation_id,
-            job_conversation_id=job_conversation_id,
-            base_snapshot_id=base_snapshot_id,
-            task=task,
-        )
-        self._session.add(job)
-        await commit_or_flush(self._session, commit=commit)
-        await self._session.refresh(job)
-        return job
-
-    async def get_by_id(self, job_id: str, *, user_id: str | None = None) -> HandoffJob | None:
-        conditions = [HandoffJob.id == job_id]
-        if user_id is not None:
-            conditions.append(HandoffJob.user_id == user_id)
-        result = await self._session.execute(select(HandoffJob).where(*conditions))
-        return result.scalar_one_or_none()
-
-    async def list_for_source(
-        self, source_conversation_id: str, *, user_id: str
-    ) -> Sequence[HandoffJob]:
-        """A source conversation's handoff jobs, newest first (owner-scoped)."""
-        result = await self._session.execute(
-            select(HandoffJob)
-            .where(
-                HandoffJob.source_conversation_id == source_conversation_id,
-                HandoffJob.user_id == user_id,
-            )
-            .order_by(HandoffJob.created_at.desc())
-        )
-        return result.scalars().all()
-
-    async def list_open_past_retention(
-        self, *, before: datetime, limit: int
-    ) -> Sequence[HandoffJob]:
-        """Finished but still-open jobs (succeeded/failed) past ``before``.
-
-        Backs retention aging of unapplied/undiscarded cloud hosts: Diff must
-        stay available until this cutoff — never soft-delete earlier on succeed.
-
-        Only hosts that are not yet soft-deleted are returned, so a prior aging
-        pass (or apply/discard reclaim) cannot starve the batch with no-ops.
-        """
-        result = await self._session.execute(
-            select(HandoffJob)
-            .join(Conversation, Conversation.id == HandoffJob.job_conversation_id)
-            .where(
-                HandoffJob.status.in_(("succeeded", "failed")),
-                HandoffJob.finished_at.is_not(None),
-                HandoffJob.finished_at <= before,
-                Conversation.deleted_at.is_(None),
-            )
-            .order_by(HandoffJob.finished_at.asc())
-            .limit(limit)
-        )
-        return result.scalars().all()
-
-    async def mark_running(self, job_id: str) -> None:
-        await self._session.execute(
-            update(HandoffJob).where(HandoffJob.id == job_id).values(status="running")
-        )
-        await self._session.commit()
-
-    async def mark_succeeded(self, job_id: str, *, result_snapshot_id: str) -> None:
-        await self._session.execute(
-            update(HandoffJob)
-            .where(HandoffJob.id == job_id)
-            .values(
-                status="succeeded",
-                result_snapshot_id=result_snapshot_id,
-                finished_at=datetime.now(UTC),
-            )
-        )
-        await self._session.commit()
-
-    async def mark_failed(self, job_id: str, *, error: str) -> None:
-        await self._session.execute(
-            update(HandoffJob)
-            .where(HandoffJob.id == job_id)
-            .values(status="failed", error=error, finished_at=datetime.now(UTC))
-        )
-        await self._session.commit()
-
-    async def mark_applied(self, job_id: str) -> bool:
-        """Terminal: cloud result merged back. Only from ``succeeded``. Returns whether updated."""
-        result = await self._session.execute(
-            update(HandoffJob)
-            .where(HandoffJob.id == job_id, HandoffJob.status == "succeeded")
-            .values(status="applied")
-        )
-        await self._session.commit()
-        return bool(result.rowcount)
-
-    async def mark_discarded(self, job_id: str) -> bool:
-        """Terminal: user abandoned the cloud replica. From ``succeeded`` or ``failed``."""
-        result = await self._session.execute(
-            update(HandoffJob)
-            .where(
-                HandoffJob.id == job_id,
-                HandoffJob.status.in_(("succeeded", "failed")),
-            )
-            .values(status="discarded")
-        )
-        await self._session.commit()
-        return bool(result.rowcount)
-
-
-class RunSessionRepository:
-    """Durable store for recoverable worker runs (留人 跨进程落盘, 乙 热修 P3).
-
-    The write path is an upsert by ``run_id``: a freshly-delegated worker inserts;
-    a later ``revise`` of the same run updates its transcript / content /
-    recall_count and bumps ``updated_at`` (which the TTL sweep reads). The read path
-    rehydrates a single run on an in-memory roster miss (restart / eviction).
-    """
-
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
-
-    async def upsert(
-        self,
-        *,
-        conversation_id: str,
-        run_id: str,
-        spec: dict,
-        transcript: list,
-        content: str,
-        recall_count: int,
-        trace_id: str | None = None,
-    ) -> None:
-        """Insert a recoverable session, or update it in place if its ``run_id``
-        already exists (a re-revised run). Idempotent re-delegation re-writes the
-        same content; a revision advances transcript / recall_count. ``trace_id``
-        is set on first insert only (NOT in the update set) so it keeps pointing at
-        the interaction that originally spawned the worker, not a later revise."""
-        now = datetime.now()
-        clean_spec = strip_nul(spec)
-        clean_transcript = strip_nul(transcript)
-        clean_content = strip_nul(content)
-        stmt = (
-            pg_insert(RunSessionRow)
-            .values(
-                run_id=run_id,
-                conversation_id=conversation_id,
-                spec=clean_spec,
-                transcript=clean_transcript,
-                content=clean_content,
-                recall_count=recall_count,
-                trace_id=trace_id,
-            )
-            .on_conflict_do_update(
-                index_elements=["run_id"],
-                set_={
-                    "spec": clean_spec,
-                    "transcript": clean_transcript,
-                    "content": clean_content,
-                    "recall_count": recall_count,
-                    "updated_at": now,
-                },
-            )
-        )
-        await self._session.execute(stmt)
-        await self._session.commit()
-
-    async def get(self, run_id: str) -> RunSessionRow | None:
-        result = await self._session.execute(
-            select(RunSessionRow).where(RunSessionRow.run_id == run_id)
-        )
-        return result.scalar_one_or_none()
-
-    async def delete_stale(self, *, before: datetime, limit: int) -> int:
-        """Delete up to ``limit`` sessions idle since before ``before`` (7-day TTL).
-        Batched so a sweep never holds one huge transaction; returns rows removed."""
-        stale = select(RunSessionRow.run_id).where(RunSessionRow.updated_at < before).limit(limit)
-        result = await self._session.execute(
-            delete(RunSessionRow).where(RunSessionRow.run_id.in_(stale))
-        )
-        await self._session.commit()
-        return result.rowcount or 0
-
-    async def delete_for_conversation(self, conversation_id: str) -> int:
-        """Cascade-clear recoverable sessions when a conversation is soft/hard deleted.
-
-        现场生命周期跟随对话：对话不在则现场不可唤回。Does not commit — caller owns the txn.
-        """
-        result = await self._session.execute(
-            delete(RunSessionRow).where(RunSessionRow.conversation_id == conversation_id)
-        )
-        return int(result.rowcount or 0)
 
 
 # 结算方 for the disposition nobody drove: the retention sweep, not a device.

@@ -37,80 +37,6 @@
         "title": "AbortLocalTurnResponse",
         "type": "object"
       },
-      "AcceptRunOutcomeRequest": {
-        "description": "User explicitly accepts a run's terminal outcome that could not be auto-recovered\n(跑一半改方向 Step 4 · 忽略路径收口).\n\nTriggers surfaced from the audit trail / status strip: a ``deterministic_failure``\n(non-retryable upstream failure — 重试徒劳), a ``redirect_ignored`` (「立即改此人」steer\nthat arrived too late), or ``recovery_ignored`` (status-strip「忽略」救火 abandon).\nRecording the acceptance (后端记录) replaces the old frontend-only ``clearExecution`` so\nthe delegated-turn audit trail carries「用户主动接受此结果」. Idempotent per (turn, run).",
-        "properties": {
-          "execution_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Execution Id"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "reason": {
-            "enum": [
-              "deterministic_failure",
-              "redirect_ignored",
-              "recovery_ignored"
-            ],
-            "title": "Reason",
-            "type": "string"
-          },
-          "run_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Run Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "run_id",
-          "reason"
-        ],
-        "title": "AcceptRunOutcomeRequest",
-        "type": "object"
-      },
-      "AcceptRunOutcomeResponse": {
-        "properties": {
-          "action": {
-            "default": "run.outcome_accepted",
-            "title": "Action",
-            "type": "string"
-          },
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "recorded": {
-            "description": "True if newly recorded; False if already accepted (idempotent no-op).",
-            "title": "Recorded",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "recorded"
-        ],
-        "title": "AcceptRunOutcomeResponse",
-        "type": "object"
-      },
       "AccountRuleCatalogItem": {
         "properties": {
           "apply": {
@@ -399,21 +325,6 @@
             "title": "Body",
             "type": "string"
           },
-          "card_template": {
-            "title": "Card Template",
-            "type": "string"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
           "cta_label": {
             "anyOf": [
               {
@@ -464,17 +375,6 @@
             "title": "Severity",
             "type": "string"
           },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
           "surface": {
             "title": "Surface",
             "type": "string"
@@ -491,9 +391,6 @@
           "severity",
           "surface",
           "dismiss_policy",
-          "card_template",
-          "summary",
-          "cover_url",
           "cta_label",
           "cta_url",
           "published_at",
@@ -514,13 +411,6 @@
               }
             ]
           },
-          "inbox": {
-            "items": {
-              "$ref": "#/components/schemas/ActiveNotice"
-            },
-            "title": "Inbox",
-            "type": "array"
-          },
           "modal": {
             "anyOf": [
               {
@@ -534,8 +424,7 @@
         },
         "required": [
           "banner",
-          "modal",
-          "inbox"
+          "modal"
         ],
         "title": "ActiveNoticesResponse",
         "type": "object"
@@ -2445,23 +2334,6 @@
         "title": "AlwaysQuotaView",
         "type": "object"
       },
-      "ApplyHandoffRequest": {
-        "description": "Apply selected result changes from a finished handoff back to local files.\n\n``selections`` carries one entry per file the user decided on; files not listed\nare left untouched locally. The apply streams SSE (it drives WRITE_BYTES / DELETE\nops the bound desktop fulfils) and ends with a ``handoff_apply_done`` event.",
-        "properties": {
-          "selections": {
-            "items": {
-              "$ref": "#/components/schemas/HandoffApplySelection"
-            },
-            "title": "Selections",
-            "type": "array"
-          }
-        },
-        "required": [
-          "selections"
-        ],
-        "title": "ApplyHandoffRequest",
-        "type": "object"
-      },
       "ApprovalDecision": {
         "description": "How the user (or a timeout / orphan) settled a tool-approval request.",
         "enum": [
@@ -3650,16 +3522,6 @@
               }
             ],
             "title": "Reasoning Effort"
-          },
-          "worker": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelProfileSlot"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -4070,11 +3932,6 @@
             "title": "Deep Research Auto",
             "type": "boolean"
           },
-          "delegate_mode": {
-            "default": false,
-            "title": "Delegate Mode",
-            "type": "boolean"
-          },
           "folder_id": {
             "anyOf": [
               {
@@ -4358,11 +4215,6 @@
             ],
             "title": "Client Request Id"
           },
-          "delegate_mode": {
-            "default": false,
-            "title": "Delegate Mode",
-            "type": "boolean"
-          },
           "folder_id": {
             "anyOf": [
               {
@@ -4599,33 +4451,6 @@
             "title": "Body",
             "type": "string"
           },
-          "card_template": {
-            "anyOf": [
-              {
-                "enum": [
-                  "service",
-                  "article"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Card Template"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
           "cta_label": {
             "anyOf": [
               {
@@ -4693,23 +4518,10 @@
             ],
             "title": "Start At"
           },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
           "surface": {
-            "default": "both",
+            "default": "banner",
             "enum": [
               "banner",
-              "inbox",
-              "both",
               "modal"
             ],
             "title": "Surface",
@@ -4864,25 +4676,6 @@
           }
         },
         "title": "CreateShareRequest",
-        "type": "object"
-      },
-      "CreateSnapshotRequest": {
-        "description": "Take a manual snapshot of a conversation's workspace.\n\nA non-empty ``label`` is a user-pinned kept version when it is not a system\nlabel (turn-baseline / handoff / export·merge). Automatic post-turn backups\nuse ``label=null``.",
-        "properties": {
-          "label": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          }
-        },
-        "title": "CreateSnapshotRequest",
         "type": "object"
       },
       "DailyCost": {
@@ -5260,20 +5053,6 @@
           "created_at"
         ],
         "title": "DeviceSummary",
-        "type": "object"
-      },
-      "DispatchHandoffRequest": {
-        "description": "Hand a task off to a cloud team seeded from the local workspace snapshot.",
-        "properties": {
-          "task": {
-            "title": "Task",
-            "type": "string"
-          }
-        },
-        "required": [
-          "task"
-        ],
-        "title": "DispatchHandoffRequest",
         "type": "object"
       },
       "DocumentContentRequest": {
@@ -6622,274 +6401,6 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "HandoffApplySelection": {
-        "description": "One file's apply decision in a handoff PR review (双模式工作区 P2e / e3).\n\n``decision`` is ``cloud`` (take the team's version) or ``local`` (keep the\nuser's). ``local_sha`` is the hash the desktop currently sees for the file — the\nthird input to the server's authoritative three-way conflict check (null when\nthe file is absent locally). ``force`` applies the cloud version even when the\nserver judges a conflict (the user's explicit override after seeing it flagged).",
-        "properties": {
-          "decision": {
-            "default": "cloud",
-            "enum": [
-              "cloud",
-              "local"
-            ],
-            "title": "Decision",
-            "type": "string"
-          },
-          "force": {
-            "default": false,
-            "title": "Force",
-            "type": "boolean"
-          },
-          "local_sha": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Local Sha"
-          },
-          "path": {
-            "title": "Path",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "title": "HandoffApplySelection",
-        "type": "object"
-      },
-      "HandoffDiffResponse": {
-        "description": "A finished handoff's result diff: the change set to apply back to local files.\n\n``data`` is the per-file change set (sorted by path); ``added`` / ``modified`` /\n``deleted`` are counts for the PR-card header.",
-        "properties": {
-          "added": {
-            "title": "Added",
-            "type": "integer"
-          },
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/HandoffFileChange"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "deleted": {
-            "title": "Deleted",
-            "type": "integer"
-          },
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          },
-          "modified": {
-            "title": "Modified",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "job_id",
-          "data",
-          "total",
-          "added",
-          "modified",
-          "deleted"
-        ],
-        "title": "HandoffDiffResponse",
-        "type": "object"
-      },
-      "HandoffFileChange": {
-        "description": "One file's base→result delta in a finished handoff (双模式工作区 P2e / e3).\n\n``base_sha`` / ``result_sha`` are sha256 hex on each side (null when absent:\nbase for an add, result for a delete). ``content`` is the result's UTF-8 text\nfor an add/modify (null for a delete, or for a binary result — ``is_binary``\nflags the latter, fetched via snapshot download). The desktop hashes its current\nlocal copy and three-way-classifies each entry against ``base_sha`` before\napplying (clean / already-applied / conflict).",
-        "properties": {
-          "base_sha": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Sha"
-          },
-          "change_type": {
-            "enum": [
-              "added",
-              "modified",
-              "deleted"
-            ],
-            "title": "Change Type",
-            "type": "string"
-          },
-          "content": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content"
-          },
-          "is_binary": {
-            "title": "Is Binary",
-            "type": "boolean"
-          },
-          "path": {
-            "title": "Path",
-            "type": "string"
-          },
-          "result_sha": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result Sha"
-          },
-          "size_bytes": {
-            "title": "Size Bytes",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "path",
-          "change_type",
-          "base_sha",
-          "result_sha",
-          "is_binary",
-          "content",
-          "size_bytes"
-        ],
-        "title": "HandoffFileChange",
-        "type": "object"
-      },
-      "HandoffJobListResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/HandoffJobSummary"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total"
-        ],
-        "title": "HandoffJobListResponse",
-        "type": "object"
-      },
-      "HandoffJobSummary": {
-        "description": "One local→云 handoff job: its lifecycle + the snapshots bracketing it.\n\n``base_snapshot_id`` is the user's local files the cloud team ran on (the e3\ndiff base, under the source conversation's storage key); ``result_snapshot_id``\nis the team's output (under the hidden job conversation's key), NULL until the\nrun succeeds. ``job_conversation_id`` hosts the team's replayable graph.\n\n``status`` for the cloud-replica reclaim surface (§7.6): ``succeeded`` = 可合回\n(Diff/apply open); ``applied`` = 已合回; ``discarded`` = 已丢弃. Pending /\nrunning / failed are the run phase before that.",
-        "properties": {
-          "base_snapshot_id": {
-            "title": "Base Snapshot Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "finished_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Finished At"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "job_conversation_id": {
-            "title": "Job Conversation Id",
-            "type": "string"
-          },
-          "result_snapshot_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result Snapshot Id"
-          },
-          "source_conversation_id": {
-            "title": "Source Conversation Id",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "pending",
-              "running",
-              "succeeded",
-              "failed",
-              "applied",
-              "discarded"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "task": {
-            "title": "Task",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "source_conversation_id",
-          "job_conversation_id",
-          "base_snapshot_id",
-          "result_snapshot_id",
-          "task",
-          "status",
-          "error",
-          "created_at",
-          "updated_at",
-          "finished_at"
-        ],
-        "title": "HandoffJobSummary",
-        "type": "object"
-      },
       "HiddenModelRefsUpdate": {
         "description": "``PUT /v1/users/me/models/hidden`` — replace picker membership.",
         "properties": {
@@ -7446,16 +6957,6 @@
             },
             "title": "Warnings",
             "type": "array"
-          },
-          "worker": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelProfileSlot"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -9384,21 +8885,6 @@
             "title": "Body",
             "type": "string"
           },
-          "card_template": {
-            "title": "Card Template",
-            "type": "string"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -9482,17 +8968,6 @@
             "title": "Status",
             "type": "string"
           },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
           "surface": {
             "title": "Surface",
             "type": "string"
@@ -9515,9 +8990,6 @@
           "surface",
           "status",
           "dismiss_policy",
-          "card_template",
-          "summary",
-          "cover_url",
           "cta_label",
           "cta_url",
           "start_at",
@@ -10798,7 +10270,7 @@
         "type": "object"
       },
       "ReplayMessage": {
-        "description": "One message in a 会话复盘 timeline (the thread + per-turn overlays).\n\nAn assistant message carries its turn's telemetry (``metrics``, joined by\ntrace_id), spend (``cost_total``, summed from cost_events by message_id), and the\nturn's execution spans (``spans``, projected from turn_journal); user messages\nhave none. ``content`` is the raw message text (the prompt / reply) — the\nsubstance of the post-mortem. Multi-agent turns also carry ``runs`` (lightweight\ntree nodes for triage — not the desktop team canvas).\n\nThe conversation list is deliberately summary-sized: compressed ``spans`` /\nlightweight ``runs`` / ``metrics`` / ``cost_total`` travel with every row.\nThe user-end final-state pair (``runs_payload`` + ``projected``) does **not** —\nit is fetched per assistant turn via\n``GET .../messages/{id}/final-state`` when ``has_final_state`` is true.\nThose two fields stay on this model so the admin client can merge the\non-demand pair onto the same row; on the list endpoint they are always null.\n\n``models`` / ``credential_source`` come from ``cost_calls`` (call authority):\nmessage rows join by ``message_id``; bare text-less turn markers join by\n``trace_id``. No ledger → empty models + null source.\n\nUser rows also carry ``attachments`` / ``agent_mentions`` in the same shapes as\n``MessageDetail`` (metadata chips only — no extracted file text).",
+        "description": "One message in a 会话复盘 timeline (the thread + per-turn overlays).\n\nAn assistant message carries its turn's telemetry (``metrics``, joined by\ntrace_id), spend (``cost_total``, summed from cost_events by message_id), and the\nturn's execution spans (``spans``, projected from turn_journal); user messages\nhave none. ``content`` is the raw message text (the prompt / reply) — the\nsubstance of the post-mortem.\n\nThe conversation list is deliberately summary-sized: compressed ``spans`` /\n``metrics`` / ``cost_total`` travel with every row. The user-end final-state\npair (``runs_payload`` + ``projected``) does **not** — it is fetched per\nassistant turn via ``GET .../messages/{id}/final-state`` when\n``has_final_state`` is true.\n\n``models`` / ``credential_source`` come from ``cost_calls`` (call authority):\nmessage rows join by ``message_id``; bare text-less turn markers join by\n``trace_id``. No ledger → empty models + null source.\n\nUser rows also carry ``attachments`` / ``agent_mentions`` in the same shapes as\n``MessageDetail`` (metadata chips only — no extracted file text).",
         "properties": {
           "agent_mentions": {
             "items": {
@@ -10900,18 +10372,6 @@
             ],
             "title": "Origin"
           },
-          "projected": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projected"
-          },
           "reasoning_content": {
             "anyOf": [
               {
@@ -10926,24 +10386,6 @@
           "role": {
             "title": "Role",
             "type": "string"
-          },
-          "runs": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ReplayRun"
-            },
-            "title": "Runs",
-            "type": "array"
-          },
-          "runs_payload": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunsPayload"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "spans": {
             "default": [],
@@ -10973,115 +10415,6 @@
           "trace_id"
         ],
         "title": "ReplayMessage",
-        "type": "object"
-      },
-      "ReplayRun": {
-        "description": "One agent run in a turn's multi-agent tree (会话复盘 · 协作树节点).\n\nLightweight triage projection — NOT the full ``RunsPayload.events``. Sourced\nfrom ``turn_journal`` via the existing display fold\n(``runs_from_entries`` → ``project_turn``) plus ``message_final`` for full\nworker text. ``spans`` stay on the parent ``ReplayMessage`` and are grouped\nclient-side by ``run_id``.",
-        "properties": {
-          "agent_id": {
-            "title": "Agent Id",
-            "type": "string"
-          },
-          "content": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content"
-          },
-          "debrief": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Debrief"
-          },
-          "depends_on": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Depends On",
-            "type": "array"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "kind": {
-            "default": "agent",
-            "title": "Kind",
-            "type": "string"
-          },
-          "output_summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Summary"
-          },
-          "parent_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Run Id"
-          },
-          "role": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Role"
-          },
-          "run_id": {
-            "title": "Run Id",
-            "type": "string"
-          },
-          "status": {
-            "default": "pending",
-            "title": "Status",
-            "type": "string"
-          },
-          "task": {
-            "default": "",
-            "title": "Task",
-            "type": "string"
-          }
-        },
-        "required": [
-          "run_id",
-          "agent_id"
-        ],
-        "title": "ReplayRun",
         "type": "object"
       },
       "ReplaySpan": {
@@ -11253,35 +10586,6 @@
           "ok"
         ],
         "title": "ResolveClientToolInteraction",
-        "type": "object"
-      },
-      "ResolveEscalationInteraction": {
-        "description": "Settle a worker's blocking escalate (``escalation`` interaction, 阻塞式求决策 §4.5).\n\nRaised when a delegated worker hit a「只有用户能定、且猜错就作废」fork and suspended\nitself. Classic (non-coordination) path asks the user; coordination path awaits the CEO\ntelling that worker via ``replan`` tell (Invariant B: only while a coordination session\nis active — classic blocking has no free CEO inside ``delegate``). The user either answers\n(``answer``) or chooses 按假设继续 (``use_assumption`` true → wire status ``assumed``).\nWrite-lock conflicts may set ``transfer_ownership`` to path-handoff to the escalator.\nA wall-clock miss is ``timed_out``. A late resolve falls through as 404.",
-        "properties": {
-          "answer": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Answer",
-            "type": "string"
-          },
-          "kind": {
-            "const": "escalation",
-            "default": "escalation",
-            "title": "Kind",
-            "type": "string"
-          },
-          "transfer_ownership": {
-            "default": false,
-            "title": "Transfer Ownership",
-            "type": "boolean"
-          },
-          "use_assumption": {
-            "default": false,
-            "title": "Use Assumption",
-            "type": "boolean"
-          }
-        },
-        "title": "ResolveEscalationInteraction",
         "type": "object"
       },
       "ResumeTurnRequest": {
@@ -12203,64 +11507,6 @@
         "title": "SkillSlotView",
         "type": "object"
       },
-      "SnapshotListResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/SnapshotSummary"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total"
-        ],
-        "title": "SnapshotListResponse",
-        "type": "object"
-      },
-      "SnapshotSummary": {
-        "description": "One persisted workspace snapshot (kept version or automatic backup).",
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "size_bytes": {
-            "title": "Size Bytes",
-            "type": "integer"
-          },
-          "snapshot_id": {
-            "title": "Snapshot Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "snapshot_id",
-          "label",
-          "created_at",
-          "size_bytes"
-        ],
-        "title": "SnapshotSummary",
-        "type": "object"
-      },
       "StatusResponse": {
         "properties": {
           "status": {
@@ -12412,148 +11658,6 @@
           "path"
         ],
         "title": "StoredAttachment",
-        "type": "object"
-      },
-      "SubmitRunRedirectRequest": {
-        "description": "User mid-flight steer for one running worker (中间可见性 Phase 2a).\n\nQueued while ``delegate`` drives; the scheduler drains and applies cancel + re-run\nin a later step. Does not pause the turn (parallel siblings keep running).",
-        "properties": {
-          "execution_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Execution Id",
-            "type": "string"
-          },
-          "feedback": {
-            "maxLength": 4000,
-            "minLength": 1,
-            "title": "Feedback",
-            "type": "string"
-          },
-          "run_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Run Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "execution_id",
-          "run_id",
-          "feedback"
-        ],
-        "title": "SubmitRunRedirectRequest",
-        "type": "object"
-      },
-      "SubmitRunRedirectResponse": {
-        "properties": {
-          "accepted": {
-            "default": true,
-            "description": "Engine took this steer into a live drive loop. False = nothing was queued; the client must not claim the worker is being redirected.",
-            "title": "Accepted",
-            "type": "boolean"
-          },
-          "detail": {
-            "default": "",
-            "description": "One user-facing sentence; all clients render this verbatim.",
-            "title": "Detail",
-            "type": "string"
-          },
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "queued": {
-            "description": "Pending redirect count for this execution after enqueue.",
-            "title": "Queued",
-            "type": "integer"
-          },
-          "reason": {
-            "default": "queued",
-            "description": "queued | no_live_drive (batch left the engine) | unknown_run (not in the live plan).",
-            "enum": [
-              "queued",
-              "no_live_drive",
-              "unknown_run"
-            ],
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "queued"
-        ],
-        "title": "SubmitRunRedirectResponse",
-        "type": "object"
-      },
-      "SubmitRunStopRequest": {
-        "description": "User mid-flight stop for one or all workers in a delegate batch (只停这项工作).\n\nQueued while ``delegate`` drives; WaveScheduler drains via the same\n``cancel_run_ids`` channel as redirect / ``cancel_worker``, but **without** hot\nrevision or cold ``_redir`` follow-up. Does not abort the turn, kill the CEO, or\nclear FIFO queued turns.\n\n``run_id`` omitted / null → stop every in-flight and queued worker for\n``execution_id``; otherwise only that run.",
-        "properties": {
-          "execution_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Execution Id",
-            "type": "string"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          }
-        },
-        "required": [
-          "execution_id"
-        ],
-        "title": "SubmitRunStopRequest",
-        "type": "object"
-      },
-      "SubmitRunStopResponse": {
-        "properties": {
-          "accepted": {
-            "default": true,
-            "description": "Engine took this stop into a live drive loop. False = nothing was queued; the client must not claim the worker is being stopped.",
-            "title": "Accepted",
-            "type": "boolean"
-          },
-          "detail": {
-            "default": "",
-            "description": "One user-facing sentence; all clients render this verbatim.",
-            "title": "Detail",
-            "type": "string"
-          },
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "queued": {
-            "description": "Pending stop count for this execution after enqueue.",
-            "title": "Queued",
-            "type": "integer"
-          },
-          "reason": {
-            "default": "queued",
-            "description": "queued | no_live_drive (batch left the engine) | unknown_run (not in the live plan).",
-            "enum": [
-              "queued",
-              "no_live_drive",
-              "unknown_run"
-            ],
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "queued"
-        ],
-        "title": "SubmitRunStopResponse",
         "type": "object"
       },
       "SuspensionKind": {
@@ -13524,17 +12628,6 @@
             ],
             "title": "Deep Research Auto"
           },
-          "delegate_mode": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Delegate Mode"
-          },
           "model_override": {
             "anyOf": [
               {
@@ -13685,16 +12778,6 @@
               }
             ],
             "title": "Reasoning Effort"
-          },
-          "worker": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelProfileSlot"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "title": "UpdateLlmModelProfileRequest",
@@ -13813,33 +12896,6 @@
             ],
             "title": "Body"
           },
-          "card_template": {
-            "anyOf": [
-              {
-                "enum": [
-                  "service",
-                  "article"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Card Template"
-          },
-          "cover_url": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Url"
-          },
           "cta_label": {
             "anyOf": [
               {
@@ -13919,24 +12975,11 @@
             ],
             "title": "Start At"
           },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
           "surface": {
             "anyOf": [
               {
                 "enum": [
                   "banner",
-                  "inbox",
-                  "both",
                   "modal"
                 ],
                 "type": "string"
@@ -16698,7 +15741,7 @@
     },
     "/v1/admin/notices/{notice_id}/publish": {
       "post": {
-        "description": "Admin: publish a notice (sets published_at).\n\nPublish is the single act: ``product_notices`` is the one source of truth for\nbanner / modal / inbox, and each surface is read by the client's notice poll.\nNothing is copied into a chat thread — there is no chat layer to mirror into.",
+        "description": "Admin: publish a notice (sets published_at).\n\nPublish is the single act: ``product_notices`` is the one source of truth for\nbanner / modal, and each surface is read by the client's notice poll.",
         "operationId": "publish_notice_v1_admin_notices__notice_id__publish_post",
         "parameters": [
           {
@@ -16773,7 +15816,7 @@
     },
     "/v1/admin/observability/conversations/{conversation_id}": {
       "get": {
-        "description": "会话复盘 (观测 P2): one conversation's merged timeline — the message thread\n(bodies) overlaid with each turn's outcome/quality (turn_metrics), spend\n(cost_events), execution spans, and multi-agent runs (turn_journal), joined by\ntrace_id / message_id. Per-message ``models`` / ``credential_source`` come from\n``cost_calls`` (message_id; bare turn markers fall back to trace_id).\n\nAssistant-row ``runs_payload`` / ``projected`` stay off this list (always\nnull) so a long thread does not re-inflate the payload ``ReplaySpan`` was\nbuilt to drop. ``has_final_state`` marks turns whose pair is available via\n``GET .../messages/{id}/final-state``. The thread is the latest window\n(not oldest-first 500). Soft-deleted conversations are readable (roster\ndefault includes them).\n\nAdmin-only and cross-user (any account's conversation), unlike the owner-scoped\n``/v1/conversations/*``. The drill-down target of the 近期错误 feed: open a\nfailed turn in full context (prompt + reply/error + rounds/latency + ¥ + the\nturn's tool/LLM spans + member tree).",
+        "description": "会话复盘 (观测 P2): one conversation's merged timeline — the message thread\n(bodies) overlaid with each turn's outcome/quality (turn_metrics), spend\n(cost_events), and execution spans (turn_journal), joined by\ntrace_id / message_id. Per-message ``models`` / ``credential_source`` come from\n``cost_calls`` (message_id; bare turn markers fall back to trace_id).\n\nAssistant-row ``runs_payload`` / ``projected`` stay off this list so a long\nthread does not re-inflate the payload ``ReplaySpan`` was built to drop.\n``has_final_state`` marks turns whose pair is available via\n``GET .../messages/{id}/final-state``. The thread is the latest window\n(not oldest-first 500). Soft-deleted conversations are readable (roster\ndefault includes them).\n\nAdmin-only and cross-user (any account's conversation), unlike the owner-scoped\n``/v1/conversations/*``. The drill-down target of the 近期错误 feed: open a\nfailed turn in full context (prompt + reply/error + rounds/latency + ¥ + the\nturn's tool/LLM spans).",
         "operationId": "observability_conversation_v1_admin_observability_conversations__conversation_id__get",
         "parameters": [
           {
@@ -22258,425 +21301,6 @@
         ]
       }
     },
-    "/v1/conversations/{conversation_id}/handoff/jobs": {
-      "get": {
-        "description": "A conversation's local→云 handoff jobs, newest first (双模式工作区 P2e / e2).\n\nBacks the client's job badge / PR list: poll this to learn when a dispatched\ncloud run finishes (status succeeded / failed). 404 if the conversation is not\nowned.",
-        "operationId": "list_handoff_jobs_v1_conversations__conversation_id__handoff_jobs_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HandoffJobListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Handoff Jobs",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}": {
-      "get": {
-        "description": "One handoff job's status + result snapshots (双模式工作区 P2e / e2).\n\n404 if the conversation is not owned, or the job is unknown / belongs to a\ndifferent source conversation.",
-        "operationId": "get_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HandoffJobSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Handoff Job",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}/apply": {
-      "post": {
-        "description": "Apply a finished handoff's selected changes back to the local workspace (P2e / e3).\n\nThe last leg of the 本地→云 round trip: the user's per-file decisions (take cloud /\nkeep local, with the locally-observed hash) are replayed onto their machine over\nthe channel. Streams SSE: ``workspace_op_required`` (WRITE_BYTES / DELETE) the\nbound desktop fulfils, then a ``handoff_apply_done`` with the per-file outcomes.\nThe conflict gate is server-authoritative — a file that diverged locally since the\nbase is refused (status ``conflict``) unless its selection ``force``\\s it.\n\nOn a successful apply pass the job becomes ``applied`` and the cloud host enters\nsoft-delete reclaim (§7.6) — not an immediate destroy.\n\nBinding resolution matches turn routing (``resolve_local_binding``).\n404 if the conversation is not owned or the job is unknown / from another source;\n409 while the job has not succeeded yet, or after applied/discarded; 422 when the\nconversation is not in local mode (nothing local to apply onto).",
-        "operationId": "apply_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__apply_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApplyHandoffRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Apply Handoff Job",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}/diff": {
-      "get": {
-        "description": "A finished handoff's result diff — the change set for the local apply (P2e / e3).\n\nCompares the team's result snapshot against the base it ran on and returns the\nper-file change set (added / modified / deleted) the desktop replays onto the\nuser's local files; each entry carries the base hash for the client's three-way\nconflict check (clean / already-applied / conflict). 404 if the conversation is\nnot owned or the job is unknown / from another source conversation; 409 while the\njob has not succeeded yet (no result to diff).",
-        "operationId": "get_handoff_job_diff_v1_conversations__conversation_id__handoff_jobs__job_id__diff_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HandoffDiffResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Handoff Job Diff",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/handoff/jobs/{job_id}/discard": {
-      "post": {
-        "description": "Abandon a finished handoff's cloud replica without applying (§7.6 结束可收).\n\nMarks the job ``discarded`` and soft-deletes the hidden job host so retention\ncan reclaim it. Succeeded (未合回) and failed jobs may be discarded; already\ndiscarded is idempotent. 409 if the job is still running / pending, or already\napplied. Diff may still work until retention hard-purges snapshots.\n\nUses the request-scoped repos (not a detached session) so the status write and\nhost soft-delete share the same DB binding as list/get.",
-        "operationId": "discard_handoff_job_v1_conversations__conversation_id__handoff_jobs__job_id__discard_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HandoffJobSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Discard Handoff Job",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
     "/v1/conversations/{conversation_id}/interactions/{interaction_id}": {
       "post": {
         "description": "Settle any paused hot-path interaction over the unified bridge (§8.2).\n\napproval / client_tool / escalation：Settlement 预写 (D8)\n后 settle Future；journal 有 required、无 Future → 410。\nCold-path ``ask_user`` 不在此 endpoint。\nLeftover ``team_preview`` / ``plan_review`` resume is 410 on ``POST …/resume``.",
@@ -22756,8 +21380,7 @@
                 "discriminator": {
                   "mapping": {
                     "approval": "#/components/schemas/ResolveApprovalInteraction",
-                    "client_tool": "#/components/schemas/ResolveClientToolInteraction",
-                    "escalation": "#/components/schemas/ResolveEscalationInteraction"
+                    "client_tool": "#/components/schemas/ResolveClientToolInteraction"
                   },
                   "propertyName": "kind"
                 },
@@ -22767,9 +21390,6 @@
                   },
                   {
                     "$ref": "#/components/schemas/ResolveClientToolInteraction"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ResolveEscalationInteraction"
                   }
                 ],
                 "title": "Body"
@@ -23811,100 +22431,6 @@
         ]
       }
     },
-    "/v1/conversations/{conversation_id}/messages/{message_id}/accept-outcome": {
-      "post": {
-        "description": "Record the user's explicit accept of a run's terminal outcome (跑一半改方向 Step 4).\n\nCloses the loop for two audit-surfaced dead ends in a delegated turn: a\n``deterministic_failure`` (retry徒劳) or a ``redirect_ignored`` (a「立即改此人」steer that could\nnot apply mid-run). Replaces the old frontend-only ``clearExecution`` with a durable\n「用户主动接受此结果」row on the SAME append-only audit trail the run detail already reads — no\nnew table, no new SSE event. Owner-scoped (对话归属校验防 IDOR) and idempotent per (turn, run):\na second accept for the same run is a no-op (``recorded=false``).",
-        "operationId": "accept_run_outcome_v1_conversations__conversation_id__messages__message_id__accept_outcome_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "message_id",
-            "required": true,
-            "schema": {
-              "title": "Message Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptRunOutcomeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcceptRunOutcomeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Accept Run Outcome",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
     "/v1/conversations/{conversation_id}/messages/{message_id}/audit": {
       "get": {
         "description": "Turn audit timeline for one assistant message (owner-scoped).",
@@ -24162,6 +22688,90 @@
           }
         },
         "summary": "Get Turn Files Diff",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/v1/conversations/{conversation_id}/messages/{message_id}/files/restore": {
+      "post": {
+        "description": "Restore the cloud workspace to this turn's baseline snapshot (overlay).",
+        "operationId": "restore_turn_files_baseline_v1_conversations__conversation_id__messages__message_id__files_restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Turn Files Baseline",
         "tags": [
           "conversations"
         ]
@@ -24983,90 +23593,6 @@
         ]
       }
     },
-    "/v1/conversations/{conversation_id}/queued-turns/{queue_id}/to-captain": {
-      "post": {
-        "description": "Hand this queued line to the live captain and drop it from the FIFO.\n\nThe team keeps running. The user row stays (hidden until the interjection\nis injected). No live coordination → 409 and the item stays queued.",
-        "operationId": "deliver_queued_turn_to_captain_v1_conversations__conversation_id__queued_turns__queue_id__to_captain_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "queue_id",
-            "required": true,
-            "schema": {
-              "title": "Queue Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Deliver Queued Turn To Captain",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
     "/v1/conversations/{conversation_id}/recovery": {
       "get": {
         "description": "One-shot recovery snapshot for a conversation reopen (recovery 统一, 对称 §8.2).\n\nFolds reopen probes into a single owner-gated read: live_running / paused /\npending_interactions (journal fold of hot-path cards).",
@@ -25137,176 +23663,6 @@
           }
         },
         "summary": "Get Conversation Recovery",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/run-redirect": {
-      "post": {
-        "description": "Queue a mid-flight redirect for one worker in the current delegate batch.\n\nThe CEO is blocked inside ``delegate`` — this endpoint is the user直控 channel\n(WaveScheduler cancels the run, then hot ``continue_run`` or cold ``_redir``接手).\n\nThe response says whether the engine actually took it (``accepted``): a run the\nlive plan can't reach never enters the queue, and never reports success.",
-        "operationId": "submit_run_redirect_v1_conversations__conversation_id__run_redirect_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SubmitRunRedirectRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmitRunRedirectResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Submit Run Redirect",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/run-stop": {
-      "post": {
-        "description": "Queue a mid-flight stop for one or all workers in the current delegate batch.\n\nThe CEO is blocked inside ``delegate`` — this endpoint is the user直控 channel\n(same posture as ``run-redirect``). Unlike redirect, stop never triggers hot\nrevision or cold ``_redir``; WaveScheduler cancels / withdraws targets so drive\nconverges and the CEO keeps the turn.\n\nNot fire-and-forget: the response says whether the engine actually took it\n(``accepted``) — 够不着的 run 上不入队，也不拿整条执行的排队计数冒充成功。",
-        "operationId": "submit_run_stop_v1_conversations__conversation_id__run_stop_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SubmitRunStopRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmitRunStopResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Submit Run Stop",
         "tags": [
           "conversations"
         ]
@@ -25558,330 +23914,6 @@
         "summary": "Revoke Share",
         "tags": [
           "sharing"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/snapshots": {
-      "get": {
-        "description": "List the conversation's workspace snapshots (newest first).",
-        "operationId": "list_conversation_snapshots_v1_conversations__conversation_id__snapshots_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnapshotListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Conversation Snapshots",
-        "tags": [
-          "conversations"
-        ]
-      },
-      "post": {
-        "description": "Take a manual snapshot of the workspace (a ``label`` keeps it as a version).\n\nLocal-mode conversations are refused (409) — same gate as\n``POST /v1/workspaces/{ws_id}/snapshots``; use handoff ARCHIVE instead.",
-        "operationId": "create_conversation_snapshot_v1_conversations__conversation_id__snapshots_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateSnapshotRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnapshotSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Conversation Snapshot",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/snapshots/{snapshot_id}/download": {
-      "get": {
-        "description": "Download a snapshot archive (zip) of the workspace at that point in time.",
-        "operationId": "download_conversation_snapshot_v1_conversations__conversation_id__snapshots__snapshot_id__download_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "title": "Snapshot Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Download Conversation Snapshot",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/snapshots/{snapshot_id}/restore": {
-      "post": {
-        "description": "Restore the workspace to a snapshot (overwrites current files).\n\nLocal-mode conversations are refused (409) — restore would rewrite the unused\nserver-side mirror, not the user's machine.",
-        "operationId": "restore_conversation_snapshot_v1_conversations__conversation_id__snapshots__snapshot_id__restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "title": "Snapshot Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore Conversation Snapshot",
-        "tags": [
-          "conversations"
         ]
       }
     },
@@ -26372,6 +24404,79 @@
           }
         },
         "summary": "Restore Conversation Trash",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/v1/conversations/{conversation_id}/workspace/archive": {
+      "get": {
+        "description": "Download the entire cloud conversation workspace as a live zip (no snapshot stored).",
+        "operationId": "download_workspace_root_archive_v1_conversations__conversation_id__workspace_archive_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Workspace Root Archive",
         "tags": [
           "conversations"
         ]
@@ -27891,162 +25996,6 @@
           }
         },
         "summary": "Upload Workspace File",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/workspace/handoff": {
-      "post": {
-        "description": "Snapshot a local-mode workspace to the cloud over the channel (双模式工作区 P2e / e1).\n\nLocal-mode files live on the user's machine, so the post-turn OSS backup skips\nthem; this is the explicit, on-demand 本地→云 snapshot (§四). Streams SSE: a\n``workspace_op_required`` (the ARCHIVE op) the bound desktop fulfils, then a\n``handoff_snapshot_done`` carrying the new snapshot id (it lands in the same\nsnapshot list / restore / download as cloud-mode versions). 422 when the\nconversation is not in local mode — a cloud workspace already snapshots itself,\nand there is nothing on the user's disk to fetch.\n\nBinding resolution matches turn routing (``resolve_local_binding``): project\nchats inherit the folder bind; 裸聊 uses ``local_root_id`` or container root.",
-        "operationId": "handoff_local_workspace_v1_conversations__conversation_id__workspace_handoff_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Handoff Local Workspace",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/workspace/handoff/dispatch": {
-      "post": {
-        "description": "Hand a task off to a cloud team seeded from the local workspace (P2e / e2).\n\nThe 本地→云 交接 (§四): snapshot the user's local files, then run an Agent team on\nthat snapshot in the cloud — autonomously, in the background — so a parallel team\nis not bottlenecked by the single desktop channel. Streams SSE: a\n``workspace_op_required`` (the ARCHIVE op) the bound desktop fulfils, then a\n``handoff_job_started`` carrying the job id; the cloud run continues detached\nafter the stream closes (poll ``GET …/handoff/jobs`` for its status). 422 when\nthe conversation is not in local mode (nothing local to hand off).\n\nBinding resolution matches turn routing (``resolve_local_binding``).\nGated like ``send_message`` (it spends tokens): rate limit → ownership → quota.",
-        "operationId": "dispatch_handoff_job_v1_conversations__conversation_id__workspace_handoff_dispatch_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DispatchHandoffRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Dispatch Handoff Job",
         "tags": [
           "conversations"
         ]
@@ -30906,7 +28855,7 @@
     },
     "/v1/notices/active": {
       "get": {
-        "description": "Return banner (≤1), modal (≤1, undismissed), and inbox for the signed-in user.\n\nPriority: ``critical`` banner > undismissed modal > non-critical banner.\nWhen an undismissed modal is present and the banner candidate is not\n``critical``, ``banner`` is omitted.",
+        "description": "Return banner (≤1) and modal (≤1, undismissed) for the signed-in user.\n\nPriority: ``critical`` banner > undismissed modal > non-critical banner.\nWhen an undismissed modal is present and the banner candidate is not\n``critical``, ``banner`` is omitted.",
         "operationId": "get_active_notices_v1_notices_active_get",
         "parameters": [
           {
@@ -34831,6 +32780,79 @@
         ]
       }
     },
+    "/v1/workspaces/{ws_id}/archive": {
+      "get": {
+        "description": "Download the entire cloud workspace root as a live zip (no snapshot stored).",
+        "operationId": "download_workspace_root_archive_v1_workspaces__ws_id__archive_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ws_id",
+            "required": true,
+            "schema": {
+              "title": "Ws Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Workspace Root Archive",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
     "/v1/workspaces/{ws_id}/archive/{path}": {
       "get": {
         "description": "Download a directory subtree as zip (selected dir as archive root).\n\nIndependent of GET ``/{ws_id}/files/{path}`` (preview / single file). Capacity\nis the panel upload ceiling, not snapshot retention.",
@@ -36012,330 +34034,6 @@
           }
         },
         "summary": "Move Workspace File",
-        "tags": [
-          "workspaces"
-        ]
-      }
-    },
-    "/v1/workspaces/{ws_id}/snapshots": {
-      "get": {
-        "description": "List a workspace's snapshots (newest first). Allowed for local too —\nsnapshots are object-store backed and keyed by ws (§五).",
-        "operationId": "list_workspace_snapshots_v1_workspaces__ws_id__snapshots_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ws_id",
-            "required": true,
-            "schema": {
-              "title": "Ws Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnapshotListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Workspace Snapshots",
-        "tags": [
-          "workspaces"
-        ]
-      },
-      "post": {
-        "description": "Take a manual snapshot of a cloud workspace (a ``label`` keeps it as a\nversion). Local workspaces snapshot via the desktop archive channel, not\nhere (§五), so they are rejected with 409.",
-        "operationId": "create_workspace_snapshot_v1_workspaces__ws_id__snapshots_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ws_id",
-            "required": true,
-            "schema": {
-              "title": "Ws Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateSnapshotRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnapshotSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Workspace Snapshot",
-        "tags": [
-          "workspaces"
-        ]
-      }
-    },
-    "/v1/workspaces/{ws_id}/snapshots/{snapshot_id}/download": {
-      "get": {
-        "description": "Download a snapshot archive (zip). Allowed for local too (read-only).",
-        "operationId": "download_workspace_snapshot_v1_workspaces__ws_id__snapshots__snapshot_id__download_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ws_id",
-            "required": true,
-            "schema": {
-              "title": "Ws Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "title": "Snapshot Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Download Workspace Snapshot",
-        "tags": [
-          "workspaces"
-        ]
-      }
-    },
-    "/v1/workspaces/{ws_id}/snapshots/{snapshot_id}/restore": {
-      "post": {
-        "description": "Restore a cloud workspace to a snapshot (overwrites current files).\n\nRefused (409) for local workspaces: it would rewrite the unused server-side\nmirror, not the user's machine.",
-        "operationId": "restore_workspace_snapshot_v1_workspaces__ws_id__snapshots__snapshot_id__restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ws_id",
-            "required": true,
-            "schema": {
-              "title": "Ws Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "title": "Snapshot Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Restore Workspace Snapshot",
         "tags": [
           "workspaces"
         ]

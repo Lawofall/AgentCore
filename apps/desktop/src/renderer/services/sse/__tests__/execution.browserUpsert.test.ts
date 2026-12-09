@@ -14,7 +14,6 @@ beforeEach(() => {
     role: "user",
     content: "go",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   useConversationStore.getState().createAssistantMessage(CID);

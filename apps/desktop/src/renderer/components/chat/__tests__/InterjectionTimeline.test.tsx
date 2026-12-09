@@ -67,7 +67,6 @@ function seedStreamingAssistant() {
             role: "assistant",
             content: "",
             createdAt: new Date().toISOString(),
-            executionId: null,
             isStreaming: true,
           },
         ],
@@ -85,14 +84,12 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij1",
-              executionId: "e1",
               content: "补充成本对比",
               status: "received",
               note: null,
             },
             {
               interjectionId: "ij2",
-              executionId: "e1",
               content: "无关贺卡",
               status: "queued",
               note: null,
@@ -126,7 +123,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-q",
-              executionId: "e1",
               content: "排队正文应完整气泡展示",
               status: "queued",
               note: "可选备注",
@@ -162,7 +158,6 @@ describe("InterjectionTimeline", () => {
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
             },
           ],
@@ -180,7 +175,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-q",
-              executionId: "e1",
               content: "排队正文应完整气泡展示",
               status: "queued",
             },
@@ -209,7 +203,6 @@ describe("InterjectionTimeline", () => {
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
             },
           ],
@@ -227,7 +220,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-q",
-              executionId: "e1",
               content: "排队正文应完整气泡展示",
               status: "queued",
             },
@@ -253,7 +245,6 @@ describe("InterjectionTimeline", () => {
               role: "assistant",
               content: "上一回合答",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
             },
             {
@@ -261,7 +252,6 @@ describe("InterjectionTimeline", () => {
               role: "user",
               content: "让他停止",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
             },
           ],
@@ -274,7 +264,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-folded",
-              executionId: "e1",
               content: "让他停止",
               status: "queued",
               note: "协调已收口，已自动转入下一回合",
@@ -309,7 +298,6 @@ describe("InterjectionTimeline", () => {
               role: "assistant",
               content: "正在说",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
             },
             {
@@ -317,7 +305,6 @@ describe("InterjectionTimeline", () => {
               role: "user",
               content: "补充成本对比",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
             },
           ],
@@ -330,7 +317,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-recv",
-              executionId: "e1",
               content: "补充成本对比",
               status: "received",
               note: null,
@@ -360,7 +346,6 @@ describe("InterjectionTimeline", () => {
               role: "assistant",
               content: "答",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
             },
             {
@@ -368,7 +353,6 @@ describe("InterjectionTimeline", () => {
               role: "user",
               content: "别的话",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
             },
           ],
@@ -381,7 +365,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-keep",
-              executionId: "e1",
               content: "排队原话",
               status: "queued",
               note: null,
@@ -404,7 +387,6 @@ describe("InterjectionTimeline", () => {
         m1: {
           userInterjections: statuses.map((status) => ({
             interjectionId: `ij-${status}`,
-            executionId: "e1",
             content: `正文-${status}`,
             status,
             note: null,
@@ -441,7 +423,6 @@ describe("InterjectionTimeline", () => {
             userInterjections: [
               {
                 interjectionId: `ij-${status}`,
-                executionId: "e1",
                 content: "停止",
                 status,
                 note: "已在本回合停掉对应成员",
@@ -480,7 +461,6 @@ describe("InterjectionTimeline", () => {
                 role: "assistant",
                 content: "正在说",
                 createdAt: new Date().toISOString(),
-                executionId: null,
                 isStreaming: true,
               },
               {
@@ -488,7 +468,6 @@ describe("InterjectionTimeline", () => {
                 role: "user",
                 content: "补充成本对比",
                 createdAt: new Date().toISOString(),
-                executionId: null,
                 isStreaming: false,
               },
             ],
@@ -501,7 +480,6 @@ describe("InterjectionTimeline", () => {
             userInterjections: [
               {
                 interjectionId: `ij-${status}`,
-                executionId: "e1",
                 content: "补充成本对比",
                 status,
                 note: "不该出现的收据",
@@ -533,7 +511,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-mention",
-              executionId: "e1",
               content: "请让研究员再核一遍成本。",
               status: "received",
               note: null,
@@ -566,7 +543,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij-inline",
-              executionId: "e1",
               content,
               status: "received",
               note: null,
@@ -607,7 +583,6 @@ describe("InterjectionTimeline", () => {
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
             },
           ],
@@ -620,7 +595,6 @@ describe("InterjectionTimeline", () => {
           userInterjections: [
             {
               interjectionId: "ij1",
-              executionId: "e1",
               content: "停后未读",
               status: "received",
               note: null,

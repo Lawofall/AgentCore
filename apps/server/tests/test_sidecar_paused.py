@@ -149,25 +149,6 @@ def test_store_round_trips_journal_entries_and_history(tmp_path):
     assert claimed.history == history
 
 
-def test_store_save_pins_display_runs_for_desktop_reopen(tmp_path):
-    """Pause frames pin ``display_runs`` so desktop hydrate can rebuild the collab graph
-    before local-turns journal writeback lands."""
-    store = LocalPausedTurnStore(tmp_path / "paused")
-    entries = [
-        {"kind": "run_plan", "payload": {"execution_id": "e1"}, "ts": "t0"},
-        {"kind": "run_started", "payload": {"run_id": "w1"}, "ts": "t1"},
-    ]
-
-    async def drive() -> None:
-        await store.save(_suspension("m_graph", "c1", journal_entries=entries))
-
-    asyncio.run(drive())
-    raw = json.loads((tmp_path / "paused" / "m_graph.json").read_text(encoding="utf-8"))
-    runs = raw.get("display_runs")
-    assert runs is not None
-    assert runs.get("finish_reason") == "paused"
-    types = [e.get("type") for e in (runs.get("events") or [])]
-    assert "run_plan" in types
 
 
 def test_store_claimed_frame_excluded_from_list_pending(tmp_path):
@@ -425,62 +406,12 @@ def test_start_turn_wires_local_suspension_hooks(tmp_path, monkeypatch):
     asyncio.run(drive())
     assert captured["saver"] is not None
     assert captured["deleter"] is not None
-    # 留人 roster: dataDir ⇒ local run_session store wired (parity with cloud callbacks).
-    assert captured["session_saver"] is not None
-    assert captured["session_loader"] is not None
 
 
-def test_initialize_advertises_durable_roster_from_data_dir(tmp_path):
-    sent, write_line = _recorder()
-    server = SidecarServer(write_line)
-    asyncio.run(_initialize(server, tmp_path, data_dir=str(tmp_path / "data")))
-    caps = _response(sent, 1)["result"]["capabilities"]
-    assert caps["durableRoster"] is True
 
 
-def test_initialize_without_data_dir_disables_durable_roster(tmp_path):
-    sent, write_line = _recorder()
-    server = SidecarServer(write_line)
-    asyncio.run(_initialize(server, tmp_path, data_dir=None))
-    caps = _response(sent, 1)["result"]["capabilities"]
-    assert caps["durableRoster"] is False
 
 
-def test_start_turn_without_data_dir_leaves_session_hooks_none(tmp_path, monkeypatch):
-    captured: dict[str, Any] = {}
-
-    async def fake_pipeline(**kwargs: Any) -> dict[str, Any]:
-        captured["session_saver"] = kwargs.get("session_saver")
-        captured["session_loader"] = kwargs.get("session_loader")
-        kwargs["sink"].close()
-        return {"finish_reason": "end_turn", "content": "ok", "rounds": 1}
-
-    monkeypatch.setattr("agentcore.sidecar.server.run_chat_pipeline", fake_pipeline)
-    sent, write_line = _recorder()
-    server = SidecarServer(write_line)
-
-    async def drive() -> None:
-        await _initialize(server, tmp_path, data_dir=None)
-        await server.handle_line(
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 2,
-                    "method": "startTurn",
-                    "params": {
-                        **_CLIENT_TURN_IDS,
-                        "turnId": "t1",
-                        "conversationId": "c1",
-                        "userMessage": "hi",
-                    },
-                }
-            )
-        )
-        await asyncio.gather(*list(server._turns.values()))
-
-    asyncio.run(drive())
-    assert captured["session_saver"] is None
-    assert captured["session_loader"] is None
 
 
 def test_list_paused_returns_seeded_frames(tmp_path):

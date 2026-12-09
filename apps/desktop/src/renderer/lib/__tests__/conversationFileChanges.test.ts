@@ -32,7 +32,6 @@ function msg(
   return {
     content: "",
     createdAt: new Date().toISOString(),
-    executionId: null,
     isStreaming: false,
     ...partial,
   };
@@ -46,7 +45,6 @@ describe("conversationHasFileArtifacts", () => {
           msg({ id: "u1", role: "user", content: "hi" }),
           msg({ id: "a1", role: "assistant", content: "ok" }),
         ],
-        {},
       ),
     ).toBe(false);
   });
@@ -61,7 +59,6 @@ describe("conversationHasFileArtifacts", () => {
             process: [toolStep("write", { file_path: "a.ts", content: "x" })],
           }),
         ],
-        {},
       ),
     ).toBe(true);
   });
@@ -86,7 +83,6 @@ describe("conversationChangeCounts", () => {
             ],
           }),
         ],
-        {},
       ),
     ).toEqual({ added: 1, modified: 1, deleted: 1 });
   });
@@ -106,7 +102,6 @@ describe("conversationChangeCounts", () => {
             process: [toolStep("file_delete", { path: "a.ts" })],
           }),
         ],
-        {},
       ),
     ).toEqual({ added: 0, modified: 0, deleted: 1 });
   });
@@ -120,7 +115,6 @@ describe("conversationHasRestorableEntry (P0c)", () => {
           msg({ id: "u1", role: "user", content: "hi" }),
           msg({ id: "a1", role: "assistant", content: "ran script" }),
         ],
-        {},
         new Set(["a1"]),
       ),
     ).toBe(true);
@@ -130,7 +124,6 @@ describe("conversationHasRestorableEntry (P0c)", () => {
     expect(
       conversationHasRestorableEntry(
         [msg({ id: "a1", role: "assistant", content: "ok" })],
-        {},
         new Set(["other-turn"]),
       ),
     ).toBe(false);

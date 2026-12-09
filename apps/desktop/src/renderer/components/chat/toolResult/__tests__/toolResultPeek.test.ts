@@ -293,7 +293,7 @@ describe("toolResultPeek", () => {
     ).toBe("上周方案 · 截断");
   });
 
-  it("successful handoff peeks arguments.summary, never the protocol receipt", () => {
+  it("handoff peeks its receipt like any other tool", () => {
     expect(
       toolResultPeek(
         data({
@@ -302,7 +302,7 @@ describe("toolResultPeek", () => {
           result: "已收尾。",
         }),
       ),
-    ).toBe("交叉验证完成，建议一周内表态");
+    ).toBe("已收尾。");
   });
 
   it("does not peek grep summaries onto the collapsed title", () => {
@@ -508,7 +508,8 @@ describe("hasToolResultBody", () => {
     ).toBe(false);
   });
 
-  it("successful handoff is expandable only when the brief has details", () => {
+  it("handoff expands on its receipt, not on the brief fields", () => {
+    // 没有交接简报卡了：可展开与否只看收尾回执本身。
     expect(
       hasToolResultBody(
         data({
@@ -517,7 +518,7 @@ describe("hasToolResultBody", () => {
           result: "已收尾。",
         }),
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       hasToolResultBody(
         data({

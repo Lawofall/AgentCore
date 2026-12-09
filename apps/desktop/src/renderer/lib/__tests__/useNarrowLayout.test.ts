@@ -5,13 +5,12 @@ import {
 import { describe, expect, it } from "vitest";
 
 describe("shouldHideNarrowChrome", () => {
-  it("keeps chrome on chat / files / notices list / more index", () => {
+  it("keeps chrome on chat / files / more index", () => {
     for (const path of [
       "/",
       "/conversations",
       "/conversations/abc",
       "/files",
-      "/notifications",
       "/more",
     ]) {
       expect(shouldHideNarrowChrome(path)).toBe(false);
@@ -23,7 +22,6 @@ describe("shouldHideNarrowChrome", () => {
       "/preview",
       "/preview/foo",
       "/conversations/abc/turn/t1",
-      "/notifications/n1",
       "/more/account",
       "/legal/tos",
     ]) {
@@ -42,6 +40,5 @@ describe("isNarrowChatRoute", () => {
   it("rejects turn canvas and other sections", () => {
     expect(isNarrowChatRoute("/conversations/abc/turn/t1")).toBe(false);
     expect(isNarrowChatRoute("/files")).toBe(false);
-    expect(isNarrowChatRoute("/notifications")).toBe(false);
   });
 });

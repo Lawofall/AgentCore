@@ -15,7 +15,6 @@ import {
   SharedWithMeRailHeader,
 } from "@/components/files/fileWorkbench/RailHeaders";
 import { WorkspaceSection } from "@/components/files/fileWorkbench/WorkspaceSection";
-import { WorkspaceVersionsPanel } from "@/components/files/fileWorkbench/WorkspaceVersionsPanel";
 import {
   localConvDeskLabel,
   mixLocalRailItems,
@@ -24,7 +23,6 @@ import {
 import {
   type Tab,
   WS_TRASH_PATH,
-  WS_VERSIONS_PATH,
   clampRail,
   folderIdOf,
   loadExpandedWs,
@@ -774,14 +772,11 @@ export function FileWorkbench({
               <div className="relative min-h-0 flex-1">
                 {tabs.map((t) => {
                   const key = tabKey(t.wsId, t.path);
-                  // 版本 / 软删区面板：挂在真实工作区下的合成 tab，不是文件，故不解析文件源。
+                  // 软删区面板：挂在真实工作区下的合成 tab，不是文件，故不解析文件源。
                   const wsPanel =
-                    t.wsId === RULES_WS ||
-                    (t.path !== WS_VERSIONS_PATH && t.path !== WS_TRASH_PATH)
+                    t.wsId === RULES_WS || t.path !== WS_TRASH_PATH
                       ? null
                       : t.path;
-                  const panelWsName =
-                    railWorkspaceByWsId.get(t.wsId)?.name ?? t.name;
                   const src =
                     t.wsId === RULES_WS
                       ? documentSource
@@ -794,19 +789,7 @@ export function FileWorkbench({
                         key === activeKey ? "" : "hidden",
                       )}
                     >
-                      {wsPanel === WS_VERSIONS_PATH ? (
-                        <WorkspaceVersionsPanel
-                          ws={
-                            railWorkspaceByWsId.get(t.wsId) ?? {
-                              wsId: t.wsId,
-                              name: panelWsName,
-                              location: "cloud",
-                              rootId: null,
-                              subpath: "",
-                            }
-                          }
-                        />
-                      ) : wsPanel === WS_TRASH_PATH ? (
+                      {wsPanel === WS_TRASH_PATH ? (
                         <WorkspaceTrashSection
                           wsId={t.wsId}
                           active={key === activeKey}

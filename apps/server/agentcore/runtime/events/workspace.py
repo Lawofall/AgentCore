@@ -1,4 +1,4 @@
-"""Workspace and handoff SSE event factories."""
+"""Workspace SSE event factories."""
 
 from __future__ import annotations
 
@@ -40,68 +40,4 @@ def auto_folder_created(*, folder_id: str, name: str) -> SSEEvent:
     return SSEEvent(
         type=EventType.AUTO_FOLDER_CREATED,
         payload={"folder_id": folder_id, "name": name},
-    )
-
-
-def handoff_snapshot_done(*, snapshot_id: str, conversation_id: str, size_bytes: int) -> SSEEvent:
-    return SSEEvent(
-        type=EventType.HANDOFF_SNAPSHOT_DONE,
-        payload={
-            "snapshot_id": snapshot_id,
-            "conversation_id": conversation_id,
-            "size_bytes": size_bytes,
-        },
-    )
-
-
-def workspace_snapshot_done(
-    *, snapshot_id: str, conversation_id: str, size_bytes: int
-) -> SSEEvent:
-    return SSEEvent(
-        type=EventType.WORKSPACE_SNAPSHOT_DONE,
-        payload={
-            "snapshot_id": snapshot_id,
-            "conversation_id": conversation_id,
-            "size_bytes": size_bytes,
-        },
-    )
-
-
-def workspace_snapshot_failed(*, conversation_id: str) -> SSEEvent:
-    return SSEEvent(
-        type=EventType.WORKSPACE_SNAPSHOT_FAILED,
-        payload={"conversation_id": conversation_id},
-    )
-
-
-def handoff_job_started(*, job_id: str, conversation_id: str, job_conversation_id: str) -> SSEEvent:
-    return SSEEvent(
-        type=EventType.HANDOFF_JOB_STARTED,
-        payload={
-            "job_id": job_id,
-            "conversation_id": conversation_id,
-            "job_conversation_id": job_conversation_id,
-        },
-    )
-
-
-def handoff_apply_done(
-    *, job_id: str, conversation_id: str, results: list[dict[str, Any]]
-) -> SSEEvent:
-    counts = {"applied": 0, "skipped": 0, "conflict": 0, "error": 0}
-    for r in results:
-        status = str(r.get("status", ""))
-        if status in counts:
-            counts[status] += 1
-    return SSEEvent(
-        type=EventType.HANDOFF_APPLY_DONE,
-        payload={
-            "job_id": job_id,
-            "conversation_id": conversation_id,
-            "results": results,
-            "applied": counts["applied"],
-            "skipped": counts["skipped"],
-            "conflicts": counts["conflict"],
-            "errors": counts["error"],
-        },
     )

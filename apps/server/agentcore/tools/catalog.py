@@ -14,7 +14,6 @@ from dataclasses import dataclass
 
 from agentcore.core.types import WorkspaceBoundary
 from agentcore.tools.builtin import build_worker_registry
-from agentcore.tools.builtin.delegate.schema import catalog_prefer_description
 from agentcore.tools.protocol import ToolSchema
 from agentcore.tools.registration import (
     AUDIENCE_CEO,
@@ -97,7 +96,7 @@ def build_capability_catalog() -> list[CatalogTool]:
             resident=resident,
             summary=summary,
             blurb=blurb,
-            description_prefer=catalog_prefer_description(schema.name),
+            description_prefer="",
         )
 
     # Platform roster, not this session's boundary. Host is on ``computer``;

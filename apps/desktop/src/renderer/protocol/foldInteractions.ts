@@ -105,30 +105,6 @@ export function foldInteractions(
         if (id) settle(map, "approval", id, "resolved");
         break;
       }
-      case "escalation_required": {
-        if (p.awaiting === "ceo") break;
-        const id = str(p.escalation_id);
-        if (!id) break;
-        const leaf: ProjectedInteraction = {
-          kind: "escalation",
-          id,
-          status: "pending",
-          runId: str(p.run_id),
-          agentId: str(p.agent_id),
-          question: str(p.question),
-          assumption: str(p.assumption),
-        };
-        if (p.awaiting === "user" || p.awaiting === "ceo") {
-          leaf.awaiting = p.awaiting;
-        }
-        upsert(map, order, leaf);
-        break;
-      }
-      case "escalation_resolved": {
-        const id = str(p.escalation_id);
-        if (id) settle(map, "escalation", id, "resolved");
-        break;
-      }
       case "checkpoint_required": {
         const id = str(p.checkpoint_id);
         if (!id) break;

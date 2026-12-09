@@ -15,7 +15,6 @@ export type TimelineCardBags = {
 
 export type TimelineSlotNodeId = {
   checkpoint_id?: string;
-  escalation_id?: string;
   approval_id?: string;
 };
 
@@ -65,7 +64,7 @@ export function timelineMissingCard(
  * 时间线标记先分类再决定画不画。
  *
  * 走袋子的 kind（`checkpoint`）id 不在 {@link TimelineCardBags} 里就是 missing。
- * 热痕迹（`approval` / `escalation`）标记带 id 即 `card`，挂上的组件再拆
+ * 热痕迹（`approval`）标记带 id 即 `card`，挂上的组件再拆
  * pending（有意为空）vs store 未命中（missing）。
  * leftover `plan_review` / `team_preview` process 标记不进本表（不画、不报 missing）。
  */
@@ -82,12 +81,6 @@ export function classifyTimelineInteractionCard(
         return { kind: "card" };
       }
       return { kind: "missing", processKind, id };
-    }
-    case "escalation": {
-      if (!ctx?.messageId || !node.escalation_id) {
-        return { kind: "missing", processKind, id: node.escalation_id };
-      }
-      return { kind: "card" };
     }
     case "approval": {
       if (!node.approval_id) {

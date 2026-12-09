@@ -4,23 +4,11 @@ import type { ReviewRow } from "@/lib/handoff-review";
 import { bytesToBase64, sha256HexFromBytes } from "@/lib/mergeLandingDiff";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/services/workspace", () => ({
-  createSnapshot: vi.fn(async () => ({
-    snapshotId: "snap-1",
-    sizeBytes: 10,
-  })),
-}));
-
 vi.mock("@/services/workspaceHttp", () => ({
   BASE_URL: "http://test",
   authedFetch: vi.fn(),
 }));
 
-vi.mock("@/services/handoff", () => ({
-  readLocalShas: vi.fn(),
-}));
-
-import { readLocalShas } from "@/services/handoff";
 import { authedFetch } from "@/services/workspaceHttp";
 import JSZip from "jszip";
 import {
@@ -29,12 +17,10 @@ import {
 } from "../mergeLandingDiff";
 
 const fetchMock = authedFetch as unknown as ReturnType<typeof vi.fn>;
-const shasMock = readLocalShas as unknown as ReturnType<typeof vi.fn>;
 
 describe("mergeLandingDiff service · 编排", () => {
   beforeEach(() => {
     fetchMock.mockReset();
-    shasMock.mockReset();
   });
 
   afterEach(() => {
@@ -42,7 +28,7 @@ describe("mergeLandingDiff service · 编排", () => {
     window.fsApi = undefined;
   });
 
-  it("prepare：云 zip 与落点 sha 合成评审行", async () => {
+  it("prepare：云实时 archive zip 与落点 sha 合成评审行", async () => {
     const zip = new JSZip();
     zip.file("only-cloud.txt", "hello");
     zip.file("conflict.txt", "cloud");
@@ -53,18 +39,28 @@ describe("mergeLandingDiff service · 编排", () => {
 
     const cloudConflict = new TextEncoder().encode("cloud");
     const conflictSha = await sha256HexFromBytes(cloudConflict);
-    shasMock.mockResolvedValue(
-      new Map<string, string | null>([
-        ["only-cloud.txt", null],
-        ["conflict.txt", "local-other"],
-      ]),
+    const localConflictB64 = bytesToBase64(
+      new TextEncoder().encode("local-other"),
     );
 
     window.fsApi = {
-      workspaceOp: vi.fn(async () => ({ ok: true, value: false })),
+      workspaceOp: vi.fn(
+        async (_root: string, op: string, args: { path: string }) => {
+          if (op === "read_bytes") {
+            if (args.path === "conflict.txt") {
+              return { ok: true, value: localConflictB64 };
+            }
+            return { ok: false };
+          }
+          return { ok: true, value: false };
+        },
+      ),
     } as unknown as typeof window.fsApi;
 
     const prepared = await prepareMergeLandingDiff("c1", "root-1", "desk");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/v1/conversations/c1/workspace/archive"),
+    );
     expect(
       prepared.rows.map((r) => [r.change.path, r.verdict, r.decision]),
     ).toEqual([
@@ -80,6 +76,9 @@ describe("mergeLandingDiff service · 编排", () => {
 
   it("apply：写前冲突未 force 不覆盖；选云端则 write_bytes", async () => {
     const payload = bytesToBase64(new TextEncoder().encode("cloud"));
+    const localKeepBytes = new TextEncoder().encode("local-keep");
+    const localKeepB64 = bytesToBase64(localKeepBytes);
+    const localKeepSha = await sha256HexFromBytes(localKeepBytes);
     const rows: ReviewRow[] = [
       {
         change: {
@@ -91,7 +90,7 @@ describe("mergeLandingDiff service · 编排", () => {
           content: "cloud",
           sizeBytes: 5,
         },
-        localSha: "x",
+        localSha: localKeepSha,
         verdict: "conflict",
         decision: "local",
       },
@@ -111,18 +110,19 @@ describe("mergeLandingDiff service · 编排", () => {
       },
     ];
 
-    const workspaceOp = vi.fn(async (_root: string, op: string) => {
-      if (op === "write_bytes") return { ok: true, value: 5 };
-      return { ok: true, value: null };
-    });
-    window.fsApi = { workspaceOp } as unknown as typeof window.fsApi;
-
-    shasMock.mockResolvedValue(
-      new Map<string, string | null>([
-        ["keep.txt", "x"],
-        ["take.txt", null],
-      ]),
+    const workspaceOp = vi.fn(
+      async (_root: string, op: string, args: { path: string }) => {
+        if (op === "read_bytes") {
+          if (args.path === "keep.txt") {
+            return { ok: true, value: localKeepB64 };
+          }
+          return { ok: false };
+        }
+        if (op === "write_bytes") return { ok: true, value: 5 };
+        return { ok: true, value: null };
+      },
     );
+    window.fsApi = { workspaceOp } as unknown as typeof window.fsApi;
 
     const summary = await applyMergeLandingDiff("root-1", rows, {
       "take.txt": payload,
@@ -159,14 +159,23 @@ describe("mergeLandingDiff service · 编排", () => {
         decision: "cloud",
       },
     ];
-    const workspaceOp = vi.fn();
+    const changedB64 = bytesToBase64(
+      new TextEncoder().encode("changed-since-review"),
+    );
+    const workspaceOp = vi.fn(async (_root: string, op: string) => {
+      if (op === "read_bytes") return { ok: true, value: changedB64 };
+      return { ok: true, value: 1 };
+    });
     window.fsApi = { workspaceOp } as unknown as typeof window.fsApi;
-    shasMock.mockResolvedValue(new Map([["race.txt", "changed-since-review"]]));
 
     const summary = await applyMergeLandingDiff("root-1", rows, {
       "race.txt": bytesToBase64(new Uint8Array([1])),
     });
     expect(summary.conflicts).toBe(1);
-    expect(workspaceOp).not.toHaveBeenCalled();
+    expect(workspaceOp).not.toHaveBeenCalledWith(
+      "root-1",
+      "write_bytes",
+      expect.anything(),
+    );
   });
 });

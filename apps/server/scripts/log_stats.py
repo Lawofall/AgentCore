@@ -13,7 +13,7 @@ Prefix Cache 段会列出非纯追加样本（``history_rewrite`` / ``cold_chain
 
 Reads the repo-root ``logs/dev.jsonl`` by default (plus rotating backups).
 Default excludes synthetic ``traffic=eval|test``; use ``--include-synthetic``.
-See rules/conversation-logs.md.
+See docs/06-工程规则/日志与凭据.md.
 """
 
 from __future__ import annotations

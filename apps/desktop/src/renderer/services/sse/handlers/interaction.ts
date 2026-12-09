@@ -1,5 +1,4 @@
 import { useConversationStore } from "@/stores/conversation";
-import { frameFromEvent, useExecutionStore } from "@/stores/execution";
 import {
   type TimelineProcessKind,
   applyInteractionWireEvent,
@@ -21,7 +20,6 @@ import {
 } from "@/types/interactionExt";
 import { INTERACTION_KIND_WIRE } from "@agentcore/contract-types";
 import { flushPendingContent } from "../contentBuffer";
-import { flushPendingFrames } from "../execFrameBuffer";
 import { coldBindMessageId, execMessageId } from "../helpers";
 import type { DispatchContext } from "../types";
 
@@ -106,7 +104,6 @@ export function handleInteractionEvent(
     const effects = requiredDef.sseRequired;
     if (effects?.flushBuffers) {
       flushPendingContent(conversationId);
-      flushPendingFrames(conversationId);
     }
     wireIntoInteractionStore(event, conversationId, ctx.source, live);
 
@@ -122,11 +119,6 @@ export function handleInteractionEvent(
       }
     }
 
-    if (effects?.recordExecFrame) {
-      const mid = execMessageId(conversationId);
-      const frame = frameFromEvent(event);
-      if (mid && frame) useExecutionStore.getState().recordFrame(frame, mid);
-    }
     return true;
   }
 
@@ -139,14 +131,6 @@ export function handleInteractionEvent(
 
     if (effects?.removePausedTurn && typeof id === "string" && id.length > 0) {
       usePausedTurnStore.getState().removeByCheckpoint(id);
-    }
-    if (effects?.flushFrames) {
-      flushPendingFrames(conversationId);
-    }
-    if (effects?.recordExecFrame) {
-      const mid = execMessageId(conversationId);
-      const frame = frameFromEvent(event);
-      if (mid && frame) useExecutionStore.getState().recordFrame(frame, mid);
     }
     return true;
   }

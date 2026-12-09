@@ -18,10 +18,7 @@ from agentcore.core.errors import AuthorizationError, NotFoundError
 from agentcore.core.logging import get_logger
 from agentcore.db.base import async_session_factory
 from agentcore.db.repositories import ConversationRepository, TurnJournalRepository
-from agentcore.runtime.events import (
-    approval_resolved,
-    escalation_resolved,
-)
+from agentcore.runtime.events import approval_resolved
 from agentcore.runtime.interaction import HOT_KINDS, InteractionKind, default_interaction_registry
 from agentcore.runtime.interaction_orphan import emit_orphan_fact
 from agentcore.runtime.journal.pending_interactions import fold_pending_interactions
@@ -56,18 +53,6 @@ def _settlement_event_for_resolve(
             decision=body.decision.value
             if hasattr(body.decision, "value")
             else str(body.decision),
-        )
-    if body.kind == InteractionKind.ESCALATION.value:
-        use_assumption = bool(getattr(body, "use_assumption", False))
-        answer = "" if use_assumption else str(getattr(body, "answer", "") or "")
-        status = "assumed" if use_assumption else "resolved"
-        return escalation_resolved(
-            str(payload.get("run_id") or ""),
-            str(payload.get("agent_id") or ""),
-            escalation_id=interaction_id,
-            status=status,
-            answer=answer,
-            arbitrated_by="user",
         )
     return None
 
@@ -127,12 +112,6 @@ async def resolve_interaction(
         and pending.conversation_id == conversation_id
         and pending.kind == body.kind
     ):
-        if (
-            pending.kind.value == "escalation"
-            and (pending.payload or {}).get("awaiting") == "ceo"
-        ):
-            raise NotFoundError("该升级正由主管仲裁，请等待")
-
         event = _settlement_event_for_resolve(body, interaction_id, pending.payload)
         if event is not None:
             if already_settled_in_writer(event):

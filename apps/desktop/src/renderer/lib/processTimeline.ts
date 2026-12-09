@@ -21,9 +21,7 @@ import { isMarkerStandinTool } from "@agentcore/protocol-fold-kit";
 /** Shared protocol tool sets — SSOT `@agentcore/protocol-fold-kit` (not a fold核). */
 export {
   MARKER_STANDIN_TOOLS,
-  ORCHESTRATION_TOOLS,
   isMarkerStandinTool,
-  isOrchestrationTool,
 } from "@agentcore/protocol-fold-kit";
 
 /**
@@ -37,9 +35,7 @@ export const PROCESS_STEP_KIND: Record<ProcessStep["kind"], true> = {
   reasoning: true,
   content: true,
   tool: true,
-  team: true,
   checkpoint: true,
-  escalation: true,
   approval: true,
   user_interjection: true,
 };
@@ -187,11 +183,11 @@ export function dropTrailingContentSteps(
  * - a DELEGATED WORKER's call (`payload.run_id` set): workers share the turn's top-level
  *   tool_use stream, but their calls belong to their run node, not the captain bubble's
  *   inline timeline (统一团队时间线 = the CEO's OWN steps);
- * - an ORCHESTRATION call (delegate/debate): the `team` marker (dropped at `run_plan`)
- *   stands in its place as the collaboration graph's slot, so it makes no tool step.
- *   Mirrors the backend `EventSink._accumulate_process`;
+ * - a marker-standin call (`ask_user`): its `checkpoint` marker stands in its
+ *   place, so it makes no tool step. Mirrors the backend
+ *   `EventSink._accumulate_process`;
  * - a `tool_call_id` already on the lane: `tool_use_start` is one step, same as
- *   `team` / other markers. GET process and an incremental attach segment may each
+ *   the other markers. GET process and an incremental attach segment may each
  *   carry the same start; a second fold is not a new call. */
 export function appendToolStep(
   process: ProcessStep[] | undefined,
@@ -300,12 +296,10 @@ function hasMarker(
 }
 
 /**
- * Promote CEO prose from the message content scalar into `process[]` when the
- * timeline has no `content` step yet (协作图时间线落点).
- *
- * Inserts before the first `team` so the graph stays below the CEO lead-in.
- * No-op when a content step already exists (same ref). Remainder of a longer
- * deliverable / in-flight channel → {@link completeProcessTranscript}.
+ * Promote prose from the message content scalar into `process[]` when the
+ * timeline has no `content` step yet. No-op when a content step already exists
+ * (same ref). Remainder of a longer deliverable / in-flight channel →
+ * {@link completeProcessTranscript}.
  */
 export function promoteScalarContentIntoProcess(
   process: ProcessStep[] | undefined,
@@ -315,13 +309,7 @@ export function promoteScalarContentIntoProcess(
   if (!text) return process ?? [];
   const steps = process ?? [];
   if (steps.some((s) => s.kind === "content")) return steps;
-  const marker: ProcessStep = { kind: "content", text };
-  for (let i = 0; i < steps.length; i++) {
-    if (steps[i].kind === "team") {
-      return [...steps.slice(0, i), marker, ...steps.slice(i)];
-    }
-  }
-  return [...steps, marker];
+  return [...steps, { kind: "content", text }];
 }
 
 /**
@@ -382,27 +370,6 @@ export function stitchAssistantProcess<
   return { ...message, process };
 }
 
-/** Drop a `team` marker (collaboration graph slot) at the turn's FIRST `run_plan`
- * (统一团队时间线): later same-execution batches merge into one graph, so only one marker
- * per execution. Returns the same reference when already present so callers can no-op.
- * Mirrors the backend `EventSink._accumulate_process`.
- *
- * Live path omits `at` (append — content after `run_plan` has not arrived yet).
- * Hydrate backfill passes `at` = journal-relative slot so post-plan content is not
- * pushed above the graph. */
-export function appendTeamStep(
-  process: ProcessStep[] | undefined,
-  executionId: string,
-  at?: number,
-): ProcessStep[] {
-  if (!executionId) return process ?? [];
-  if (hasMarker(process, "team", "execution_id", executionId))
-    return process ?? [];
-  const steps = process ?? [];
-  const marker: ProcessStep = { kind: "team", execution_id: executionId };
-  return insertStepAt(steps, marker, at);
-}
-
 /** Insert `marker` at `at`, or append when `at` is omitted / past the end. */
 function insertStepAt(
   steps: ProcessStep[],
@@ -452,20 +419,6 @@ export function appendUserInterjectionStep(
   return insertStepAt(steps, marker, at);
 }
 
-/** Drop an `escalation` marker (blocking required or non-blocking raised). */
-export function appendEscalationStep(
-  process: ProcessStep[] | undefined,
-  escalationId: string,
-): ProcessStep[] {
-  if (!escalationId) return process ?? [];
-  if (hasMarker(process, "escalation", "escalation_id", escalationId))
-    return process ?? [];
-  return [
-    ...(process ?? []),
-    { kind: "escalation", escalation_id: escalationId },
-  ];
-}
-
 /** Drop an `approval` marker (热审批痕迹锚点；行渲染由 resolved 门控). */
 export function appendApprovalStep(
   process: ProcessStep[] | undefined,
@@ -482,8 +435,8 @@ export type ToolStep = Extract<ProcessStep, { kind: "tool" }>;
 
 /**
  * A render node for the inline timeline after consecutive tool steps are coalesced
- * (前端UX设计.md §一B). `reasoning` / `content` and the positional markers (`team` /
- * `checkpoint`) stay 1:1 with their steps — they are the
+ * (前端UX设计.md §一B). `reasoning` / `content` and the positional markers
+ * (`checkpoint` / `approval` / `user_interjection`) stay 1:1 with their steps — they are the
  * natural boundaries that break a tool run → 保序; a maximal run of ≥2 adjacent tool
  * steps folds into one collapsible `tool-group`; a lone tool stays inline as `tool`
  * (阈值 ≥2 — 单个不套壳，维持现状平铺).
@@ -529,14 +482,10 @@ export function timelineNodeKeys(nodes: TimelineNode[]): string[] {
   };
   return nodes.map((node) => {
     switch (node.kind) {
-      case "team":
-        return `team-${node.execution_id}`;
       case "checkpoint":
         return `cp-${node.checkpoint_id}`;
       case "user_interjection":
         return `inj-${node.interjection_id}`;
-      case "escalation":
-        return `esc-${node.escalation_id}`;
       case "approval":
         return `appr-${node.approval_id}`;
       case "tool":
@@ -558,10 +507,10 @@ export function timelineNodeKeys(nodes: TimelineNode[]): string[] {
  * Coalesce a process timeline's consecutive tool steps into render nodes: a run of
  * ≥2 adjacent `kind:"tool"` steps becomes one `tool-group`, a lone tool stays an
  * inline `tool`, and every non-tool step (`reasoning`/`content` AND the positional
- * markers `team`/`checkpoint`) passes through unchanged as a
+ * markers `checkpoint`/`approval`/`user_interjection`) passes through unchanged as a
  * boundary that breaks runs — so the true chronological order is fully preserved
- * (前端UX设计.md §一B): the team graph and the interaction cards render at their own
- * marker's slot, not stamped at the bottom. Pure & view-only: `process[]` itself is
+ * (前端UX设计.md §一B): the interaction cards render at their own marker's slot,
+ * not stamped at the bottom. Pure & view-only: `process[]` itself is
  * untouched, so the backend / journal / conformance oracle are unaffected.
  *
  * The trailing content step (the final answer) is a `content` node, never a tool —
@@ -603,7 +552,7 @@ const EMPTY_PENDING_GATES: ReadonlySet<string> = new Set();
  *
  * - `chrome` — reasoning / tools / resolved gates (the process)
  * - `answer` — every user-visible `content` step（含中间段）
- * - `slot` — team graph / pending gate / interjection / escalation
+ * - `slot` — pending gate / interjection
  *
  * Collapsed summary is a caption over `answer`, not a `chrome` row.
  */
@@ -616,9 +565,7 @@ export function processTurnLane(
   switch (node.kind) {
     case "content":
       return "answer";
-    case "team":
     case "user_interjection":
-    case "escalation":
       return "slot";
     case "checkpoint":
       return folded ? "chrome" : "slot";

@@ -65,10 +65,6 @@ import { closeWatchersForRoot, unwatchDir, watchDir } from "./watch";
 import { workspaceOp } from "./workspace/dispatch";
 import { opErr } from "./workspace/result";
 import { listWorkspaceTrash, restoreWorkspaceTrash } from "./workspaceTrash";
-import {
-  deleteWorkspaceVersion,
-  listWorkspaceVersions,
-} from "./workspaceVersions";
 
 function parseStageDest(p: unknown): StageDest | undefined {
   if (!isRecord(p)) return undefined;
@@ -812,18 +808,6 @@ export function registerFsIpc(): void {
     const args = requireStringFields(p, ["rootId", "entryId"]);
     if (!args) return invalidFsResult();
     return restoreWorkspaceTrash(args.rootId, args.entryId);
-  });
-
-  ipcMain.handle(FS_CHANNELS.listWorkspaceVersions, (_e, p: unknown) => {
-    const args = requireStringFields(p, ["rootId", "subpath"]);
-    if (!args) return invalidFsResult();
-    return listWorkspaceVersions(args.rootId, args.subpath);
-  });
-
-  ipcMain.handle(FS_CHANNELS.deleteWorkspaceVersion, (_e, p: unknown) => {
-    const args = requireStringFields(p, ["rootId", "subpath", "versionId"]);
-    if (!args) return invalidFsResult();
-    return deleteWorkspaceVersion(args.rootId, args.subpath, args.versionId);
   });
 
   ipcMain.handle(FS_CHANNELS.pickAndStageAttachment, (_e, p: unknown) => {

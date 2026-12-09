@@ -1,5 +1,4 @@
 import { Markdown } from "@/components/chat/Markdown";
-import { RunDetailScroll } from "@/components/chat/detail/RunDetailScroll";
 import { TurnTracePanel } from "@/components/chat/detail/TurnTracePanel";
 import { FileTypeIcon } from "@/components/files/FileTypeIcon";
 import { closeOsFloatWindowsForTabs } from "@/components/layout/DesktopFloatWindowBridge";
@@ -38,7 +37,6 @@ import {
 } from "@/stores/conversation";
 import {
   type ExecutionRuntime,
-  projectRuntime,
   useExecutionStore,
 } from "@/stores/execution";
 import {
@@ -81,10 +79,10 @@ import {
 } from "react";
 
 /**
- * Live-check for content tabs. Run / content tabs need a loaded execution plan (and a
- * run tab additionally needs its run in the PROJECTED execution — §9.3). Simple-turn
- * Q&A tabs have no plan; terminal / file / browser tabs are session references and
- * stay live while open. Simple-turn stays live while the conversation holds the answer.
+ * Live-check for content tabs. Content tabs need a loaded execution plan;
+ * simple-turn Q&A tabs have no plan; terminal / file / browser tabs are session
+ * references and stay live while open. Simple-turn stays live while the
+ * conversation holds the answer.
  */
 function isDetailTabLive(
   byId: Record<string, ExecutionRuntime>,
@@ -100,9 +98,7 @@ function isDetailTabLive(
     return true;
   }
   const rt = byId[tab.messageId];
-  if (!rt?.plan) return false;
-  if (tab.kind !== "run") return true;
-  return projectRuntime(rt)?.runs.some((r) => r.id === tab.runId) ?? false;
+  return Boolean(rt);
 }
 
 /**
@@ -308,15 +304,7 @@ export function SidePanel() {
       ),
     [visibleTabs],
   );
-  const runTabs = useMemo(
-    () =>
-      visibleTabs.filter(
-        (t): t is Extract<DetailTab, { kind: "run" }> => t.kind === "run",
-      ),
-    [visibleTabs],
-  );
-  const browserTabs = useMemo(
-    () => visibleTabs.filter((t) => t.kind === "browser"),
+  const browserTabs = useMemo(    () => visibleTabs.filter((t) => t.kind === "browser"),
     [visibleTabs],
   );
 
@@ -556,20 +544,6 @@ export function SidePanel() {
               <BrowserPanel
                 conversationId={browser.conversationId ?? currentConversationId}
                 liveAvailable={browser.show}
-              />
-            </div>
-          );
-        })}
-        {/* 坞内未激活的 run 卸树：切走不再跟直播刷完整过程。浮窗各挂一份，仍保活。
-            切回再挂：进行中贴底、收场置顶（RunDetailScroll reset）。 */}
-        {runTabs.map((tab) => {
-          if (activeTabId !== tab.id) return null;
-          return (
-            <div key={tab.id} className="absolute inset-0">
-              <RunDetailScroll
-                key={`${tab.id}:${tab.runId}`}
-                messageId={tab.messageId}
-                runId={tab.runId}
               />
             </div>
           );

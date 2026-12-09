@@ -50,9 +50,6 @@ class LlmModelProfileRepository:
         main_origin: str,
         main_model: str,
         main_provider_id: str | None = None,
-        worker_origin: str | None = None,
-        worker_provider_id: str | None = None,
-        worker_model: str | None = None,
         reasoning_effort: str | None = None,
         disabled_tools: list[str] | None = None,
     ) -> LlmModelProfile:
@@ -63,9 +60,6 @@ class LlmModelProfileRepository:
             main_origin=main_origin,
             main_provider_id=main_provider_id,
             main_model=main_model,
-            worker_origin=worker_origin,
-            worker_provider_id=worker_provider_id,
-            worker_model=worker_model,
             reasoning_effort=reasoning_effort,
             disabled_tools=list(disabled_tools or ()),
         )
@@ -87,9 +81,6 @@ class LlmModelProfileRepository:
         main_origin: str | object = _UNSET,
         main_provider_id: str | None | object = _UNSET,
         main_model: str | object = _UNSET,
-        worker_origin: str | None | object = _UNSET,
-        worker_provider_id: str | None | object = _UNSET,
-        worker_model: str | None | object = _UNSET,
         reasoning_effort: str | None | object = _UNSET,
         context_budget: int | None | object = _UNSET,
     ) -> LlmModelProfile | None:
@@ -112,12 +103,6 @@ class LlmModelProfileRepository:
             row.main_provider_id = None if main_provider_id is None else str(main_provider_id)
         if main_model is not _UNSET:
             row.main_model = str(main_model)
-        if worker_origin is not _UNSET:
-            row.worker_origin = None if worker_origin is None else str(worker_origin)
-        if worker_provider_id is not _UNSET:
-            row.worker_provider_id = None if worker_provider_id is None else str(worker_provider_id)
-        if worker_model is not _UNSET:
-            row.worker_model = None if worker_model is None else str(worker_model)
         if reasoning_effort is not _UNSET:
             row.reasoning_effort = None if reasoning_effort is None else str(reasoning_effort)
         if context_budget is not _UNSET:
@@ -144,17 +129,9 @@ class LlmModelProfileRepository:
         return int(getattr(result, "rowcount", 0) or 0)
 
     async def clear_provider_refs(self, user_id: str, provider_id: str) -> None:
-        """Clear worker pins that reference a deleted BYOK provider."""
-        rows = await self.list_for_user(user_id, include_implicit=True)
-        changed = False
-        for row in rows:
-            if row.worker_provider_id == provider_id:
-                row.worker_origin = None
-                row.worker_provider_id = None
-                row.worker_model = None
-                changed = True
-        if changed:
-            await self._session.commit()
+        """No-op in single-agent mode (no separate worker slot)."""
+        del user_id, provider_id
+        return None
 
     async def retarget_main_provider(
         self,

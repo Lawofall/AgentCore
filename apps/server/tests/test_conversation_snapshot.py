@@ -17,22 +17,19 @@ from agentcore.runtime.turn.snapshot import (
 from tests.sidecar_session import sidecar_capability, sidecar_session
 
 
-def test_from_row_reads_delegate_mode_and_axes():
+def test_from_row_reads_axes_and_folder():
     conv = SimpleNamespace(
         permission_axes={"boundary": "read"},
-        delegate_mode=True,
         folder_id="fold-1",
     )
     snap = ConversationSnapshot.from_row(conv)
     assert snap.permission_axes is WorkspaceBoundary.READ
-    assert snap.prefer_delegate is True
     assert snap.folder_id == "fold-1"
 
 
 def test_from_row_defaults_when_columns_missing():
     snap = ConversationSnapshot.from_row(SimpleNamespace())
     assert snap.permission_axes is DEFAULT_PERMISSION_AXES
-    assert snap.prefer_delegate is False
     assert snap.folder_id is None
 
 
@@ -46,19 +43,17 @@ def test_parse_sidecar_session_requires_complete_object():
             {
                 "session": {
                     "permissionAxes": {"boundary": "folder"},
-                    "delegateMode": True,
                     "folderId": None,
                 }
             }
         )
 
 
-def test_parse_sidecar_session_reads_prefer_delegate_and_bind():
+def test_parse_sidecar_session_reads_bind_and_budget():
     snap = parse_sidecar_session(
         {
             "session": sidecar_session(
                 permissionAxes={"boundary": "computer"},
-                delegateMode=True,
                 folderId="fold-1",
                 localRootId="root-1",
                 localSubpath="apps/web",
@@ -67,7 +62,6 @@ def test_parse_sidecar_session_reads_prefer_delegate_and_bind():
         }
     )
     assert snap.permission_axes is WorkspaceBoundary.COMPUTER
-    assert snap.prefer_delegate is True
     assert snap.folder_id == "fold-1"
     assert snap.folder_binding_injected is True
     assert snap.folder_local_root_id == "root-1"
@@ -83,7 +77,6 @@ def test_parse_sidecar_session_requires_capability():
             {
                 "session": {
                     "permissionAxes": {"boundary": "folder"},
-                    "delegateMode": True,
                     "folderId": None,
                     "localRootId": None,
                     "localSubpath": None,
@@ -126,12 +119,3 @@ def test_parse_sidecar_session_chat_capability_keeps_recipe_id():
     )
     assert snap.assembly is not None
     assert snap.assembly.assembly_id == capability_preset_id(CHAT)
-
-
-def test_parse_sidecar_session_rejects_non_bool_delegate_mode():
-    with pytest.raises(SessionRequiredError):
-        parse_sidecar_session(
-            {
-                "session": sidecar_session(delegateMode=1)  # type: ignore[arg-type]
-            }
-        )

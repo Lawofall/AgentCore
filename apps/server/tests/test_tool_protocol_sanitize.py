@@ -20,7 +20,6 @@ from agentcore.runtime.engine.tool_protocol_sanitize import (
     truncate_at_dsml_open,
 )
 from agentcore.runtime.events import EventSink
-from agentcore.runtime.runs.serialize import debrief_from_transcript
 from agentcore.tools.protocol import ToolContext, ToolResult, ToolSchema
 from agentcore.tools.registry import ToolRegistry
 from agentcore.tools.sandbox.subprocess import SubprocessSandbox
@@ -252,34 +251,6 @@ async def test_execute_tools_file_write_miss_is_not_assembled():
     assert attempts[0].policy_failure is True
     assert "未装配" in msgs[0].content
     assert "not found" not in msgs[0].content.lower()
-
-
-def test_debrief_strips_protocol_tags_from_handoff_fields():
-    transcript = [
-        LLMMessage(
-            role="assistant",
-            content="",
-            tool_calls=[
-                ToolCall(
-                    id="h1",
-                    function=ToolCallFunction(
-                        name="handoff",
-                        arguments=json.dumps(
-                            {
-                                "summary": "交叉验证完成<longcat_tool_call>",
-                                "key_points": ["共识</longcat_arg_key>"],
-                            },
-                            ensure_ascii=False,
-                        ),
-                    ),
-                )
-            ],
-        )
-    ]
-    debrief = debrief_from_transcript(transcript)
-    assert debrief is not None
-    assert debrief["summary"] == "交叉验证完成"
-    assert debrief["key_points"] == ["共识"]
 
 
 def test_parse_empty_arguments_repairs_to_empty_object():

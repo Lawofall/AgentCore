@@ -3,7 +3,6 @@ import {
   formatWholeFilePasteHint,
   shouldShowWholeFilePasteHint,
 } from "@/lib/wholeFilePasteHint";
-import type { ExecutionJournal } from "@/stores/execution/types";
 import type { ProcessStep } from "@/types/events";
 import { AlertTriangle } from "lucide-react";
 
@@ -14,13 +13,11 @@ import { AlertTriangle } from "lucide-react";
 export function WholeFilePasteHint({
   content,
   process,
-  journal,
 }: {
   content: string | undefined;
   process: ProcessStep[] | undefined;
-  journal?: ExecutionJournal | null;
 }) {
-  const writes = collectSuccessfulFileWrites(process, journal);
+  const writes = collectSuccessfulFileWrites(process);
   if (
     !shouldShowWholeFilePasteHint({
       content,

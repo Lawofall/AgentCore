@@ -26,7 +26,6 @@ function assistant(extra: Partial<Message> = {}): Message {
     role: "assistant",
     content: extra.content ?? "",
     createdAt: "2026-01-01T00:00:00Z",
-    executionId: null,
     isStreaming: extra.isStreaming ?? false,
     ...extra,
   };
@@ -38,7 +37,6 @@ function user(): Message {
     role: "user",
     content: "你好",
     createdAt: "2026-01-01T00:00:00Z",
-    executionId: null,
     isStreaming: false,
   };
 }

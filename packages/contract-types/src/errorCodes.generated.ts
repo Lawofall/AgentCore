@@ -44,10 +44,6 @@ export const ERROR_CODES = [
   "SANDBOX_ERROR",
   "SANDBOX_TIMEOUT",
   "PREVIEW_UNAVAILABLE",
-  "HANDOFF_DISPATCH_FAILED",
-  "HANDOFF_FAILED",
-  "HANDOFF_SNAPSHOT_NOT_FOUND",
-  "HANDOFF_APPLY_FAILED",
 ] as const;
 
 /** A backend error code: SSE `error` event or REST `{error:{code}}`. */

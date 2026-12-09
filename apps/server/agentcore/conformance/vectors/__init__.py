@@ -16,19 +16,15 @@ from agentcore.runtime.events import SSEEvent
 from .gates import VECTORS as _GATES
 from .interactions import VECTORS as _INTERACTIONS
 from .mcp import VECTORS as _MCP
-from .multi_agent import VECTORS as _MULTI_AGENT
 from .resume_reload import VECTORS as _RESUME_RELOAD
 from .single_agent import VECTORS as _SINGLE_AGENT
-from .turn_verdict import VECTORS as _TURN_VERDICT
 
 VECTORS: dict[str, tuple[str, Callable[[], list[SSEEvent]]]] = {
     **_SINGLE_AGENT,
     **_GATES,
     **_INTERACTIONS,
-    **_MULTI_AGENT,
     **_MCP,
     **_RESUME_RELOAD,
-    **_TURN_VERDICT,
 }
 
 # Harness still loads these; export writes ``preview: false`` so #/preview / shoot skip.

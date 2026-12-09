@@ -30,7 +30,6 @@ def test_catalog_covers_key_runtime_events():
     for required in (
         "chat.turn_start",
         "chat.turn_complete",
-        "delegate.started",
         "tool.execute_end",
         "llm.call",
         "engine.loop_nudge",
@@ -59,7 +58,6 @@ def test_idle_eviction_logs_victim_id_not_canonical_conversation_id():
     # Victim cid must stay off canonical conversation_id so merge_contextvars
     # keeps the evicting request's user_id / trace_id.
     for name in (
-        "roster.conversation_evicted",
         "search_cache.conversation_evicted",
         "url_cache.conversation_evicted",
     ):

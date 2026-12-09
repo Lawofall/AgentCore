@@ -82,7 +82,7 @@ describe("renderAgentCoreMarkdown", () => {
       md,
       /^paths: apps\/desktop\/src\/renderer\/\*\*\/\*\.tsx, packages\/design-tokens\/\*\*$/m,
     );
-    assert.match(md, /generated from rules\/color-tokens\.md/);
+    assert.match(md, /generated from docs\/06-工程规则\/color-tokens\.md/);
     assert.match(md, /^只用语义 token。$/m);
   });
 });
@@ -90,14 +90,19 @@ describe("renderAgentCoreMarkdown", () => {
 describe("transformAll", () => {
   it("transforms every tracked rule", () => {
     const files = transformAll();
-    assert.ok(files["dev-process.md"]);
-    assert.match(files["dev-process.md"], /^apply: always$/m);
-    assert.match(files["dev-process.md"], /用 edit 精确替换/);
-    assert.match(files["dev-process.md"], /用 `read` 自检/);
+    assert.ok(files["开发约定.md"]);
+    assert.match(files["开发约定.md"], /^apply: always$/m);
+    assert.match(files["开发约定.md"], /工程内务/);
     assert.equal(
       Object.keys(files).every((name) => name.endsWith(".md")),
       true,
     );
-    assert.equal(Object.keys(files).length, 16);
+    assert.equal(Object.keys(files).length, 11);
+  });
+
+  it("strips sibling rule refs to bare stems", () => {
+    const files = transformAll();
+    assert.match(files["发布与部署.md"], /`验证与渲染冒烟`/);
+    assert.doesNotMatch(files["发布与部署.md"], /验证与渲染冒烟\.md/);
   });
 });

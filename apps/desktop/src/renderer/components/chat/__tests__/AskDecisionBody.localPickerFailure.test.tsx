@@ -47,11 +47,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("@/components/ManualHelpLink", () => ({
-  MANUAL_HELP: { checkpoint: "/manual" },
-  ManualHelpLink: () => null,
-}));
-
 const openLocalContent: AskUserContent = {
   question: "在哪打开？",
   questions: [

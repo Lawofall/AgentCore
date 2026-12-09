@@ -52,7 +52,6 @@ from .loop_mirror import (
     sync_captain_loop_mirror,
 )
 from .loop_salvage import maybe_salvage_captain_reply
-from .loop_wind_down import LoopWindDown
 from .outcome import RoundOutcome
 from .round import (
     ORIGIN_STREAM_ABORTED,
@@ -133,21 +132,9 @@ def _should_hold_return_for_interjection(
     profile: ProfileParams,
     round_idx: int,
 ) -> bool:
-    """Captain RETURN stays this turn only while a live team is still coordinating.
-
-    Classic unread steer does not hold a prose return. Injection happens at a
-    later tool-step top; a return that never reaches one promotes leftovers onto
-    the next turn. Workers never hold. No remaining ``max_rounds`` slot → the
-    team hold also stops. Live team hold is occupancy (session still active);
-    ALL_COMPLETED closes the session before the real ending is allowed to Return.
-    """
-    if role != "captain":
-        return False
-    if profile.max_rounds > 0 and round_idx + 1 >= profile.max_rounds:
-        return False
-    from agentcore.runtime.coordination.session import live_team_holds_captain_turn
-
-    return live_team_holds_captain_turn(role)
+    """Single-agent mode never holds a prose return for a coordinating team."""
+    _ = (role, profile, round_idx)
+    return False
 
 
 async def react_loop(
@@ -330,27 +317,8 @@ async def react_loop(
         if is_web_fetch_retired(run_id):
             disabled_tools.add("web_fetch")
             disabled_tools.add("web_search")
-    _emit_content_raw = on_content or (lambda delta: sink.emit(content_delta(delta)))
-    _emit_reset_raw = on_reset or (lambda reason: sink.emit(content_reset(reason)))
-
-    def emit_content(delta: str) -> None:
-        _emit_content_raw(delta)
-        if role == "captain" and (delta or "").strip():
-            from agentcore.runtime.coordination.session import active_coordination
-
-            coord = active_coordination()
-            if coord is not None:
-                coord.note_attached_inject_visible_close(delta)
-
-    def emit_reset(reason: str) -> None:
-        _emit_reset_raw(reason)
-        if role == "captain":
-            from agentcore.runtime.coordination.session import active_coordination
-
-            coord = active_coordination()
-            if coord is not None:
-                coord.clear_attached_inject_visible_close()
-
+    emit_content = on_content or (lambda delta: sink.emit(content_delta(delta)))
+    emit_reset = on_reset or (lambda reason: sink.emit(content_reset(reason)))
     emit_reasoning = on_reasoning or (lambda delta: sink.emit(reasoning_delta(delta)))
 
     total_usage = TokenUsage()
@@ -401,21 +369,10 @@ async def react_loop(
         product_landing_artifacts=product_landing_artifacts,
     )
 
-    wind_down = LoopWindDown(
-        role=role,
-        run_id=run_id,
-        agent_id=agent_id,
-        tools=tools,
-        sink=sink,
-        messages=messages,
-        token_budget=token_budget,
-        files_expected=files_expected,
-        live_allowed=(list(allowed_tool_names) if allowed_tool_names is not None else None),
-        controller=controller,
-    )
+    live_allowed = list(allowed_tool_names) if allowed_tool_names is not None else None
 
     def _effective_allowed() -> list[str] | None:
-        return wind_down.effective_allowed()
+        return live_allowed
 
     def _resolve_tool_defs() -> list[dict[str, Any]] | None:
         if opening_tool_defs is not None:
@@ -440,43 +397,12 @@ async def react_loop(
             tool_context=tool_context,
         )
 
-    # Entry: teammates that never hit a dead envelope still inherit session sticky.
     _maybe_retire_workspace_channel_dead()
     _maybe_retire_exec_env_dead()
-    # Nested worker lead: replan is on the opening table (prefix cache).
-    # Wait suite stays depth==0 only.
-    from agentcore.runtime.resolve.ceo_surface import (
-        ensure_coordination_surface_before_llm,
-    )
-
-    if ensure_coordination_surface_before_llm(tools):
-        tool_defs = _resolve_tool_defs()
-    if role == "worker":
-        from agentcore.runtime.resolve.ceo_surface import observe_tools_offered
-
-        # Opening offer only. Wind-down no longer shrinks the OpenAI table.
-        observe_tools_offered(tools, scope="worker_run", tool_defs=tool_defs or [])
-    # 跑/修·打开验证·贴码写回：引擎不再扫用户文硬分叉；选型/验收靠提示词 + 结构字段。
     active_model: str | None = base_model
     finish_guard_reworks = 0
     ceiling_reason = "max_rounds"
     round_idx = 0
-
-    def _stamp_coord_busy(kind: str) -> None:
-        # Same busy channel as idle-patrol; piggyback pass-local rounds + this
-        # pass's tokens (executor already stamped prior-pass tokens; session
-        # keeps the max so a retry pass cannot wipe run-level spend).
-        if role == "captain" or not run_id:
-            return
-        from agentcore.runtime.coordination.session import note_coord_worker_busy
-
-        note_coord_worker_busy(
-            run_id,
-            kind,
-            rounds_used=round_idx,
-            rounds_limit=profile.max_rounds,
-            tokens_spent=total_usage.fuse_tokens,
-        )
 
     def _export_tool_failures() -> None:
         if tool_failure_sink is None:
@@ -532,7 +458,7 @@ async def react_loop(
             begin_accepting(steer_cid, execution_id=tool_context.execution_id)
 
     try:
-        from agentcore.runtime.runs.redrive_sites import unmatched_trailing_tool_calls
+        from agentcore.runtime.engine.salvage import unmatched_trailing_tool_calls
         from agentcore.tools.write_replay import begin_write_replay, end_write_replay
 
         pending = unmatched_trailing_tool_calls(messages)
@@ -635,22 +561,8 @@ async def react_loop(
         # ``max_rounds <= 0`` = no product round fuse. Increment-at-start so
         # ``continue`` and early ``return`` keep the same 0-based index as the
         # old ``for range`` loop.
-        spent_cost = None
-
         def _note_spend(call_usage: TokenUsage) -> None:
-            nonlocal spent_cost
-            from agentcore.runtime.engine.run_spend import note_run_spend
-
-            spent_cost = note_run_spend(
-                sink,
-                run_id=run_id,
-                agent_id=agent_id,
-                role=role,
-                model=base_model or "",
-                call_usage=call_usage,
-                total_usage=total_usage,
-                spent=spent_cost,
-            )
+            _ = call_usage
 
         round_idx = -1
         while True:
@@ -658,36 +570,7 @@ async def react_loop(
             if profile.max_rounds > 0 and round_idx >= profile.max_rounds:
                 ceiling_reason = "max_rounds"
                 break
-            # Hard-timeout entry check BEFORE arming wind-down / LLM: after TIMEOUT
-            # grant one grace round; after grace force-cancel (no new LLM/tool).
-            hard_break = wind_down.enforce_hard_timeout_entry(tokens=total_usage.fuse_tokens)
-            if hard_break is not None:
-                import asyncio
-
-                # The cancel arg IS the wire ``run_cancelled.reason`` (executor.terminal
-                # reads ``e.args[0]``), so it must carry the real cause — a hardcoded
-                # "redirect" told the user their worker was re-tasked when it was killed
-                # on the timeout ceiling. ``ceiling_finalize`` is unreachable from here
-                # (post-grace bans new LLM work), hence no ``ceiling_reason`` stamp.
-                raise asyncio.CancelledError(hard_break)
-            # B·收尾窗口必须先于硬顶：单轮 token 从软顶下方直接越过硬顶时，若先判硬顶
-            # break，会整轮跳过 wind_down，随后 force_finalize 禁写 → worker 把
-            # write 糊成正文 DSML。先武装收尾窗；若本轮刚进入，即使已过硬顶也
-            # 先跑这一轮落盘/handoff，下一轮再撞硬顶 finalize。
-            already_winding = wind_down.wind_down_active
-            wind_down.maybe_arm_wind_down(tokens=total_usage.fuse_tokens)
-            just_armed_wind_down = wind_down.wind_down_active and not already_winding
-            # Loose token backstop (Worker 硬顶): stop BEFORE starting a round once the run's
-            # cumulative fuse tokens (new work) reach the ceiling, so a runaway overshoots by at
-            # most one round instead of grinding on. ``total_usage``
-            # is updated at each round's end, so this reflects rounds 0..round_idx-1. 0 =
-            # disabled (CEO / solo / tests → no token fuse; optional max_rounds
-            # cap only when profile.max_rounds > 0).
-            if (
-                token_budget > 0
-                and total_usage.fuse_tokens >= token_budget
-                and not just_armed_wind_down
-            ):
+            if token_budget > 0 and total_usage.fuse_tokens >= token_budget:
                 ceiling_reason = "token_budget"
                 logger.warning(
                     "engine.token_budget_exhausted",
@@ -704,37 +587,22 @@ async def react_loop(
             logger.debug("react.round_start", round=round_idx, messages=len(messages))
             record_round_start(round_idx=round_idx, run_id=run_id, role=role)
             content_before_round = final_content
-            # Update point 1/3: round start (content_before_round + current final_content).
-            # Gated on role — nested worker loops must not mutate the captain mirror.
             if role == "captain":
                 sync_captain_loop_mirror(
                     content_before_round=content_before_round,
                     final_content=final_content,
                 )
-            # on_round_begin: before each step AFTER the first (generic hook).
             if round_idx and on_round_begin is not None:
                 messages.extend(on_round_begin())
 
-            # 跨回合 append 把宿主 eid 只留在共享 tool context 上（delegate 跑在
-            # asyncio.gather 子任务里，它的 ContextVar 写不回父任务）。回绑必须早于本轮
-            # 所有按 execution 分流的消费方——插话路由、团队事件等待都读它；
-            # 漏回绑时 CEO 不等队员，只能用正文收口把在跑的队员甩成 detached。
-            if role == "captain":
-                from agentcore.runtime.resolve.ceo_surface import resync_coordination_binding
-
-                resync_coordination_binding(tools)
-
-            # Classic turn steer (P1 · 同对话再发): drain mid-turn user supplements at
-            # every step top (incl. round 0), AFTER on_round_begin and BEFORE LLM.
-            # Parallel to coordination inject below — do NOT merge / fake coord_inject.
+            # Classic turn steer (同对话再发): drain mid-turn user supplements at step top.
             if role == "captain" and steer_cid:
-                from agentcore.runtime.coordination.session import current_execution_id
                 from agentcore.runtime.turn.steer import drain_injected
 
                 steer_msgs = await drain_injected(
                     steer_cid,
                     sink=sink,
-                    execution_id=current_execution_id.get() or tool_context.execution_id,
+                    execution_id=tool_context.execution_id,
                 )
                 if steer_msgs:
                     messages.extend(steer_msgs)
@@ -745,99 +613,37 @@ async def react_loop(
                         conversation_id=steer_cid,
                     )
 
-            # CEO 协调模式 Phase 2: only the captain consumes team events (workers share
-            # the ContextVar but must not block on the coordination queue).
-            if role == "captain":
-                from agentcore.runtime.coordination.wait import await_coordination_injection
-
-                coord_t0 = time.perf_counter()
-                coord_msgs = await await_coordination_injection(messages)
-                coord_ms = int((time.perf_counter() - coord_t0) * 1000)
-                if coord_ms >= 50 or coord_msgs:
-                    logger.info(
-                        "engine.coord_inject",
-                        round=round_idx,
-                        waited_ms=coord_ms,
-                        injected=len(coord_msgs),
-                    )
-                if coord_msgs:
-                    messages.extend(coord_msgs)
-                    # Turn-token wrap-up: when ceiling is hit, steer CEO to close on output.
-                    maybe_inject_turn_token_budget_gate(
-                        controller,
-                        messages=messages,
-                        run_id=run_id,
-                        round_idx=round_idx,
-                        role=role,
-                    )
-                else:
-                    # No coordination wake this round — still steer if ceiling already hit
-                    # (e.g. reject path / resume seed over ceiling before next think).
-                    maybe_inject_turn_token_budget_gate(
-                        controller,
-                        messages=messages,
-                        run_id=run_id,
-                        round_idx=round_idx,
-                        role=role,
-                    )
-
-            # Coordination idle-patrol: stamp worker LLM/tool busy so a quiet
-            # event queue does not wake the CEO while teammates are still working.
-            _stamp_coord_busy("llm")
-            if role != "captain" and run_id:
-                from agentcore.runtime.runs.run_phase_emit import emit_run_phase
-
-                emit_run_phase(sink, run_id, agent_id, "thinking")
-            # 协调套件开场已钉在表上；ensure 只补缺、永不摘。
-            # nested worker 仅 replan。
-            from agentcore.runtime.resolve.ceo_surface import (
-                ensure_coordination_surface_before_llm,
-            )
-
-            if ensure_coordination_surface_before_llm(tools):
-                tool_defs = _resolve_tool_defs()
-            # Sticky channel-dead / exec-env-dead poll immediately before LLM
-            # (session-read posture like timeout wind_down): sibling may have
-            # stamped after prior round / on_round_begin.
             _maybe_retire_workspace_channel_dead()
             _maybe_retire_exec_env_dead()
-            try:
-                if role in ("worker", "captain") and run_id:
-                    from .window_compact import maybe_compact_worker_window
+            if role in ("worker", "captain") and run_id:
+                from .window_compact import maybe_compact_worker_window
 
-                    await maybe_compact_worker_window(
-                        messages,
-                        run_id=run_id,
-                        role=role,
-                        round_idx=round_idx,
-                        last_prompt_tokens=last_prompt_tokens,
-                        conversation_id=tool_context.conversation_id or "",
-                        user_id=tool_context.user_id or "",
-                        model_id=active_model,
-                        tools=tool_defs,
-                    )
-                round_result = await run_llm_round(
-                    llm=llm,
-                    profile=profile,
-                    messages=messages,
-                    investigation_tools=investigation_tools,
-                    tool_defs=tool_defs,
-                    active_model=active_model,
-                    emit_content=emit_content,
-                    emit_reasoning=emit_reasoning,
-                    on_tool_progress=on_tool_progress,
-                    round_idx=round_idx,
+                await maybe_compact_worker_window(
+                    messages,
                     run_id=run_id,
-                    raise_on_error=raise_on_error,
-                    on_reset=emit_reset,
+                    role=role,
+                    round_idx=round_idx,
+                    last_prompt_tokens=last_prompt_tokens,
+                    conversation_id=tool_context.conversation_id or "",
+                    user_id=tool_context.user_id or "",
+                    model_id=active_model,
+                    tools=tool_defs,
                 )
-            finally:
-                if role != "captain" and run_id:
-                    from agentcore.runtime.coordination.session import (
-                        clear_coord_worker_busy,
-                    )
-
-                    clear_coord_worker_busy(run_id)
+            round_result = await run_llm_round(
+                llm=llm,
+                profile=profile,
+                messages=messages,
+                investigation_tools=investigation_tools,
+                tool_defs=tool_defs,
+                active_model=active_model,
+                emit_content=emit_content,
+                emit_reasoning=emit_reasoning,
+                on_tool_progress=on_tool_progress,
+                round_idx=round_idx,
+                run_id=run_id,
+                raise_on_error=raise_on_error,
+                on_reset=emit_reset,
+            )
 
             if isinstance(round_result, LlmRoundFailure):
                 # Hard LLM failure (non-raising path): the provider already exhausted its
@@ -934,24 +740,6 @@ async def react_loop(
                     provider_base_url=round_result.provider_base_url,
                     thinking_blocks=round_result.thinking_blocks,
                 )
-                # 队长在队还没散时的静默由 decide_no_tool_round 继续听团。
-                # ALL_COMPLETED 关掉 session 之后的空响应照常降级。
-                # length+空正文不听团。
-                if (
-                    outcome.is_empty
-                    and role == "captain"
-                    and outcome.finish_reason != "length"
-                ):
-                    from agentcore.runtime.coordination.session import active_coordination
-
-                    coord_session = active_coordination()
-                    if coord_session is not None and coord_session.active:
-                        logger.info(
-                            "engine.coordination_listen",
-                            round=round_idx,
-                            execution_id=coord_session.execution_id,
-                        )
-
                 if not outcome.has_tool_calls:
                     directive = decide_no_tool_round(
                         outcome,
@@ -966,7 +754,6 @@ async def react_loop(
                         promotion_ledger=tool_context.promotion_ledger,
                         role=role,
                     )
-                    # Captain wrap-up hook (audit gates / system mutation withdrawn).
                     directive, rolled = maybe_soft_gate_no_tool_return(
                         directive=directive,
                         outcome=outcome,
@@ -981,53 +768,36 @@ async def react_loop(
                     if rolled is not None:
                         final_content = rolled
                 else:
-                    # Wind-down breach: non-whitelist tool → nudge+handoff-only, or
-                    # local synth close (2nd breach / already at hard ceiling).
-                    breach = wind_down.apply_tool_breach(outcome, tokens=total_usage.fuse_tokens)
-                    outcome = breach.outcome
-                    skip_tool_exec = breach.skip_tool_exec
-                    if breach.directive is not None:
-                        directive = breach.directive
-                    if not skip_tool_exec:
-                        _stamp_coord_busy("tool")
-                        try:
-                            tool_round = await handle_tool_calls_round(
-                                outcome=outcome,
-                                messages=messages,
-                                tools=tools,
-                                tool_context=tool_context,
-                                sink=sink,
-                                approval_gate=approval_gate,
-                                citation_sink=citation_sink,
-                                annotate_citations=annotate_citations,
-                                turn_evidence_ledger=turn_evidence_ledger,
-                                ledger_registrant=ledger_registrant,
-                                run_id=run_id,
-                                role=role,
-                                gate_escalation_sink=gate_escalation_sink,
-                                deliverable_only=deliverable_only,
-                                on_reset=on_reset,
-                                emit_reset=emit_reset,
-                                content_before_round=content_before_round,
-                                final_content=final_content,
-                                round_result_content=round_result.content,
-                                total_usage=total_usage,
-                                controller=controller,
-                                allowed_tool_names=_effective_allowed(),
-                                disabled_tools=disabled_tools,
-                                round_idx=round_idx,
-                            )
-                        finally:
-                            if role != "captain" and run_id:
-                                from agentcore.runtime.coordination.session import (
-                                    clear_coord_worker_busy,
-                                )
-
-                                clear_coord_worker_busy(run_id)
-                        outcome = tool_round.outcome
-                        directive = tool_round.directive
-                        final_content = tool_round.final_content
-                        total_usage = tool_round.total_usage
+                    tool_round = await handle_tool_calls_round(
+                        outcome=outcome,
+                        messages=messages,
+                        tools=tools,
+                        tool_context=tool_context,
+                        sink=sink,
+                        approval_gate=approval_gate,
+                        citation_sink=citation_sink,
+                        annotate_citations=annotate_citations,
+                        turn_evidence_ledger=turn_evidence_ledger,
+                        ledger_registrant=ledger_registrant,
+                        run_id=run_id,
+                        role=role,
+                        gate_escalation_sink=gate_escalation_sink,
+                        deliverable_only=deliverable_only,
+                        on_reset=on_reset,
+                        emit_reset=emit_reset,
+                        content_before_round=content_before_round,
+                        final_content=final_content,
+                        round_result_content=round_result.content,
+                        total_usage=total_usage,
+                        controller=controller,
+                        allowed_tool_names=_effective_allowed(),
+                        disabled_tools=disabled_tools,
+                        round_idx=round_idx,
+                    )
+                    outcome = tool_round.outcome
+                    directive = tool_round.directive
+                    final_content = tool_round.final_content
+                    total_usage = tool_round.total_usage
 
             applied = await apply_loop_directive(
                 directive=directive,
@@ -1105,33 +875,6 @@ async def react_loop(
                 _ensure_assistant_so_far(
                     messages, applied.final_content or final_content
                 )
-            # Close the post-TIMEOUT grace round so the next entry force-cancels.
-            if role == "worker" and run_id:
-                from agentcore.runtime.runs.timeout_hard import (
-                    HardTimeoutPhase,
-                    get_hard_timeout,
-                )
-
-                _guard = get_hard_timeout(run_id)
-                if _guard is not None and _guard.phase is HardTimeoutPhase.GRACE:
-                    _guard.end_grace_round()
-            # Retrieval budget exhausted → enter wind-down early (don't wait for
-            # wall-clock TIMEOUT while the worker can no longer search).
-            rb = getattr(tool_context, "retrieval_budget", None)
-            if (
-                role == "worker"
-                and not wind_down.wind_down_active
-                and rb is not None
-                and rb.limit > 0
-                and rb.remaining <= 0
-            ):
-                wind_down.enter_wind_down("retrieval_budget", tokens=total_usage.fuse_tokens)
-                logger.info(
-                    "engine.retrieval_budget_wind_down",
-                    run_id=run_id,
-                    limit=rb.limit,
-                    used=rb.used,
-                )
             continue
 
         result = await ceiling_finalize(
@@ -1171,26 +914,6 @@ async def react_loop(
         return _exit(*result)
     finally:
         _export_terminal_state()
-        # 分工具用量分布的落账行：轮尾埋点跑不到末轮（末轮搜完就交卷 / 被取消 / 撞硬顶），
-        # 每个花过额度的 worker 在这里留一行最终分项，一行一 run 直接聚合。
-        rb_exit = getattr(tool_context, "retrieval_budget", None)
-        if role == "worker" and rb_exit is not None and rb_exit.used > 0:
-            from agentcore.runtime.runs.retrieval_budget import (
-                is_retrieval_budget_critical,
-            )
-
-            logger.info(
-                "engine.retrieval_budget_awareness",
-                run_id=run_id,
-                round=round_idx,
-                limit=rb_exit.limit,
-                used=rb_exit.used,
-                searches=rb_exit.searches_used,
-                reads=rb_exit.reads_used,
-                remaining=rb_exit.remaining,
-                critical=is_retrieval_budget_critical(rb_exit.remaining, limit=rb_exit.limit),
-                final=True,
-            )
         if steer_cid:
             from agentcore.runtime.turn.runs import turn_runs
             from agentcore.runtime.turn.steer import (

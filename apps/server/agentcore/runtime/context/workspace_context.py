@@ -410,9 +410,6 @@ def build_workspace_context(
         from agentcore.tools.builtin import browser_execution_enabled_for
 
         browser_on = exec_on and browser_execution_enabled_for(backend)
-    from agentcore.runtime.closing_posture import note_browser_assembled
-
-    note_browser_assembled(browser_on)
     host_expected = boundary.host_in_registry(location)
     host_on = host_expected and desktop_online
     # host 已在开场表时，连接是表的推论。文件夹边界下桌面在线时，这行是唯一的客户端信号。
@@ -431,7 +428,7 @@ def build_workspace_context(
 
     leftover_lines: list[str] = []
     if boundary.allows_execution and not exec_on and not is_local:
-        from agentcore.runtime.delegate.exec_env_remediation import (
+        from agentcore.runtime.context.exec_env_remediation import (
             cloud_sandbox_failure_hint,
         )
 

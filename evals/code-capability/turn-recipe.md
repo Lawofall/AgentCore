@@ -130,7 +130,7 @@ cd apps/server
 uv run pytest tests/test_file_ops_tools.py tests/test_grep_tool.py -q
 ```
 
-preview 回放：见 `rules/frontend-preview.md`（`pnpm dev:web` + `#/preview`）。
+preview 回放：见 `docs/06-工程规则/验证与渲染冒烟.md`（`pnpm dev:web` + `#/preview`）。
 
 ---
 

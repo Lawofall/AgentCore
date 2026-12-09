@@ -2,9 +2,9 @@
 // the fold golden does not cover. Same fixtures / harness / golden pipeline as
 // ProjectedTurn; this is an optional sidecar on the fixture, not a second gate.
 //
-// Judge encoding is the two desktop fields (`hasTeamStrip` + `supportPackHost`).
-// Mobile still drives its own UI with a local `surface`; the envelope must
-// translate that into the two fields. `surface` is not part of this sidecar.
+// Judge encoding is the desktop `supportPackHost` field. Mobile still drives its own
+// UI with a local `surface`; the envelope must translate that into this field.
+// `surface` is not part of this sidecar.
 
 import type { ProjectedTurn } from "./projectedTurn";
 import { GATE_INTERACTION_KINDS } from "./projectedTurn";
@@ -16,9 +16,7 @@ export type ProjectedTurnVerdict = {
   kind?: "ok" | "partial" | "paused" | "error";
   hideEmptyBubble?: boolean;
   notice?: string | null;
-  /** Team strip exists for this turn (scoreboard still up). */
-  hasTeamStrip?: boolean | null;
-  /** Where「复制排查包」hangs. Orthogonal to {@link hasTeamStrip}. */
+  /** Where「复制排查包」hangs. */
   supportPackHost?: TurnSupportPackHost | null;
 };
 
@@ -36,10 +34,6 @@ export function turnVerdictHostContradiction(
     return 'hideEmptyBubble 与 supportPackHost="more" 互斥（空壳没有排查包）';
   }
   return null;
-}
-
-export function projectedHasTeamGraph(p: ProjectedTurn): boolean {
-  return (p.runs?.length ?? 0) > 0 || (p.process ?? []).some((s) => s.kind === "team");
 }
 
 export function projectedHasDedicatedPauseUi(p: ProjectedTurn): boolean {

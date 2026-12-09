@@ -108,54 +108,6 @@ async def test_code_execute_display_unchanged_without_write_back():
     assert result.file_products == []
 
 
-async def test_code_execute_self_reports_write_back_products():
-    # 落盘产物自报 (台账事实口径): the sandbox copy-out paths ride ``ToolResult.file_products``
-    # — the same channel as write — so the ledger counts them WITHOUT parsing the human
-    #「已写回工作区」line, which cannot be split safely when a filename contains「、」.
-    from agentcore.llm.provider.protocol import LLMMessage, ToolCall, ToolCallFunction
-    from agentcore.runtime.runs.serialize import files_touched_from_transcript
-    from agentcore.tools.file_products import with_file_products_marker
-
-    backend = _FakeBackend(
-        ExecutionResult(
-            success=True,
-            stdout="done\n",
-            stderr="",
-            exit_code=0,
-            duration_ms=5,
-            written_files=["out/a、b.md", "out/chart.png"],
-        )
-    )
-    result = await execute_short(
-        {"code": "make()", "language": "python"}, _ctx(backend), location="server"
-    )
-    assert [(p.path, p.kind) for p in result.file_products] == [
-        ("out/a、b.md", "md"),
-        ("out/chart.png", "image"),
-    ]
-    # 回执文案不带尾注: the marker is stamped by the engine onto the transcript message only.
-    assert "agentcore:file_products" not in result.output
-    # Through the engine's stamping it round-trips into the run's ledger exactly.
-    transcript = [
-        LLMMessage(
-            role="assistant",
-            content=None,
-            tool_calls=[
-                ToolCall(
-                    id="c1",
-                    function=ToolCallFunction(name="run", arguments="{}"),
-                )
-            ],
-        ),
-        LLMMessage(
-            role="tool",
-            content=with_file_products_marker(result.output, result.file_products),
-            tool_call_id="c1",
-        ),
-    ]
-    assert files_touched_from_transcript(transcript) == ["out/a、b.md", "out/chart.png"]
-
-
 async def test_code_execute_display_on_failure_keeps_stderr_and_exit():
     backend = _FakeBackend(
         ExecutionResult(

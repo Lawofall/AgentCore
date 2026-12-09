@@ -124,6 +124,36 @@ jobs:
       - name: Fail on uncommitted drift
         run: git diff --exit-code
 
+  # knip needs the FULL workspace node_modules to resolve imports: with a filtered
+  # install it cannot follow `@/…` or package specifiers, and reports every inline
+  # import as an orphan. That is why this is its own job rather than a step inside
+  # `contracts` (which installs the minimum on purpose).
+  deadcode:
+    name: Dead code scan (unreferenced files)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies (full workspace)
+        run: pnpm install --frozen-lockfile
+
+      - name: Dead code scan (knip, files-level)
+        run: pnpm check:deadcode
+
   frontend:
     name: Frontend (lint + test)
     runs-on: ubuntu-latest
@@ -163,9 +193,6 @@ jobs:
 
       - name: Typecheck
         run: pnpm --filter agentcore-desktop typecheck
-
-      - name: Check manual corpus (content/*.ts ↔ product_help_corpus.json)
-        run: pnpm sync:manual-corpus:check
 
       - name: Conformance
         run: pnpm --filter agentcore-desktop conformance

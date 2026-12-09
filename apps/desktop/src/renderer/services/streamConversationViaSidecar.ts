@@ -40,7 +40,6 @@ import {
   type TurnCommitReport,
   dispatchSSEEvent,
   flushPendingContent,
-  flushPendingFrames,
 } from "@/services/streamConversation";
 import { SIDECAR_OCCUPY_FAILED_CODE } from "@/services/streamPathReason";
 import {
@@ -205,12 +204,6 @@ function newTraceId(): string {
  * 绑定字段与寻址用 `rootId`/`subpath` 分离：仅当文件夹在 folders 缓存有 `localRootId` 时
  * 填入；裸聊 / 云项目 / 无绑定 → 二者为 null（键仍由调用方写入 RPC）。
  */
-function resolveConversationDelegateMode(conversationId: string): boolean {
-  return Boolean(
-    getConversations().find((row) => row.id === conversationId)?.delegateMode,
-  );
-}
-
 function resolveProjectTurnBinding(conversationId: string): {
   folderId: string | null;
   localRootId: string | null;
@@ -315,14 +308,12 @@ async function resolveSidecarSession(
   )) ?? {
     boundary: "folder" as const,
   };
-  const delegateMode = resolveConversationDelegateMode(conversationId);
   const { folderId, localRootId, localSubpath } =
     resolveProjectTurnBinding(conversationId);
   const contextBudget = contextBudgetForConversation(conversationId);
   const capability = await resolveSidecarCapability(conversationId);
   return buildSidecarConversationSnapshot({
     permissionAxes,
-    delegateMode,
     folderId,
     localRootId,
     localSubpath,
@@ -833,7 +824,6 @@ async function runSidecarTurn({
     // Abort / engine failure skips message_end (and thus its flush); drain any
     // rAF-buffered content + worker frames so a partial answer keeps its last tokens.
     flushPendingContent(conversationId);
-    flushPendingFrames(conversationId);
     clearActiveSidecarTurn(conversationId, turnId);
     // Invoke returning (success, pause, or throw) means this renderer no longer
     // holds a waiter. Leftover hot cards are ghosts — gray them even if

@@ -30,10 +30,6 @@ from agentcore.runtime.events import (
     SSEEvent,
     checkpoint_required,
     checkpoint_resolved,
-    execution_completed,
-    run_completed,
-    run_plan,
-    run_started,
 )
 from agentcore.runtime.journal.fold import runs_from_entries
 from agentcore.runtime.journal.seq_space import (
@@ -64,25 +60,6 @@ def _entry(event: SSEEvent, *, ts: str) -> dict[str, Any]:
     return {"kind": event.type.value, "payload": event.payload, "ts": ts}
 
 
-def _plan_events() -> tuple[SSEEvent, SSEEvent, SSEEvent]:
-    """One agent, two sequential runs — r2 is the post-resume rerun of w1."""
-    agents = [{"id": "w1", "role": "研究员", "thinking": True}]
-    plan_runs = [
-        {"id": "r1", "agent_id": "w1", "task": "先调研", "depends_on": []},
-        {"id": "r2", "agent_id": "w1", "task": "resume 后续挖", "depends_on": ["r1"]},
-    ]
-    plan = run_plan(
-        execution_id="exec-bg",
-        plan_type="multi_agent",
-        task_summary="调研后同人续挖",
-        agents=agents,
-        runs=plan_runs,
-    )
-    start_r1 = run_started("r1", "w1", kind="agent")
-    start_r2 = run_started("r2", "w1", kind="agent")
-    return plan, start_r1, start_r2
-
-
 def _pause_gate() -> SSEEvent:
     return checkpoint_required(
         checkpoint_id="cp-seal",
@@ -90,35 +67,6 @@ def _pause_gate() -> SSEEvent:
         question="后台还在跑，先停一下？\n队员已开工，封盘期间仍可能写完。",
         intent="decision",
     )
-
-
-def _overflow_terminals() -> tuple[dict[str, Any], dict[str, Any]]:
-    completed = _entry(
-        run_completed(
-            "r1",
-            "w1",
-            output_summary="调研完成",
-            duration_ms=800,
-            role="member",
-            model="deepseek-v4-flash",
-            usage=_USAGE,
-            cost=_COST,
-            execution_id="exec-bg",
-        ),
-        ts="t-overflow-run",
-    )
-    exec_done = _entry(
-        execution_completed(
-            execution_id="exec-bg",
-            conversation_id=_CONV,
-            completed=1,
-            total=1,
-            status="completed",
-            host_turn_id="m1",
-        ),
-        ts="t-overflow-exec",
-    )
-    return completed, exec_done
 
 
 def _two_band_journal() -> dict[str, dict[str, Any]]:
@@ -174,33 +122,3 @@ def _assert_causal_timeline(projected: dict[str, Any]) -> None:
     assert by_id["r2"]["status"] == "running"
 
 
-def test_causal_entry_order_projects_the_rerun_agent_as_working() -> None:
-    """Control: the hand-derived timeline is what fold produces when order is causal."""
-    plan, start_r1, start_r2 = _plan_events()
-    completed, exec_done = _overflow_terminals()
-    causal = [
-        _entry(plan, ts="t0"),
-        _entry(start_r1, ts="t1"),
-        _entry(_pause_gate(), ts="t2"),
-        completed,
-        exec_done,
-        _entry(
-            checkpoint_resolved(checkpoint_id="cp-seal", decision="continue"),
-            ts="t5",
-        ),
-        _entry(start_r2, ts="t6"),
-    ]
-    _assert_causal_timeline(_project(causal))
-
-
-def test_seq_asc_load_of_overflow_terminals_must_match_causal_timeline() -> None:
-    """Reload path: two-band seq journal → seq-asc load → fold → causal projection.
-
-    Expected RED until load (or fold) stops letting overflow terminals clobber a
-    later live ``run_started`` for the same agent.
-    """
-    journal = _two_band_journal()
-    assert str(JOURNAL_OVERFLOW_SEQ_START) in journal
-    assert str(JOURNAL_OVERFLOW_SEQ_START + 1) in journal
-    loaded = _load_seq_asc(journal)
-    _assert_causal_timeline(_project(loaded))

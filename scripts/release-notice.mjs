@@ -50,7 +50,7 @@ Options:
   --versions "api x / 桌面 y / 手机 z"  收口正文版本行（可选）
   --end-hours N|none      传给 publish:notice（preview 默认 4；done 默认 2）
   --dry-run               只打印标题/正文，不发布
-  --surface both|banner|inbox|modal   默认 both
+  --surface banner|modal              默认 banner
   --severity high|normal|critical     默认 high
   --cta-label "…"         覆盖默认 CTA 文案（检查更新）
   --cta-url "…"           覆盖默认 CTA（/more/about；可 https 或应用内路径）
@@ -94,7 +94,7 @@ function buildReleaseDone({ versions }) {
 
 若刚才按预告暂停了使用：桌面请检查更新或到官网下载；手机 / Web 刷新即可。
 
-预告横幅可忽略或待过期；详情仍可在消息页「AgentCore 官方」查看。`;
+若仍异常，请稍后重试或通过官网公示渠道联系我们。`;
   return { title, body };
 }
 
@@ -110,7 +110,7 @@ function buildHotfixPreview({ at, summary }) {
 更新完成后刷新即可；一般无需重装客户端。
 本次：${summary.trim()}
 
-若结束后仍异常，打开消息页「AgentCore 官方」或稍后重试。`;
+若结束后仍异常，请稍后重试或通过官网公示渠道联系我们。`;
   return { title, body };
 }
 
@@ -120,7 +120,7 @@ function buildHotfixDone({ summary }) {
   const body = `系统短更新已完成${bit}。
 
 请刷新页面或重开客户端后继续；一般无需重装。
-若仍异常，打开消息页「AgentCore 官方」或稍后重试。`;
+若仍异常，请稍后重试或通过官网公示渠道联系我们。`;
   return { title, body };
 }
 
@@ -147,7 +147,7 @@ function main() {
   const summary = arg("summary");
   const versions = arg("versions");
   const dryRun = hasFlag("dry-run");
-  const surface = arg("surface", "both").trim() || "both";
+  const surface = arg("surface", "banner").trim() || "banner";
   const severity = arg("severity", "high").trim() || "high";
 
   if (phase !== "preview" && phase !== "done") {
@@ -196,7 +196,7 @@ function main() {
   console.log(`\n── release:notice ${kind}/${phase} ──`);
   console.log(`title: ${built.title}`);
   console.log(
-    `surface=${surface} severity=${severity} end-hours=${endHours} card_template=service`,
+    `surface=${surface} severity=${severity} end-hours=${endHours}`,
   );
   if (cta.label && cta.url) {
     console.log(`cta: ${cta.label} → ${cta.url}`);
@@ -233,8 +233,6 @@ function main() {
     "once",
     "--end-hours",
     endHours,
-    "--card-template",
-    "service",
   ];
   if (cta.label && cta.url) {
     args.push("--cta-label", cta.label, "--cta-url", cta.url);

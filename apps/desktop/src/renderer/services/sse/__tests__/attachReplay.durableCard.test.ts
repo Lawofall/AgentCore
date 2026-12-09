@@ -90,7 +90,6 @@ beforeEach(() => {
     role: "user",
     content: "上一轮",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   conv.addMessage({
@@ -98,7 +97,6 @@ beforeEach(() => {
     role: "assistant",
     content: "上一轮答复",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
     serverMessageId: PREV_MID,
   });
@@ -107,7 +105,6 @@ beforeEach(() => {
     role: "user",
     content: "这一轮",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
 });

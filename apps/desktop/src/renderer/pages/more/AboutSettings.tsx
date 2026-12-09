@@ -11,6 +11,7 @@ import {
   openAndroidDownload,
   useAndroidUpdates,
 } from "@/lib/androidUpdates";
+import { APP_PATHS } from "@/lib/appPaths";
 import { hasAutoUpdater, isWebRuntime } from "@/lib/capabilities";
 import {
   clientGitSha,
@@ -18,7 +19,6 @@ import {
   formatGitSha,
 } from "@/lib/clientBuildInfo";
 import { formatDownloadProgress } from "@/lib/format";
-import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import {
   clientChannelLabelZh,
   clientReleaseChannel,
@@ -26,13 +26,12 @@ import {
   otherChannelDownloadLabel,
   otherChannelDownloadUrl,
 } from "@/lib/releaseChannel";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import { type VersionInfo, fetchVersion } from "@/services/system";
 import { useUpdatesStore } from "@/stores/updates";
 import type { UpdaterStatus } from "@shared/updater-contract";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 /** Human-readable line for each updater phase (发布与门禁.md §1.6). */
 function updateStatusText(status: UpdaterStatus): string | undefined {
@@ -317,29 +316,17 @@ function VersionSection() {
 }
 
 /**
- * 关于（/more/about）— 品牌、产品手册、版本溯源、软件更新、法律与合规。
+ * 关于（/more/about）— 品牌、版本溯源、软件更新、法律与合规。
  *
- * 手册入口从工具箱顶栏迁来：查阅不占工作面；窄屏不上手册页，故本行也不挂。
  * 购买入口与兑换码在「订阅」子页。
  */
 export function AboutSettings() {
-  const navigate = useNavigate();
-  const { isNarrow } = useNarrowLayoutState();
-
   return (
     <div>
       <PageHeader title="关于 AgentCore" />
 
       <SettingsStack>
         <BrandCard />
-
-        {!isNarrow && (
-          <SettingRow
-            variant="nav"
-            label="产品手册"
-            onClick={() => navigate(APP_PATHS.toolbox.manual.root)}
-          />
-        )}
 
         <VersionSection />
 

@@ -129,10 +129,9 @@ def worker_only_tool_names() -> frozenset[str]:
     )
 
 
-# Heavy-dep ALWAYS tools stay handwritten in ``_assemble_ceo_toolset``.
-# Everything else with ``ceo_wire=ALWAYS`` is declaration-loop wired
-# (zero-arg via ``instantiate_declared``).
-_ALWAYS_HAND_WIRE_NAMES = frozenset({"delegate"})
+# Everything with ``ceo_wire=ALWAYS`` is declaration-loop wired (zero-arg via
+# ``instantiate_declared``). There is no hand-wired heavy ALWAYS tool left since
+# ``delegate`` retired with the collaboration graph.
 
 
 def register_always_ceo_tools(
@@ -143,7 +142,7 @@ def register_always_ceo_tools(
     """Register zero/light-arg CEO ALWAYS tools — shared by assemble + resume.
 
     Consumed only from ``tools.ceo_toolset._assemble_ceo_toolset`` so fresh turn
-    and 2b resume cannot diverge. Skips ``delegate`` (heavy deps).
+    and 2b resume cannot diverge.
     ``skill_registry`` is retained for call-site compatibility (consult is
     hand-wired onto the opening table, empty catalog included).
     """
@@ -152,8 +151,6 @@ def register_always_ceo_tools(
         if tool_registration(cls).ceo_wire is not CeoWire.ALWAYS:
             continue
         name = declared_tool_name(cls)
-        if name in _ALWAYS_HAND_WIRE_NAMES:
-            continue
         from agentcore.tools.switchboard import switch_blocks
 
         if switch_blocks(name):

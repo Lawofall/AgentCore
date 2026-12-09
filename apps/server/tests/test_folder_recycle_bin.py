@@ -326,43 +326,6 @@ async def test_deleted_id_list_is_the_whole_window():
     assert "LIMIT" not in sql
 
 
-async def test_auto_desk_reclaim_tags_machine_origin(monkeypatch: pytest.MonkeyPatch):
-    """裸聊自动云桌回收走同一个 soft_delete，但必须自报家门。"""
-    from agentcore.runtime.delegate.target_desktop_auto_cloud import (
-        reclaim_orphan_auto_desk_folder,
-    )
-
-    calls: list[dict[str, Any]] = []
-
-    class _Repo:
-        def __init__(self, session: Any) -> None:
-            del session
-
-        async def soft_delete(self, folder_id: str, **kwargs: Any) -> bool:
-            calls.append({"folder_id": folder_id, **kwargs})
-            return True
-
-    class _CM:
-        async def __aenter__(self) -> object:
-            return object()
-
-        async def __aexit__(self, *args: object) -> None:
-            return None
-
-    monkeypatch.setattr("agentcore.db.base.async_session_factory", lambda: _CM())
-    monkeypatch.setattr("agentcore.db.repositories.FolderRepository", _Repo)
-
-    await reclaim_orphan_auto_desk_folder(user_id=USER_ID, folder_id=FOLDER_ID)
-
-    assert calls == [
-        {
-            "folder_id": FOLDER_ID,
-            "user_id": USER_ID,
-            "origin": FOLDER_DELETE_ORIGIN_AUTO_DESK_RECLAIM,
-        }
-    ]
-
-
 # --- 恢复：条件 UPDATE + rowcount --------------------------------------------------
 
 

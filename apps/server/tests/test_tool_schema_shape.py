@@ -5,13 +5,7 @@ from __future__ import annotations
 from agentcore.runtime.events import EventSink
 from agentcore.tools.builtin.ask_user.tool import AskUserTool
 from agentcore.tools.builtin.browser import BrowserTool
-from agentcore.tools.builtin.delegate.schema import (
-    DELEGATE_DESCRIPTION,
-    DELEGATE_DESCRIPTION_PREFER,
-    DELEGATE_PARAMETERS,
-)
 from agentcore.tools.builtin.host import HostTool
-from agentcore.tools.builtin.replan import _REPLAN_PARAMETERS
 from agentcore.tools.builtin.run import RunTool
 from agentcore.tools.protocol import ToolSchema, tool_schema_to_openai_format
 
@@ -32,12 +26,6 @@ def test_ask_user_web_surface_matches_desktop():
     assert web == desktop
 
 
-def test_delegate_top_level_parameter_keys():
-    """delegate 顶层参数钉现行集合（键从 schema.py 读出，不预埋废字段）。"""
-    assert set(DELEGATE_PARAMETERS["properties"]) == {
-        "tasks",
-        "team_brief",
-    }
 
 
 def test_action_description_does_not_repeat_receipt_fields():
@@ -86,34 +74,6 @@ def test_on_demand_faces_point_how_to_consult():
     assert "HOW→consult(host)" not in HostTool().schema.description
     assert "HOW→consult(run)" not in RunTool().schema.description
     assert "HOW→consult(browser)" not in BrowserTool().schema.description
-    assert "HOW→consult" not in DELEGATE_DESCRIPTION
-    assert "HOW→consult" not in DELEGATE_DESCRIPTION_PREFER
-    from agentcore.tools.builtin.delegate.schema import (
-        DELEGATE_STAFF_HOW,
-        DELEGATE_WHEN,
-        DELEGATE_WHEN_PREFER,
-        NESTED_DELEGATE_DESCRIPTION,
-        NESTED_DELEGATE_DESCRIPTION_PREFER,
-        NESTED_STAFF_HOW,
-    )
-
-    assert DELEGATE_STAFF_HOW in DELEGATE_DESCRIPTION
-    assert DELEGATE_STAFF_HOW in NESTED_DELEGATE_DESCRIPTION
-    assert NESTED_STAFF_HOW in NESTED_DELEGATE_DESCRIPTION
-    assert NESTED_STAFF_HOW not in DELEGATE_DESCRIPTION
-    assert DELEGATE_WHEN in DELEGATE_DESCRIPTION
-    assert DELEGATE_WHEN in NESTED_DELEGATE_DESCRIPTION
-    assert DELEGATE_WHEN_PREFER in DELEGATE_DESCRIPTION_PREFER
-    assert DELEGATE_WHEN_PREFER in NESTED_DELEGATE_DESCRIPTION_PREFER
-    assert DELEGATE_WHEN not in DELEGATE_DESCRIPTION_PREFER
-    assert DELEGATE_WHEN not in NESTED_DELEGATE_DESCRIPTION_PREFER
-    assert DELEGATE_WHEN_PREFER not in DELEGATE_DESCRIPTION
-    assert DELEGATE_WHEN_PREFER not in NESTED_DELEGATE_DESCRIPTION
-    assert DELEGATE_STAFF_HOW in DELEGATE_DESCRIPTION_PREFER
-    assert NESTED_STAFF_HOW in NESTED_DELEGATE_DESCRIPTION_PREFER
-    assert NESTED_STAFF_HOW not in DELEGATE_DESCRIPTION_PREFER
-    assert "成篇落盘" not in NESTED_DELEGATE_DESCRIPTION
-    assert "成篇落盘" not in NESTED_DELEGATE_DESCRIPTION_PREFER
     host_cmd_desc = HostTool().schema.parameters["properties"]["command"]["description"]
     assert "Get-WinEvent" not in host_cmd_desc
     from agentcore.runtime.resolve.prompt import capability_how_suffix
@@ -167,20 +127,6 @@ def test_on_demand_faces_point_how_to_consult():
     cwd_desc = RunTool().schema.parameters["properties"]["cwd"]["description"]
     assert not cwd_desc.endswith("可选。")
     assert not cwd_desc.startswith("可选")
-    task_props = DELEGATE_PARAMETERS["properties"]["tasks"]["items"]["properties"]
-    assert not task_props["id"]["description"].startswith("可选")
-    assert not task_props["model"]["description"].startswith("（可选）")
-    add_props = _REPLAN_PARAMETERS["properties"]["add"]
-    assert not add_props["description"].startswith("可选")
-    assert "必填" not in add_props["description"]
-    assert not add_props["items"]["properties"]["id"]["description"].startswith("可选")
-    assert not add_props["items"]["properties"]["depends_on"]["description"].startswith(
-        "可选"
-    )
-    assert not _REPLAN_PARAMETERS["properties"]["tell"]["description"].startswith(
-        "可选"
-    )
-    assert not _REPLAN_PARAMETERS["properties"]["stop"]["description"].startswith("可选")
     from agentcore.tools.builtin.grep import GrepTool
 
     glob_desc = GrepTool().schema.parameters["properties"]["glob"]["description"]

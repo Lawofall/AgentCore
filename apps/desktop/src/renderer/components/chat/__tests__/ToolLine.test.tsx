@@ -745,8 +745,8 @@ describe("ToolLine · 过程工具默认折叠", () => {
     expect(container.querySelector(".lucide-check")).toBeNull();
   });
 
-  it("chips the person replan tell addresses without dumping the note", () => {
-    const ack = "已把话传给 run_legal_1，他会按这句继续。";
+  it("shows only the title for a replan tell, not the note or the ack", () => {
+    const ack = "已把话传过去，它会按这句继续。";
     render(
       <ToolLine
         step={step({
@@ -765,7 +765,6 @@ describe("ToolLine · 过程工具默认折叠", () => {
       />,
     );
     expect(screen.getByText("Replan")).toBeTruthy();
-    expect(screen.getByText("run_legal_1")).toBeTruthy();
     expect(screen.queryByText(/请按公司法/)).toBeNull();
     expect(screen.queryByText(ack)).toBeNull();
   });
@@ -1383,104 +1382,7 @@ describe("ToolLineGroup · 折叠失败脸", () => {
   });
 });
 
-describe("ToolLine · handoff brief card", () => {
-  const receipt = "已收尾。";
-
-  it("collapsed face is 交接简报; protocol receipt stays hidden", () => {
-    const { container } = render(
-      <ToolLine
-        step={step({
-          tool_name: "handoff",
-          arguments: { summary: "交叉验证完成，建议一周内表态" },
-          result: receipt,
-          status: "success",
-        })}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "交接简报" })).toBeTruthy();
-    expect(screen.queryByText("交叉验证完成，建议一周内表态")).toBeNull();
-    expect(screen.queryByText("Handoff")).toBeNull();
-    expect(screen.queryByText(receipt)).toBeNull();
-    expect(collapsedSubline(container)).toBeNull();
-  });
-
-  it("summary-only still folds under 交接简报", () => {
-    const { container } = render(
-      <ToolLine
-        step={step({
-          tool_name: "handoff",
-          arguments: { summary: "只写了结论" },
-          result: receipt,
-          status: "success",
-        })}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "交接简报" })).toBeTruthy();
-    expect(screen.queryByText("只写了结论")).toBeNull();
-    expect(collapsedSubline(container)).toBeNull();
-    const face = screen.getByRole("button", { name: "交接简报" });
-    expect(face.className).toContain("w-auto");
-    expect(face.className).not.toContain("w-full");
-    expect(container.querySelector(".lucide-chevron-right")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "交接简报" }));
-    expect(screen.getByText("只写了结论")).toBeTruthy();
-    expect(screen.queryByText("关键要点")).toBeNull();
-    expect(screen.queryByText(receipt)).toBeNull();
-  });
-
-  it("keeps a long summary out of the collapsed face", () => {
-    const long =
-      "新增 packages/core/src/tools 工具系统（ToolName/Tool 契约 + 9 真实工具实现 + createTool 工厂），并把 engine.setTool 接入为真实实例切换。";
-    render(
-      <ToolLine
-        step={step({
-          tool_name: "handoff",
-          arguments: {
-            summary: long,
-            key_points: ["共识：一周内需清晰立场"],
-          },
-          result: receipt,
-          status: "success",
-        })}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "交接简报" })).toBeTruthy();
-    expect(screen.queryByText(long)).toBeNull();
-    expect(screen.queryByText("关键要点")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "交接简报" }));
-    expect(screen.getByText(long)).toBeTruthy();
-  });
-
-  it("expands body with summary then DebriefDetails", () => {
-    const { container } = render(
-      <ToolLine
-        step={step({
-          tool_name: "handoff",
-          arguments: {
-            summary: "交叉验证完成",
-            key_points: ["共识：一周内需清晰立场"],
-            assumptions: "争议事实以公开报道为准",
-            next_steps: "若用户同意，建议开辩",
-          },
-          result: receipt,
-          status: "success",
-        })}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "交接简报" })).toBeTruthy();
-    expect(screen.queryByText("交叉验证完成")).toBeNull();
-    expect(screen.queryByText("Handoff")).toBeNull();
-    expect(screen.queryByText("关键要点")).toBeNull();
-    expect(container.querySelector(".lucide-chevron-right")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "交接简报" }));
-    expect(screen.getByText("交叉验证完成")).toBeTruthy();
-    expect(screen.getByText("关键要点")).toBeTruthy();
-    expect(screen.getByText("共识：一周内需清晰立场")).toBeTruthy();
-    expect(screen.getByText("关键假设")).toBeTruthy();
-    expect(screen.getByText("建议下一步")).toBeTruthy();
-    expect(screen.queryByText(receipt)).toBeNull();
-  });
-
+describe("ToolLine · handoff 就是一条普通工具行", () => {
   it("keeps failed / running rows as ordinary tool lines", () => {
     const { rerender } = render(
       <ToolLine

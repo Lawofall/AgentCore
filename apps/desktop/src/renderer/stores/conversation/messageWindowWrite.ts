@@ -175,20 +175,12 @@ export function preserveCompleteRunsFromExisting(
   if (!journalIsSlim(incoming) || !journalIsComplete(existing)) {
     return incoming;
   }
-  if (
-    incoming.executionId &&
-    existing.executionId &&
-    incoming.executionId !== existing.executionId
-  ) {
-    return incoming;
-  }
-  // Keep the complete journal for the graph; re-fold leftover `content` into
-  // process so a slim GET cannot be clobbered by a torn cache timeline.
+  // Keep the complete journal; re-fold leftover `content` into process so a
+  // slim GET cannot be clobbered by a torn cache timeline.
   return stitchAssistantProcess({
     ...incoming,
     runs: existing.runs,
     process: existing.process ?? incoming.process,
-    executionId: existing.executionId ?? incoming.executionId,
   });
 }
 

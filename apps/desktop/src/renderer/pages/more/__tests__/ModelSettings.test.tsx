@@ -95,7 +95,6 @@ function profilesResponse(
         kind: "system",
         is_default: true,
         main: { origin: "byok", provider_id: "p1", model: "deepseek-v4-pro" },
-        worker: null,
       },
       {
         id: "user-mine",
@@ -103,7 +102,6 @@ function profilesResponse(
         kind: "user",
         is_default: false,
         main: { origin: "byok", provider_id: "p2", model: "gpt-4o" },
-        worker: null,
       },
     ],
     ...over,
@@ -205,7 +203,7 @@ function renderPage() {
   );
 }
 
-/** Open the rich model list for a slot trigger (id = profile-main | worker | …). */
+/** Open the rich model list for a slot trigger (id = profile-main). */
 function openModelPicker(slotId: string) {
   const trigger = document.getElementById(slotId);
   expect(trigger).toBeTruthy();
@@ -240,7 +238,6 @@ beforeEach(() => {
     kind: "user",
     is_default: false,
     main: body.main ?? null,
-    worker: body.worker ?? null,
     reasoning_effort: body.reasoning_effort ?? null,
     context_budget: body.context_budget ?? null,
     warnings: [],
@@ -291,7 +288,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: null,
               model: "deepseek-v4-flash",
             },
-            worker: null,
           },
         ],
       }),
@@ -379,42 +375,20 @@ describe("ModelSettings (profiles)", () => {
     expect(screen.getAllByRole("button", { name: "删除" })).toHaveLength(1);
   });
 
-  it("opens the create editor with optional slots collapsed under 高级", () => {
+  it("opens the create editor with the single main slot and no other slots", () => {
     mockProviders(providersResponse());
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "新建" }));
     expect(screen.getByText("新建组合", { selector: "p" })).toBeTruthy();
     expect(screen.getByText("主模型")).toBeTruthy();
     expect(screen.getByText("必填，下一回合生效")).toBeTruthy();
-    expect(screen.getByText("高级 · 其他模型")).toBeTruthy();
-    expect(screen.getByText("组队队员：跟随主模型")).toBeTruthy();
+    // 组合只有一个模型槽：不再有「高级 · 其他模型」折叠区。
+    expect(screen.queryByText("高级 · 其他模型")).toBeNull();
     expect(screen.queryByText("组队队员")).toBeNull();
     expect(screen.queryByText("后台任务")).toBeNull();
     expect(screen.queryByText("识图模型（可选）")).toBeNull();
     expect(screen.queryByText(/分槽覆盖/)).toBeNull();
     expect(screen.queryByText("Worker 模型")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /高级 · 其他模型/ }));
-    expect(screen.getByText("组队队员")).toBeTruthy();
-    expect(screen.queryByText("后台任务")).toBeNull();
-    expect(screen.queryByText("识图模型（可选）")).toBeNull();
-    // 空态只出现在触发器，下方不再重复裸文案。
-    expect(screen.getAllByText("跟随主模型")).toHaveLength(1);
-    expect(screen.queryByText("不配置")).toBeNull();
-    expect(screen.getByText("协作时队员使用")).toBeTruthy();
-    expect(screen.queryByText(/辩论仍用主模型/)).toBeNull();
-    expect(screen.queryByText(/标题等/)).toBeNull();
-    expect(screen.queryByText(/主模型不能看图时再配/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "恢复跟随" })).toBeNull();
-
-    fireEvent.click(document.getElementById("profile-worker") as HTMLElement);
-    const panel = screen.getByTestId("model-picker-panel");
-    expect(panel.className).not.toContain("w-96");
-    expect(
-      within(panel)
-        .getByRole("option", { name: "跟随主模型" })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
   });
 
   it("greys off-protocol catalog rows and shows why they cannot be selected", () => {
@@ -464,7 +438,6 @@ describe("ModelSettings (profiles)", () => {
       kind: "user",
       is_default: false,
       main: { origin: "byok", provider_id: "p2", model: "gpt-4o" },
-      worker: null,
     });
     mockProviders(providersResponse());
     renderPage();
@@ -498,7 +471,6 @@ describe("ModelSettings (profiles)", () => {
       kind: "user",
       is_default: false,
       main: { origin: "byok", provider_id: "p2", model: "gpt5.6" },
-      worker: null,
       warnings: [warning],
     });
     mockProviders(providersResponse());
@@ -528,7 +500,6 @@ describe("ModelSettings (profiles)", () => {
       kind: "user",
       is_default: false,
       main: { origin: "byok", provider_id: "p2", model: "gpt-4o" },
-      worker: null,
       warnings: [],
     });
     mockProviders(providersResponse());
@@ -596,7 +567,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: null,
               model: "platform-flash",
             },
-            worker: null,
           },
         ],
       }),
@@ -732,8 +702,6 @@ describe("ModelSettings (profiles)", () => {
       screen.queryByRole("option", { name: /自定义 model id/ }),
     ).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /高级 · 其他模型/ }));
-    expect(document.getElementById("profile-worker")).toBeTruthy();
   });
 
   it("when groups have no models with platform_available, 新建 guides to 接入服务商", () => {
@@ -776,7 +744,6 @@ describe("ModelSettings (profiles)", () => {
       kind: "user",
       is_default: false,
       main: { origin: "byok", provider_id: "p1", model: "ep-volc-123" },
-      worker: null,
     });
     useModelsMock.mockReturnValue({
       data: {
@@ -812,7 +779,6 @@ describe("ModelSettings (profiles)", () => {
             kind: "user",
             is_default: false,
             main: { origin: "byok", provider_id: "p1", model: "ep-old" },
-            worker: null,
           },
         ],
       }),
@@ -854,7 +820,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: "p1",
               model: "ep-already-saved",
             },
-            worker: null,
           },
         ],
       }),
@@ -915,7 +880,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: null,
               model: "platform-flash",
             },
-            worker: null,
           },
         ],
       }),
@@ -993,7 +957,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: "p1",
               model: "deepseek-v4-flash",
             },
-            worker: null,
           },
           {
             id: "user-b",
@@ -1005,7 +968,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: null,
               model: "deepseek-v4-flash-free",
             },
-            worker: null,
           },
         ],
       }),
@@ -1031,7 +993,6 @@ describe("ModelSettings (profiles)", () => {
       kind: "user",
       is_default: false,
       main: { origin: "byok", provider_id: "p1", model: "deepseek-v4-pro" },
-      worker: null,
     });
     mockProviders(providersResponse());
     renderPage();
@@ -1075,7 +1036,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: "deleted-provider",
               model: "old-model",
             },
-            worker: null,
           },
         ],
       }),
@@ -1185,7 +1145,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: "p1",
               model: "deepseek-v4-pro",
             },
-            worker: null,
             reasoning_effort: "low",
           },
         ],
@@ -1277,7 +1236,6 @@ describe("ModelSettings (profiles)", () => {
               provider_id: "p1",
               model: "deepseek-v4-pro",
             },
-            worker: null,
             reasoning_effort: "max",
           },
         ],
@@ -1334,7 +1292,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: "p1",
                 model: "deepseek-v4-pro",
               },
-              worker: { origin: "byok", provider_id: "p2", model: "gpt-4o" },
               reasoning_effort: null,
               context_budget: null,
             }}
@@ -1398,14 +1355,7 @@ describe("ModelSettings (profiles)", () => {
       ),
     );
     expect(screen.queryByText("调低后，窗口环和较早内容按这个数。")).toBeNull();
-    const workerLabel = within(detail).getByText("组队队员");
-    expect(workerLabel.className).toContain("shrink-0");
-    expect(workerLabel.className).not.toContain("truncate");
-    const workerBtn = within(detail).getByRole("button", { name: "组队队员" });
-    expect(workerBtn.textContent).toContain("GPT-4o");
-    const workerValue = workerBtn.querySelector("span");
-    expect(workerValue?.className).toContain("truncate");
-    expect(workerValue?.getAttribute("title")).toBe("GPT-4o");
+    expect(within(detail).queryByRole("button", { name: "组队队员" })).toBeNull();
     const budgetLabel = within(detail).getByText("上下文长度");
     expect(budgetLabel.className).toContain("shrink-0");
     expect(budgetLabel.className).not.toContain("truncate");
@@ -1475,7 +1425,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: null,
                 model: "deepseek-v4-flash",
               },
-              worker: null,
               reasoning_effort: null,
               context_budget: null,
             }}
@@ -1532,7 +1481,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: "p1",
                 model: "deepseek-v4-pro",
               },
-              worker: null,
               reasoning_effort: null,
               context_budget: null,
             }}
@@ -1549,12 +1497,10 @@ describe("ModelSettings (profiles)", () => {
     const list = screen.getByRole("listbox", { name: "模型" });
     const detail = screen.getByTestId("composer-model-detail");
     expect(detail.firstElementChild?.className).toContain("w-full");
-    const worker = within(detail).getByRole("button", { name: "组队队员" });
-    expect(worker.textContent).toContain("跟随主模型");
+    expect(within(detail).queryByRole("button", { name: "组队队员" })).toBeNull();
     expect(
       list.compareDocumentPosition(detail) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(detail.contains(worker)).toBe(true);
   });
 
   it("shelf custom model id edits the checked row in place", async () => {
@@ -1579,7 +1525,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: "p1",
                 model: "ep-already-saved",
               },
-              worker: null,
               reasoning_effort: null,
               context_budget: null,
             }}
@@ -1610,133 +1555,7 @@ describe("ModelSettings (profiles)", () => {
     );
   });
 
-  it("shelf 组队队员 reuses the catalog and 跟随主模型 clears the worker", async () => {
-    const onSave = vi.fn(async () => undefined);
-    const catalog = defaultCatalog();
-    render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <ProfileEditor
-            surface="shelf"
-            title=""
-            showTitle={false}
-            showCancel={false}
-            framed={false}
-            providers={providersResponse().providers}
-            catalog={catalog as never}
-            catalogModels={catalog.models as never}
-            initial={{
-              name: "办公",
-              main: {
-                origin: "byok",
-                provider_id: "p1",
-                model: "deepseek-v4-pro",
-              },
-              worker: { origin: "byok", provider_id: "p2", model: "gpt-4o" },
-              reasoning_effort: null,
-              context_budget: null,
-            }}
-            pending={false}
-            onCancel={() => undefined}
-            onSave={onSave}
-          />
-        </TooltipProvider>
-      </MemoryRouter>,
-    );
 
-    fireEvent.mouseEnter(
-      screen.getByRole("option", { name: /DeepSeek V4 Pro/ }),
-    );
-    const row = screen.getByTestId("assembly-model-row");
-    fireEvent.click(document.getElementById("profile-worker") as HTMLElement);
-    expect(row.getAttribute("data-catalog-pane")).toBe("worker");
-    expect(screen.queryByTestId("model-picker-panel")).toBeNull();
-    const teamList = screen.getByRole("listbox", { name: "组队队员" });
-    const follow = within(teamList).getByRole("option", {
-      name: "跟随主模型",
-    });
-    expect(follow.getAttribute("aria-selected")).toBe("false");
-    fireEvent.change(screen.getByLabelText("筛选模型"), {
-      target: { value: "没有这个模型" },
-    });
-    expect(
-      within(teamList).queryByRole("option", { name: /GPT-4o/ }),
-    ).toBeNull();
-    fireEvent.click(
-      within(teamList).getByRole("option", { name: "跟随主模型" }),
-    );
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          worker: null,
-          main: {
-            origin: "byok",
-            provider_id: "p1",
-            model: "deepseek-v4-pro",
-          },
-        }),
-      ),
-    );
-    expect(row.getAttribute("data-catalog-pane")).toBe("main");
-  });
-
-  it("shelf 组队队员 pick writes the worker and returns to the main catalog", async () => {
-    const onSave = vi.fn(async () => undefined);
-    const catalog = defaultCatalog();
-    render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <ProfileEditor
-            surface="shelf"
-            title=""
-            showTitle={false}
-            showCancel={false}
-            framed={false}
-            providers={providersResponse().providers}
-            catalog={catalog as never}
-            catalogModels={catalog.models as never}
-            initial={{
-              name: "办公",
-              main: {
-                origin: "byok",
-                provider_id: "p1",
-                model: "deepseek-v4-pro",
-              },
-              worker: { origin: "byok", provider_id: "p2", model: "gpt-4o" },
-              reasoning_effort: null,
-              context_budget: null,
-            }}
-            pending={false}
-            onCancel={() => undefined}
-            onSave={onSave}
-          />
-        </TooltipProvider>
-      </MemoryRouter>,
-    );
-
-    const row = screen.getByTestId("assembly-model-row");
-    const detail = screen.getByTestId("composer-model-detail");
-    fireEvent.click(within(detail).getByRole("button", { name: "组队队员" }));
-    expect(row.getAttribute("data-catalog-pane")).toBe("worker");
-    expect(screen.getByRole("button", { name: "返回" })).toBeTruthy();
-    const teamList = screen.getByRole("listbox", { name: "组队队员" });
-    fireEvent.click(
-      within(teamList).getByRole("option", { name: /DeepSeek V4 Pro/ }),
-    );
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          worker: {
-            origin: "byok",
-            provider_id: "p1",
-            model: "deepseek-v4-pro",
-          },
-        }),
-      ),
-    );
-    expect(row.getAttribute("data-catalog-pane")).toBe("main");
-    expect(screen.getByRole("listbox", { name: "模型" })).toBeTruthy();
-  });
 
   it("shelf pick restores that model's last knobs instead of carrying the previous", async () => {
     const onSave = vi.fn(async () => undefined);
@@ -1765,7 +1584,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: "p1",
                 model: "deepseek-v4-pro",
               },
-              worker: null,
               reasoning_effort: "low",
               context_budget: null,
             }}
@@ -1813,7 +1631,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: "p1",
                 model: "deepseek-v4-pro",
               },
-              worker: null,
               reasoning_effort: "low",
               context_budget: null,
             }}
@@ -1865,7 +1682,6 @@ describe("ModelSettings (profiles)", () => {
                 provider_id: "p1",
                 model: "deepseek-v4-pro",
               },
-              worker: null,
               reasoning_effort: "low",
               context_budget: null,
             }}

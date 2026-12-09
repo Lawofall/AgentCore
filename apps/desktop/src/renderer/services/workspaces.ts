@@ -3,7 +3,6 @@ import {
   type FilePreview,
   type WorkspaceEditDoc,
   type WorkspaceListing,
-  type WorkspaceSnapshot,
   type WorkspaceTrashEntry,
   type WorkspaceWriteOutcome,
   authedFetch,
@@ -12,13 +11,12 @@ import {
   encodePath,
   listQuery,
   saveBlob,
-  toSnapshot,
   toTrashEntry,
   toWorkspaceFile,
 } from "@/services/workspaceHttp";
 import type { components } from "@/types/api.generated";
 
-export type { WorkspaceSnapshot, WorkspaceTrashEntry };
+export type { WorkspaceTrashEntry };
 
 type Schemas = components["schemas"];
 
@@ -272,57 +270,6 @@ export async function wsReadFile(
 // user's machine), so callers gate the entry points instead of letting the user
 // click into a 409. Cloud desks are `folder:` / `conv:` only.
 
-/** Server snapshot payload (`/v1/workspaces/{ws_id}/snapshots`). */
-type BackendSnapshot = Schemas["SnapshotSummary"];
-
-/** List a workspace's snapshots (newest first). */
-export async function wsListSnapshots(
-  wsId: string,
-): Promise<WorkspaceSnapshot[]> {
-  const res = await api.get<Schemas["SnapshotListResponse"]>(
-    `${wsPath(wsId)}/snapshots`,
-  );
-  return res.data.map(toSnapshot);
-}
-
-/** Take a manual snapshot of a cloud workspace addressed by ws id. */
-export async function wsCreateSnapshot(
-  wsId: string,
-  label?: string,
-): Promise<WorkspaceSnapshot> {
-  const res = await api.post<BackendSnapshot>(`${wsPath(wsId)}/snapshots`, {
-    label: label?.trim() || null,
-  } satisfies Schemas["CreateSnapshotRequest"]);
-  return toSnapshot(res);
-}
-
-/** Restore a cloud workspace to a snapshot (overlay over the current files). */
-export async function wsRestoreSnapshot(
-  wsId: string,
-  snapshotId: string,
-): Promise<void> {
-  await api.post(
-    `${wsPath(wsId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
-  );
-}
-
-/** Download a snapshot's zip archive and save it via the browser. */
-export async function wsDownloadSnapshot(
-  wsId: string,
-  snapshotId: string,
-): Promise<void> {
-  const res = await authedFetch(
-    `${wsUrl(wsId)}/snapshots/${encodeURIComponent(snapshotId)}/download`,
-  );
-  await saveBlob(await res.blob(), `workspace-${snapshotId}.zip`);
-}
-
-/** Snapshot the workspace's current files and download the lot as one zip. */
-export async function wsExportZip(wsId: string): Promise<void> {
-  const snap = await wsCreateSnapshot(wsId, "导出");
-  await wsDownloadSnapshot(wsId, snap.snapshotId);
-}
-
 /** List AgentCore/trash for a cloud workspace (newest first). */
 export async function wsListTrash(
   wsId: string,
@@ -347,8 +294,8 @@ export async function wsRestoreTrash(
 }
 
 /**
- * 「在浏览器打开」文件中枢云端工作区 HTML：ws 快照 → zip → 主进程解压临时目录 →
- * 系统默认浏览器。仅 `folder:` / `conv:` 云桌（快照寻址）。Desktop-only
+ * 「在浏览器打开」文件中枢云端工作区 HTML：拉取实时工作区 zip（不写快照）→
+ * 主进程解压临时目录 → 系统默认浏览器。仅 `folder:` / `conv:` 云桌。Desktop-only
  * (`previewArchive`)。
  */
 export async function openCloudWorkspaceInBrowser(
@@ -357,10 +304,7 @@ export async function openCloudWorkspaceInBrowser(
 ): Promise<void> {
   const preview = window.fsApi?.previewArchive;
   if (!preview) throw new Error("此环境不支持在浏览器打开");
-  const snap = await wsCreateSnapshot(wsId, "浏览器预览");
-  const res = await authedFetch(
-    `${wsUrl(wsId)}/snapshots/${encodeURIComponent(snap.snapshotId)}/download`,
-  );
+  const res = await authedFetch(`${wsUrl(wsId)}/archive`);
   const archiveBase64 = await blobToBase64(await res.blob());
   const result = await preview(archiveBase64, htmlPath);
   if (!result.ok) throw new Error(result.message);

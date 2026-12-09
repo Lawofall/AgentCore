@@ -861,23 +861,13 @@ def _timeout_kind(exec_result: ExecutionResult) -> str | None:
 
 
 def _note_install_network_unavailable() -> None:
-    """Stamp cloud-web verify honesty latch (案 B：结构化装包拒)."""
-    try:
-        from agentcore.runtime.closing_posture import note_cloud_web_verify_gap
-
-        note_cloud_web_verify_gap()
-    except Exception:  # noqa: BLE001 — side channel must never break verify
-        pass
+    """No-op in single-agent mode."""
+    return None
 
 
 def _note_verify_budget_exhausted() -> None:
-    """Stamp structured verify-budget latch（禁『仍在跑』收口；不扫自由文）."""
-    try:
-        from agentcore.runtime.closing_posture import note_verify_budget_exhausted
-
-        note_verify_budget_exhausted()
-    except Exception:  # noqa: BLE001 — side channel must never break verify
-        pass
+    """No-op in single-agent mode."""
+    return None
 
 
 def _js_pm_run(profile: WorkspaceProfile, script: str) -> list[str]:
@@ -1236,12 +1226,6 @@ async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> Too
     )
 
     async def _run_verify() -> ToolResult:
-        # Downgrade loop's busy("tool") → verify so idle patrol can wake CEO
-        # during minute-level budgets (wall+0 no longer parks forever).
-        if context.run_id:
-            from agentcore.runtime.coordination.session import note_coord_worker_busy
-
-            note_coord_worker_busy(context.run_id, "verify")
         try:
             exec_result = await context.backend.execute(request)
         except SandboxError as e:
@@ -1465,39 +1449,5 @@ async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> Too
             contract_failure=bool(budget_exceeded and kind != "idle"),
         )
 
-    session = None
-    eid = (context.execution_id or "").strip()
-    if eid:
-        from agentcore.runtime.coordination.session import active_coordination
-
-        session = active_coordination(eid)
-
-    if session is not None and session.active:
-        # Mark verify while waiting on a sibling inflight too — keeps progress
-        # honest without blocking idle patrol (verify ∉ has_inflight_work).
-        if context.run_id:
-            from agentcore.runtime.coordination.session import note_coord_worker_busy
-
-            note_coord_worker_busy(context.run_id, "verify")
-        result, source = await session.coalesce_verify(fingerprint, _run_verify)
-        if source != "run":
-            from agentcore.core.logging import get_logger
-
-            get_logger(__name__).info(
-                "test_run.verify_shared",
-                execution_id=session.execution_id,
-                run_id=context.run_id,
-                source=source,
-                check=check,
-                fingerprint=fingerprint[:12],
-                command=command_shell[:120],
-            )
-            result = _annotate_shared_verify(result, source)
-            # Caller-facing duration = wait/join wall, not producer wall.
-            result = replace(
-                result,
-                duration_ms=int((time.monotonic() - start) * 1000),
-            )
-        return result
-
+    del fingerprint
     return await _run_verify()

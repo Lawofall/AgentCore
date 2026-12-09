@@ -55,7 +55,7 @@ def strip_nul(value: Any) -> Any:
     (``UntranslatableCharacterError``). Tool stdout / LLM content can carry it;
     ownership composite keys historically used ``\\x00`` as a separator and landed
     in ``coordination_snapshot`` dict keys. One recursive cleaner at the
-    repository write boundary covers journal, run_sessions, and messages.
+    repository write boundary covers the journal and messages.
     """
     if isinstance(value, str):
         return value.replace("\x00", "") if "\x00" in value else value

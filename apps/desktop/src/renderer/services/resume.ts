@@ -131,15 +131,24 @@ function hydratePendingInteractions(
   },
   origin: ResumeOrigin = "server",
 ): void {
+  // 服务端 summary 仍可能带已退役的 `escalation` 行（历史日志）——客户端只认
+  // `approval`，别的直接丢掉，不做占位卡。
+  const live = items.flatMap((i) =>
+    i.kind === "approval"
+      ? [
+          {
+            kind: i.kind,
+            id: i.id,
+            messageId: i.message_id,
+            payload: i.payload ?? {},
+            origin,
+          },
+        ]
+      : [],
+  );
   useInteractionStore.getState().hydratePending(
     conversationId,
-    items.map((i) => ({
-      kind: i.kind,
-      id: i.id,
-      messageId: i.message_id,
-      payload: i.payload ?? {},
-      origin,
-    })),
+    live,
     opts,
   );
 }

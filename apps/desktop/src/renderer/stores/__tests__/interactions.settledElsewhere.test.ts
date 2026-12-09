@@ -44,28 +44,6 @@ function resolveApproval(
   );
 }
 
-function raiseEscalation(id: string): void {
-  applyInteractionWireEvent(
-    "escalation_required",
-    { escalation_id: id, question: "用哪个库？", assumption: "Postgres" },
-    CID,
-    MID,
-    "server",
-    { live: true },
-  );
-}
-
-function resolveEscalation(id: string, payload: Record<string, unknown>): void {
-  applyInteractionWireEvent(
-    "escalation_resolved",
-    { escalation_id: id, ...payload },
-    CID,
-    MID,
-    "server",
-    { live: true },
-  );
-}
-
 beforeEach(() => {
   useInteractionStore.setState({ byId: new Map() });
 });
@@ -131,43 +109,11 @@ describe("settledElsewhere", () => {
     expect(store().get("ghost")?.settledElsewhere).toBeUndefined();
   });
 
-  it("升级卡：CEO 裁决的不算——压根没有人拍板", () => {
-    raiseEscalation("esc-ceo");
-    resolveEscalation("esc-ceo", {
-      status: "resolved",
-      arbitrated_by: "ceo",
-      via_user: false,
-    });
-
-    expect(store().get("esc-ceo")?.status).toBe("resolved");
-    expect(store().get("esc-ceo")?.settledElsewhere).toBeUndefined();
-  });
-
-  it("升级卡：超时 / 按假设推进的不算", () => {
-    raiseEscalation("esc-timeout");
-    resolveEscalation("esc-timeout", { status: "timed_out", answer: "" });
-    raiseEscalation("esc-assumed");
-    resolveEscalation("esc-assumed", { status: "assumed", answer: "" });
-
-    expect(store().get("esc-timeout")?.settledElsewhere).toBeUndefined();
-    expect(store().get("esc-assumed")?.settledElsewhere).toBeUndefined();
-  });
-
-  it("升级卡：另一端的人答的才算", () => {
-    raiseEscalation("esc-user");
-    resolveEscalation("esc-user", {
-      status: "resolved",
-      answer: "用 Postgres。",
-    });
-
-    expect(store().get("esc-user")?.settledElsewhere).toBe(true);
-  });
-
   it("回执关掉的卡：回执本身不认领处理方", () => {
-    raiseEscalation("esc-receipt");
-    store().markSettledByReceipt({ kind: "escalation", id: "esc-receipt" });
+    raiseApproval("a-receipt-only");
+    store().markSettledByReceipt({ kind: "approval", id: "a-receipt-only" });
 
-    const entry = store().get("esc-receipt");
+    const entry = store().get("a-receipt-only");
     expect(entry?.status).toBe("resolved");
     expect(entry?.settledByReceipt).toBe(true);
     expect(entry?.settledElsewhere).toBeUndefined();
@@ -179,17 +125,6 @@ describe("settledElsewhere", () => {
     resolveApproval("a-receipt");
 
     expect(store().get("a-receipt")?.settledElsewhere).toBe(true);
-  });
-
-  it("回执关掉后，主管仲裁 / 超时那帧照样不算", () => {
-    raiseEscalation("esc-receipt-ceo");
-    store().markSettledByReceipt({ kind: "escalation", id: "esc-receipt-ceo" });
-    resolveEscalation("esc-receipt-ceo", {
-      status: "resolved",
-      arbitrated_by: "ceo",
-    });
-
-    expect(store().get("esc-receipt-ceo")?.settledElsewhere).toBeUndefined();
   });
 
   it("本端真结掉的卡，回执入口不再改写它", () => {

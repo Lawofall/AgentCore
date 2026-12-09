@@ -99,7 +99,6 @@ function settledMessage(overrides: Partial<Message> = {}): Message {
     role: "assistant",
     content: "好的，这就安排。",
     createdAt: "2026-08-13T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     finishReason: "end_turn",
     ...overrides,

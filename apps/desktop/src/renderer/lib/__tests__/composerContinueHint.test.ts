@@ -16,7 +16,6 @@ function msg(
     role: "assistant",
     content: "hello",
     createdAt: new Date().toISOString(),
-    executionId: null,
     isStreaming: false,
     ...partial,
   };
@@ -104,7 +103,16 @@ describe("composerContinueHint", () => {
         msg({
           finishReason: "cancelled",
           content: "",
-          process: [{ kind: "team" }] as Message["process"],
+          process: [
+            {
+              kind: "tool",
+              id: "t1",
+              tool_name: "read_file",
+              arguments: {},
+              result: null,
+              status: "success",
+            },
+          ] as Message["process"],
         }),
       ),
     ).toBe(false);

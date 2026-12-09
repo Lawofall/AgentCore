@@ -36,7 +36,7 @@ from agentcore.core.logging import get_logger
 from agentcore.runtime.events import EventType
 from agentcore.runtime.facts import FactKind
 from agentcore.runtime.journal import KIND_TURN_END
-from agentcore.runtime.runs.types import RunKind
+from agentcore.runtime.captain import RunKind
 
 logger = get_logger(__name__)
 
@@ -247,7 +247,7 @@ def spans_from_entries(entries: list[dict[str, Any]] | None) -> Span | None:
             started = payload
         elif kind == KIND_TURN_END:
             finish_reason = payload.get("finish_reason")
-        elif kind == EventType.RUN_STARTED.value:
+        elif kind == "run_started":
             rid = payload.get("run_id") or ""
             if not rid:
                 continue
@@ -276,7 +276,7 @@ def spans_from_entries(entries: list[dict[str, Any]] | None) -> Span | None:
             )
             run_parent[rid] = payload.get("parent_run_id")
             aggs.setdefault(rid, _RunAgg())
-        elif kind == EventType.RUN_COMPLETED.value:
+        elif kind == "run_completed":
             rid = payload.get("run_id") or ""
             span = runs.get(rid)
             if span is None:
@@ -302,7 +302,7 @@ def spans_from_entries(entries: list[dict[str, Any]] | None) -> Span | None:
             total = cost.get("total")
             if isinstance(total, (int, float)) and total:
                 span.attributes["agentcore.cost.total_nano"] = int(total)
-        elif kind == EventType.RUN_FAILED.value:
+        elif kind == "run_failed":
             rid = payload.get("run_id") or ""
             span = runs.get(rid)
             if span is not None:

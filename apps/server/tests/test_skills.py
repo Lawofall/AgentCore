@@ -180,16 +180,6 @@ def test_splice_on_demand_directory_replaces_block():
     assert "<工作区>facts" in out
 
 
-async def test_offer_nested_lead_consult_noop_without_consult():
-    from agentcore.runtime.runs.executor.captain_consult import offer_nested_lead_consult
-    from agentcore.tools.registry import ToolRegistry
-
-    reg = ToolRegistry()
-    out_reg, prompt = await offer_nested_lead_consult(reg, "SYS", user_id="u")
-    assert prompt == "SYS"
-    assert out_reg is reg
-
-
 async def test_ceo_consult_source_keeps_product_help():
     source = SkillConsultSource(
         registry=build_system_skill_registry(),
@@ -297,8 +287,8 @@ async def test_consult_product_help_section_hit():
     result = await tool.execute({"name": "product_help:workspace"}, _ctx())
     assert result.success
     assert result.output == fetch_product_help_section("workspace")
-    assert "#/toolbox/manual/" in result.output
-    assert "s=workspace" in result.output
+    assert "# 工作区与文件" in result.output
+    assert "#/toolbox/manual" not in result.output
     directory = render_skill_directory(reg, _NO_LIVE_USER)
     assert 'consult("product_help")' in directory
     assert "product_help:workspace" not in directory
@@ -353,8 +343,8 @@ async def test_consult_product_help_section_alias():
     assert result.output == fetch_product_help_section("faq")
 
 
-def test_product_help_pins_section_ids_and_manual_paths():
-    """节 id / 手册路径 / 合同键；不钉 FAQ 整句。"""
+def test_product_help_pins_section_ids_and_contract_keys():
+    """节 id / 合同键；不钉 FAQ 整句；应用内手册已卸，不出现死链。"""
     from agentcore.runtime.skills.product_help import (
         format_product_help_section,
         list_product_help_section_ids,
@@ -365,7 +355,7 @@ def test_product_help_pins_section_ids_and_manual_paths():
     assert 'consult("product_help:' in help_body
     assert "【可查事实】" not in help_body
     assert "progress —" not in help_body
-    assert "#/toolbox/manual/" in help_body
+    assert "#/toolbox/manual" not in help_body
     assert "https://fashitianxia.xyz" in help_body
     assert "https://fashitianxia.xyz/download" in help_body
     assert "https://app.fashitianxia.xyz" in help_body
@@ -378,10 +368,9 @@ def test_product_help_pins_section_ids_and_manual_paths():
     assert "what" in ids
     assert "prompts" in ids
     for sec in load_product_help_corpus()["sections"]:
-        href = str(sec.get("href") or "")
-        assert href.startswith("#/toolbox/manual/")
-        assert f"?s={sec['id']}" in href
-        assert "action=" not in format_product_help_section(sec)
+        formatted = format_product_help_section(sec)
+        assert "#/toolbox/manual" not in formatted
+        assert "action=" not in formatted
 
 
 def test_prompts_skill_pins_contract_keys():
@@ -470,19 +459,3 @@ async def test_consult_handles_missing_name_arg():
 # --- skill 层：英文键与指针 -------------------------------------------------
 
 
-def test_skill_layer_keys_and_pointers():
-    """一层一处：键在所有者，不在别层。不钉目录摘要、不钉教学中文。"""
-    from agentcore.tools.builtin.delegate.schema import (
-        DELEGATE_DESCRIPTION,
-        DELEGATE_DESCRIPTION_PREFER,
-        DELEGATE_PARAMETERS,
-    )
-
-    task_props = DELEGATE_PARAMETERS["properties"]["tasks"]["items"]["properties"]
-    top_props = DELEGATE_PARAMETERS["properties"]
-
-    assert "target_folder_id" not in DELEGATE_DESCRIPTION
-    assert "target_folder_id" not in DELEGATE_DESCRIPTION_PREFER
-    assert "depends_on" in task_props
-    assert "playbook" not in top_props
-    assert "playbook_args" not in top_props

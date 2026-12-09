@@ -1312,37 +1312,3 @@ def test_probe_retire_steer_cloud_isolation_does_not_blame_the_laptop():
     assert "不是本机解释器坏了" in stderr
 
 
-def test_exec_env_dead_notice_speaks_the_classified_cause():
-    from agentcore.runtime.coordination.exec_env_dead_notice import (
-        mark_and_emit_exec_env_dead_user_notice,
-    )
-    from agentcore.runtime.coordination.session import (
-        CoordinationSession,
-        clear_active_coordination,
-        set_active_coordination,
-    )
-    from agentcore.runtime.events import EventSink, EventType
-
-    clear_active_coordination()
-    sink = EventSink()
-    session = CoordinationSession(
-        execution_id="exec-env-reason",
-        total_workers=1,
-        conversation_id="conv-env-reason",
-    )
-    session.event_sink = sink
-    set_active_coordination(session)
-    try:
-        mark_and_emit_exec_env_dead_user_notice(
-            execution_id="exec-env-reason", reason_code=EXEC_ENV_NO_INTERPRETER_CODE
-        )
-        assert session.exec_env_dead is True
-        assert session.exec_env_dead_reason == EXEC_ENV_NO_INTERPRETER_CODE
-        deltas = [e for e in sink._history if e.type is EventType.CONTENT_DELTA]
-        assert len(deltas) == 1
-        delta = deltas[0].payload.get("delta") or ""
-        assert EXEC_ENV_DEAD_USER_VISIBLE_BY_CODE[EXEC_ENV_NO_INTERPRETER_CODE] in delta
-        assert "请检查桌面" not in delta
-    finally:
-        clear_active_coordination()
-

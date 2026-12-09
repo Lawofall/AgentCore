@@ -1,13 +1,7 @@
-import { hasActiveRunningWorkers } from "@/components/graph/helpers";
 import { discardAllPendingChunks } from "@/services/sse/contentBuffer";
-import { flushPendingFrames } from "@/services/sse/execFrameBuffer";
 import { stopConversation } from "@/services/stopTurn";
 import { commitLocalUserStop } from "@/services/turns/helpers";
-import {
-  execRuntime,
-  projectExecution,
-  useExecutionStore,
-} from "@/stores/execution";
+import { execRuntime, useExecutionStore } from "@/stores/execution";
 import { clearInteractionPrompts } from "@/stores/interactionPrompts";
 import { conversationHasQueuedTurns } from "@/stores/queuedTurns";
 import { createPatchConversation } from "./patchConversation";
@@ -38,20 +32,14 @@ type TurnLifecycleActions = Pick<
   | "clearError"
 >;
 
-/** Align with StatusStrip: running, or paused with an in-flight worker (not captain). */
-function canStopCurrentExecution(messages: Message[]): boolean {
+/** 只有 `running` 的回合能被停：`paused` 是等用户续跑的检查点，不是可中断的算力。 */
+function canStopCurrentExecution(
+  messages: Message[],
+  execState: Parameters<typeof execRuntime>[0],
+): boolean {
   const mid = lastAssistantProjectionId(messages);
   if (!mid) return false;
-  const ert = execRuntime(useExecutionStore.getState(), mid);
-  if (!ert.plan) return false;
-  if (ert.status === "running") return true;
-  if (ert.status !== "paused") return false;
-  const exec = projectExecution(
-    ert.plan,
-    ert.frames,
-    ert.status,
-  );
-  return hasActiveRunningWorkers(exec.runs);
+  return execRuntime(execState, mid).status === "running";
 }
 
 /** Turn lifecycle / phase / error / stopGeneration. */
@@ -93,12 +81,15 @@ export function createTurnLifecycleActions(
       const key = conversationId ?? DRAFT_KEY;
       const phase = activeRuntime(get()).turnPhase;
 
-      // GAP A：CEO 已收口（terminal）但 execution 仍可停（含 detached）→ 冻图 +
-      // 硬取消，不进入 stopping 等第二次 message_end。
+      // GAP A：回合已收口（terminal）但执行态还标着 running（收口帧迟到/丢了）→
+      // 直接盖终态 + 硬取消，不进入 stopping 等第二次 message_end。
       if (isTerminalPhase(phase)) {
         if (
           !conversationId ||
-          !canStopCurrentExecution(activeRuntime(get()).messages)
+          !canStopCurrentExecution(
+            activeRuntime(get()).messages,
+            useExecutionStore.getState(),
+          )
         ) {
           return;
         }
@@ -117,16 +108,9 @@ export function createTurnLifecycleActions(
         get().setTurnPhase("stopping", conversationId);
       }
 
-      // stopping 不再适用 wait 心跳；清掉 stamp，避免条上冻着 n/m 假「进行中」。
-      const waitMid = lastAssistantProjectionId(activeRuntime(get()).messages);
-      if (waitMid) {
-        useExecutionStore.getState().setCoordinationWait(null, waitMid);
-      }
-
-      // 点击即定格：冻图 + 盖 cancelled + 关生成锁。保持 SSE 不断（不 abort），
-      // 迟到 run_* 仍入折对账；RPC 失败不得把图打回 running。
+      // 点击即定格：盖 cancelled + 关生成锁。保持 SSE 不断（不 abort），迟到收口帧
+      // 仍入折对账；RPC 失败不得把执行态打回 running。
       discardAllPendingChunks(key);
-      flushPendingFrames(key);
       clearInteractionPrompts(key);
       commitLocalUserStop(conversationId ?? key);
 

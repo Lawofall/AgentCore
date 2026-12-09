@@ -22,7 +22,6 @@ from agentcore.runtime.interaction import default_interaction_registry
 from agentcore.runtime.resolve.prepare import (
     _wire_conversation_log_tools,
 )
-from agentcore.runtime.sessions import SessionLoader, SessionSaver, default_session_registry
 from agentcore.runtime.skills import build_system_skill_registry
 from agentcore.runtime.suspension import SuspensionDeleter, SuspensionSaver, TurnSuspension
 from agentcore.tools.builtin import (
@@ -138,7 +137,6 @@ async def _wire_continuation_toolset(
     display_journal: list[dict[str, Any]] | None,
     profiles: TurnProfiles,
     permission_axes: WorkspaceBoundary | None,
-    prefer_delegate: bool | None = None,
     session_saver: SessionSaver | None,
     session_loader: SessionLoader | None,
     suspension_saver: SuspensionSaver | None,
@@ -157,7 +155,7 @@ async def _wire_continuation_toolset(
     raise_if_local_workspace_fulfiller_absent(user_id=user_id, backend=backend)
     auto_desk_folder_id: str | None = None
     if folder_id is None:
-        from agentcore.runtime.delegate.target_desktop import adopt_persisted_auto_desk
+        from agentcore.workspace.target_desk import adopt_persisted_auto_desk
 
         adopted = await adopt_persisted_auto_desk(
             birth_folder_id=folder_id,
@@ -245,9 +243,6 @@ async def _wire_continuation_toolset(
     backend.ai_list_materials = frozenset()
     from agentcore.llm.image_accept import model_accepts_images
     from agentcore.memory import load_turn_rule_view
-    from agentcore.runtime.coordination.session import (
-        invalidate_verify_cache_for_execution,
-    )
     from agentcore.runtime.pipeline.prepare import vision_declared_for_turn
 
     rule_view = await load_turn_rule_view(
@@ -288,19 +283,12 @@ async def _wire_continuation_toolset(
         folder_binding_injected=folder_binding_injected,
         folder_local_root_id=folder_local_root_id,
         folder_local_subpath=folder_local_subpath,
-        on_file_landed=invalidate_verify_cache_for_execution,
         path_rules=rule_view.path_rules,
     )
     if auto_desk_folder_id:
         base_tool_context.turn_target_desk.note_folder(auto_desk_folder_id)
-    from agentcore.runtime.closing_posture import reset_turn_scoped_closing_state
-    from agentcore.runtime.coordination.session import current_execution_id
-
     bound_execution_id = base_tool_context.execution_id
-    execution_id_token = current_execution_id.set(bound_execution_id)
-    reset_turn_scoped_closing_state(
-        promotion_ledger=base_tool_context.promotion_ledger,
-    )
+    execution_id_token = None
     if permission_axes is None:
         permission_axes = DEFAULT_PERMISSION_AXES
     approval_gate = (
@@ -319,7 +307,7 @@ async def _wire_continuation_toolset(
         if settings.approval_gate_enabled
         else None
     )
-    session_store = default_session_registry().get_or_create(conversation_id)
+    session_store = None
     checkpoint_enabled = settings.checkpoint_gate_enabled
     # Frozen worker system is not rewritten. If ``<工作区>`` drifted (bind-during
     # ask_user), spawn a fresh opening template for *new* workers and append a
@@ -368,7 +356,6 @@ async def _wire_continuation_toolset(
     # Look up via ``resume.pipeline`` so any module-level monkeypatch on that
     # submodule (parity with fresh-turn ``pipeline.run`` seams) is honoured.
     assemble = resume_pipeline_mod._assemble_ceo_toolset
-    prefer_delegate = bool(prefer_delegate)
     delegate_tool, chat_tools = assemble(
         llm=llm,
         sink=sink,
@@ -395,7 +382,6 @@ async def _wire_continuation_toolset(
         advertise_bind_local_folder=checkpoint_enabled and channel.can_bind_folder,
         desktop_online=desktop_online,
         worker_envelope=worker_envelope,
-        prefer_delegate=prefer_delegate,
     )
     from agentcore.tools.ceo_toolset import wire_ceo_consult
 
@@ -432,7 +418,6 @@ async def wire_resume_turn(
     captain_run_id: str,
     profiles: TurnProfiles,
     permission_axes: WorkspaceBoundary | None,
-    prefer_delegate: bool | None = None,
     session_saver: SessionSaver | None,
     session_loader: SessionLoader | None,
     suspension_saver: SuspensionSaver | None,
@@ -456,7 +441,6 @@ async def wire_resume_turn(
         display_journal=suspension.journal,
         profiles=profiles,
         permission_axes=permission_axes,
-        prefer_delegate=prefer_delegate,
         session_saver=session_saver,
         session_loader=session_loader,
         suspension_saver=suspension_saver,
@@ -484,7 +468,6 @@ async def wire_crash_turn(
     journal_entries: list[dict[str, Any]],
     profiles: TurnProfiles,
     permission_axes: WorkspaceBoundary | None,
-    prefer_delegate: bool | None = None,
     session_saver: SessionSaver | None,
     session_loader: SessionLoader | None,
     suspension_saver: SuspensionSaver | None,
@@ -512,7 +495,6 @@ async def wire_crash_turn(
         display_journal=None,
         profiles=profiles,
         permission_axes=permission_axes,
-        prefer_delegate=prefer_delegate,
         session_saver=session_saver,
         session_loader=session_loader,
         suspension_saver=suspension_saver,

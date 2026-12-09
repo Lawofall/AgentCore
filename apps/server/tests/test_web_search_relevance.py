@@ -481,10 +481,3 @@ async def test_web_search_academic_policy_stamps_evidence_gap(monkeypatch):
     assert budget.evidence_gap is True
 
 
-def test_parse_search_policy_recognises_academic_literature():
-    from agentcore.runtime.runs.builder import _parse_search_policy
-
-    assert _parse_search_policy("academic_literature") == "academic_literature"
-    assert _parse_search_policy("debate_evidence") == ""
-    assert _parse_search_policy("unknown") == ""
-    assert _parse_search_policy(None) == ""

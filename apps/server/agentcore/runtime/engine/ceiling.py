@@ -11,14 +11,13 @@ from agentcore.llm.profiles import ProfileParams
 from agentcore.llm.provider.openai_compatible import OpenAICompatibleProvider
 from agentcore.llm.provider.protocol import LLMMessage, TokenUsage
 from agentcore.runtime.approvals import ApprovalGate
-from agentcore.runtime.events import EventSink, FinishReason, escalation_raised
+from agentcore.runtime.events import EventSink, FinishReason
 from agentcore.runtime.evidence_ledger import EvidenceLedgerCore
 from agentcore.runtime.loop_controller import LoopController
 from agentcore.tools.protocol import ToolContext
 from agentcore.tools.registry import ToolRegistry
 
 from .ask_user_absorb import prepare_blocking_ask_user_tool_calls
-from .escalation_gate import apply_escalation_gate
 from .finalize import force_finalize
 from .segments import join_segments
 from .tool_exec import execute_tools
@@ -61,22 +60,14 @@ def record_thrashing_backstop(
     gate_escalation_sink: list[dict[str, Any]] | None,
     source: str,
 ) -> None:
-    """Append gate escalation + emit ``escalation_raised`` for a thrashing worker."""
+    """Append gate escalation for a thrashing run (no-op SSE in single-agent mode)."""
+    del run_id, agent_id, sink
     if gate_escalation_sink is not None:
         gate_escalation_sink.append(
             thrashing_backstop_payload(
                 question=question, evidence=evidence, source=source
             )
         )
-    sink.emit(
-        escalation_raised(
-            run_id,
-            agent_id,
-            question=question,
-            assumption="",
-            source=source,
-        )
-    )
 
 
 async def ceiling_finalize(
@@ -199,27 +190,8 @@ async def ceiling_finalize(
         expects_landing=expects_landing,
         workspace_channel_dead=controller.workspace_channel_dead,
     )
-    # CEO / captain：硬顶强制收口不得无条件姿势 A（finish_guard 被绕过）。
-    # max_rounds / token_budget 对称；诚实靠档位降级，不灌 `[系统提示]`。
-    if role != "worker" and ceiling_reason in ("max_rounds", "token_budget"):
-        from agentcore.runtime.closing_posture import (
-            downgrade_verdict_for_ceiling,
-            enforce_ceiling_closing_honesty,
-            note_cutoff_delivery_gap,
-        )
-
-        downgrade_verdict_for_ceiling(
-            reason=ceiling_reason,
-            promotion_ledger=tool_context.promotion_ledger,
-        )
-        note_cutoff_delivery_gap()
-
-        def _honest_close(text: str) -> str:
-            return enforce_ceiling_closing_honesty(text, reason=ceiling_reason)
-    else:
-
-        def _honest_close(text: str) -> str:
-            return text
+    def _honest_close(text: str) -> str:
+        return text
 
     # force_finalize contract: when soft round returns tools, caller must execute.
     # Files workers may call write/handoff here — discarding would leave
@@ -266,15 +238,7 @@ async def ceiling_finalize(
             disabled_tools=disabled_tools,
         )
         messages.extend(tool_results)
-        if gate_escalation_sink is not None and role == "worker":
-            apply_escalation_gate(
-                attempts=attempts,
-                tool_results=tool_results,
-                sink=sink,
-                run_id=run_id,
-                agent_id=tool_context.agent_id,
-                gate_escalation_sink=gate_escalation_sink,
-            )
+        _ = gate_escalation_sink
         # No next round to govern here — record only so the run's terminal export
         # (tool_failure_facts / controller seed) still sees this last round's
         # attempts. The twin's post-tool governance (breaker / tool_defs /

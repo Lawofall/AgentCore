@@ -52,7 +52,6 @@ export function userInterjectionFromPayload(
   const userMessageId = (p.user_message_id || "").trim();
   return {
     interjectionId: iid,
-    executionId: p.execution_id || "",
     content: p.content || "",
     status: p.status || "received",
     note: typeof p.note === "string" ? p.note : null,

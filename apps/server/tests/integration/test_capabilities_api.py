@@ -5,11 +5,6 @@ worker mutation, annotated with reach), the system Skills (summary + body), and 
 CEO / worker system-prompt templates — the data the desktop 能力图鉴 renders.
 """
 
-from agentcore.tools.builtin.delegate.schema import (
-    DELEGATE_DESCRIPTION,
-    DELEGATE_DESCRIPTION_PREFER,
-    NESTED_DELEGATE_DESCRIPTION,
-)
 from tests.integration.conftest import register_and_login
 
 
@@ -26,10 +21,11 @@ async def test_capabilities_returns_full_catalog(client):
 
     tools = {t["name"]: t for t in body["tools"]}
     # The complete repertoire — CEO orchestration the old /v1/tools never served…
-    for name in ("delegate", "replan", "debate", "ask_user"):
+    for name in ("folders", "ask_user"):
         assert name in tools
         assert tools[name]["available_to"] == ["ceo"]
-    assert "revise" not in tools
+    for retired in ("delegate", "replan", "debate", "revise"):
+        assert retired not in tools
     # consult is AUDIENCE_BOTH (步 1 · Skill 对 worker 放开).
     assert "consult" in tools
     assert set(tools["consult"]["available_to"]) == {"ceo", "worker"}
@@ -38,10 +34,8 @@ async def test_capabilities_returns_full_catalog(client):
     for name in ("write", "run"):
         assert name in tools
         assert set(tools[name]["available_to"]) == {"ceo", "worker"}
-    for retired in ("code_execute", "test_run", "terminal"):
+    for retired in ("code_execute", "test_run", "terminal", "escalate", "handoff"):
         assert retired not in tools
-    assert "escalate" in tools
-    assert tools["escalate"]["available_to"] == ["worker"]
     assert "update_folder_profile" not in tools
     assert "remember" not in tools
     assert "code_search" not in tools
@@ -59,11 +53,6 @@ async def test_capabilities_returns_full_catalog(client):
     assert "summary" in sample
     assert sample["blurb"]
     assert sample["blurb"] != sample["summary"]
-    delegate = tools["delegate"]
-    assert delegate["description"] == DELEGATE_DESCRIPTION
-    assert delegate["description_prefer"] == DELEGATE_DESCRIPTION_PREFER
-    assert NESTED_DELEGATE_DESCRIPTION not in delegate["description"]
-    assert NESTED_DELEGATE_DESCRIPTION not in delegate["description_prefer"]
     assert tools["web_search"]["description_prefer"] == ""
 
 

@@ -55,9 +55,6 @@ def test_single_agent_text(projected):
         {"kind": "reasoning", "text": "先想一下。好的。"},
         {"kind": "content", "text": "你好，世界！"},
     ]
-    assert p["runs"] == []
-    assert p["agents"] == []
-    assert p["progress"] == {"completed": 0, "total": 0}
     assert p["interactions"] == []
     assert p["cost"]["total"] == 360_000
 
@@ -81,7 +78,6 @@ def test_single_agent_user_interjection_steer_marker(projected):
     assert p["userInterjections"] == [
         {
             "interjectionId": "inj-steer-1",
-            "executionId": "exec-classic-1",
             "content": "改成用中文总结",
             "status": "injected",
             "note": None,
@@ -96,26 +92,6 @@ def test_single_agent_cancelled(projected):
     assert p["reasoning"] == "先梳理要点。"
     assert p["content"] == "根据目前信息，建议分三步："
     assert p["cost"]["total"] == 360_000
-
-
-def test_multi_agent_delegate_tree(projected):
-    p = projected["multi_agent_delegate"]
-    assert p["status"] == "completed"
-    # 统一团队时间线: the captain's OWN inline timeline rides `process` (content + a `team`
-    # marker fixing where the collaboration graph slots in — the orchestration call itself
-    # makes NO tool step). Worker outputs ride `runs`/`agents`, not this lane.
-    assert [s["kind"] for s in p["process"]] == ["content", "team", "content"]
-    assert [s["execution_id"] for s in p["process"] if s["kind"] == "team"] == ["exec1"]
-    assert p["content"] == "我来安排团队。 团队已完成。"
-    assert len(p["runs"]) == 2
-    assert all(r["status"] == "completed" for r in p["runs"])
-    assert p["progress"] == {"completed": 2, "total": 2}
-    assert p["agents"][0]["id"] == "w1"
-    assert p["agents"][0]["status"] == "completed"
-    assert p["agents"][0]["output"] == "调研结论"
-    # usage/cost ride verbatim from run_completed.
-    assert p["runs"][0]["cost"]["total"] == 360_000
-    assert p["runs"][0]["usage"]["input"] == 1200
 
 
 def test_approval_paused(projected):
@@ -156,15 +132,14 @@ def test_resume_content_continuity_concatenates_across_ask_user(projected):
     p = projected["resume_content_continuity"]
     assert p["status"] == "completed"
     assert p["content"] == "阶段成果如下。按确认继续交付。"
-    assert [s["kind"] for s in p["process"]] == ["content", "team", "checkpoint", "content"]
+    assert [s["kind"] for s in p["process"]] == ["content", "checkpoint", "content"]
     assert p["process"][0]["text"] == "阶段成果如下。"
-    assert p["process"][3]["text"] == "按确认继续交付。"
+    assert p["process"][2]["text"] == "按确认继续交付。"
     ask = p["interactions"]
     assert len(ask) == 1
     assert ask[0]["kind"] == "ask_user"
     assert ask[0]["status"] == "resolved"
     assert not any(s.get("kind") == "plan_review" for s in p["process"])
-    assert all(r["checkpoint"] is None for r in p["runs"])
 
 
 def test_resume_content_reset_reinject_rewrites_after_ask_user(projected):
@@ -173,9 +148,9 @@ def test_resume_content_reset_reinject_rewrites_after_ask_user(projected):
     assert p["status"] == "completed"
     assert p["content"] == "阶段成果如下。\n\n重写后的交付正文。"
     kinds = [s["kind"] for s in p["process"]]
-    assert kinds == ["content", "team", "checkpoint", "content"]
+    assert kinds == ["content", "checkpoint", "content"]
     assert p["process"][0]["text"] == "阶段成果如下。"
-    assert p["process"][3]["text"] == "阶段成果如下。\n\n重写后的交付正文。"
+    assert p["process"][2]["text"] == "阶段成果如下。\n\n重写后的交付正文。"
     assert p["interactions"][0]["kind"] == "ask_user"
     assert p["interactions"][0]["status"] == "resolved"
 
@@ -192,77 +167,6 @@ def test_single_agent_citations(projected):
     assert p["citations"][0]["url"] == "https://a.example/x"
     assert p["citations"][0]["id"] == "#r1"
     assert p["citations"][1]["tier"] == "media"
-
-
-def test_multi_agent_plan_revised_trace(projected):
-    # 「计划已调整」轻痕迹 (设计 §7.2): plan_revised folds each affected node's kind onto its
-    # run's `revised` — "bind" (a late-bound node finalised from upstream) / "steer" (a
-    # not-yet-run node re-steered). A node the plan never touched stays `revised=None`. The
-    # trace NEVER pauses the turn: it completes end_turn with no gate pending.
-    p = projected["multi_agent_plan_revised"]
-    assert p["status"] == "completed"
-    assert _pending_gates(p) == []
-    by_id = {r["id"]: r for r in p["runs"]}
-    assert by_id["r1"]["revised"] is None
-    assert by_id["r2"]["revised"] == "bind"
-    assert by_id["r3"]["revised"] == "steer"
-    assert p["progress"] == {"completed": 3, "total": 3}
-
-
-def test_multi_agent_escalation_nonblocking_banner(projected):
-    # 非阻塞 run_escalation: folded onto the raising run as a "raised" record (drives the
-    # node ⚠️ badge); the worker kept working → COMPLETED. A sibling that never escalated
-    # carries an empty list (no badge).
-    p = projected["multi_agent_escalation"]
-    assert p["status"] == "completed"
-    r1 = next(r for r in p["runs"] if r["id"] == "r1")
-    r2 = next(r for r in p["runs"] if r["id"] == "r2")
-    assert r1["escalations"] == [
-        {
-            "question": "数据库选 Postgres 还是 MySQL？这关系到后续所有选型。",
-            "assumption": "暂按 Postgres 推进",
-            "status": "raised",
-            "answer": None,
-            "kind": "adjust",
-        }
-    ]
-    assert r2["escalations"] == []
-
-
-def test_multi_agent_blocking_escalate_resolved(projected):
-    # 阻塞式求决策 答复路径: escalation_required → pending → escalation_resolved(resolved)
-    # flips the run's escalation to resolved + answer. The turn NEVER pauses (non-halting).
-    p = projected["multi_agent_blocking_escalate"]
-    assert p["status"] == "completed"
-    assert _pending_gates(p) == []
-    r1 = next(r for r in p["runs"] if r["id"] == "r1")
-    assert r1["escalations"] == [
-        {
-            "question": "数据库选 Postgres 还是 MySQL？这关系到后续所有选型，且猜错基本要整段返工。",
-            "assumption": "暂按 Postgres 推进",
-            "status": "resolved",
-            "answer": "用 Postgres。",
-            "kind": "wait",
-        }
-    ]
-
-
-def test_multi_agent_blocking_escalate_pending_does_not_pause(projected):
-    # THE 核心不变量 (设计 §4.5/§七): a pending blocking escalate keeps the turn RUNNING (not
-    # paused) and sets NO gate pending — unlike approval/ask_user/plan_review halting
-    # gates. Escalation still appears in interactions[] (non-gate). The parallel sibling r2
-    # keeps running, proving the escalation gates only its own worker, never the wave.
-    p = projected["multi_agent_blocking_escalate_pending"]
-    assert p["status"] == "running"
-    assert _pending_gates(p) == []
-    assert any(
-        i["kind"] == "escalation" and i["status"] == "pending" for i in p["interactions"]
-    )
-    r1 = next(r for r in p["runs"] if r["id"] == "r1")
-    r2 = next(r for r in p["runs"] if r["id"] == "r2")
-    assert r1["escalations"][0]["status"] == "pending"
-    assert r1["escalations"][0]["answer"] is None
-    assert r2["status"] == "running"
 
 
 def test_projected_turns_omit_team_notes_and_note_wall(projected):
@@ -375,18 +279,7 @@ def test_carrier_means_consult_smartart_boundary(projected):
     assert not any("SmartArt" in label and "已" in label for label in labels)
 
 
-def test_mlr_vectors_stamp_authorized_by_auto():
-    """调研-only 向量没有辩论幕。"""
-    from agentcore.conformance.projection import project_turn
-
-    _research_desc, research = VECTORS["multi_agent_multi_lens_research"]
-    research_p = project_turn(
-        [{"type": e.type.value, "payload": e.payload} for e in research()]
-    )
-    assert not any(a["kind"] == "debate" for a in research_p["acts"])
-
-
-_SENTINEL_UNCOVERED_BASELINE = 11
+_SENTINEL_UNCOVERED_BASELINE = 7
 
 
 def _sentinel_sources() -> str:

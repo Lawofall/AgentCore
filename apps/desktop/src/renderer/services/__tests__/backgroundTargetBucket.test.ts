@@ -29,7 +29,6 @@ function seedTargetAssistant(over: {
       role: "user",
       content: "q",
       createdAt: "2026-01-01T00:00:00Z",
-      executionId: null,
       isStreaming: false,
     },
     TARGET,
@@ -40,7 +39,6 @@ function seedTargetAssistant(over: {
       role: "assistant",
       content: "partial",
       createdAt: "2026-01-01T00:00:01Z",
-      executionId: null,
       isStreaming: over.isStreaming ?? true,
       status: over.status ?? "running",
       serverMessageId: over.id ?? "a1",
@@ -72,7 +70,6 @@ describe("background writes target bucket (step 5)", () => {
         role: "user",
         content: "other",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       OTHER,
@@ -90,38 +87,17 @@ describe("background writes target bucket (step 5)", () => {
       a1: {
         events: [
           {
-            type: "run_plan",
-            payload: {
-              execution_id: "exec-bg",
-              plan_type: "multi_agent",
-              task_summary: "摸底",
-              agents: [{ id: "agent-1", role: "代码排查员" }],
-              runs: [
-                {
-                  id: "w1",
-                  agent_id: "agent-1",
-                  task: "查 BUG",
-                  depends_on: [],
-                  kind: "worker",
-                },
-              ],
-            },
+            type: "message_end",
+            payload: { finish_reason: "paused" },
             timestamp: "t0",
-          },
-          {
-            type: "run_started",
-            payload: { run_id: "w1" },
-            timestamp: "t1",
           },
         ],
         finish_reason: "paused",
-        process: [{ kind: "team", execution_id: "exec-bg" }],
       },
     });
 
     expect(store().currentConversationId).toBe(OTHER);
     const msg = getRuntime(TARGET).messages.find((m) => m.id === "a1");
-    expect(msg?.executionId).toBe("exec-bg");
     expect(msg?.runs?.events?.length).toBeGreaterThan(0);
     expect(getRuntime(OTHER).messages[0]?.id).toBe("other-u");
   });
@@ -171,7 +147,6 @@ describe("background writes target bucket (step 5)", () => {
         role: "assistant",
         content: "open",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       OTHER,
@@ -206,7 +181,6 @@ describe("background writes target bucket (step 5)", () => {
         role: "assistant",
         content: "pre-pause",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: false,
         status: "incomplete",
         finishReason: "paused",

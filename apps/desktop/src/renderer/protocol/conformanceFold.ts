@@ -2,16 +2,13 @@
 // 巡检 (前端技术与架构 §十 SSE 与协议一致性; protocol-conformance.md). The conformance test asserts
 // this == the backend-exported golden. Production fold is desktop-only.
 //
-// AUTHENTICITY: the team-graph projection reuses desktop's REAL pure fold
-// (`projectExecution` + `planFromRunPlan` + `frameFromEvent` from stores/execution.ts)
-// — the complex, drift-prone surface is the actual production code, not a copy. The
-// process timeline (思考·正文·工具, single-agent AND multi-agent — 统一团队时间线) now ALSO
-// reuses production-sourced helpers (`@/lib/foldMessageLane` + `processTimeline`,
-// shared with stores/conversation.ts) so live / reload / golden stay aligned.
+// AUTHENTICITY: the process timeline (思考·正文·工具) reuses production-sourced
+// helpers (`@/lib/foldMessageLane` + `processTimeline`, shared with
+// stores/conversation.ts) so live / reload / golden stay aligned.
 //
 // ProjectedTurn (+ its sub-shapes) is imported from the shared
-// @agentcore/protocol-conformance package now that desktop has joined the workspace —
-// one judge type for both ends; the committed golden JSON is the real contract checked.
+// @agentcore/protocol-conformance package — one judge type for both ends; the
+// committed golden JSON is the real contract checked.
 
 import { assertNever } from "@/lib/assertNever";
 import {
@@ -21,27 +18,13 @@ import {
   foldContentReset,
   foldInteractionTimelineMarker,
   foldReasoningDelta,
-  foldTeamMarker,
   foldToolUseEnd,
   foldToolUseStart,
   foldUserInterjectionMarker,
 } from "@/lib/foldMessageLane";
-import {
-  type AgentState,
-  type ExecutionPlan,
-  type ExecutionStatus,
-  type RunFrame,
-  type RunNode,
-  type UserInterjection,
-  frameFromEvent,
-  mergePlanInto,
-  planFromRunPlan,
-  projectExecution,
-  userInterjectionFromPayload,
-} from "@/stores/execution";
+import { type UserInterjection, userInterjectionFromPayload } from "@/stores/execution";
 import {
   defFromRequiredEvent,
-  defFromResolvedEvent,
   isLeftoverInteractionSse,
   wireFor,
 } from "@/stores/interactions";
@@ -51,13 +34,10 @@ import type {
   ContentDeltaPayload,
   ContentResetPayload,
   ContextBlockWire,
-  DeliveryStatusPayload,
   EvidenceLedgerPayload,
   MessageEndPayload,
   ReasoningDeltaPayload,
   RunContextPayload,
-  RunPlanPayload,
-  RunStartedPayload,
   SSEEvent,
   ToolUseEndPayload,
   ToolUseStartPayload,
@@ -67,10 +47,8 @@ import type {
 import { SSE_EVENT_TYPE_VALUES } from "@agentcore/contract-types";
 import type {
   CostBreakdown,
-  ProjectedAgent,
   ProjectedCitation,
   ProjectedEvidenceLedgerEntry,
-  ProjectedRun,
   ProjectedTurn,
   TurnStatus,
 } from "@agentcore/protocol-conformance/projectedTurn";
@@ -96,24 +74,6 @@ function foldLaneFromInteractionEvent(
   return foldInteractionTimelineMarker(lane, def.timeline, id);
 }
 
-function maybeRecordInteractionFrame(
-  eventType: string,
-  ev: SSEEvent,
-  frames: RunFrame[],
-): void {
-  const required = defFromRequiredEvent(eventType);
-  if (required?.sseRequired?.recordExecFrame) {
-    const frame = frameFromEvent(ev);
-    if (frame) frames.push(frame);
-    return;
-  }
-  const resolved = defFromResolvedEvent(eventType);
-  if (resolved?.sseResolved?.recordExecFrame) {
-    const frame = frameFromEvent(ev);
-    if (frame) frames.push(frame);
-  }
-}
-
 /** Desktop's fold → ProjectedTurn (the conformance snapshot). */
 export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
   let messageLane: MessageLaneState = {
@@ -129,25 +89,16 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
   let cost: CostBreakdown | null = null;
   // 跨回合流 vs 同回合 resume：仅 message_id 变化时清空气泡正文（见 message_start）。
   let lastMessageId: string | null = null;
-  let deliveryStatus: DeliveryStatusPayload | null = null;
-  /** journal 内最后一条 `execution_completed.status`（若有）→ 投影到 execution.status。 */
-  let fromExecutionCompleted: ExecutionStatus | null = null;
   let turnWarning: string | null = null;
   let autoFolder: ProjectedTurn["autoFolder"] = null;
   const userInterjections: UserInterjection[] = [];
   const userInterjectionIndex = new Map<string, number>();
   let sawError = false;
   let turnError: { code: string; message: string } | null = null;
-  // 收到的上下文 · CEO 侧 (上下文传递可视化): the captain run id (its kind=captain
-  // run_started) + the opening context it was fed, routed turn-level — the CEO is the
-  // bubble above the graph, not a peer node, so its run_context never becomes a frame.
-  let captainRunId: string | null = null;
+  // 收到的上下文（上下文传递可视化）: the structured blocks the agent was fed,
+  // routed turn-level (the bubble above the timeline, not a node).
   let captainContext: ContextBlockWire[] = [];
 
-  // Team graph via the REAL desktop fold: build the plan + frame stream the same way
-  // hydrateFromJournal does, then project.
-  let plan: ExecutionPlan | null = null;
-  const frames: RunFrame[] = [];
   const liveEventTypes = new Set<string>(SSE_EVENT_TYPE_VALUES);
 
   for (const ev of events) {
@@ -156,8 +107,7 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
     }
     switch (ev.type) {
       // `replace`（attach 增量重放的帧级替换）：带标记的帧携带的是末尾那个尚未闭合的
-      // 文本块的全文，换块而非追加——与生产 fold 同一实现（`foldContentDelta`），
-      // 游标增量段的向量（reload_cursor_incremental）就钉这条。
+      // 文本块的全文，换块而非追加——与生产 fold 同一实现（`foldContentDelta`）。
       case "content_delta": {
         const p = ev.payload as ContentDeltaPayload;
         messageLane = foldContentDelta(messageLane, p.delta, p.replace);
@@ -179,20 +129,12 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
           messageLane,
           ev.payload as ToolUseStartPayload,
         );
-        {
-          const frame = frameFromEvent(ev);
-          if (frame) frames.push(frame);
-        }
         break;
       case "tool_use_end":
         messageLane = foldToolUseEnd(
           messageLane,
           ev.payload as ToolUseEndPayload,
         );
-        {
-          const frame = frameFromEvent(ev);
-          if (frame) frames.push(frame);
-        }
         break;
       case "citations":
         messageLane = foldCitations(
@@ -215,102 +157,15 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
         }
         break;
       }
-      case "run_plan": {
-        const payload = ev.payload as RunPlanPayload;
-        const next = planFromRunPlan(payload);
-        plan = plan && plan.id === next.id ? mergePlanInto(plan, next) : next;
-        // 旧 journal 跨回合同图追加：带 host_message_id 的生长 run_plan 不插 team。
-        // 新路径无此字段 → 本回合开图。
-        if (!payload.host_message_id) {
-          // 协作图时间线落点: the first plan of an execution drops a `team` marker fixing
-          // the graph's slot in the CEO timeline (later same-id batches no-op).
-          messageLane = foldTeamMarker(messageLane, next.id);
-        }
-        break;
-      }
-      case "run_started": {
-        // The CEO captain is the turn's root (kind=captain); remember its run id so its
-        // run_context routes turn-level (its node still folds via the frame like any run).
-        const p = ev.payload as RunStartedPayload;
-        if (p.kind === "captain") captainRunId = p.run_id;
-        const frame = frameFromEvent(ev);
-        if (frame) frames.push(frame);
-        break;
-      }
       case "run_context": {
-        // The CAPTAIN's context routes TURN-LEVEL onto captainContext (the CEO is the
-        // bubble above the graph, not a node — shows on every turn, pure chat included),
-        // APPENDING across emits so its context GROWS by each post-delegation team readback
-        // (通道⑤); a WORKER's stays a frame so projectExecution folds it onto its graph node.
+        // 收到的上下文：主 Agent 开口时发一次，之后每次续读还会追加，
+        // 所以 ACCUMULATE（`message_start` 会清空重建，重放幂等）。
         const p = ev.payload as RunContextPayload;
-        if (p.run_id === captainRunId) {
-          captainContext = [...captainContext, ...p.blocks];
-          break;
-        }
-        const frame = frameFromEvent(ev);
-        if (frame) frames.push(frame);
-        break;
-      }
-      case "run_output_delta":
-      // 交付前核验回炉 (finish_guard) 的 worker 对偶: run_output_reset folds via the same frame
-      // path — projectExecution clears the agent's outputChunks so the rewrite replaces the
-      // discarded draft (content_reset 之于 CEO 气泡). Mirrors the oracle + mobile fold.
-      case "run_output_reset":
-      case "run_reasoning_delta":
-      case "run_tool_progress":
-      case "run_phase":
-      case "run_spend":
-      case "run_completed":
-      case "run_failed":
-      case "run_cancelled":
-      case "run_skipped":
-      case "run_progress":
-      //「计划已调整」轻痕迹 (设计 §7.2): a NON-interrupting trace — folds onto the runs'
-      // `revised` via the same frame path (no gate, like the escalate banner).
-      case "plan_revised": {
-        const frame = frameFromEvent(ev);
-        if (frame) frames.push(frame);
-        break;
-      }
-      case "run_escalation": {
-        // Frame → run ⚠️ badge; process marker → CEO timeline slot (二期 D1/D6).
-        // Raised is not an interaction required event — stamp via escalation timeline def.
-        const frame = frameFromEvent(ev);
-        if (frame) frames.push(frame);
-        {
-          const eid = (ev.payload as { escalation_id?: string })?.escalation_id;
-          const timeline = defFromRequiredEvent(
-            "escalation_required",
-          )?.timeline;
-          if (typeof eid === "string" && eid && timeline) {
-            messageLane = foldInteractionTimelineMarker(
-              messageLane,
-              timeline,
-              eid,
-            );
-          }
-        }
-        break;
-      }
-      // 阻塞式求决策: frame folds onto run escalations; process marker at required 时刻.
-      case "escalation_required": {
-        const frame = frameFromEvent(ev);
-        if (frame) frames.push(frame);
-        messageLane = foldLaneFromInteractionEvent(
-          messageLane,
-          ev.type,
-          (ev.payload ?? {}) as Record<string, unknown>,
-        );
-        break;
-      }
-      case "escalation_resolved": {
-        const frame = frameFromEvent(ev);
-        if (frame) frames.push(frame);
+        captainContext = [...captainContext, ...p.blocks];
         break;
       }
       case "approval_required":
       case "checkpoint_required": {
-        maybeRecordInteractionFrame(ev.type, ev, frames);
         messageLane = foldLaneFromInteractionEvent(
           messageLane,
           ev.type,
@@ -319,10 +174,8 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
         break;
       }
       case "approval_resolved":
-      case "checkpoint_resolved": {
-        maybeRecordInteractionFrame(ev.type, ev, frames);
+      case "checkpoint_resolved":
         break;
-      }
       case "error": {
         sawError = true;
         const p = ev.payload as { code?: string; message?: string };
@@ -348,8 +201,7 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
         break;
       }
       case "message_start": {
-        // 跨回合流：message_id 变化 = 新助手气泡 → 清空正文/过程时间线；
-        // 同 execution 的 plan/frames 保留，使第二回合追加帧继续生长同一张协作图。
+        // 跨回合流：message_id 变化 = 新助手气泡 → 清空正文/过程时间线。
         // 同 message_id = 挂起恢复重开同一气泡 → 保留已累积正文（pause→resume）。
         const mid = String(
           (ev.payload as { message_id?: string }).message_id || "",
@@ -369,48 +221,6 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
         if (mid) lastMessageId = mid;
         break;
       }
-      // Not part of the normalized judge state beyond interactions[] fold (no-op) —
-      // enumerated so assertNever stays exhaustive against @agentcore/contract-types.
-      case "turn_saved":
-      case "title_generated":
-      case "external_mount_required":
-      case "host_op_required":
-      case "mcp_op_required":
-      case "tool_progress":
-      case "tool_use_progress":
-      case "window_prompt":
-      case "coordination_wait":
-      case "workspace_lock_wait":
-      case "desk_provision_wait":
-      case "turn_queued":
-      case "turn_queue_started":
-      case "turn_queue_cancelled":
-      case "resume_deferred":
-      case "resume_settled":
-      case "browser_live_frame":
-      case "browser_live_status":
-      case "batch_metrics":
-      case "run_escalation_gate":
-      case "interaction_orphaned":
-      case "workspace_op_required":
-      case "handoff_snapshot_done":
-      case "handoff_job_started":
-      case "handoff_apply_done":
-      case "workspace_snapshot_done":
-      case "workspace_snapshot_failed":
-      case "execution_detached":
-      case "execution_completed": {
-        // DURABLE：execution 终态权威 → 投影到 projectExecution 的 status（缺省 completed）。
-        // TurnStatus 仍跟 finishReason；此处只校正协作图 execution.status。
-        if (ev.type === "execution_completed") {
-          const raw = (ev.payload as { status?: string }).status;
-          fromExecutionCompleted =
-            raw === "cancelled" || raw === "failed" || raw === "completed"
-              ? raw
-              : "completed";
-        }
-        break;
-      }
       case "turn_warning": {
         turnWarning = (ev.payload as TurnWarningPayload).message;
         break;
@@ -418,11 +228,6 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
       case "auto_folder_created": {
         const p = ev.payload as AutoFolderCreatedPayload;
         autoFolder = { folderId: p.folder_id, name: p.name };
-        break;
-      }
-      case "delivery_status": {
-        // 交付状态：同 execution_id 保最新（后写覆盖）；载荷 artifacts 已是各波并集。
-        deliveryStatus = ev.payload as DeliveryStatusPayload;
         break;
       }
       case "user_interjection": {
@@ -446,6 +251,28 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
         }
         break;
       }
+      // Not part of the normalized judge state beyond interactions[] fold (no-op) —
+      // enumerated so assertNever stays exhaustive against @agentcore/contract-types.
+      case "turn_saved":
+      case "title_generated":
+      case "external_mount_required":
+      case "host_op_required":
+      case "mcp_op_required":
+      case "tool_progress":
+      case "tool_use_progress":
+      case "window_prompt":
+      case "workspace_lock_wait":
+      case "desk_provision_wait":
+      case "turn_queued":
+      case "turn_queue_started":
+      case "turn_queue_cancelled":
+      case "resume_deferred":
+      case "resume_settled":
+      case "browser_live_frame":
+      case "browser_live_status":
+      case "interaction_orphaned":
+      case "workspace_op_required":
+        break;
       default:
         if (isLeftoverInteractionSse(ev.type)) break;
         assertNever(ev.type);
@@ -463,84 +290,6 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
   } else {
     status = "running";
   }
-
-  const execStatus: ExecutionStatus =
-    fromExecutionCompleted ?? (status === "running" ? "running" : status);
-  const execution = plan ? projectExecution(plan, frames, execStatus) : null;
-
-  // Conformance 裁判序 = plan 声明序（与 oracle / 手机 fold 一致）；continue_run 插回父
-  // 批次之后。projectExecution 内部仍按 frame 序（直播图无妨），此处只校正 ProjectedTurn。
-  const orderedRuns = orderRunsForProjectedTurn(
-    plan?.runs.map((r) => r.id) ?? [],
-    execution?.runs ?? [],
-  );
-  const orderedAgents = orderAgentsForProjectedTurn(
-    orderedRuns,
-    plan?.agents.map((a) => a.id) ?? [],
-    execution?.agents ?? [],
-  );
-
-  const agents: ProjectedAgent[] = orderedAgents.map((a) => ({
-    id: a.id,
-    role: a.role,
-    thinking: a.thinking,
-    status: a.status,
-    currentRunId: a.currentRunId,
-    output: a.outputChunks.join(""),
-    reasoning: a.reasoningChunks.join(""),
-    toolProgress: a.toolProgress,
-  }));
-
-  const runs: ProjectedRun[] = orderedRuns.map((r) => ({
-    id: r.id,
-    agentId: r.agentId,
-    task: r.task,
-    status: r.status,
-    dependsOn: r.dependsOn,
-    outputSummary: r.outputSummary,
-    debrief: r.debrief,
-    durationMs: r.durationMs,
-    error: r.error,
-    failureKind: r.failureKind ?? null,
-    productLanded: r.productLanded ?? null,
-    parentRunId: r.parentRunId,
-    kind: r.kind,
-    role: r.role,
-    model: r.model,
-    usage: r.usage,
-    cost: r.cost,
-    continuesRunId: r.continuesRunId,
-    revised: r.revised,
-    replacesRunId: r.replacesRunId,
-    actId: r.actId || "act-1",
-    checkpoint: r.checkpoint,
-    receivedContext: r.receivedContext,
-    // Strip the desktop-local `id` (the resolve target): the conformance RunEscalation is the
-    // golden fields the oracle carries — keeping `id` out here is what lets us thread it
-    // through the store without widening the cross-end contract.
-    escalations: r.escalations.map((e) => ({
-      question: e.question,
-      assumption: e.assumption,
-      status: e.status,
-      answer: e.answer,
-      ...(e.kind ? { kind: e.kind } : {}),
-      ...(e.awaiting === "ceo" ? { awaiting: "ceo" as const } : {}),
-      ...(e.arbitrated_by === "ceo"
-        ? {
-            arbitrated_by: "ceo" as const,
-            ...(e.via_user != null ? { via_user: e.via_user } : {}),
-          }
-        : {}),
-      // 早停 source 可选；旧 golden 无此字段。桌面本地 id 等仍剥离。
-      ...(e.source ? { source: e.source } : {}),
-    })),
-    process: r.process,
-    // Worker mid-flight phase: only emit when set (mirrors oracle — absent on
-    // pending/skipped / older vectors without run_phase).
-    ...(r.phase != null
-      ? { phase: r.phase, phaseTool: r.phaseTool ?? null }
-      : {}),
-  }));
 
   return {
     status,
@@ -560,18 +309,8 @@ export function foldToProjectedTurn(events: SSEEvent[]): ProjectedTurn {
     citations: messageLane.citations as ProjectedCitation[],
     evidenceLedger,
     citedIds,
-    agents,
-    runs,
-    acts: (execution?.acts ?? []).map((a) => ({
-      actId: a.actId,
-      kind: a.kind,
-      title: a.title,
-      anchorRunId: a.anchorRunId,
-    })),
-    progress: execution ? execution.progress : { completed: 0, total: 0 },
     interactions,
     cost,
-    deliveryStatus,
     turnWarning,
     autoFolder,
     userInterjections,
@@ -597,62 +336,4 @@ function mergeTurnLedger(
   return order
     .map((id) => byId.get(id))
     .filter((e): e is ProjectedEvidenceLedgerEntry => e !== undefined);
-}
-
-/**
- * Plan 声明序（对齐 oracle / 手机）。仅在无 continue_run 时重排——有续派时保持
- * frame 序（与直播图一致，避免证人复攻插队）。无 continue 时主辩先声明；
- * 旧 journal 若仍有附属 run 先执行，frame 序会插到主辩前，此处校正。
- */
-function orderRunsForProjectedTurn(
-  planIds: readonly string[],
-  folded: readonly RunNode[],
-): RunNode[] {
-  if (folded.some((r) => r.continuesRunId)) return [...folded];
-  const byId = new Map(folded.map((r) => [r.id, r]));
-  const out: RunNode[] = [];
-  const placed = new Set<string>();
-  for (const id of planIds) {
-    const r = byId.get(id);
-    if (r && !placed.has(r.id)) {
-      out.push(r);
-      placed.add(r.id);
-    }
-  }
-  for (const r of folded) {
-    if (!placed.has(r.id)) out.push(r);
-  }
-  return out;
-}
-
-function orderAgentsForProjectedTurn(
-  orderedRuns: readonly RunNode[],
-  planAgentIds: readonly string[],
-  folded: readonly AgentState[],
-): AgentState[] {
-  // 有续派时与 runs 同策略：保持 frame 序（folded 原序）。
-  if (orderedRuns.some((r) => r.continuesRunId)) return [...folded];
-  const byId = new Map(folded.map((a) => [a.id, a]));
-  const out: AgentState[] = [];
-  const placed = new Set<string>();
-  for (const r of orderedRuns) {
-    if (placed.has(r.agentId)) continue;
-    const a = byId.get(r.agentId);
-    if (a) {
-      out.push(a);
-      placed.add(a.id);
-    }
-  }
-  for (const id of planAgentIds) {
-    if (placed.has(id)) continue;
-    const a = byId.get(id);
-    if (a) {
-      out.push(a);
-      placed.add(a.id);
-    }
-  }
-  for (const a of folded) {
-    if (!placed.has(a.id)) out.push(a);
-  }
-  return out;
 }

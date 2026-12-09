@@ -22,7 +22,6 @@ import {
   emptySlotValues,
   surfacePublishHint,
   templateToFormSeed,
-  type NoticeCardTemplate,
   type NoticeTemplate,
 } from "@/lib/noticeTemplates";
 import { useAdminListPage } from "@/hooks/useAdminListPage";
@@ -69,15 +68,13 @@ const SEVERITY: Record<NoticeSeverity, { label: string; tone: Tone }> = {
 };
 
 const SURFACE: Record<NoticeSurface, string> = {
-  banner: "横幅",
-  inbox: "IM 官方号",
-  both: "横幅 + IM 官方号",
-  modal: "弹窗 + IM 官方号",
+  banner: "顶栏横幅",
+  modal: "登录弹窗",
 };
 
 const DISMISS: Record<NoticeDismissPolicy, string> = {
   once: "可关闭（不回潮）",
-  never: "横幅可关、官方号常驻",
+  never: "常驻（会话内可暂藏）",
 };
 
 const PAGE_SIZE = 50;
@@ -109,9 +106,6 @@ type FormState = {
   severity: NoticeSeverity;
   surface: NoticeSurface;
   dismiss_policy: NoticeDismissPolicy;
-  card_template: NoticeCardTemplate;
-  summary: string;
-  cover_url: string;
   cta_label: string;
   cta_url: string;
   start_at: string;
@@ -122,11 +116,8 @@ const EMPTY_FORM: FormState = {
   title: "",
   body: "",
   severity: "normal",
-  surface: "both",
+  surface: "banner",
   dismiss_policy: "once",
-  card_template: "service",
-  summary: "",
-  cover_url: "",
   cta_label: "",
   cta_url: "",
   start_at: "",
@@ -151,20 +142,13 @@ function fromLocalInput(value: string): string | null {
   return d.toISOString();
 }
 
-function asCardTemplate(raw: string | null | undefined): NoticeCardTemplate {
-  return raw === "article" ? "article" : "service";
-}
-
 function noticeToForm(n: Notice): FormState {
   return {
     title: n.title,
     body: n.body,
     severity: (n.severity as NoticeSeverity) || "normal",
-    surface: (n.surface as NoticeSurface) || "both",
+    surface: n.surface === "modal" ? "modal" : "banner",
     dismiss_policy: (n.dismiss_policy as NoticeDismissPolicy) || "once",
-    card_template: asCardTemplate(n.card_template),
-    summary: n.summary ?? "",
-    cover_url: n.cover_url ?? "",
     cta_label: n.cta_label ?? "",
     cta_url: n.cta_url ?? "",
     start_at: toLocalInput(n.start_at),
@@ -179,9 +163,6 @@ function buildCreateBody(form: FormState): CreateNoticeRequest {
     severity: form.severity,
     surface: form.surface,
     dismiss_policy: form.dismiss_policy,
-    card_template: form.card_template,
-    summary: form.summary.trim() || null,
-    cover_url: form.cover_url.trim() || null,
     cta_label: form.cta_label.trim() || null,
     cta_url: form.cta_url.trim() || null,
     start_at: fromLocalInput(form.start_at),
@@ -196,9 +177,6 @@ function buildUpdateBody(form: FormState): UpdateNoticeRequest {
     severity: form.severity,
     surface: form.surface,
     dismiss_policy: form.dismiss_policy,
-    card_template: form.card_template,
-    summary: form.summary.trim() || null,
-    cover_url: form.cover_url.trim() || null,
     cta_label: form.cta_label.trim() || null,
     cta_url: form.cta_url.trim() || null,
     start_at: fromLocalInput(form.start_at),
@@ -212,7 +190,7 @@ function asStatus(raw: string): NoticeStatus {
 }
 
 function noticeSurface(n: Notice): NoticeSurface {
-  return (n.surface as NoticeSurface) || "both";
+  return n.surface === "modal" ? "modal" : "banner";
 }
 
 function noticeDismiss(n: Notice): NoticeDismissPolicy {
@@ -259,15 +237,8 @@ function plainPreview(body: string): string {
 function formError(form: FormState): string | null {
   if (!form.title.trim()) return "请填写标题";
   if (!form.body.trim()) return "请填写正文";
-  if (form.card_template === "article" && !form.summary.trim()) {
-    return "图文模板须填写摘要";
-  }
   if (form.surface === "modal" && form.dismiss_policy === "never") {
     return "弹窗展示面仅支持「可关闭」策略";
-  }
-  const cover = form.cover_url.trim();
-  if (cover && !/^https?:\/\//i.test(cover)) {
-    return "封面 URL 需以 http:// 或 https:// 开头";
   }
   const ctaLabel = form.cta_label.trim();
   const ctaUrl = form.cta_url.trim();
@@ -416,7 +387,7 @@ export function NoticesPage() {
     <Page>
       <PageHeader
         title="运营"
-        note="发布与归档立即对用户生效；已投递的 IM 消息不会被撤回"
+        note="发布与归档立即对用户的顶栏横幅与登录弹窗生效"
         actions={
           <>
             <OpsTabs />
@@ -668,8 +639,8 @@ function ConfirmActionDialog({
     >
       <p className="text-sm text-muted-foreground">
         {publishing
-          ? "发布后立即对所有用户生效。已投递到 IM「AgentCore 官方」的消息无法撤回；后续归档只能停止横幅 / 弹窗展示。"
-          : "归档后从横幅 / 弹窗撤下，并且不能再编辑（服务端会拒绝对已归档公告的修改）。已投递的 IM 消息不受影响。"}
+          ? "发布后立即对所有在线用户的横幅 / 弹窗生效；后续可通过归档随时撤下。"
+          : "归档后立即从横幅 / 弹窗撤下，并且不能再编辑（服务端会拒绝对已归档公告的修改）。"}
       </p>
       {publishing && hint && (
         <p className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -724,7 +695,6 @@ function NoticeFormDialog({
       ...prev,
       title: built.title,
       body: built.body,
-      ...(built.summary !== undefined ? { summary: built.summary } : {}),
     }));
     toast.success("已根据快捷填写生成标题与正文");
   };
@@ -770,7 +740,7 @@ function NoticeFormDialog({
       description={
         isNew
           ? "可先套用模板，用快捷填写生成正文后再微调；创建后为草稿"
-          : "已归档不可改；已发布内容修改后立即对用户生效（不回填历史 IM）"
+          : "已归档不可改；已发布内容修改后立即对用户生效"
       }
       footer={
         <>
@@ -897,52 +867,9 @@ function NoticeFormDialog({
           <textarea
             value={form.body}
             onChange={(e) => set("body")(e.target.value)}
-            placeholder="公告正文"
+            placeholder="公告正文（横幅点击查看详情、弹窗直接展示）"
             rows={7}
             className={fieldClass}
-          />
-        </label>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">官方号模板</span>
-            <Select
-              aria-label="官方号模板"
-              value={form.card_template}
-              onChange={(e) =>
-                set("card_template")(e.target.value as NoticeCardTemplate)
-              }
-              options={[
-                { value: "service", label: "服务通知（默认）" },
-                { value: "article", label: "图文（须摘要）" },
-              ]}
-              className="w-full"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 sm:col-span-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              摘要{form.card_template === "article" ? "（图文必填）" : "（可选）"}
-            </span>
-            <Input
-              value={form.summary}
-              onChange={(e) => set("summary")(e.target.value)}
-              placeholder={
-                form.card_template === "article"
-                  ? "卡面摘要，两句内"
-                  : "服务卡可空，卡面用正文"
-              }
-            />
-          </label>
-        </div>
-
-        <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            封面 URL（可选）
-          </span>
-          <Input
-            value={form.cover_url}
-            onChange={(e) => set("cover_url")(e.target.value)}
-            placeholder="https://… · 无图勿填占位"
           />
         </label>
 
@@ -968,10 +895,8 @@ function NoticeFormDialog({
               value={form.surface}
               onChange={(e) => set("surface")(e.target.value as NoticeSurface)}
               options={[
-                { value: "both", label: "横幅 + IM 官方号" },
-                { value: "modal", label: "弹窗 + IM 官方号" },
-                { value: "banner", label: "仅横幅" },
-                { value: "inbox", label: "仅 IM 官方号" },
+                { value: "banner", label: "顶栏横幅" },
+                { value: "modal", label: "登录弹窗" },
               ]}
               className="w-full"
             />
@@ -986,7 +911,7 @@ function NoticeFormDialog({
               }
               options={[
                 { value: "once", label: "可关闭（不回潮）" },
-                { value: "never", label: "横幅可关、官方号常驻" },
+                { value: "never", label: "常驻（会话内可暂藏）" },
               ]}
               className="w-full"
             />

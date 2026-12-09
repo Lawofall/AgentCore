@@ -8,15 +8,11 @@ from __future__ import annotations
 
 
 def load_roster() -> tuple[type, ...]:
-    from agentcore.tools.builtin.escalate import EscalateTool
-    from agentcore.tools.builtin.handoff import HandoffTool
     from agentcore.tools.builtin.read_conversation import ReadConversationTool
     from agentcore.tools.builtin.search_conversations import SearchConversationsTool
 
     return (
-        EscalateTool,
-        HandoffTool,
-        # worker log tools (manual_wire; assembly switch ``chats``)
+        # conversation log tools (manual_wire; assembly switch ``chats``)
         SearchConversationsTool,
         ReadConversationTool,
     )

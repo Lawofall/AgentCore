@@ -4,14 +4,14 @@
 供 ``GET …/recovery``（热路 pending 子集）+ conformance oracle（ProjectedTurn.interactions）共用——
 **单一实现，不双写规则**。
 
-user-facing kind：approval / escalation / ask_user。
+user-facing kind：approval / ask_user。
 
-``awaiting=ceo`` 的 escalation 不进用户可答清单（由活着的 CEO 仲裁）。
+
 冷路（ask_user）的 frame 恢复仍走 ``paused_turns``；
 本 fold 只负责交互卡生命周期投影。
 
 ``turn_end`` / 非 ``paused`` 的 ``message_end`` = 回合终了：未结算的热卡
-（approval / 用户侧 escalation）标 ``orphaned``，与显式 ``interaction_orphaned`` 同效。
+（approval / ask_user）标 ``orphaned``，与显式 ``interaction_orphaned`` 同效。
 活着的热等待没有 ``turn_end``，保持 pending。
 """
 
@@ -100,7 +100,6 @@ def fold_interactions(entries: list[dict[str, Any]]) -> list[InteractionRecord]:
     ``entries`` are ``{kind|type, payload}`` dicts. Terminal status is pending until a
     matching resolved/orphaned settles it, or the turn itself ends (``turn_end`` /
     non-paused ``message_end``) — leftover hot cards become ``orphaned``.
-    ``awaiting=ceo`` escalations are omitted entirely.
     """
     by_key: dict[tuple[str, str], _Open] = {}
     order_counter = 0
@@ -276,17 +275,6 @@ def project_interaction_leaf(rec: InteractionRecord) -> dict[str, Any]:
             **base,
             "question": p.get("question", ""),
         }
-    if rec.kind == "escalation":
-        esc: dict[str, Any] = {
-            **base,
-            "runId": p.get("run_id", ""),
-            "agentId": p.get("agent_id", ""),
-            "question": p.get("question", ""),
-            "assumption": p.get("assumption", ""),
-        }
-        if p.get("awaiting") in ("user", "ceo"):
-            esc["awaiting"] = p["awaiting"]
-        return esc
     return base
 
 

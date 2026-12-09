@@ -18,7 +18,7 @@
     "R_repo"
   ],
   "gate_policy": "observe_only",
-  "orthogonal_to": "apps/server/agentcore/evals/cases/gold/labels.json",
+  "orthogonal_to": null,
   "entries": [
     {
       "id": "df_syn_01_direct_over_delegate",

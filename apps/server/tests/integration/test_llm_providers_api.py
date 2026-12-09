@@ -220,12 +220,6 @@ async def test_multiple_providers_and_delete_retargets_profile(client, byok):
 
 async def test_model_profile_crud_and_set_default(client, byok):
     await register_and_login(client, "provuser8")
-    a = (
-        await client.post(
-            _BASE,
-            json={"api_key": "sk-a-1111", "label": "A", "vendor_id": "deepseek"},
-        )
-    ).json()
     b = (
         await client.post(
             _BASE,
@@ -235,24 +229,22 @@ async def test_model_profile_crud_and_set_default(client, byok):
 
     r = await client.post(
         "/v1/users/me/assemblies",
-        json={"name": "双槽", "set_as_default": True},
+        json={"name": "单槽", "set_as_default": True},
     )
     assert r.status_code == 201, r.text
     created = r.json()
-    assert created["name"] == "双槽"
+    assert created["name"] == "单槽"
     assert created["is_default"] is True
 
     r = await client.patch(
         f"/v1/users/me/assemblies/{created['id']}",
         json={
             "main": {"origin": "byok", "provider_id": b["id"], "model": "m-b"},
-            "worker": {"origin": "byok", "provider_id": a["id"], "model": "m-a"},
         },
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["main"]["provider_id"] == b["id"]
-    assert body["worker"]["provider_id"] == a["id"]
 
     listed = (await client.get(_BASE)).json()
     assert listed["default_assembly_id"] == body["id"]

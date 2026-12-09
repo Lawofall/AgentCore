@@ -44,18 +44,10 @@ from agentcore.runtime.events import FinishReason
 from agentcore.runtime.facts import FactKind
 from agentcore.runtime.journal import runs_from_entries
 from agentcore.runtime.journal.team_batch import team_batch_from_entries
-from agentcore.runtime.runs.types import RunPhase
 
 pytestmark = pytest.mark.anyio
 
 _TRACE = "0123456789abcdef0123456789abcdef"
-
-
-def _completed_final(run_id: str) -> dict:
-    return {
-        "kind": FactKind.MESSAGE_FINAL.value,
-        "payload": {"run_id": run_id, "phase": RunPhase.COMPLETED.value},
-    }
 
 
 async def test_local_metrics_status_from_settle_facts():
@@ -1114,59 +1106,6 @@ async def test_record_local_turn_writes_metrics_on_complete(monkeypatch):
     assert metrics["mode"] == "local"
     assert metrics["input_tokens"] == 99
     assert metrics["output_tokens"] == 42
-
-
-async def test_record_local_turn_metrics_follows_turn_worker_stats(monkeypatch):
-    """delegated / workers use turn_worker_stats (journal message_final), not team_batch."""
-    events: list = []
-    journal_entries: list = []
-    _patch_persistence(monkeypatch, events, existing_title="已有标题")
-
-    async def _capture_journal(_session, **kw):
-        events.append(("journal", kw.get("message_id")))
-        journal_entries.append(kw.get("entries"))
-
-    monkeypatch.setattr(cloud_mod, "persist_turn_journal", _capture_journal)
-
-    facts = [
-        {
-            "kind": "run_plan",
-            "payload": {
-                "execution_id": "e1",
-                "runs": [
-                    {"id": "cap", "kind": "captain"},
-                    {"id": "w1", "kind": "agent"},
-                    {"id": "w2", "kind": "agent"},
-                ],
-            },
-            "ts": "t0",
-        },
-        {"kind": "run_started", "payload": {"run_id": "w1", "kind": "agent"}, "ts": "t1"},
-        {"kind": "run_started", "payload": {"run_id": "w2", "kind": "agent"}, "ts": "t2"},
-        {"kind": "run_completed", "payload": {"run_id": "w1"}, "ts": "t3"},
-        {"kind": "run_completed", "payload": {"run_id": "w2"}, "ts": "t4"},
-        _completed_final("w1"),
-        _completed_final("w2"),
-    ]
-    await record_local_turn(
-        conversation_id="c1",
-        user_id="u1",
-        user_message="hi",
-        assistant_content="团队收工",
-        journal=facts,
-        user_message_id=_USER_MSG_ID,
-        message_id="m-metrics-batch",
-        trace_id=_TRACE,
-        finish_reason=FinishReason.END_TURN.value,
-    )
-
-    batch = team_batch_from_entries(journal_entries[0])
-    assert batch == {"kind": "settled", "worker_count": 2}
-    metrics = next(e[1] for e in events if e[0] == "metrics")
-    assert turn_worker_stats({"journal_entries": facts}) == (True, 2)
-    assert metrics["delegated"] is True
-    assert metrics["workers"] == 2
-    assert metrics["mode"] == "local"
 
 
 async def test_record_local_turn_paused_writes_metrics(monkeypatch):

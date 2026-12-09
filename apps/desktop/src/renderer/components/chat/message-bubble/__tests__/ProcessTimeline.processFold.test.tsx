@@ -173,19 +173,18 @@ describe("ProcessTimeline · 正文不进过程折", () => {
     expect(screen.getByText("结论")).toBeTruthy();
   });
 
-  it("puts the team graph on the slot lane immediately after the answer", () => {
+  it("keeps the answer as the last lane when no slot step exists", () => {
     const { container } = renderTimeline(
       [
         { kind: "reasoning", text: "先想" },
         toolDone,
         { kind: "content", text: "结论" },
-        { kind: "team", execution_id: "e1" },
       ],
       false,
     );
     const answer = container.querySelector(".process-answer");
-    const slot = container.querySelector(".process-slot");
-    expect(slot).toBeTruthy();
-    expect(answer?.nextElementSibling).toBe(slot);
+    expect(answer).toBeTruthy();
+    expect(container.querySelector(".process-slot")).toBeNull();
+    expect(answer?.nextElementSibling).toBeNull();
   });
 });

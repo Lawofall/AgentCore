@@ -48,30 +48,6 @@ describe("resolveInteraction (统一 choke point)", () => {
     );
   });
 
-  it("cloud origin: routes escalate bodies the same way", async () => {
-    await resolveInteraction(
-      "conv-1",
-      "esc-1",
-      {
-        kind: "escalation",
-        answer: "选 A",
-        use_assumption: false,
-        transfer_ownership: false,
-      },
-      "cloud",
-    );
-    expect(post).toHaveBeenCalledWith(
-      "/v1/conversations/conv-1/interactions/esc-1",
-      {
-        kind: "escalation",
-        answer: "选 A",
-        use_assumption: false,
-        transfer_ownership: false,
-      },
-      INTERACTION_RESOLVE_TIMEOUT_MS,
-    );
-  });
-
   it("sidecar origin: forwards to sidecarApi.respond (never cloud POST)", async () => {
     sidecarTarget.mockReturnValue({ rootId: "root-9", subpath: "scratch/c1" });
 
@@ -102,13 +78,8 @@ describe("resolveInteraction (统一 choke point)", () => {
     await expect(
       resolveInteraction(
         "conv-1",
-        "esc-gone",
-        {
-          kind: "escalation",
-          answer: "选 A",
-          use_assumption: false,
-          transfer_ownership: false,
-        },
+        "ix-gone",
+        { kind: "approval", decision: "approve" },
         "sidecar",
       ),
     ).rejects.toThrow(/不存在或已处理/);

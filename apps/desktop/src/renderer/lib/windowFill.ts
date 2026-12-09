@@ -17,14 +17,6 @@ export type WindowFill = {
 
 export type LastPromptUsage = { last_prompt?: number };
 
-/** Minimal frame slice — `run_completed` carries role / model / usage. */
-export type CaptainPromptFrame = {
-  kind: string;
-  role?: string;
-  model?: string;
-  usage?: LastPromptUsage;
-};
-
 export function positiveTokens(n: unknown): number | null {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
 }
@@ -54,18 +46,6 @@ export function sessionWindowPrompt(
     if (message.role !== "assistant") continue;
     const settled = positiveTokens(message.usage?.last_prompt);
     if (settled != null) return settled;
-  }
-  return null;
-}
-
-export function captainCompletedModel(
-  frames: readonly CaptainPromptFrame[],
-): string | null {
-  for (let i = frames.length - 1; i >= 0; i--) {
-    const frame = frames[i];
-    if (frame.kind !== "run_completed" || frame.role !== "captain") continue;
-    const model = frame.model?.trim();
-    return model || null;
   }
   return null;
 }

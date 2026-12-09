@@ -17,7 +17,6 @@ function seedTurn(): void {
     role: "user",
     content: "go",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   useConversationStore.getState().createAssistantMessage(CID);
@@ -45,7 +44,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("tool_use_end / delivery_status → file tree notify", () => {
+describe("tool_use_end → file tree notify", () => {
   it("notifies conversation workspace sources on successful write", () => {
     handleExecutionEvent(endEvent("write"), {
       conversationId: CID,
@@ -92,27 +91,5 @@ describe("tool_use_end / delivery_status → file tree notify", () => {
       replay: true,
     });
     expect(notifyFileTreeChanged).not.toHaveBeenCalled();
-  });
-
-  it("notifies on live delivery_status", () => {
-    handleExecutionEvent(
-      {
-        type: "delivery_status",
-        timestamp: "",
-        payload: {
-          execution_id: "e1",
-          state: "delivered",
-          summary: "",
-          delivered_files: ["a.md"],
-          gaps: [],
-          actions: [],
-        },
-      },
-      { conversationId: CID, source: "server" },
-    );
-    expect(notifyFileTreeChanged).toHaveBeenCalledWith({
-      sourceId: `workspace:${CID}`,
-      dir: "",
-    });
   });
 });

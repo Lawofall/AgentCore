@@ -85,13 +85,8 @@ def ceo_continue_frame(
 
 
 def mark_host_turn_paused() -> None:
-    """Process-local harvest skip (set in settle, before pipeline teardown)."""
-    from agentcore.runtime.coordination.session import active_coordination
-
-    session = active_coordination()
-    if session is None:
-        return
-    session.host_turn_paused = True
+    """No-op in single-agent mode (kept for caller compatibility)."""
+    return None
 
 
 async def save_ceo_continue_lock(

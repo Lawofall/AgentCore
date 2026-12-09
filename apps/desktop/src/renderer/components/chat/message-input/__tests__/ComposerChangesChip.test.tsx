@@ -40,7 +40,6 @@ function assistantWithWrite(): Message {
     role: "assistant",
     content: "ok",
     createdAt: "2026-08-10T10:00:00Z",
-    executionId: null,
     isStreaming: false,
     process: [writeStep()],
   };
@@ -75,7 +74,6 @@ describe("ComposerChangesChip", () => {
         role: "assistant",
         content: "hi",
         createdAt: "2026-08-10T10:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
     ]);

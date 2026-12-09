@@ -8,10 +8,8 @@ import { FilesPage } from "@/pages/FilesPage";
 import { FilesPreviewPage } from "@/pages/FilesPreviewPage";
 import { FloatWindowPage } from "@/pages/FloatWindowPage";
 import { MorePage } from "@/pages/MorePage";
-import { NotificationsPage } from "@/pages/NotificationsPage";
 import { OnboardingPreviewPage } from "@/pages/OnboardingPreviewPage";
 import { PreviewPage } from "@/pages/PreviewPage";
-import { TurnDetailPage } from "@/pages/TurnDetailPage";
 import { LegalSettingsPage } from "@/pages/legal/LegalSettingsPage";
 import { AboutSettings } from "@/pages/more/AboutSettings";
 import { AccountSettings } from "@/pages/more/AccountSettings";
@@ -32,14 +30,7 @@ import {
   AssemblySectionRedirect,
   OfficialShelfRedirect,
 } from "@/pages/toolbox/assemblyPages";
-import {
-  ManualCollaboration,
-  ManualIntro,
-  ManualMechanism,
-  ManualReference,
-  ManualShell,
-} from "@/pages/toolbox/manual";
-import { Navigate, createHashRouter } from "react-router-dom";
+import { createHashRouter } from "react-router-dom";
 
 export const router = createHashRouter([
   // Desktop OS float window (UX §四 · 方案 C): sibling of AppShell so it skips
@@ -62,19 +53,10 @@ export const router = createHashRouter([
         children: [{ index: true }, { path: "conversations/:id" }],
       },
       {
-        path: "conversations/:id/turn/:turnId",
-        element: <TurnDetailPage />,
-      },
-      {
         path: "conversations",
         element: <ConversationsPage />,
       },
       { path: "files", element: <FilesPage /> },
-      { path: "notifications", element: <NotificationsPage /> },
-      { path: "notifications/:noticeId", element: <NotificationsPage /> },
-      // Old IM deep links (消息页已卸): land on the notice inbox instead of a 404.
-      { path: "messages", element: <Navigate to="/notifications" replace /> },
-      { path: "messages/*", element: <Navigate to="/notifications" replace /> },
       {
         path: "toolbox",
         element: (
@@ -112,21 +94,6 @@ export const router = createHashRouter([
             <FactoryGuidePage />
           </NarrowBlockedPage>
         ),
-      },
-      {
-        path: "toolbox/manual",
-        element: (
-          <NarrowBlockedPage>
-            <ManualShell />
-          </NarrowBlockedPage>
-        ),
-        children: [
-          { index: true, element: <Navigate to="intro" replace /> },
-          { path: "intro", element: <ManualIntro /> },
-          { path: "collaboration", element: <ManualCollaboration /> },
-          { path: "mechanism", element: <ManualMechanism /> },
-          { path: "reference", element: <ManualReference /> },
-        ],
       },
       // Hidden dev route — not in the nav; reach it by typing #/preview. Replays
       // committed conformance vectors through the real dispatch to eyeball every AI

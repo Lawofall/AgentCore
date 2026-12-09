@@ -267,63 +267,6 @@ async def test_run_background_llm_other_payer_still_runs(monkeypatch):
         reset_turn_auth_dead(token)
 
 
-@pytest.mark.asyncio
-async def test_wave_stops_new_dispatch_when_auth_dead():
-    from agentcore.runtime.runs.plan import RunPlan
-    from agentcore.runtime.runs.types import RunPhase, RunSpec, RunState
-    from agentcore.runtime.runs.wave import WaveScheduler
-    from agentcore.runtime.turn.token_budget import resolve_wave_budget_hooks
-
-    token = bind_turn_auth_dead()
-    try:
-        mark_turn_auth_dead(LLMAuthError(provider_name="user"))
-        should_stop = resolve_wave_budget_hooks(credential_source="user")
-        assert should_stop()
-
-        plan = RunPlan()
-        plan.add(RunSpec(run_id="a", role="调研", task="t1", agent_id="a"))
-        dispatched: list[str] = []
-
-        async def executor(spec, completed):
-            dispatched.append(spec.run_id)
-            return RunState(phase=RunPhase.COMPLETED, content="ok")
-
-        results = await WaveScheduler().run(plan, executor, should_stop=should_stop)
-        assert dispatched == []
-        assert "a" not in results
-    finally:
-        reset_turn_auth_dead(token)
-
-
-@pytest.mark.asyncio
-async def test_delegate_execute_rejects_when_auth_dead():
-    from agentcore.tools.builtin.delegate.tool import DelegateTool
-
-    token = bind_turn_auth_dead()
-    try:
-        mark_turn_auth_dead(LLMAuthError(provider_name="user"))
-        tool = DelegateTool(
-            llm=MagicMock(),
-            sink=MagicMock(),
-            system_prompt="",
-            user_message="hi",
-            history=[],
-            tools=MagicMock(),
-            base_tool_context=MagicMock(),
-            approval_gate=None,
-        )
-        tool._tools.list_all = MagicMock(return_value=[])
-        result = await tool.execute(
-            {"tasks": []},
-            MagicMock(),
-        )
-        assert result.success is False
-        assert result.contract_failure is True
-        assert "鉴权" in (result.error or "") or "API Key" in (result.error or "")
-    finally:
-        reset_turn_auth_dead(token)
-
-
 def _ok_response() -> LLMResponse:
     return LLMResponse(
         content="ok",

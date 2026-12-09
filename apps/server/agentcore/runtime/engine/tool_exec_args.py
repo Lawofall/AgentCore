@@ -96,7 +96,7 @@ def _attempt_meta_with_landing_path(
     base: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Forward landing-tool path into ``ToolAttempt.meta``."""
-    from agentcore.runtime.runs.landing_product import landing_tool_path_from_args
+    from agentcore.runtime.engine.landing_product import landing_tool_path_from_args
 
     meta: dict[str, Any] = dict(base or {})
     path = landing_tool_path_from_args(name, args if isinstance(args, dict) else None)
@@ -367,10 +367,7 @@ def _missing_tool_feedback(
         )
     if missing in worker_only:
         return (
-            (
-                f"工具 '{missing}' 仅供委派 worker 使用，当前工具面不可用。"
-                "请用 delegate 派工执行，勿亲自调用该工具。"
-            ),
+            f"工具 '{missing}' 不对当前 Agent 的受众开放，勿重试该名称。",
             "audience_deny",
             True,
         )
@@ -382,19 +379,6 @@ def _missing_tool_feedback(
             ),
             "not_assembled",
             True,
-        )
-
-    from agentcore.runtime.resolve.ceo_surface import COORDINATION_GATED_TOOLS
-
-    # 协调闸内工具未装配时勿 fuzzy 成无关工具。
-    if missing in COORDINATION_GATED_TOOLS:
-        return (
-            (
-                f"工具 '{missing}' 当前未装配到工具面（仅协调期提供）。"
-                "请改用已提供的工具，或空响应等待；勿猜测相近工具名。"
-            ),
-            "not_found",
-            False,
         )
 
     suggestions = registry.suggest_names(missing)

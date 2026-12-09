@@ -39,30 +39,24 @@ export function submitPathOf(kind: InteractionKind): InteractionSubmitPath {
   throw new Error(`no submit path for interaction kind ${kind}`);
 }
 
-/** Process-step discriminant stamped into the CEO message lane. */
-export type TimelineProcessKind = "checkpoint" | "escalation" | "approval";
+/** Process-step discriminant stamped into the message lane. */
+export type TimelineProcessKind = "checkpoint" | "approval";
 
 export interface TimelineMarkerDef {
   processKind: TimelineProcessKind;
   /** Id field on the ProcessStep wire shape. */
-  stepIdField: "checkpoint_id" | "escalation_id" | "approval_id";
+  stepIdField: "checkpoint_id" | "approval_id";
 }
 
 export interface InteractionSseRequiredEffects {
   flushBuffers?: boolean;
-  recordExecFrame?: boolean;
 }
 
 export interface InteractionSseResolvedEffects {
   removePausedTurn?: boolean;
-  flushFrames?: boolean;
-  recordExecFrame?: boolean;
 }
 
-/**
- * Where the live SSE pair is dispatched. Escalation frames ride the execution
- * handler (team projection); everything else uses the interaction handler.
- */
+/** Which SSE handler owns the live pair. */
 export type InteractionSseVia = "interaction" | "execution";
 
 export interface InteractionKindDef {
@@ -84,14 +78,6 @@ export const INTERACTION_REGISTRY: readonly InteractionKindDef[] = [
     // Flush rAF-buffered CEO prose BEFORE stamping so the 痕迹 marker lands after
     // the same-round lead-in (mirrors the golden's [content, approval] order).
     sseRequired: { flushBuffers: true },
-  },
-  {
-    kind: "escalation",
-    sseVia: "execution",
-    timeline: {
-      processKind: "escalation",
-      stepIdField: "escalation_id",
-    },
   },
   {
     kind: "ask_user",
@@ -274,7 +260,7 @@ export function wireFor(kind: InteractionKind) {
   return INTERACTION_KIND_WIRE[kind];
 }
 
-/** Interaction-channel SSE event types (excludes escalation → execution handler). */
+/** Interaction-channel SSE event types. */
 export function interactionChannelEventTypes(): ReadonlySet<string> {
   const out = new Set<string>();
   for (const def of INTERACTION_REGISTRY) {

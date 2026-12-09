@@ -5,7 +5,6 @@ import { IconButton } from "@/components/ui";
 import { useConversationFileSourceState } from "@/hooks/useConversationFileSource";
 import { useConversations } from "@/hooks/useConversations";
 import { useFolders } from "@/hooks/useFolders";
-import { assemblyIsChatOnly } from "@/lib/assemblyLock";
 import { hasLocalFiles, hasNativeMediaCapture } from "@/lib/capabilities";
 import { useChatPaneId, useChatPaneSliceKey } from "@/lib/chatPane";
 import {
@@ -17,7 +16,6 @@ import {
   useClassicToolStepOpen,
   useLiveCoordinatingTurn,
 } from "@/lib/composerDelivery";
-import { useComposerActiveProfile } from "@/lib/composerModelProfile";
 import { isComposerSubmitKey, occupiedQueueHint } from "@/lib/composerSendKey";
 import { connectivityEscalationSuffix } from "@/lib/errors";
 import { pickAndGrantConversationFolder } from "@/lib/grantOrganizeFolder";
@@ -30,7 +28,6 @@ import {
 import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import { notifyError } from "@/lib/toast";
 import {
-  assistantHasTeamStrip,
   turnOutcomeForAssistant,
 } from "@/lib/turnOutcome";
 import { selectVisibleColdResumes } from "@/services/resume";
@@ -79,7 +76,6 @@ import {
 } from "./ComposerBodyEditor";
 import { ComposerChangesChip } from "./ComposerChangesChip";
 import { ComposerContextCompactedHint } from "./ComposerContextCompactedHint";
-import { ComposerDelegateMode } from "./ComposerDelegateMode";
 import { ComposerFailureBanner } from "./ComposerFailureBanner";
 import { ComposerGitStatusChip } from "./ComposerGitStatusChip";
 import {
@@ -202,7 +198,6 @@ export function TurnComposer({
   // 冻图会立刻关 isGenerating、execution 也不再算活队；停完之前输入框仍走停止，不露出发送。
   const deskOccupied = isGenerating || teamLive || isStopping;
   const conversationId = useChatPaneId();
-  const activeAssembly = useComposerActiveProfile();
   const paneKey = useChatPaneSliceKey();
   const byId = useInteractionStore((s) => s.byId);
   const pausedPending = usePausedTurnStore((s) => s.pending);
@@ -244,7 +239,6 @@ export function TurnComposer({
       ? turnOutcomeForAssistant(lastMessage, lastSlot, {
           hasPendingDecision: showPendingHint,
           conversationError: sessionError,
-          hasTeamStrip: assistantHasTeamStrip(lastMessage, lastSlot),
         })
       : null;
   const showComposerHint =
@@ -515,7 +509,6 @@ export function TurnComposer({
     agentMentions,
     setAgentMentions,
     isGenerating: deskOccupied,
-    backgroundMode: false,
     isLocal: false,
     closeMenu: mention.closeMenu,
   });
@@ -713,9 +706,8 @@ export function TurnComposer({
 
   const menuOpen = mention.menuMode !== null;
 
-  // 空草稿：卡片上方工作区 · Git? · 权限 · 能力 · 统筹；卡片内＋打开引用目录。
+  // 空草稿：卡片上方工作区 · Git? · 权限 · 能力；卡片内＋打开引用目录。
   // 有会话：世界行与＋收进「更多」。否决 Composer 并排「本地引擎/云端过桥」切换器。
-  const chatOnly = assemblyIsChatOnly(activeAssembly);
   const compactWorld = Boolean(conversationId);
   const workspaceChip = (
     <ComposerWorkspaceChip conversationId={conversationId} />
@@ -723,9 +715,6 @@ export function TurnComposer({
   const gitChip = <ComposerGitStatusChip conversationId={conversationId} />;
   const changesChip = <ComposerChangesChip conversationId={conversationId} />;
   const modelChip = <ModelPicker disabled={deskOccupied} />;
-  const delegateChip = (
-    <ComposerDelegateMode disabled={deskOccupied} chatOnly={chatOnly} />
-  );
   const assemblyChip = <AssemblyPicker disabled={deskOccupied} />;
   const permissionChip = <PermissionAxesBadge disabled={deskOccupied} />;
   const attachButton = nativeCapture ? (
@@ -775,7 +764,6 @@ export function TurnComposer({
       {gitChip}
       {permissionChip}
       {assemblyChip}
-      {delegateChip}
     </ComposerPlusMenu>
   ) : null;
 
@@ -902,7 +890,6 @@ export function TurnComposer({
             <div className="composer-fill-git">{gitChip}</div>
             {permissionChip}
             {assemblyChip}
-            {delegateChip}
           </div>
         )}
         <div

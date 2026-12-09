@@ -14,7 +14,6 @@ from typing import Any
 from agentcore.api.schemas import (
     AdminUserListItem,
     AdminUserResponse,
-    ReplayRun,
     ReplaySpan,
     RunsPayload,
     TurnHealthWindow,
@@ -78,8 +77,8 @@ def _project_spans(entries: list[dict]) -> list[ReplaySpan]:
 
 def fold_replay_journal(
     entries: list[dict],
-) -> tuple[list[ReplayRun], dict[str, Any] | None, RunsPayload | None]:
-    """One journal → (ReplayRun[], ProjectedTurn | None, RunsPayload | None).
+) -> tuple[dict[str, Any] | None, RunsPayload | None]:
+    """One journal → (ProjectedTurn | None, RunsPayload | None).
 
     Reuses the user-end / conformance pipeline only: ``runs_from_entries`` then
     ``project_turn(events)``. Does not synthesize a display event vector from the
@@ -90,82 +89,11 @@ def fold_replay_journal(
 
     payload = runs_from_entries(entries)
     if not payload:
-        return [], None, None
+        return None, None
     display = RunsPayload.model_validate(payload)
     events = payload.get("events") or []
     projected = project_turn(events) if events else None
-    return _replay_runs_from_projected(projected, entries), projected, display
-
-
-def _replay_runs_from_projected(
-    projected: dict[str, Any] | None, entries: list[dict]
-) -> list[ReplayRun]:
-    """Lift the existing lightweight ReplayRun list from a ProjectedTurn.
-
-    ``message_final`` supplies verbatim worker text (deltas are synthesized for
-    the client fold). Empty when there is no team surface.
-    """
-    from agentcore.runtime.facts import FactKind
-
-    if not projected:
-        return []
-    projected_runs = projected.get("runs") or []
-    if not projected_runs:
-        return []
-
-    finals: dict[str, str] = {}
-    for entry in entries:
-        if entry.get("kind") != FactKind.MESSAGE_FINAL.value:
-            continue
-        p = entry.get("payload") or {}
-        rid = p.get("run_id")
-        if rid:
-            finals[str(rid)] = p.get("content") or ""
-
-    agents = {a["id"]: a for a in (projected.get("agents") or [])}
-    out: list[ReplayRun] = []
-    for r in projected_runs:
-        rid = str(r.get("id") or "")
-        agent_id = str(r.get("agentId") or "")
-        agent = agents.get(agent_id) or {}
-        content = finals.get(rid)
-        if content is None:
-            folded = agent.get("output") or ""
-            content = folded or None
-        elif content == "":
-            content = None
-        role = r.get("role") or agent.get("role") or None
-        debrief = r.get("debrief")
-        if debrief is not None and not isinstance(debrief, dict):
-            debrief = None
-        out.append(
-            ReplayRun(
-                run_id=rid,
-                agent_id=agent_id,
-                role=role if isinstance(role, str) else None,
-                kind=str(r.get("kind") or "agent"),
-                task=str(r.get("task") or ""),
-                status=str(r.get("status") or "pending"),
-                parent_run_id=r.get("parentRunId"),
-                depends_on=[str(d) for d in (r.get("dependsOn") or [])],
-                content=content,
-                debrief=debrief,
-                output_summary=r.get("outputSummary"),
-                error=r.get("error"),
-            )
-        )
-    return out
-
-
-def _project_runs(entries: list[dict]) -> list[ReplayRun]:
-    """Project a turn's journal to the lightweight multi-agent run list (会话复盘).
-
-    Reuses the existing display fold — ``runs_from_entries`` rebuilds wire events,
-    ``project_turn`` folds the team tree — then lifts ``message_final`` content for
-    full worker text. Returns ``[]`` for plain chat (no team surface).
-    """
-    runs, _, _ = fold_replay_journal(entries)
-    return runs
+    return projected, display
 
 
 def _health_window(agg: dict) -> TurnHealthWindow:

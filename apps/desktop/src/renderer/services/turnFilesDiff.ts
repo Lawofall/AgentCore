@@ -106,7 +106,7 @@ export async function getLocalTurnFilesDiff(
   return fromWire(raw);
 }
 
-/** Local A2′ restore via sidecar unzip (never cloud restoreSnapshot). */
+/** Local A2′ restore via sidecar unzip (never cloud restore). */
 export async function restoreLocalTurnBaseline(
   target: LocalTurnFilesTarget,
   snapshotId: string,
@@ -116,4 +116,14 @@ export async function restoreLocalTurnBaseline(
     subpath: target.subpath,
     snapshotId,
   });
+}
+
+/** Cloud A2′ restore via `POST …/messages/{id}/files/restore`. */
+export async function restoreCloudTurnBaseline(
+  conversationId: string,
+  messageId: string,
+): Promise<void> {
+  await api.post(
+    `/v1/conversations/${conversationId}/messages/${messageId}/files/restore`,
+  );
 }

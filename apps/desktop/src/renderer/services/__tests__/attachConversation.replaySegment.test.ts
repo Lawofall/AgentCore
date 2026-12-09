@@ -66,27 +66,19 @@ function stubAttachSegment(fullReplay: boolean, delta: string): void {
   );
 }
 
-/** 一个已在跑的团队回合（重连前客户端手上的执行槽）。 */
+/** 一个已在跑的回合（重连前客户端手上的执行槽）。 */
 const journal: ExecutionJournal = {
   finishReason: "stop",
   events: [
     {
-      type: "run_plan",
+      type: "message_start",
       timestamp: "2026-01-01T00:00:00.000Z",
-      payload: {
-        execution_id: "exec-1",
-        plan_type: "multi_agent",
-        task_summary: "上半场已经派过单",
-        agents: [{ id: "agent-1", role: "研究员" }],
-        runs: [
-          { id: "run-1", agent_id: "agent-1", task: "查", depends_on: [] },
-        ],
-      },
+      payload: { message_id: "srv-1" },
     },
   ],
 };
 
-/** 掉线之前：客户端已折进去的上半场（正文 + 团队图）。 */
+/** 掉线之前：客户端已折进去的上半场（正文 + 执行槽）。 */
 function foldFirstHalf(): void {
   beginTurnPreflight(CID);
   enterTurnStreaming(CID);
@@ -117,7 +109,6 @@ beforeEach(() => {
     role: "user",
     content: "这一轮",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
 });
@@ -136,7 +127,7 @@ describe("attachConversation · 段首决定清不清", () => {
     foldFirstHalf();
     const before = tailAssistant();
     expect(before?.content).toBe("上半场。");
-    expect(useExecutionStore.getState().byId[TURN_ID]?.plan).toBeTruthy();
+    expect(useExecutionStore.getState().byId[TURN_ID]).toBeTruthy();
 
     stubAttachSegment(false, "下半场。");
     await expect(attachConversation(CID)).resolves.toBe("attached");
@@ -146,8 +137,8 @@ describe("attachConversation · 段首决定清不清", () => {
     expect(after?.content).toBe("上半场。下半场。");
     expect(after?.id).toBe(before?.id);
     expect(getRuntime(CID).messages).toHaveLength(2);
-    // 执行槽同理：增量段不重发派单行，清了团队图就再也画不回来。
-    expect(useExecutionStore.getState().byId[TURN_ID]?.plan).toBeTruthy();
+    // 执行槽同理：增量段不清槽，清了下半场的实时态就接不回来。
+    expect(useExecutionStore.getState().byId[TURN_ID]).toBeTruthy();
   });
 
   it("整段重放（段首带 full_replay）：原位重置再整段重折，气泡不换、正文不叠", async () => {
@@ -162,7 +153,9 @@ describe("attachConversation · 段首决定清不清", () => {
     expect(after?.content).toBe("整段重放的全文。");
     expect(after?.id).toBe(before?.id);
     expect(getRuntime(CID).messages).toHaveLength(2);
-    expect(useExecutionStore.getState().byId[TURN_ID]?.plan).toBeFalsy();
+    expect(useExecutionStore.getState().byId[TURN_ID]?.status).not.toBe(
+      "running",
+    );
   });
 });
 
@@ -177,7 +170,7 @@ describe("rejoinLiveTurn · 掉线重连不抢着清屏", () => {
     const after = tailAssistant();
     expect(after?.content).toBe("上半场。下半场。");
     expect(after?.id).toBe(before?.id);
-    expect(useExecutionStore.getState().byId[TURN_ID]?.plan).toBeTruthy();
+    expect(useExecutionStore.getState().byId[TURN_ID]).toBeTruthy();
   });
 
   it("整段重放：原位重置后正文不叠两份", async () => {

@@ -25,7 +25,7 @@ class FieldConsumerBaselineGroup:
 FIELD_CONSUMER_BASELINE: tuple[FieldConsumerBaselineGroup, ...] = (
     FieldConsumerBaselineGroup(
         id="tool_use_end.audience",
-        reason="tool_use_end.audience 标记 CEO-only 工具输出；客户端未按此分支。",
+        reason="tool_use_end.audience 标记内部工具输出；客户端未按此分支。",
         leaves=frozenset({"audience"}),
     ),
     FieldConsumerBaselineGroup(
@@ -39,44 +39,9 @@ FIELD_CONSUMER_BASELINE: tuple[FieldConsumerBaselineGroup, ...] = (
         leaves=frozenset({"remaining_depth"}),
     ),
     FieldConsumerBaselineGroup(
-        id="run_escalation_gate.signals",
-        reason=(
-            "Phase 1 有意不给 Gate 独立 UI：两端 fold 是穷尽用的空 case，不读 payload"
-            "（signals / layer）。"
-            "且 evaluate_after_tools 恒返回 continue，该事件当前 emit 不可达；"
-            "耐久升级走 run_escalation / escalate 通道。"
-        ),
-        leaves=frozenset({"signals", "layer"}),
-    ),
-    FieldConsumerBaselineGroup(
-        id="message_end.collab.audit_drops",
-        reason=(
-            "message_end.collab.audit_drops 是诊断模式的采集降级计数；"
-            "协作计数进助手页脚，audit_drops 产品不展示。"
-        ),
-        leaves=frozenset({"audit_drops"}),
-    ),
-    FieldConsumerBaselineGroup(
-        id="message_end.team_batch.worker_count",
-        reason=(
-            "message_end.team_batch 整包入库且用户面不渲染编制人数；"
-            "worker_count 无读点。"
-        ),
-        leaves=frozenset({"worker_count"}),
-    ),
-    FieldConsumerBaselineGroup(
-        id="delivery_status.gaps",
-        reason=(
-            "交付缺口叶与 delivered_files：桌面只读 delivery_status.state / summary / artifacts，"
-            "完成态条有意不挂 unmet；已交付路径走 artifacts，不读 delivered_files 并列清单。"
-            "唯一生产读点在已拆的手机 SPA。"
-        ),
-        leaves=frozenset({"gaps", "delivered_files"}),
-    ),
-    FieldConsumerBaselineGroup(
         id="ask_option.review_kind",
         reason=(
-            "日复盘卡已撤；checkpoint/escalation 选项上的 review_kind / slug "
+            "日复盘卡已撤；checkpoint 选项上的 review_kind / slug "
             "仍在 wire（契约注明 historical events），桌面不读。"
         ),
         leaves=frozenset({"review_kind", "slug"}),

@@ -22,15 +22,8 @@ from agentcore.tools.catalog import (
 # What the CEO holds beyond the read-only built-ins (mirrors pipeline._assemble_ceo_toolset).
 # ``consult`` is AUDIENCE_BOTH — asserted separately.
 _CEO_ORCHESTRATION = {
-    "delegate",
-    "replan",
     "folders",
     "ask_user",
-}
-# Worker-only collaboration channel. Write / execute built-ins are CEO+worker.
-_WORKER_ONLY_COLLAB = {
-    "escalate",
-    "handoff",
 }
 _CEO_AND_WORKER_MUTATION = {
     "write",
@@ -71,11 +64,7 @@ def test_every_catalog_tool_has_usable_metadata():
         assert blurb != schema.description.strip(), schema.name
         assert len(blurb) <= 80, (schema.name, blurb)
         assert isinstance(entry.description_prefer, str)
-        if schema.name == "delegate":
-            assert entry.description_prefer
-            assert entry.description_prefer != schema.description
-        else:
-            assert entry.description_prefer == ""
+        assert entry.description_prefer == ""
 
 
 def test_catalog_has_no_duplicate_tools():
@@ -102,27 +91,13 @@ def test_factory_tools_are_opening_resident():
 
 
 def test_ceo_orchestration_tools_are_present_and_ceo_only():
-    """The drift the old GET /tools had: delegate/replan/consult/ask_user missing."""
+    """The drift the old GET /tools had: folders/ask_user missing."""
     entries = _by_name()
     for name in _CEO_ORCHESTRATION:
         assert name in entries, f"{name} missing from catalog"
         assert entries[name].available_to == (AVAILABLE_TO_CEO,)
-
-
-def test_delegate_catalog_exposes_root_prefer_not_nested():
-    from agentcore.tools.builtin.delegate.schema import (
-        DELEGATE_DESCRIPTION,
-        DELEGATE_DESCRIPTION_PREFER,
-        NESTED_DELEGATE_DESCRIPTION,
-        NESTED_DELEGATE_DESCRIPTION_PREFER,
-    )
-
-    entry = _by_name()["delegate"]
-    assert entry.schema.description == DELEGATE_DESCRIPTION
-    assert entry.description_prefer == DELEGATE_DESCRIPTION_PREFER
-    assert NESTED_DELEGATE_DESCRIPTION not in entry.schema.description
-    assert NESTED_DELEGATE_DESCRIPTION not in entry.description_prefer
-    assert NESTED_DELEGATE_DESCRIPTION_PREFER not in entry.description_prefer
+    for retired in ("delegate", "replan", "escalate", "handoff"):
+        assert retired not in entries, f"{retired} should be removed from catalog"
 
 
 def test_consult_is_shared_between_ceo_and_worker():
@@ -158,13 +133,6 @@ def test_conversation_logs_are_ceo_and_worker():
             AVAILABLE_TO_CEO,
             AVAILABLE_TO_WORKER,
         }
-
-
-def test_escalate_and_handoff_are_worker_only():
-    entries = _by_name()
-    for name in _WORKER_ONLY_COLLAB:
-        assert name in entries, f"{name} missing from catalog"
-        assert entries[name].available_to == (AVAILABLE_TO_WORKER,)
 
 
 def test_mutation_and_execution_are_shared_with_ceo():
@@ -232,12 +200,8 @@ def test_tool_blurbs_stay_off_directory_and_prompt():
 # Display face ≠ ceo_orchestration surface. Pin so Folder tools
 # cannot slide back into the orchestration dumpster.
 _CATALOG_FACE: dict[str, ToolFace] = {
-    "delegate": ToolFace.ORCHESTRATION,
-    "replan": ToolFace.ORCHESTRATION,
     "consult": ToolFace.ORCHESTRATION,
     "ask_user": ToolFace.ORCHESTRATION,
-    "escalate": ToolFace.ORCHESTRATION,
-    "handoff": ToolFace.ORCHESTRATION,
     "folders": ToolFace.FOLDER,
 }
 

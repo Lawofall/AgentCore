@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Shared UI token lint gate (color-tokens.md / desktop-layout.md).
+ * Shared UI token lint gate (docs/06-工程规则/配色与排版.md).
  *
  * Usage:
  *   node scripts/check-ui-tokens.mjs --src apps/desktop/src/renderer

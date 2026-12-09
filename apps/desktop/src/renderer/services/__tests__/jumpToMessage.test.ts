@@ -22,7 +22,6 @@ function msg(
     role: "assistant",
     content,
     createdAt: "2026-01-01T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     ...extra,
   };
@@ -65,7 +64,6 @@ describe("jumpToMessage", () => {
       role: "assistant",
       content: "hi",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
 
@@ -84,7 +82,6 @@ describe("jumpToMessage", () => {
       role: "assistant",
       content: "hi",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
 

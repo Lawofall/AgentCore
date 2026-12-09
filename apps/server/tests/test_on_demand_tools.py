@@ -20,7 +20,6 @@ from agentcore.runtime.resolve.prompt.compose import (
     compose_ceo_chat_prompt,
     render_on_demand_directory,
 )
-from agentcore.runtime.runs.executor.shared import _registry_without
 from agentcore.runtime.skills import build_system_skill_registry
 from agentcore.tools.builtin import build_builtin_registry
 from agentcore.tools.builtin.browser import BrowserTool
@@ -291,7 +290,6 @@ async def test_consult_cache_returns_cached_user_skill():
         consulted_memory_cache.reset(token)
 
 
-
 async def test_host_consult_already_on_table():
     """No host HOW: consult misses; the tool is already on the opening table."""
     reg = ToolRegistry()
@@ -345,6 +343,16 @@ async def test_consult_cache_does_not_return_stale_tool_handbook():
         assert "browser" in _def_names(reg)
     finally:
         consulted_memory_cache.reset(token)
+
+
+def _registry_without(base: ToolRegistry, *names: str) -> ToolRegistry:
+    """A fresh registry = ``base`` MINUS ``names`` (absent names ignored)."""
+    drop = set(names)
+    registry = ToolRegistry()
+    for schema in base.list_all():
+        if schema.name not in drop:
+            registry.register(base.get(schema.name))
+    return registry
 
 
 def test_clone_preserves_already_offered_tools():
@@ -431,8 +439,6 @@ _STUFFED_WORKER_RESIDENT = frozenset(
         "file_delete",
         "grep",
         "run",
-        "escalate",
-        "handoff",
     }
 )
 
@@ -457,7 +463,7 @@ def _stuffed_worker() -> ToolRegistry:
 def test_stuffed_worker_opening_table_includes_assembled_tools():
     """Assembled tools — including former on-demand — sit on the opening FC table."""
     registry = _stuffed_worker()
-    assert registry.count == 15
+    assert registry.count == 13
     offered = _def_names(registry)
     assert offered == set(registry.names)
     assert offered >= _STUFFED_WORKER_RESIDENT
@@ -489,12 +495,12 @@ async def test_stuffed_worker_opening_table_includes_mcp_tools():
     registry = _stuffed_worker()
     opening_before = _def_names(registry)
     count_before = registry.count
-    assert count_before == 15
+    assert count_before == 13
     assert opening_before == set(registry.names)
 
     registered = register_mcp_tools(registry, _playwright_mcp_result(tool_count=24))
     assert registered == 24
-    assert registry.count == 39
+    assert registry.count == 37
     mcp_names = {n for n in registry.names if n.startswith("mcp_")}
     assert len(mcp_names) == 24
     offered = _def_names(registry)

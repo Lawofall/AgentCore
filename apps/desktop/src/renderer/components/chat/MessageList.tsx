@@ -2,11 +2,6 @@ import { useConversations } from "@/hooks/useConversations";
 import { useChatPaneId } from "@/lib/chatPane";
 import { heldUserMessageIds } from "@/lib/pendingUserMessage";
 import {
-  useBackgroundTasks,
-  useBackgroundTasksSync,
-  useWorkspaceRootId,
-} from "@/stores/backgroundTasks";
-import {
   useActiveMemoryUpdates,
   useActiveMessages,
 } from "@/stores/conversation";
@@ -17,7 +12,6 @@ import {
 } from "@/stores/permissionChanges";
 import { useQueuedTurns } from "@/stores/queuedTurns";
 import { useMemo } from "react";
-import { BackgroundTaskCard } from "./BackgroundTaskCard";
 import { CompactionDivider } from "./CompactionDivider";
 import { MemoryUpdateCard } from "./MemoryUpdateCard";
 import { MessageBubble } from "./MessageBubble";
@@ -56,13 +50,6 @@ export function MessageList() {
       (message) => message.role !== "user" || !held.has(message.id),
     );
   }, [messages, queued, executionById]);
-  // 后台云端任务（交接「方案 B」）：本地模式对话才同步，按时间戳并入时间线，故卡片
-  // 与消息一同**原位**渲染、随对话重开重放（数据源是后端持久化的 handoff jobs）。
-  useBackgroundTasksSync(conversationId);
-  const tasks = useBackgroundTasks(conversationId);
-  // 绑定的本地根，供成功任务的内联评审写回本地（同一对话所有卡共用，故在此读取一次下传）。
-  const rootId = useWorkspaceRootId(conversationId);
-
   // 记忆更新对话内可见 (§1.6): offline-consolidation「记忆已更新」cards are merged into
   // the timeline by their `anchor_at` — the end of the window of turns they folded, not the
   // (much later) row-insert time — so each sits right after those turns and scrolls into
@@ -80,12 +67,11 @@ export function MessageList() {
     () =>
       mergeTimeline(
         visibleMessages,
-        tasks,
         memoryUpdates,
         presetChanges,
         compactedThrough,
       ),
-    [visibleMessages, tasks, memoryUpdates, presetChanges, compactedThrough],
+    [visibleMessages, memoryUpdates, presetChanges, compactedThrough],
   );
 
   return (
@@ -93,8 +79,6 @@ export function MessageList() {
       {items.map((it) =>
         it.kind === "message" ? (
           <MessageBubble key={it.key} message={it.msg} />
-        ) : it.kind === "task" ? (
-          <BackgroundTaskCard key={it.key} job={it.job} rootId={rootId} />
         ) : it.kind === "memory" ? (
           <MemoryUpdateCard key={it.key} update={it.update} />
         ) : it.kind === "compaction" ? (

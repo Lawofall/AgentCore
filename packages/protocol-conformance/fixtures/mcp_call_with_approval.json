@@ -142,13 +142,6 @@
     "citations": [],
     "evidenceLedger": [],
     "citedIds": [],
-    "agents": [],
-    "runs": [],
-    "acts": [],
-    "progress": {
-      "completed": 0,
-      "total": 0
-    },
     "interactions": [
       {
         "kind": "approval",
@@ -169,7 +162,6 @@
       "currency": "CNY",
       "pricing_source": "curated"
     },
-    "deliveryStatus": null,
     "turnWarning": null,
     "autoFolder": null,
     "userInterjections": []

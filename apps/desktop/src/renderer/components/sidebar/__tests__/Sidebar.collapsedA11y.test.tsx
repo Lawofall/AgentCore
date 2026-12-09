@@ -17,10 +17,6 @@ vi.mock("@/lib/newConversation", () => ({
   startNewConversation: vi.fn(),
 }));
 
-vi.mock("@/stores/productNotices", () => ({
-  useProductNoticesUndismissedCount: () => 0,
-}));
-
 vi.mock("../RecentConversations", () => ({
   RecentConversations: () => null,
   ViewAllConversations: () => null,
@@ -76,8 +72,8 @@ describe("Sidebar · 折叠导航可达性", () => {
 
     expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "文件" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "通知" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "工具箱" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "通知" })).toBeNull();
   });
 
   it("折叠态搜索假入口带 aria-label（桌面无顶栏搜索）", () => {

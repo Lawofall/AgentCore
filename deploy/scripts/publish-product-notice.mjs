@@ -2,16 +2,14 @@
 /**
  * Publish a product notice on production (``product_notices`` = single source).
  *
- *   pnpm publish:notice -- --title "…" --body "…" [--severity high] [--surface both|modal]
+ *   pnpm publish:notice -- --title "…" --body "…" [--severity high] [--surface banner|modal]
  *   [--dismiss once] [--end-hours N|none] [--body-file path] [--title-file path]
  *   [--cta-label "…"] [--cta-url "https://…"]
- *   [--card-template service|article] [--summary "…"] [--cover-url "https://…"]
  *
  * Uses DEPLOY_SSH_* from deploy/.env.deploy.local. Runs create+publish inside
  * the live api container (no admin password needed). Template copy →
  * docs/05-平台与运维/产品公告文案模板.md
- * Publishing only flips ``status``: banner / modal / inbox all read that one row,
- * so there is no second copy to mirror anywhere.
+ * Publishing only flips ``status``: banner and modal both read that one row.
  *
  * ``--end-hours``: omit or ``none`` / ``0`` = no expiry (policy/modal). Positive N =
  * hours from now (hotfixes historically used 2).
@@ -32,7 +30,7 @@ const title = (titleFile ? readFileSync(titleFile, "utf8") : arg("title")).trim(
 const bodyFile = arg("body-file").trim();
 const body = (bodyFile ? readFileSync(bodyFile, "utf8") : arg("body")).trim();
 const severity = arg("severity", "high").trim() || "high";
-const surface = arg("surface", "both").trim() || "both";
+const surface = arg("surface", "banner").trim() || "banner";
 const dismiss = arg("dismiss", "once").trim() || "once";
 const endHoursRaw = arg("end-hours", surface === "modal" ? "none" : "2").trim();
 const endHours =
@@ -41,14 +39,15 @@ const endHours =
     : Number(endHoursRaw);
 const ctaLabel = arg("cta-label").trim();
 const ctaUrl = arg("cta-url").trim();
-const cardTemplate = arg("card-template", "service").trim() || "service";
-const summary = arg("summary").trim();
-const coverUrl = arg("cover-url").trim();
 
 if (!title || !body) {
   console.error(
-    'usage: pnpm publish:notice -- --title "…" --body "…" [--surface both|modal] [--end-hours N|none] [--body-file path] [--title-file path] [--cta-label "…"] [--cta-url "https://…"] [--card-template service|article] [--summary "…"] [--cover-url "https://…"]',
+    'usage: pnpm publish:notice -- --title "…" --body "…" [--surface banner|modal] [--end-hours N|none] [--body-file path] [--title-file path] [--cta-label "…"] [--cta-url "https://…"]',
   );
+  process.exit(1);
+}
+if (surface !== "banner" && surface !== "modal") {
+  console.error("--surface must be banner or modal");
   process.exit(1);
 }
 if (endHours != null && (!Number.isFinite(endHours) || endHours <= 0)) {
@@ -57,14 +56,6 @@ if (endHours != null && (!Number.isFinite(endHours) || endHours <= 0)) {
 }
 if ((ctaLabel && !ctaUrl) || (!ctaLabel && ctaUrl)) {
   console.error("--cta-label and --cta-url must be set together");
-  process.exit(1);
-}
-if (cardTemplate !== "service" && cardTemplate !== "article") {
-  console.error("--card-template must be service or article");
-  process.exit(1);
-}
-if (cardTemplate === "article" && !summary) {
-  console.error("--summary is required when --card-template=article");
   process.exit(1);
 }
 
@@ -78,9 +69,6 @@ const payload = JSON.stringify({
   end_hours: endHours,
   cta_label: ctaLabel || null,
   cta_url: ctaUrl || null,
-  card_template: cardTemplate,
-  summary: summary || null,
-  cover_url: coverUrl || null,
 });
 
 const deployDir = process.env.AGENTCORE_DEPLOY_DIR?.trim() || "";
@@ -128,9 +116,6 @@ async def main() -> None:
             dismiss_policy=SPEC["dismiss"],
             created_by=str(admin.user_id),
             end_at=end_at,
-            card_template=SPEC.get("card_template") or "service",
-            summary=SPEC.get("summary"),
-            cover_url=SPEC.get("cover_url"),
             cta_label=SPEC.get("cta_label"),
             cta_url=SPEC.get("cta_url"),
         )

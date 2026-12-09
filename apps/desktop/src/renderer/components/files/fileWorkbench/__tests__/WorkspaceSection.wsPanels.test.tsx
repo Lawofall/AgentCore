@@ -120,23 +120,13 @@ beforeEach(() => {
   getFoldersMock.mockReturnValue([]);
 });
 
-describe("云端文件夹的版本 / 软删区入口", () => {
-  it("版本与软删区各开一个带工作区名的标签页", async () => {
+describe("云端文件夹的软删区入口", () => {
+  it("软删区开一个带工作区名的标签页，且不再挂版本入口", async () => {
     const onOpenFile = vi.fn();
-    const { unmount } = renderSection({ onOpenFile });
-
-    fireEvent.contextMenu(screen.getByText("季度报告"));
-    fireEvent.click(await screen.findByText("版本…"));
-    expect(onOpenFile).toHaveBeenCalledWith(
-      "__ws_versions__",
-      "版本 · 季度报告",
-    );
-
-    unmount();
-    onOpenFile.mockClear();
     renderSection({ onOpenFile });
 
     fireEvent.contextMenu(screen.getByText("季度报告"));
+    expect(screen.queryByText("版本…")).toBeNull();
     fireEvent.click(await screen.findByText("软删区…"));
     expect(onOpenFile).toHaveBeenCalledWith(
       "__ws_trash__",
@@ -144,7 +134,7 @@ describe("云端文件夹的版本 / 软删区入口", () => {
     );
   });
 
-  it("云端根不挂导出 ZIP", async () => {
+  it("云端根不挂导出 ZIP 与版本", async () => {
     getFoldersMock.mockReturnValue([
       {
         id: "f1",
@@ -158,7 +148,8 @@ describe("云端文件夹的版本 / 软删区入口", () => {
     renderSection({});
 
     fireEvent.contextMenu(screen.getByText("季度报告"));
-    await screen.findByText("版本…");
+    await screen.findByText("软删区…");
+    expect(screen.queryByText("版本…")).toBeNull();
     expect(screen.queryByText("导出 ZIP")).toBeNull();
     expect(screen.queryByText("导出到本机文件夹")).toBeNull();
     expect(screen.queryByText("新建文件夹", { exact: true })).toBeNull();
@@ -166,25 +157,20 @@ describe("云端文件夹的版本 / 软删区入口", () => {
     expect(screen.getByText("新建子文件夹")).toBeTruthy();
   });
 
-  it("本机文件夹挂版本、不挂软删区：回收站是系统轨", async () => {
-    const onOpenFile = vi.fn();
+  it("本机文件夹不挂版本、不挂软删区：回收站是系统轨", async () => {
     renderSection({
       ws: ws({ wsId: "folder:f2", location: "local", rootId: "root-1" }),
       source: source({ snapshots: false }),
-      onOpenFile,
     });
 
     fireEvent.contextMenu(screen.getByText("季度报告"));
-    fireEvent.click(await screen.findByText("版本…"));
-    expect(onOpenFile).toHaveBeenCalledWith(
-      "__ws_versions__",
-      "版本 · 季度报告",
-    );
+    await screen.findByText("新建文件");
+    expect(screen.queryByText("版本…")).toBeNull();
     expect(screen.queryByText("软删区…")).toBeNull();
     expect(screen.queryByText("导出 ZIP")).toBeNull();
   });
 
-  it("本机根还没绑上时不挂版本", async () => {
+  it("本机根还没绑上时不挂软删区与版本", async () => {
     renderSection({
       ws: ws({
         wsId: "conv:c1",
@@ -208,11 +194,11 @@ describe("云端文件夹的版本 / 软删区入口", () => {
 
     fireEvent.contextMenu(screen.getByText("季度报告"));
     await screen.findByText("新建文件");
-    expect(screen.queryByText("版本…")).toBeNull();
+    expect(screen.queryByText("软删区…")).toBeNull();
     expect(screen.queryByText("导出 ZIP")).toBeNull();
   });
 
-  it("离线时不挂：云端这三件都要联网", async () => {
+  it("离线时不挂软删区：云端软删区要联网", async () => {
     render(
       <TooltipProvider>
         <WorkspaceSection
@@ -229,7 +215,7 @@ describe("云端文件夹的版本 / 软删区入口", () => {
     );
 
     fireEvent.contextMenu(screen.getByText("季度报告"));
-    await waitFor(() => expect(screen.queryByText("版本…")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("软删区…")).toBeNull());
     expect(screen.queryByText("导出 ZIP")).toBeNull();
   });
 });

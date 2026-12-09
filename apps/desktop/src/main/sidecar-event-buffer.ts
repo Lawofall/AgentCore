@@ -19,9 +19,6 @@ const HISTORY_SKIP_TYPES = new Set([
   "tool_use_progress",
   "run_tool_progress",
   "workspace_op_required",
-  "handoff_snapshot_done",
-  "handoff_job_started",
-  "handoff_apply_done",
 ]);
 
 const COALESCE_TURN = new Set(["content_delta", "reasoning_delta"]);

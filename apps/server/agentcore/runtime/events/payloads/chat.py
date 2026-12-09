@@ -133,7 +133,7 @@ class ToolUseProgressPayload(WirePayload):
     tool_call_id: str
     tool_name: str
     phase: str
-    run_id: str | None = absent("Present for a delegated worker's call.")
+    run_id: str | None = absent("Present when the call is scoped to one run.")
 
 
 class ToolUseStartPayload(WirePayload):
@@ -273,45 +273,6 @@ class MessageEndUsage(WirePayload):
     last_prompt_tokens: int | None = absent()
 
 
-class TurnCollabMetrics(WirePayload):
-    """协作质量: turn-level orchestration signals for 诊断模式. Omitted on single-agent
-    turns and legacy streams."""
-
-    boundary_yields: int
-    scope_signals: int
-    revises: int
-    escalations: int
-    audit_drops: int | None = absent("审计采集降级计数 (turn_metrics.audit_drops); 诊断模式 only.")
-    # 「谁做的」分层：下面两个是上面同名计数的**子集**，不是新指标。用户面把「队友互相
-    # 把关」算成 总数 − 用户那份，免得把用户自己点的操作说成队友互检；运营口径读总数不变。
-    boundary_yields_by_user: int | None = absent(
-        "boundary_yields 中由用户拍板造成的那部分。"
-    )
-    revises_by_user: int | None = absent(
-        "revises 中由用户「立即改此人」促成的那部分 (redirect 热修)。"
-    )
-
-
-class TeamBatchNoBatch(WirePayload):
-    """本回合未派出队员——确定态，不是信息缺失。"""
-
-    kind: Literal["no_batch"]
-
-
-class TeamBatchInFlight(WirePayload):
-    """本波 kickoff 编制已派出、尚未全部收工。``worker_count`` 不含 captain / 历史队员。"""
-
-    kind: Literal["in_flight"]
-    worker_count: int
-
-
-class TeamBatchSettled(WirePayload):
-    """本波队员已全部终态（或本 execution 已发出 delivery_status）。"""
-
-    kind: Literal["settled"]
-    worker_count: int
-
-
 class MessageEndPayload(WirePayload):
     """Terminal turn event. `finish_reason=paused` = 挂起即收口: the turn finalized AT a
     durable checkpoint and awaits POST .../resume — NOT done and not aborted."""
@@ -320,11 +281,6 @@ class MessageEndPayload(WirePayload):
     usage: MessageEndUsage | None = absent()
     cost: CostBreakdown | None = absent()
     rounds: int | None = absent()
-    collab: TurnCollabMetrics | None = absent()
-    team_batch: TeamBatchNoBatch | TeamBatchInFlight | TeamBatchSettled | None = absent(
-        "本回合团队状态（turn journal 派生）。没派工是 no_batch，不是缺字段。",
-        ts_type="TeamBatchStatus",
-    )
     # 回合墙钟用时 (主回复 meta)：与 chat.turn_complete / turn_metrics 同锚；可选，旧向量可省略。
     duration_ms: int | None = absent()
     # 各次 LLM 吐字时长之和（首个输出块 → 该次调用结束）。不含工具 / 等人。旧向量可省略。
@@ -332,14 +288,13 @@ class MessageEndPayload(WirePayload):
         "Sum of per-call LLM decode windows (first output chunk → stream end). "
         "Excludes tools and waits. Absent on old journals."
     )
-    # 用量面板 TTFT：队长首流思考与正文/工具两口里更早的正数。旧向量可省略。
+    # 用量面板 TTFT：首流思考与正文/工具两口里更早的正数。旧向量可省略。
     ttft_ms: int | None = absent(
-        "Earlier positive captain first-stream clock (reasoning or content/tool). "
+        "Earlier positive first-stream clock (reasoning or content/tool). "
         "Absent when neither was marked. Old journals omit it."
     )
     # 回合结果质量（与 finish_reason 正交）：ok | partial | paused | error。
-    # ``paused`` 本波不产出（产品面卡下一波才落）。旧向量可省略，fold 从批次表达位回推。
     outcome: Literal["ok", "partial", "paused", "error"] | None = absent(
         "Turn-level result quality, independent of finish_reason. "
-        "partial = landed product with gaps. paused is reserved (not produced this wave)."
+        "partial = landed product with gaps. paused = rate-limit continuable pause."
     )

@@ -17,16 +17,16 @@ _MID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 def test_list_retained_event_types_derived_not_hand_copied():
     retained = list_retained_event_types()
-    assert EventType.RUN_PLAN.value in retained
+    assert EventType.CHECKPOINT_REQUIRED.value in retained
     assert EventType.MESSAGE_END.value in retained
-    assert EventType.DELIVERY_STATUS.value in retained
+    assert EventType.USER_INTERJECTION.value in retained
     assert EventType.INTERACTION_ORPHANED.value in retained
     for spec in INTERACTION_KIND_SPECS.values():
         if spec.journal_surface:
             assert spec.required_event in retained
         if spec.resolved_event:
             assert spec.resolved_event in retained
-    assert EventType.RUN_OUTPUT_DELTA.value not in retained
+    assert EventType.CONTENT_DELTA.value not in retained
     assert EventType.TOOL_USE_START.value not in retained
 
 
@@ -36,10 +36,10 @@ def test_slim_runs_payload_drops_bulky_events_and_run_processes():
     runs = {
         "events": (
             [
-                {"type": "run_plan", "payload": {"execution_id": "e1"}},
+                {"type": "checkpoint_required", "payload": {"execution_id": "e1"}},
             ]
             + [
-                {"type": "run_output_delta", "payload": {"text": str(i)}}
+                {"type": "content_delta", "payload": {"text": str(i)}}
                 for i in range(1000)
             ]
             + [
@@ -59,20 +59,20 @@ def test_slim_runs_payload_drops_bulky_events_and_run_processes():
     assert out["error"] == error
     assert out["finish_reason"] == "stop"
     types = {ev["type"] for ev in out["events"]}
-    assert types == {"run_plan", "message_end"}
+    assert types == {"checkpoint_required", "message_end"}
     assert len(out["events"]) == 2
 
 
 def test_slim_runs_payload_keeps_complete_when_all_retained():
     runs = {
         "events": [
-            {"type": "run_plan", "payload": {"execution_id": "e1"}},
+            {"type": "checkpoint_required", "payload": {"execution_id": "e1"}},
             {"type": "approval_required", "payload": {"approval_id": "a1"}},
             {"type": "approval_resolved", "payload": {"approval_id": "a1"}},
             {"type": "message_end", "payload": {"finish_reason": "stop"}},
         ],
         "finish_reason": "stop",
-        "process": [{"kind": "team", "execution_id": "e1"}],
+        "process": [{"kind": "tool", "execution_id": "e1"}],
         "run_processes": {"r1": [{"kind": "content", "text": "w"}]},
     }
     out = slim_runs_payload(runs)
@@ -146,8 +146,8 @@ def _list_repos(row):
 
 _FAT_RUNS = {
     "events": (
-        [{"type": "run_plan", "payload": {"execution_id": "e1"}}]
-        + [{"type": "run_output_delta", "payload": {"text": str(i)}} for i in range(50)]
+        [{"type": "checkpoint_required", "payload": {"execution_id": "e1"}}]
+        + [{"type": "content_delta", "payload": {"text": str(i)}} for i in range(50)]
         + [{"type": "message_end", "payload": {"finish_reason": "stop"}}]
     ),
     "finish_reason": "stop",
@@ -200,7 +200,7 @@ async def test_list_messages_slims_runs(monkeypatch):
         {"kind": "content", "text": "hello"},
     ]
     assert runs.finish_reason == "stop"
-    assert {ev["type"] for ev in runs.events} == {"run_plan", "message_end"}
+    assert {ev["type"] for ev in runs.events} == {"checkpoint_required", "message_end"}
 
 
 @pytest.mark.anyio

@@ -66,7 +66,6 @@ import {
   FolderUp,
   GitBranch,
   HardDrive,
-  History,
   MessageSquare,
   Pencil,
   Trash2,
@@ -77,7 +76,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   WS_TRASH_PATH,
-  WS_VERSIONS_PATH,
   conversationIdOf,
   folderIdOf,
   workspacePanelTabName,
@@ -174,16 +172,8 @@ export function WorkspaceSection({
     !!conversationId && !isLocal && !offlineCloud && !!source?.caps.edit;
   /** Cloud workspace only — clone API requires cloud location. */
   const canClone = !isLocal && !offlineCloud && !!source?.caps.edit;
-  /**
-   * 云端版本 + 软删区走 REST（caps.snapshots）；服务端对本机一律 409。
-   * 本机「版本」走 sidecar / 盘上 `AgentCore/versions`，同一菜单项、另一条后端。
-   * 本机回收站仍是系统轨，不在这里冒充云端软删区。
-   */
-  const canCloudSnapshot =
-    !isLocal && !offlineCloud && !!source?.caps.snapshots;
-  const canLocalVersions = isLocal && !localUnavailable && !!ws.rootId;
-  const canVersions = canCloudSnapshot || canLocalVersions;
-  const canTrash = canCloudSnapshot;
+  /** 云端软删区走 REST（caps.snapshots）；本机回收站仍是系统轨。 */
+  const canTrash = !isLocal && !offlineCloud && !!source?.caps.snapshots;
   const scratchGenerating = useConversationGenerating(conversationId ?? "");
 
   const folder = folderId
@@ -554,19 +544,15 @@ export function WorkspaceSection({
                 <ContextMenuSeparator />
               </>
             )}
-            {canVersions && (
-              <ContextMenuItem onSelect={() => openPanel(WS_VERSIONS_PATH)}>
-                <History size={14} className="shrink-0" />
-                <span className="flex-1 truncate">版本…</span>
-              </ContextMenuItem>
-            )}
             {canTrash && (
-              <ContextMenuItem onSelect={() => openPanel(WS_TRASH_PATH)}>
-                <Trash2 size={14} className="shrink-0" />
-                <span className="flex-1 truncate">软删区…</span>
-              </ContextMenuItem>
+              <>
+                <ContextMenuItem onSelect={() => openPanel(WS_TRASH_PATH)}>
+                  <Trash2 size={14} className="shrink-0" />
+                  <span className="flex-1 truncate">软删区…</span>
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+              </>
             )}
-            {(canVersions || canTrash) && <ContextMenuSeparator />}
             {source?.revealInOsFileManager && (
               <>
                 <ContextMenuItem onSelect={() => void revealRoot()}>

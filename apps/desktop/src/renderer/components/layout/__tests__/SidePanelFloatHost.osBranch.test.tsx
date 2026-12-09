@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { SidePanelFloatHost } from "@/components/layout/SidePanelFloatHost";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useConversationStore } from "@/stores/conversation";
 import {
   WORKSPACE_TAB_ID,
-  runDetailTabId,
+  fileTabId,
   useSidePanelStore,
 } from "@/stores/sidePanel";
 import type { FloatWindowApi } from "@shared/float-window-contract";
@@ -29,6 +30,8 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  // showFile / floatTab 都要有对话作用域（草稿态不揭右坞）。
+  useConversationStore.setState({ currentConversationId: "c1" });
   useSidePanelStore.setState({
     open: true,
     width: 400,
@@ -43,18 +46,17 @@ beforeEach(() => {
   });
 });
 
+/** 可浮动夹具：文件 tab（§十 只允许 file / 工作区 / 改动 浮动），并把它移出停靠区。 */
+function openFloatableFile(): string {
+  useSidePanelStore.getState().showFile("src/a.ts", "研究员");
+  const tabId = fileTabId("src/a.ts");
+  useSidePanelStore.getState().floatTab(tabId);
+  return tabId;
+}
+
 describe("SidePanelFloatHost desktop/web branch", () => {
   it("Web / no floatWindowApi keeps in-app FloatingPanelHost", () => {
-    const mid = "msg-1";
-    const tabId = runDetailTabId(mid, "run-a");
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: tabId,
-      title: "研究员",
-      messageId: mid,
-      runId: "run-a",
-    });
-    useSidePanelStore.getState().floatTab(tabId);
+    const tabId = openFloatableFile();
 
     render(
       <TooltipProvider>
@@ -75,19 +77,7 @@ describe("SidePanelFloatHost desktop/web branch", () => {
     };
     window.floatWindowApi = api;
 
-    const { useConversationStore } = await import("@/stores/conversation");
-    useConversationStore.setState({ currentConversationId: "c1" });
-
-    const mid = "msg-1";
-    const tabId = runDetailTabId(mid, "run-a");
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: tabId,
-      title: "研究员",
-      messageId: mid,
-      runId: "run-a",
-    });
-    useSidePanelStore.getState().floatTab(tabId);
+    const tabId = openFloatableFile();
 
     render(
       <TooltipProvider>

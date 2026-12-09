@@ -9,8 +9,7 @@ import type { components } from "@/types/api.generated";
 /**
  * 账号「模型组合」CRUD（设置·模型配置 / 输入框组合选择器）。
  *
- * 组合 = `{ main, worker?, reasoning_effort? }`；
- * Worker 空 = 跟随主模型。图走当前主模型。
+ * 组合 = `{ main, reasoning_effort? }`；一个回合一个模型，图也走它。
  * `reasoning_effort` 空 = 主模型厂商默认；仅官方 token。
  * 人选一份时写入 `PUT …/default`（账号回落，人侧不露）；会话只存 `conversations.assembly_id`。
  */
@@ -111,14 +110,12 @@ export function slotDisplayName(
 }
 
 /**
- * 组合次要摘要：「主 · Worker」与思考强度官方 token。
- * Worker 空 =「跟随主模型」。
+ * 组合次要摘要：主模型名与思考强度官方 token。
  * 主模型方言发 reasoning_effort 时附厂商档（空存储 = 目录默认）。
  */
 export function profileSlotSummary(
   profile: {
     main?: ModelProfileSlot | null;
-    worker?: ModelProfileSlot | null;
     reasoning_effort?: string | null;
   },
   catalogModels: {
@@ -131,11 +128,7 @@ export function profileSlotSummary(
 ): string {
   const slot = profile.main;
   if (!slot?.model) return "未设主模型";
-  const main = slotDisplayName(slot, catalogModels) || slot.model;
-  const worker = profile.worker
-    ? slotDisplayName(profile.worker, catalogModels) || profile.worker.model
-    : "跟随主模型";
-  const parts = [`${main} · ${worker}`];
+  const parts = [slotDisplayName(slot, catalogModels) || slot.model];
   const effort = resolvedProfileEffort(
     { main: slot, reasoning_effort: profile.reasoning_effort },
     catalogModels as ModelCatalogItem[],

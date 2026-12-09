@@ -15,7 +15,6 @@ import type { CheckpointUserDecision } from "@/services/checkpoint";
 import {
   dispatchSSEEvent,
   flushPendingContent,
-  flushPendingFrames,
 } from "@/services/sse/dispatch";
 import {
   type CloudStreamPathReason,
@@ -352,7 +351,6 @@ export function foldAttachSegment(
       });
     }
     flushPendingContent(conversationId);
-    flushPendingFrames(conversationId);
   });
 }
 
@@ -464,7 +462,6 @@ export async function attachConversation(
     throw new StreamError("network");
   } finally {
     flushPendingContent(conversationId);
-    flushPendingFrames(conversationId);
     releasePrimaryStream(conversationId, primaryToken);
     releaseLocalStream();
   }
@@ -589,7 +586,6 @@ async function runMessageStream(
     throw new StreamError("network");
   } finally {
     flushPendingContent(conversationId);
-    flushPendingFrames(conversationId);
     releasePrimaryStream(conversationId, primaryToken);
     releaseLocalStream();
   }
@@ -755,5 +751,4 @@ export async function continueConversation({
 export {
   dispatchSSEEvent,
   flushPendingContent,
-  flushPendingFrames,
 } from "./sse/dispatch";

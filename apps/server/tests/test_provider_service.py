@@ -465,7 +465,7 @@ async def test_test_provider_profile_model_missing_from_list_probe_failure_is_er
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(worker_model="stale-model")]
+        return_value=[_profile_row_ref(main_model="stale-model")]
     )
     creds = LLMCredentials(
         api_key="sk-abc", base_url="https://gw.example/v1", default_model=""
@@ -502,7 +502,7 @@ async def test_test_provider_profile_ark_ep_missing_from_list_still_active_via_c
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(worker_model=ep)]
+        return_value=[_profile_row_ref(main_model=ep)]
     )
     creds = LLMCredentials(
         api_key="sk-abc",
@@ -573,7 +573,7 @@ async def test_test_provider_list_ok_profile_probe_401_blames_combo_model_not_ke
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(main_model="DeepSeek1", worker_model=None)]
+        return_value=[_profile_row_ref(main_model="DeepSeek1")]
     )
     creds = LLMCredentials(
         api_key="sk-abc",
@@ -670,7 +670,7 @@ async def test_test_provider_list_unproven_profile_probe_401_mentions_key_and_mo
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(main_model="DeepSeek1", worker_model=None)]
+        return_value=[_profile_row_ref(main_model="DeepSeek1")]
     )
     creds = LLMCredentials(
         api_key="sk-abc",
@@ -815,7 +815,7 @@ async def test_test_provider_logs_probe_failure(service):
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(worker_model=DEEPSEEK_V4_FLASH)]
+        return_value=[_profile_row_ref(main_model=DEEPSEEK_V4_FLASH)]
     )
     creds = LLMCredentials(
         api_key="sk-bad", base_url="https://api.deepseek.com", default_model=""
@@ -935,16 +935,12 @@ def _profile_row_ref(
     *,
     provider_id: str = "prov-1",
     main_model: str = "gpt-4o",
-    worker_model: str | None = "gpt5.6",
 ):
-    has_worker = bool((worker_model or "").strip())
+    """One assembly row as the connectivity test reads it: the main slot only."""
     return SimpleNamespace(
         main_origin="byok",
         main_provider_id=provider_id,
         main_model=main_model,
-        worker_origin="byok" if has_worker else None,
-        worker_provider_id=provider_id if has_worker else None,
-        worker_model=worker_model if has_worker else None,
     )
 
 
@@ -957,7 +953,7 @@ async def test_test_provider_fails_naming_bad_profile_model(service):
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(worker_model="gpt5.6")]
+        return_value=[_profile_row_ref(main_model="gpt5.6")]
     )
     creds = LLMCredentials(
         api_key="sk-abc", base_url="https://api.openai.com/v1", default_model="gpt-4o"
@@ -989,7 +985,7 @@ async def test_test_provider_profile_ark_ep_missing_from_list_still_active(servi
         ]
     )
     service._profiles.list_for_user = AsyncMock(
-        return_value=[_profile_row_ref(worker_model=ep)]
+        return_value=[_profile_row_ref(main_model=ep)]
     )
     creds = LLMCredentials(
         api_key="sk-abc", base_url="https://ark.example/api/v3", default_model="gpt-4o"

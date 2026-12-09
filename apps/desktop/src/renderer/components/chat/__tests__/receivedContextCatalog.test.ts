@@ -28,9 +28,9 @@ describe("buildReceivedContextCatalog", () => {
     const groups = buildReceivedContextCatalog(
       [
         block({ channel: "request", body: "目标" }),
-        block({ channel: "team_position", body: "位置" }),
-        block({ channel: "dependency", body: "上游", source_role: "调研员" }),
-        block({ channel: "task", body: "任务" }),
+        block({ channel: "workspace", body: "目录" }),
+        block({ channel: "materials", body: "附件", source_role: "调研员" }),
+        block({ channel: "interjection", body: "追问" }),
       ],
       { includeSystem: true },
     );
@@ -39,7 +39,10 @@ describe("buildReceivedContextCatalog", () => {
       "material",
       "environment",
     ]);
-    expect(groups[0].items.map((i) => i.channel)).toEqual(["request", "task"]);
+    expect(groups[0].items.map((i) => i.channel)).toEqual([
+      "request",
+      "interjection",
+    ]);
     expect(groups.find((g) => g.id === "history")).toBeUndefined();
     expect(groups.find((g) => g.id === "standing")).toBeUndefined();
   });
@@ -95,12 +98,12 @@ describe("buildReceivedContextCatalog", () => {
     const groups = buildReceivedContextCatalog(
       [
         block({
-          channel: "dependency",
+          channel: "materials",
           source_role: "调研员",
           body: "a",
         }),
         block({
-          channel: "dependency",
+          channel: "materials",
           source_role: "撰写员",
           body: "b",
         }),
@@ -108,8 +111,8 @@ describe("buildReceivedContextCatalog", () => {
       { includeSystem: true },
     );
     expect(groups[0].items.map((i) => i.label)).toEqual([
-      "前置 · 调研员",
-      "前置 · 撰写员",
+      "材料 · 调研员",
+      "材料 · 撰写员",
     ]);
   });
 
@@ -396,7 +399,7 @@ describe("defaultCatalogItemId", () => {
       [
         block({ channel: "history", body: "旧" }),
         block({ channel: "request", body: "目标" }),
-        block({ channel: "task", body: "活" }),
+        block({ channel: "interjection", body: "活" }),
       ],
       { includeSystem: true },
     );
@@ -459,7 +462,7 @@ describe("defaultCatalogItemId", () => {
       [
         block({ channel: "request", body: "目标" }),
         block({
-          channel: "dependency",
+          channel: "materials",
           source_role: "调研员",
           body: "上游",
         }),
@@ -468,7 +471,7 @@ describe("defaultCatalogItemId", () => {
     );
     const id = defaultCatalogItemId(groups, { preferMaterial: true });
     const item = flattenCatalog(groups).find((i) => i.id === id);
-    expect(item?.channel).toBe("dependency");
+    expect(item?.channel).toBe("materials");
   });
 
   it("preferMaterial still wins over 本回合工具", () => {
@@ -476,7 +479,7 @@ describe("defaultCatalogItemId", () => {
       [
         block({ channel: "tools", body: "**web_search**" }),
         block({
-          channel: "dependency",
+          channel: "materials",
           source_role: "调研员",
           body: "上游",
         }),
@@ -485,6 +488,6 @@ describe("defaultCatalogItemId", () => {
     );
     const id = defaultCatalogItemId(groups, { preferMaterial: true });
     const item = flattenCatalog(groups).find((i) => i.id === id);
-    expect(item?.channel).toBe("dependency");
+    expect(item?.channel).toBe("materials");
   });
 });

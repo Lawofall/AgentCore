@@ -22,9 +22,6 @@ from agentcore.runtime.resolve.prompt import (
     compose_ceo_chat_prompt,
     derive_ceo_addon,
 )
-from agentcore.runtime.runs.executor.identities import (
-    build_worker_identity_catalog,
-)
 from agentcore.runtime.skills import build_system_skill_registry
 from agentcore.tools.catalog import AVAILABLE_TO_CEO, build_capability_catalog
 
@@ -81,8 +78,8 @@ async def get_capabilities(_user: AuthUser) -> CapabilitiesResponse:
     )
     guidelines = CapabilityGuidelines(
         shared_base=shared_base,
-        worker_leaf=build_worker_identity_catalog(captain=False),
-        worker_captain=build_worker_identity_catalog(captain=True),
+        worker_leaf="",
+        worker_captain="",
         ceo_addon=derive_ceo_addon(shared_base, ceo),
         ceo=ceo,
     )

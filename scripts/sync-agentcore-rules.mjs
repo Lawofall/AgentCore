@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Mirror `rules/*.md` → `AgentCore/rules/*.md` (product discovery path).
+ * Mirror `docs/06-工程规则/*.md` → `AgentCore/rules/*.md` (product discovery path).
  *
- * Canonical SoT: `rules/*.md` (git). Dest is gitignored (`/AgentCore/`).
- * Frontmatter schema: `description` / `globs` / `alwaysApply`;
+ * Canonical SoT: `docs/06-工程规则/*.md` (git). Dest is gitignored (`/AgentCore/`).
+ * Frontmatter schema: `status` (docs-only, dropped) / `description` / `globs` / `alwaysApply`;
  * host names StrReplace / Read / Task → edit / read / delegate;
  * `globs` + `alwaysApply` → `apply` / `paths`.
+ * Sibling rule refs become bare stems (product side is a flat dir).
  *
  * Usage:
  *   pnpm sync:rules
@@ -19,9 +20,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE_DIR = path.join(ROOT, "rules");
+const SOURCE_DIR = path.join(ROOT, "docs", "06-工程规则");
 const DEST_DIR = path.join(ROOT, "AgentCore", "rules");
-const GENERATED_MARK = "generated from rules/";
+const GENERATED_MARK = "generated from docs/06-工程规则/";
 
 export function parseRuleFrontmatter(text) {
   const trimmed = text.replace(/^\uFEFF/, "");
@@ -79,7 +80,9 @@ export function rewriteHostTools(body) {
     .replaceAll("AwaitShell", "等命令结束")
     .replaceAll("**Read**", "`read`")
     .replaceAll("`Read`", "`read`")
-    .replace(/`([a-z0-9-]+)\.md`/g, "`$1`");
+    // Sibling rule refs: `docs/06-工程规则/名.md` and `名.md` → bare stem (flat product dir).
+    .replace(/docs\/06-工程规则\/([a-z0-9\u4e00-\u9fa5-]+)\.md/g, "$1")
+    .replace(/`([a-z0-9\u4e00-\u9fa5-]+)\.md`/g, "`$1`");
 }
 
 export function applyMode(parsed) {
@@ -237,7 +240,7 @@ function main() {
   if (check) {
     if (!result.ok) {
       console.error(
-        `AgentCore/rules 与 rules/ 不一致：${formatDiff(result.diff)}。跑 pnpm sync:rules。`,
+        `AgentCore/rules 与 docs/06-工程规则 不一致：${formatDiff(result.diff)}。跑 pnpm sync:rules。`,
       );
       process.exit(1);
     }
@@ -246,7 +249,7 @@ function main() {
         `AgentCore/rules 不在（gitignore）。${result.count} 篇源文件变换通过。用 AgentCore 开发本仓时跑 pnpm sync:rules。`,
       );
     } else {
-      console.log(`AgentCore/rules 与 rules/ 对齐（${result.count} 篇）。`);
+      console.log(`AgentCore/rules 与 docs/06-工程规则 对齐（${result.count} 篇）。`);
     }
     return;
   }

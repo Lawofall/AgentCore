@@ -14,7 +14,6 @@ import {
 import { useBrowserSessionsStore } from "@/stores/browserSessions";
 import { useConversationStore } from "@/stores/conversation";
 import { runtimeOf } from "@/stores/conversation/runtime";
-import { useExecutionStore } from "@/stores/execution";
 import {
   Loader2,
   type LucideIcon,
@@ -394,11 +393,8 @@ export function useBrowserRegion(): {
   conversationId: string | null;
 } {
   const conversationId = useConversationStore((s) => s.currentConversationId);
-  const showFromActivity = useExecutionStore((s) =>
-    conversationHasBrowserActivity(
-      runtimeOf(useConversationStore.getState(), conversationId).messages,
-      s.byId,
-    ),
+  const showFromActivity = useConversationStore((s) =>
+    conversationHasBrowserActivity(runtimeOf(s, conversationId).messages),
   );
   const showFromPages = useBrowserSessionsStore((s) => {
     if (!conversationId) return false;

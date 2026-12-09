@@ -27,12 +27,11 @@ export function useNarrowLayout(): boolean {
   return narrow;
 }
 
-/** 通知详情 / 设置子页 / 全屏图 / 预览：藏窄屏顶栏。 */
+/** 设置子页 / 全屏图 / 预览：藏窄屏顶栏。 */
 export function shouldHideNarrowChrome(pathname: string): boolean {
   if (pathname === "/preview" || pathname.startsWith("/preview/")) return true;
   if (pathname === "/float" || pathname.startsWith("/float")) return true;
   if (pathname.includes("/turn/")) return true;
-  if (/^\/notifications\/[^/]+/.test(pathname)) return true;
   if (pathname.startsWith("/more/")) return true;
   if (pathname.startsWith("/legal")) return true;
   return false;

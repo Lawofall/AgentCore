@@ -11,7 +11,6 @@ from typing import Any, Literal
 from agentcore.runtime.approvals import ApprovalDecision
 from agentcore.runtime.checkpoints import AskCheckpointIntent, CheckpointDecision
 from agentcore.runtime.events.payloads._base import WirePayload, absent
-from agentcore.runtime.events.payloads.run import EscalationKind
 
 
 class ApprovalRequiredPayload(WirePayload):
@@ -92,72 +91,11 @@ class CheckpointResolvedPayload(WirePayload):
     selected: list[str] | None = absent()
 
 
-class EscalationRequiredPayload(WirePayload):
-    """``escalate(reason=wait)``: worker SUSPENDED awaiting a decision.
-
-    JOURNALED; the turn never flips to ``paused`` (siblings keep running).
-
-    ``awaiting``: ``user`` (经典路径，可答卡) or ``ceo`` (协调模式下等主管仲裁，初始不可答)。
-    """
-
-    escalation_id: str
-    run_id: str
-    agent_id: str
-    question: str
-    assumption: str
-    questions: list[AskQuestion] | None = absent(
-        "Structured forks (同 ask_user 的 questions). Absent on old journaled events "
-        "(fold with `?? []`); empty for a free-text ask."
-    )
-    kind: EscalationKind | None = absent("wait / adjust。缺省按 wait。")
-    awaiting: Literal["user", "ceo"] | None = absent(
-        "谁在仲裁：user=经典可答卡；ceo=协调模式等主管。旧流缺字段按 user。"
-    )
-    ownership_paths: list[str] | None = absent(
-        "写权冲突路径列表；有值时前端呈现「移交写权 / 保持原主」。旧流缺字段按无。"
-    )
-    lock_owner_run_id: str | None = absent(
-        "当前写权持有者 run_id。旧流缺字段按无。"
-    )
-    timeout_seconds: float | None = absent(
-        "本次挂起的墙钟上限（秒）——仅运维配了 checkpoint_timeout_seconds 才有值，届时"
-        "回落 assumption 发 timed_out。缺省 = 默认的无限期等待（D2）：不答就不会自动继续。"
-        "卡面文案据此二选一，不得无条件承诺「未答则按假设继续」。"
-    )
-
-
-class EscalationResolvedPayload(WirePayload):
-    """阻塞式求决策 settlement. Emitted by the suspending tool's awaiter ONLY; journaled.
-
-    ``status`` 三分（对 worker 回落假设的实现可共享，对外语义必须分开）：
-    - ``resolved`` — 有裁决/答复（``answer`` 非空语义由调用方保证）
-    - ``assumed`` — 用户或主管显式选了「按假设继续」
-    - ``timed_out`` — 墙钟时限内未答复
-
-    ``arbitrated_by`` / ``via_user`` annotate CEO 协调仲裁可见性（经典用户直答路径可缺省）。
-    """
-
-    escalation_id: str
-    run_id: str
-    agent_id: str
-    status: Literal["resolved", "assumed", "timed_out", "orphaned"]
-    answer: str
-    arbitrated_by: Literal["user", "ceo"] | None = absent(
-        "裁决方：user=用户直答；ceo=主管仲裁。旧流缺字段按 user。"
-    )
-    via_user: bool | None = absent(
-        "仅 arbitrated_by=ceo 时有意义：true=主管经 ask_user 转交用户后再 resolve。"
-    )
-
-
 class InteractionOrphanedPayload(WirePayload):
     """pending 交互失效（假卡消灭）。热路 kind。"""
 
     interaction_id: str
-    kind: Literal[
-        "approval",
-        "escalation",
-    ]
+    kind: Literal["approval"]
     reason: str | None = absent(
         "可选失效原因；缺省不传，旧客户端忽略。"
     )

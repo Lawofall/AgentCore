@@ -18,7 +18,6 @@ import { listScopeEntries } from "@/services/documents";
 import { fetchMessageWindow } from "@/services/messages";
 import { isVisualImageAttachment } from "@/lib/attachments";
 import { useConversationStore } from "@/stores/conversation";
-import { useExecutionStore } from "@/stores/execution";
 import {
   type Dispatch,
   type KeyboardEvent,
@@ -76,21 +75,9 @@ function isAgentItem(
   return "kind" in item && item.kind === "agent" && "agentId" in item;
 }
 
-/** 从当前会话由近及远找最新带 agents 的 execution（诚实降级：无则空）。 */
-function pickTeamAgents(
-  messages: ReadonlyArray<{ id: string; role: string }>,
-  byId: ReturnType<typeof useExecutionStore.getState>["byId"],
-): { id: string; role: string }[] {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m.role !== "assistant") continue;
-    const agents = byId[m.id]?.plan?.agents;
-    if (agents && agents.length > 0) {
-      return agents.map((a) => ({ id: a.id, role: a.role }));
-    }
-  }
-  return [];
-}
+/** 单 Agent 回合没有可点名的队员。`@队员` 的接线（agentMentions / 选择分支）保留，
+ * 等子 Agent 落地后由它填这张表。 */
+const NO_TEAM_AGENTS: { id: string; role: string }[] = [];
 
 const EMPTY_MESSAGES: { id: string; role: string }[] = [];
 /** 钻入后的条数上限；空态仍用 composerAttachments 的 EMPTY_MENTION_INDEX_LIMIT。 */
@@ -148,12 +135,7 @@ export function useMentionMenu({
     if (!conversationId) return EMPTY_MESSAGES;
     return s.byId[conversationId]?.messages ?? EMPTY_MESSAGES;
   });
-  const execById = useExecutionStore((s) => s.byId);
-
-  const teamAgents = useMemo(
-    () => pickTeamAgents(messages, execById),
-    [messages, execById],
-  );
+  const teamAgents = NO_TEAM_AGENTS;
 
   const { section: sectionFilter, filter: filterText } = useMemo(
     () => parseMentionFilter(query),

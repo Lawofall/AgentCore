@@ -4,7 +4,7 @@
  * Local sidecar pause writeback skips cloud ``turn_journal``, so GET messages
  * often has ``runs=null`` while a durable pause card is pending. Recovery
  * carries ``pausedRuns`` from the on-disk frame (pinned at pause save); this
- * helper fills the collab-graph journal without attach-replaying a live turn.
+ * helper fills the turn journal without attach-replaying a live turn.
  */
 import { ensureTimelineMarkersFromJournal } from "@/lib/foldMessageLane";
 import { completeProcessTranscript } from "@/lib/processTimeline";
@@ -17,13 +17,6 @@ import { type ExecutionJournal, useExecutionStore } from "@/stores/execution";
 import { hydrateInteractionsFromJournal } from "@/stores/interactions";
 import type { ProcessStep, SSEEvent } from "@/types/events";
 import type { SidecarRunsPayload } from "@shared/sidecar-contract";
-
-function executionIdOf(events: SSEEvent[]): string | null {
-  const plan = events.find((e) => e.type === "run_plan");
-  const id = (plan?.payload as { execution_id?: string } | undefined)
-    ?.execution_id;
-  return id ?? null;
-}
 
 function asSSEEvents(raw: Record<string, unknown>[] | undefined): SSEEvent[] {
   if (!raw || raw.length === 0) return [];
@@ -51,8 +44,6 @@ export function projectPausedRuns(
   for (const [messageId, runs] of Object.entries(pausedRuns)) {
     const events = asSSEEvents(runs.events);
     if (events.length === 0) continue;
-    const executionId = executionIdOf(events);
-    if (!executionId) continue;
 
     const rt = getRuntime(conversationId);
     const msg = rt.messages.find(
@@ -66,18 +57,13 @@ export function projectPausedRuns(
     if (existingLen >= events.length) continue;
 
     const finishReason = runs.finish_reason ?? "paused";
-    const runProcesses = (runs.run_processes ?? null) as Record<
-      string,
-      ProcessStep[]
-    > | null;
     const journal: ExecutionJournal = {
       events,
       finishReason,
-      runProcesses,
     };
 
-    // Same projection key as InlineTeamGraph / SSE (`serverMessageId ?? id`).
-    // Never write the client bubble id when serverMessageId is already stamped.
+    // Same projection key as SSE (`serverMessageId ?? id`). Never write the
+    // client bubble id when serverMessageId is already stamped.
     const slotKey = assistantProjectionId(msg);
     hydrateInteractionsFromJournal(conversationId, slotKey, events);
     useExecutionStore.getState().hydrateFromJournal(slotKey, journal);
@@ -95,7 +81,6 @@ export function projectPausedRuns(
     store.updateMessage(
       msg.id,
       {
-        executionId,
         runs: journal,
         process,
         finishReason: "paused",

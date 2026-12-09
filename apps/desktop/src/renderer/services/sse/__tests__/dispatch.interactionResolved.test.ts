@@ -106,27 +106,6 @@ describe("dispatchSSEEvent · *_resolved 收口帧", () => {
     expectNothingDropped();
   });
 
-  it("墙钟超时的升级卡：没有人答、没有回执，这一帧是唯一终态来源", () => {
-    runTurnToCompletion();
-    send("escalation_required", {
-      escalation_id: "esc_1",
-      run_id: "r1",
-      question: "这条路走不通，换 B 方案？",
-    });
-    expect(entry("esc_1")?.status).toBe("pending");
-
-    send("escalation_resolved", {
-      escalation_id: "esc_1",
-      run_id: "r1",
-      status: "timed_out",
-    });
-
-    expect(entry("esc_1")?.status).toBe("resolved");
-    // 超时兜底不是人答的：别替用户认领一个他没做过的动作。
-    expect(entry("esc_1")?.settledElsewhere).toBeFalsy();
-    expectNothingDropped();
-  });
-
   it("冷卡在别处续跑：checkpoint_resolved 同时收卡与清挂起帧（否则点了 404）", () => {
     runTurnToCompletion();
     send("checkpoint_required", {

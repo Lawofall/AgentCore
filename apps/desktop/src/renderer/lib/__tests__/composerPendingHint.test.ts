@@ -78,7 +78,6 @@ describe("composerPendingHint", () => {
       role: "user",
       content: "组团",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -86,7 +85,6 @@ describe("composerPendingHint", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
       serverMessageId: "m1",
     });
@@ -113,7 +111,6 @@ describe("composerPendingHint", () => {
       role: "user",
       content: "组团",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -121,7 +118,6 @@ describe("composerPendingHint", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
       serverMessageId: "m-tp",
     });
@@ -146,7 +142,6 @@ describe("composerPendingHint", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
     useInteractionStore.getState().upsertRequired({

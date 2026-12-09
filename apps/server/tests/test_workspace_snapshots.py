@@ -100,36 +100,6 @@ async def test_read_unknown_snapshot_raises(fs_storage):
         )
 
 
-async def test_auto_snapshot_cap_prunes_oldest(fs_storage, monkeypatch):
-    monkeypatch.setattr(settings, "workspace_auto_snapshot_max", 3)
-    root = resolve_workspace_root(user_id="u1", folder_rel_path=None, conversation_id="cap")
-    (root / "f.txt").write_text("x", encoding="utf-8")
-
-    refs = [
-        await create_snapshot(user_id="u1", folder_id=None, folder_rel_path=None, conversation_id="cap") for _ in range(5)
-    ]
-    listed = await list_snapshots(user_id="u1", folder_id=None, conversation_id="cap")
-    # Only the 3 newest auto snapshots survive; the 2 oldest were pruned.
-    assert {r.snapshot_id for r in listed} == {r.snapshot_id for r in refs[-3:]}
-
-
-async def test_labeled_snapshots_survive_cap(fs_storage, monkeypatch):
-    monkeypatch.setattr(settings, "workspace_auto_snapshot_max", 1)
-    root = resolve_workspace_root(user_id="u1", folder_rel_path=None, conversation_id="kept")
-    (root / "f.txt").write_text("x", encoding="utf-8")
-
-    kept = await create_snapshot(user_id="u1", folder_id=None, folder_rel_path=None, conversation_id="kept", label="v1")
-    # Several auto snapshots that would blow past the cap of 1.
-    for _ in range(3):
-        await create_snapshot(user_id="u1", folder_id=None, folder_rel_path=None, conversation_id="kept")
-
-    listed = await list_snapshots(user_id="u1", folder_id=None, conversation_id="kept")
-    labels = [r.snapshot_id for r in listed if r.label == "v1"]
-    autos = [r for r in listed if not r.label]
-    assert kept.snapshot_id in labels  # the kept version is never pruned
-    assert len(autos) == 1  # autos still capped
-
-
 async def test_system_baseline_cap_prunes_oldest(fs_storage, monkeypatch):
     monkeypatch.setattr(settings, "workspace_system_baseline_snapshot_max", 2)
     monkeypatch.setattr(settings, "workspace_system_other_snapshot_max", 10)
@@ -229,7 +199,6 @@ async def test_system_prune_keeps_pinned_over_cap(fs_storage, monkeypatch):
 
 
 async def test_byte_cap_prunes_oldest(fs_storage, monkeypatch):
-    monkeypatch.setattr(settings, "workspace_auto_snapshot_max", 10)
     monkeypatch.setattr(settings, "workspace_system_baseline_snapshot_max", 10)
     monkeypatch.setattr(settings, "workspace_system_other_snapshot_max", 10)
     monkeypatch.setattr(settings, "workspace_snapshot_max_bytes", 10**12)
@@ -256,7 +225,6 @@ async def test_byte_cap_prunes_oldest(fs_storage, monkeypatch):
 
 
 async def test_byte_cap_keeps_labeled(fs_storage, monkeypatch):
-    monkeypatch.setattr(settings, "workspace_auto_snapshot_max", 10)
     monkeypatch.setattr(settings, "workspace_snapshot_max_bytes", 10**12)
     root = resolve_workspace_root(user_id="u1", folder_rel_path=None, conversation_id="bkept")
     (root / "f.txt").write_text("x", encoding="utf-8")
@@ -279,7 +247,6 @@ async def test_byte_cap_keeps_labeled(fs_storage, monkeypatch):
 
 
 async def test_byte_cap_keeps_pinned(fs_storage, monkeypatch):
-    monkeypatch.setattr(settings, "workspace_auto_snapshot_max", 10)
     monkeypatch.setattr(settings, "workspace_system_baseline_snapshot_max", 10)
     monkeypatch.setattr(settings, "workspace_snapshot_max_bytes", 10**12)
     root = resolve_workspace_root(user_id="u1", folder_rel_path=None, conversation_id="bpin")

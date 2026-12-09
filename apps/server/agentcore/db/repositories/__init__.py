@@ -50,9 +50,7 @@ from .notices import ProductNoticeRepository
 from .platform_credentials import PlatformCredentialRepository
 from .redemption_codes import RedemptionCodeRepository
 from .runs import (
-    HandoffJobRepository,
     PausedTurnRepository,
-    RunSessionRepository,
     TurnJournalRepository,
     TurnMetricsRepository,
 )
@@ -74,7 +72,6 @@ __all__ = [
     "ExternalGrantRepository",
     "FolderMemberRepository",
     "FolderRepository",
-    "HandoffJobRepository",
     "LlmModelProfileRepository",
     "MemoryUpdateRepository",
     "MessageRepository",
@@ -85,7 +82,6 @@ __all__ = [
     "PushDeviceRepository",
     "RedemptionCodeRepository",
     "RefreshTokenRepository",
-    "RunSessionRepository",
     "TurnJournalRepository",
     "TurnMetricsRepository",
     "TurnStreamStateRepository",

@@ -14,7 +14,6 @@ import {
   type CostMoney,
   type SplitCostMoney,
   higherSplitCost,
-  mergeSplitCost,
   splitCostMoney,
   sumSplitCosts,
 } from "@/lib/format";
@@ -90,15 +89,6 @@ export type SpendUsage = {
   cache_miss: number;
 };
 
-export type SpendRun = {
-  id: string;
-  status: string;
-  role: string | null;
-  label: string;
-  cost: CostLeaf | null | undefined;
-  usage: SpendUsage | null | undefined;
-};
-
 export type SpendLine = {
   key: string;
   label: string;
@@ -115,115 +105,46 @@ export type ReplyInvoice = {
   lines: SpendLine[];
 };
 
-const OPEN_RUN = new Set(["pending", "running"]);
-
 function splitOf(cost: CostLeaf | null | undefined): SplitCostMoney {
   return splitCostMoney(cost);
-}
-
-function lineFromRun(run: SpendRun): SpendLine {
-  const split = splitOf(run.cost);
-  return {
-    key: run.id,
-    label: run.label,
-    usage: run.usage ?? null,
-    billed: split.billed,
-    extra: split.extra,
-    provisional: OPEN_RUN.has(run.status),
-  };
 }
 
 /**
  * The reply's bill.
  *
- * Platform credits and BYOK ¥ stay two columns (captain + teammates in each).
- * While someone is still running, or the reply itself has not closed, the
- * number is what has already come back and is labeled「至今」. Once every run
- * is terminal and the bubble has closed, the larger of the ledger snapshot and
- * the run sum is the settled bill (late workers can finish after `message_end`;
- * the ledger can also hold a row the graph does not).
- *
- * Captain calls that return before the team graph exists stay on
- * `soloAccrued` and fill the captain line so they are not dropped.
+ * 单 Agent：一次回复就是一条账单。平台额度与 BYOK ¥ 仍是两列。
+ * 回合没关门（还在吐字）时数字是「至今」，关门后取账本快照与本地累计里更大的
+ * 那一份——账本可能多记一行，本地累计可能早于最后一条 message_end。
  */
 export function resolveReplyInvoice(input: {
   ledger: CostLeaf | null | undefined;
-  runs: SpendRun[];
   soloAccrued: CostLeaf | null | undefined;
   soloUsage?: SpendUsage | null;
   bubbleLive: boolean;
 }): ReplyInvoice {
-  const captainRuns = input.runs.filter((run) => run.role === "captain");
-  const otherRuns = input.runs.filter((run) => run.role !== "captain");
   const solo = splitOf(input.soloAccrued);
-  const captainNode =
-    input.runs.length === 0
-      ? EMPTY_SPLIT
-      : (resolveTurnDisplayBill(
-          null,
-          captainRuns.map((run) => run.cost),
-        ) ?? EMPTY_SPLIT);
-  const captainSplit =
-    captainRuns.length <= 1
-      ? higherSplitCost(captainNode, solo)
-      : hasSplitMoney(captainNode)
-        ? captainNode
-        : solo;
-  const otherSplit =
-    resolveTurnDisplayBill(
-      null,
-      otherRuns.map((run) => run.cost),
-    ) ?? EMPTY_SPLIT;
-  const accrued = mergeSplitCost(otherSplit, captainSplit);
   const ledger = splitOf(input.ledger);
-  const anyOpen = input.runs.some((run) => OPEN_RUN.has(run.status));
+  const bill = higherSplitCost(ledger, solo);
   const provisional =
-    anyOpen ||
-    (input.bubbleLive && (hasSplitMoney(accrued) || hasSplitMoney(ledger)));
-  const bill = higherSplitCost(ledger, accrued);
-
-  const otherLines = otherRuns
-    .filter((run) => run.usage || hasSplitMoney(splitOf(run.cost)))
-    .map(lineFromRun);
-  const captainLines: SpendLine[] = [];
-  if (captainRuns.length === 1) {
-    const run = captainRuns[0];
-    if (run.usage || input.soloUsage || hasSplitMoney(captainSplit)) {
-      captainLines.push({
-        key: run.id,
-        label: run.label || "队长",
-        usage: run.usage ?? input.soloUsage ?? null,
-        billed: captainSplit.billed,
-        extra: captainSplit.extra,
-        provisional: OPEN_RUN.has(run.status),
-      });
-    }
-  } else if (
-    captainRuns.length === 0 &&
-    hasSplitMoney(captainSplit) &&
-    (input.bubbleLive || !hasSplitMoney(ledger))
-  ) {
-    captainLines.push({
-      key: "captain",
-      label: "队长",
-      usage: input.soloUsage ?? null,
-      billed: captainSplit.billed,
-      extra: captainSplit.extra,
-      provisional: input.bubbleLive,
-    });
-  } else {
-    for (const run of captainRuns) {
-      if (run.usage || hasSplitMoney(splitOf(run.cost))) {
-        captainLines.push(lineFromRun(run));
-      }
-    }
-  }
-
+    input.bubbleLive && (hasSplitMoney(solo) || hasSplitMoney(ledger));
+  const lines: SpendLine[] =
+    input.soloUsage || hasSplitMoney(solo)
+      ? [
+          {
+            key: "turn",
+            label: "本轮",
+            usage: input.soloUsage ?? null,
+            billed: solo.billed,
+            extra: solo.extra,
+            provisional: input.bubbleLive,
+          },
+        ]
+      : [];
   return {
     billed: bill.billed,
     extra: bill.extra,
     provisional: Boolean(provisional && hasSplitMoney(bill)),
-    lines: [...captainLines, ...otherLines],
+    lines,
   };
 }
 

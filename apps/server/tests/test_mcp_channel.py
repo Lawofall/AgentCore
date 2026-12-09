@@ -81,42 +81,6 @@ def test_desktop_touch_tool_names_cover_mcp_and_host():
     assert not is_desktop_touch_tool("web_search")
 
 
-def test_resolve_worker_gate_hands_down_gate_for_mcp_on_cloud():
-    """MCP 在云端 worker 上必须有卡可弹；空名册也照传门（该免的卡由收口点免）。"""
-    from types import SimpleNamespace
-
-    from agentcore.runtime.delegate.drive_setup import resolve_worker_gate
-    from agentcore.tools.mcp.dynamic import McpDynamicTool
-
-    registry = ToolRegistry()
-    registry.register(
-        McpDynamicTool(
-            fc_name="mcp_echo_ping",
-            server_id="echo",
-            server_name="Echo",
-            mcp_tool_name="ping",
-            description="Ping",
-            input_schema=None,
-        )
-    )
-    gate = object()
-    backend = SimpleNamespace(location="server")
-    tool = SimpleNamespace(
-        _approval_gate=gate,
-        _tools=registry,
-        _base_tool_context=SimpleNamespace(backend=backend),
-    )
-    assert resolve_worker_gate(tool) is gate
-
-    empty = ToolRegistry()
-    tool_no_mcp = SimpleNamespace(
-        _approval_gate=gate,
-        _tools=empty,
-        _base_tool_context=SimpleNamespace(backend=backend),
-    )
-    assert resolve_worker_gate(tool_no_mcp) is gate
-
-
 def test_ceo_default_registry_has_no_mcp_until_registered():
     ceo = build_ceo_tool_registry(desktop_online=True)
     assert not any(n.startswith("mcp_") for n in ceo.names)
@@ -252,39 +216,6 @@ async def test_discover_mcp_tools_cache_only_miss_skips_channel(monkeypatch):
     assert miss[0][1]["detail"] == "cache_miss"
     assert miss[0][1]["conversation_id"] == "c-cache-only-miss"
     assert miss[0][1]["cache_scope"] == "user-1"
-
-
-@pytest.mark.asyncio
-async def test_mcp_cache_miss_logs_harvest_origin(monkeypatch):
-    """Harvest cache_only miss is grep-able via origin=execution_harvest."""
-    events: list[tuple[str, dict]] = []
-
-    def _capture(event: str, **kwargs):
-        events.append((event, kwargs))
-
-    monkeypatch.setattr("agentcore.tools.mcp.wire.logger.info", _capture)
-    from agentcore.runtime.delegate.post_close_gate import (
-        bind_user_message_origin,
-        reset_user_message_origin,
-    )
-
-    channel = DesktopClientChannel(
-        user_id="u-test",
-        conversation_id="c-harvest-miss",
-        registry=AsyncMock(),
-        timeout_seconds=5,
-    )
-    token = bind_user_message_origin("execution_harvest")
-    try:
-        result = await discover_mcp_tools(
-            channel, cache_scope="user-1", cache_only=True
-        )
-    finally:
-        reset_user_message_origin(token)
-    assert result.detail == "cache_miss"
-    miss = [e for e in events if e[0] == "desktop.mcp_list_cache_miss"]
-    assert len(miss) == 1
-    assert miss[0][1]["origin"] == "execution_harvest"
 
 
 @pytest.mark.asyncio

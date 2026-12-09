@@ -15,18 +15,14 @@ from agentcore.runtime.events import (
     checkpoint_required,
     checkpoint_resolved,
     content_delta,
-    execution_completed,
     message_end,
     message_start,
     reasoning_delta,
-    run_completed,
-    run_plan,
-    run_started,
     tool_use_end,
     tool_use_start,
 )
 
-from ._common import _CONV, _COST, _USAGE
+from ._common import _CONV, _COST
 
 
 def _approval_paused() -> list[SSEEvent]:
@@ -252,128 +248,6 @@ def _carrier_means_consult_html_org_tree() -> list[SSEEvent]:
             intent="decision",
         ),
         message_end(FinishReason.PAUSED, input_tokens=1800, output_tokens=140, cost=_COST),
-    ]
-
-
-def _ceo_delegate_two_planned() -> list[SSEEvent]:
-    """CEO 已 announce 两人编制（run_plan），队员尚未 start。给杀进程 / 二次挂起向量当前缀。"""
-    agents = [
-        {
-            "id": "w1",
-            "role": "调研",
-            "thinking": True,
-        },
-        {
-            "id": "w2",
-            "role": "撰写",
-            "thinking": True,
-        },
-    ]
-    plan_runs = [
-        {"id": "r1", "agent_id": "w1", "task": "调研方案", "depends_on": []},
-        {"id": "r2", "agent_id": "w2", "task": "写初稿", "depends_on": ["r1"]},
-    ]
-    return [
-        message_start("m1", conversation_id=_CONV),
-        content_delta("我来安排团队。"),
-        tool_use_start(
-            "dc1",
-            "delegate",
-            {"tasks": [{"role": "调研"}, {"role": "撰写"}], "coordinate": False},
-        ),
-        run_plan(
-            execution_id="exec1",
-            plan_type="multi_agent",
-            task_summary="构建 X",
-            agents=agents,
-            runs=plan_runs,
-        ),
-    ]
-
-
-def _execution_completed_gate_still_pending() -> list[SSEEvent]:
-    """执行完成 + 门禁仍挂起：队员已齐、``execution_completed(status=completed)`` 已落，
-    但 CEO 仍以 ``checkpoint_required`` 阻塞，并以 ``message_end(paused)`` 收口。
-
-    钉死 TurnStatus 判定序（桌面 / oracle）：finishReason → error → gate pending →
-    running。``execution_completed`` 只校正协作图节点，不得把回合判成 completed
-    （手机 fold 曾把该帧放在优先级最高位，挂起卡被吞成已完成）。
-    """
-    agents = [{"id": "w1", "role": "调研", "thinking": True}]
-    plan_runs = [{"id": "r1", "agent_id": "w1", "task": "出方案", "depends_on": []}]
-    return [
-        message_start("m1", conversation_id=_CONV),
-        content_delta("团队已交付，请确认是否按此方案推进。"),
-        run_plan(
-            execution_id="exec1",
-            plan_type="multi_agent",
-            task_summary="出方案",
-            agents=agents,
-            runs=plan_runs,
-        ),
-        run_started("r1", "w1"),
-        run_completed(
-            "r1",
-            "w1",
-            output_summary="方案就绪",
-            duration_ms=900,
-            role="member",
-            model="deepseek-v4-flash",
-            usage=_USAGE,
-            cost=_COST,
-        ),
-        execution_completed(
-            execution_id="exec1",
-            conversation_id=_CONV,
-            completed=1,
-            total=1,
-            status="completed",
-            host_turn_id="m1",
-        ),
-        checkpoint_required(
-            checkpoint_id="cp-after-exec",
-            conversation_id=_CONV,
-            question="按此方案推进吗？\n团队已交付方案。",
-            intent="decision",
-        ),
-        message_end(FinishReason.PAUSED, input_tokens=2200, output_tokens=180, cost=_COST),
-    ]
-
-
-def _decision_then_kill() -> list[SSEEvent]:
-    """决策后杀进程：settlement 已落、无终态 → fold 无 pending gate，status=running。
-
-    验收（回合恢复状态机收口）：重启投影不得出现待授权卡；对应 UI 救火「继续」（已决策·执行中断）。
-    """
-    return [
-        *_ceo_delegate_two_planned(),
-        run_started("r1", "w1"),
-        # 杀进程：无 message_end / 无新 gate
-    ]
-
-
-def _decision_then_second_gate_then_kill() -> list[SSEEvent]:
-    """决策后执行中二次挂起再杀：只投影新决策卡，旧 settlement 不产生中断态双显。"""
-    return [
-        *_ceo_delegate_two_planned(),
-        run_started("r1", "w1"),
-        run_completed(
-            "r1",
-            "w1",
-            output_summary="调研完成",
-            duration_ms=900,
-            role="member",
-            model="deepseek-v4-flash",
-            usage=_USAGE,
-            cost=_COST,
-        ),
-        checkpoint_required(
-            checkpoint_id="cp-second",
-            conversation_id=_CONV,
-            question="调研结论你认吗？\n二次挂起",
-            intent="decision",
-        ),
-        message_end(FinishReason.PAUSED, input_tokens=2200, output_tokens=180, cost=_COST),
     ]
 
 

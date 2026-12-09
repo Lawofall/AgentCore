@@ -10,7 +10,7 @@ import {
   completeTurnPhase,
   getTurnPhase,
 } from "@/stores/conversation/turnPhaseActions";
-import { execRuntime, useExecutionStore } from "@/stores/execution";
+import { useExecutionStore } from "@/stores/execution";
 import { usePausedTurnStore } from "@/stores/pausedTurns";
 
 /** The user's explicit stop (abort button) — never surfaced as an error. */
@@ -29,16 +29,16 @@ export function finalizeGeneratingIfNeeded(conversationId: string): void {
 }
 
 /**
- * Stop 点击即冻图 / 盖 cancelled / 关生成锁。phase 仍走 ``stopping``，等
- * ``message_end(cancelled)`` 进 ``stopped``。迟到 ``run_*`` 可对账已完成
- * 节点，不得把 ``execution.status`` 打回 running。
+ * Stop 点击即盖 cancelled / 关生成锁。phase 仍走 ``stopping``，等
+ * ``message_end(cancelled)`` 进 ``stopped``。迟到的收口帧不得把
+ * ``execution.status`` 打回 running。
  */
 export function commitLocalUserStop(conversationId: string): void {
   const mid = lastAssistantProjectionId(getRuntime(conversationId).messages);
   if (mid) {
     const exec = useExecutionStore.getState();
-    const rt = execRuntime(exec, mid);
-    if (rt.plan && rt.status !== "cancelled" && rt.status !== "failed") {
+    const rt = exec.byId[mid];
+    if (rt && rt.status !== "cancelled" && rt.status !== "failed") {
       exec.setStatus("cancelled", mid);
     }
   }

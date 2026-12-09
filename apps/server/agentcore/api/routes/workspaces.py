@@ -48,14 +48,11 @@ from agentcore.api.schemas import (
     ConvertMdToPdfRequest,
     ConvertMdToPdfResponse,
     CreateDirRequest,
-    CreateSnapshotRequest,
     ExportDocxRequest,
     ExportDocxResponse,
     ExportPdfRequest,
     ExportPdfResponse,
     MoveFileRequest,
-    SnapshotListResponse,
-    SnapshotSummary,
     StatusResponse,
     TrashEntrySummary,
     TrashListResponse,
@@ -87,7 +84,6 @@ from agentcore.docs_export.workspace_export import (
 )
 from agentcore.folders.desk import resolve_desk_access
 from agentcore.security.tokens import create_workspaces_token
-from agentcore.storage import SnapshotNotFound
 from agentcore.storage._archive import ArchiveLimitError
 from agentcore.workspace.files import (
     archive_filename,
@@ -125,12 +121,6 @@ from agentcore.workspace.protocol import (
     OutsideWorkspace,
     PathNotFound,
     WorkspaceIOError,
-)
-from agentcore.workspace.snapshots import (
-    create_snapshot,
-    list_snapshots,
-    read_snapshot,
-    restore_snapshot,
 )
 from agentcore.workspace.trash import (
     TrashExpiredError,
@@ -664,6 +654,46 @@ async def download_workspace_file(
     )
 
 
+_ROOT_ARCHIVE_MAX_BYTES = 100 * 1024 * 1024
+
+
+@router.get("/{ws_id}/archive")
+async def download_workspace_root_archive(
+    ws_id: str,
+    user: AuthUser,
+    conv_repo: ConversationRepository = Depends(get_conversation_repo),
+    folder_repo: FolderRepository = Depends(get_folder_repo),
+):
+    """Download the entire cloud workspace root as a live zip (no snapshot stored)."""
+    target = await _resolve_owned_workspace(
+        ws_id, user.user_id, conv_repo, folder_repo
+    )
+    _require_cloud(target)
+    max_bytes = max(settings.workspace_upload_max_bytes, _ROOT_ARCHIVE_MAX_BYTES)
+    try:
+        data = await zip_subtree_for_download(
+            **_workspace_coords(user.user_id, target),
+            path=".",
+            max_bytes=max_bytes,
+        )
+    except OutsideWorkspace as e:
+        raise ValidationError("路径非法：超出工作区范围") from e
+    except PathNotFound as e:
+        raise NotFoundError("文件夹不存在") from e
+    except NotADirectory as e:
+        raise ValidationError("目标不是文件夹") from e
+    except ArchiveLimitError as e:
+        raise_http_for_archive_limit(e)
+    except WorkspaceIOError as e:
+        raise_http_for_download_io(e)
+
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers=download_headers(archive_filename(".")),
+    )
+
+
 @router.get("/{ws_id}/archive/{path:path}")
 async def download_workspace_archive(
     ws_id: str,
@@ -855,112 +885,6 @@ async def clone_repo_into_workspace(
     except CloneError as e:
         raise ValidationError(f"克隆失败：{e}") from e
     return CloneRepoResponse(path=dest)
-
-
-# --- Workspace snapshots (axis-3: backup / kept versions / download) ---
-
-
-@router.get("/{ws_id}/snapshots", response_model=SnapshotListResponse)
-async def list_workspace_snapshots(
-    ws_id: str,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    folder_repo: FolderRepository = Depends(get_folder_repo),
-):
-    """List a workspace's snapshots (newest first). Allowed for local too —
-    snapshots are object-store backed and keyed by ws (§五)."""
-    target = await _resolve_owned_workspace(
-        ws_id, user.user_id, conv_repo, folder_repo
-    )
-    refs = await list_snapshots(
-        user_id=user.user_id,
-        folder_id=target.folder_id,
-        conversation_id=target.conversation_id,
-    )
-    return SnapshotListResponse(
-        data=[SnapshotSummary.model_validate(r) for r in refs],
-        total=len(refs),
-    )
-
-
-@router.post("/{ws_id}/snapshots", response_model=SnapshotSummary, status_code=201)
-async def create_workspace_snapshot(
-    ws_id: str,
-    body: CreateSnapshotRequest,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    folder_repo: FolderRepository = Depends(get_folder_repo),
-):
-    """Take a manual snapshot of a cloud workspace (a ``label`` keeps it as a
-    version). Local workspaces snapshot via the desktop archive channel, not
-    here (§五), so they are rejected with 409."""
-    target = await _resolve_owned_workspace(
-        ws_id, user.user_id, conv_repo, folder_repo
-    )
-    _require_cloud(target)
-    _require_desk_write(target)
-    # create_snapshot holds workspace_lock at the sink (A′).
-    ref = await create_snapshot(
-        **_workspace_coords(user.user_id, target),
-        label=body.label,
-    )
-    return SnapshotSummary.model_validate(ref)
-
-
-@router.post("/{ws_id}/snapshots/{snapshot_id}/restore", response_model=StatusResponse)
-async def restore_workspace_snapshot(
-    ws_id: str,
-    snapshot_id: str,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    folder_repo: FolderRepository = Depends(get_folder_repo),
-):
-    """Restore a cloud workspace to a snapshot (overwrites current files).
-
-    Refused (409) for local workspaces: it would rewrite the unused server-side
-    mirror, not the user's machine."""
-    target = await _resolve_owned_workspace(
-        ws_id, user.user_id, conv_repo, folder_repo
-    )
-    _require_cloud(target)
-    # restore_snapshot holds workspace_lock at the sink (A′).
-    try:
-        await restore_snapshot(
-            **_workspace_coords(user.user_id, target),
-            snapshot_id=snapshot_id,
-        )
-    except SnapshotNotFound as e:
-        raise NotFoundError("快照不存在") from e
-    return StatusResponse()
-
-
-@router.get("/{ws_id}/snapshots/{snapshot_id}/download")
-async def download_workspace_snapshot(
-    ws_id: str,
-    snapshot_id: str,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    folder_repo: FolderRepository = Depends(get_folder_repo),
-):
-    """Download a snapshot archive (zip). Allowed for local too (read-only)."""
-    target = await _resolve_owned_workspace(
-        ws_id, user.user_id, conv_repo, folder_repo
-    )
-    try:
-        data = await read_snapshot(
-            user_id=user.user_id,
-            folder_id=target.folder_id,
-            conversation_id=target.conversation_id,
-            snapshot_id=snapshot_id,
-        )
-    except SnapshotNotFound as e:
-        raise NotFoundError("快照不存在") from e
-    filename = f"workspace-{snapshot_id}.zip"
-    return Response(
-        content=data,
-        media_type="application/zip",
-        headers=download_headers(filename),
-    )
 
 
 # --- AgentCore/trash (soft-delete list + one-click restore; not OS recycle bin) ---

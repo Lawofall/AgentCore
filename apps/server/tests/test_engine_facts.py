@@ -247,45 +247,6 @@ def test_journal_entries_for_turn_gates_on_plain_sink():
     assert _journal_entries_for_turn(log, sink=sink, finish=FinishReason.END_TURN) is None
 
 
-def test_journal_entries_for_turn_composes_log_plus_tail_and_projects_gated():
-    # A surfaced turn: durable = the fact log (execution + forwarded display facts) +
-    # the process/turn_end tail read off the sink. runs.events is NOT re-appended (it
-    # already rides the log); the read-side projection re-gates to the team graph.
-    from agentcore.runtime.events import FinishReason
-
-    log = TurnFactLog()
-    log.record_fact(
-        TurnStartedFact(system_prompt="s", user_message="go", model_profile="m").to_fact()
-    )
-    log.record_fact(RoundBoundaryFact(round_idx=0, run_id="cap", role="captain").to_fact())
-    # The forwarded display events that would ride the log (surfaced: run_plan present).
-    from agentcore.runtime.facts import Fact
-
-    log.record_fact(Fact(kind="run_plan", payload={"execution_id": "e1"}, ts="t0"))
-    log.record_fact(Fact(kind="run_completed", payload={"run_id": "w1"}, ts="t1"))
-    log.record_fact(MessageFinalFact(run_id="cap", content="done").to_fact())
-
-    sink = EventSink()
-    sink.seed_journal([{"type": "run_plan", "payload": {"execution_id": "e1"}, "timestamp": "t0"}])
-    durable = _journal_entries_for_turn(log, sink=sink, finish=FinishReason.END_TURN)
-
-    # Tail = just turn_end (no process); the log's own entries come first verbatim.
-    assert durable[-1] == {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": None}
-    assert durable[: len(log.entries())] == log.entries()
-
-    # Projecting the durable journal back yields the gated team graph (exec facts
-    # skipped, run_plan surfaces so events are kept).
-    assert runs_from_entries(durable) == {
-        "events": [
-            {"type": "run_plan", "payload": {"execution_id": "e1"}, "timestamp": "t0"},
-            {"type": "run_completed", "payload": {"run_id": "w1"}, "timestamp": "t1"},
-        ],
-        "finish_reason": "end_turn",
-        # Display fold synthesizes ``team`` from ``run_plan`` when process_team absent.
-        "process": [{"kind": "team", "execution_id": "e1"}],
-    }
-
-
 async def test_window_from_journal_reconstructs_live_transcript():
     # End-to-end conformance (the unit-level golden Phase 2 generalizes to paused
     # turns): drive the REAL loop, then assert window_from_journal folds the recorded

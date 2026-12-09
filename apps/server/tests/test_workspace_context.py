@@ -944,39 +944,6 @@ def test_opaque_source_does_not_read_backend_materials_into_facts():
     assert "synthetic_bill" not in out
 
 
-def test_cloud_exec_probe_failure_is_one_fact_line(monkeypatch):
-    """云端 run=未装配 且探测有因：只留一行执行环境，不复写能力格。"""
-    monkeypatch.setattr(
-        "agentcore.runtime.delegate.exec_env_remediation.cloud_sandbox_failure_hint",
-        lambda: "not_linux（platform=win32）",
-    )
-    out = build_workspace_context(
-        _FakeBackend("server"),
-        desktop_online=True,
-        run_enabled=False,
-    )
-    assert "沙箱：不可用（not_linux（platform=win32））" in out
-    _assert_no_capability_restatements(out)
-    assert "run" in _gaps(out)
-
-
-def test_cloud_exec_withheld_omits_env_line_without_probe(monkeypatch):
-    """云端 run=未装配 但探测空：不声称沙箱不可用，能力格已够。"""
-    monkeypatch.setattr(
-        "agentcore.runtime.delegate.exec_env_remediation.cloud_sandbox_failure_hint",
-        lambda: None,
-    )
-    out = build_workspace_context(
-        _FakeBackend("server"),
-        desktop_online=True,
-        run_enabled=False,
-    )
-    assert "执行环境：" not in out
-    assert "沙箱不可用" not in out
-    assert "run" in _gaps(out)
-    _assert_no_capability_restatements(out)
-
-
 def test_local_exec_withheld_never_claims_sandbox_probe():
     """本机 withhold 没有云探测：不写执行环境行。"""
     out = build_workspace_context(

@@ -235,7 +235,6 @@ async def test_concurrent_create_snapshot_manifest_keeps_both(
         "workspace_storage_key",
         lambda *, user_id, folder_id, conversation_id: f"workspaces/{user_id}/{folder_id}",
     )
-    monkeypatch.setattr(snap_mod.settings, "workspace_auto_snapshot_max", 10)
 
     async def one(label: str):
         return await snap_mod.create_snapshot(

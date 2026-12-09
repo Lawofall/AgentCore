@@ -4,7 +4,6 @@ import {
   foldContentDelta,
   foldContentReset,
   foldReasoningDelta,
-  foldTeamMarker,
   foldToolUseEnd,
   foldToolUsePhase,
   foldToolUseStart,
@@ -151,7 +150,6 @@ describe("foldMessageLane", () => {
         { kind: "content", text: "开场白。" },
         { kind: "content", text: block },
         { kind: "reasoning", text: "接着编排" },
-        { kind: "team", execution_id: "exec1" },
       ],
     });
     expect(foldContentDelta(base, block, true)).toBe(base);
@@ -287,7 +285,6 @@ describe("ensureTimelineMarkersFromJournal", () => {
   const journal = [
     { type: "message_start", payload: { message_id: "m1" } },
     { type: "content_delta", payload: { delta: "我来安排团队。" } },
-    { type: "run_plan", payload: { execution_id: "exec1" } },
     { type: "checkpoint_required", payload: { checkpoint_id: "cp1" } },
     { type: "plan_review_required", payload: { checkpoint_id: "pr1" } },
   ];
@@ -299,7 +296,6 @@ describe("ensureTimelineMarkersFromJournal", () => {
     );
     expect(process).toEqual([
       { kind: "content", text: "我来安排团队。" },
-      { kind: "team", execution_id: "exec1" },
       { kind: "checkpoint", checkpoint_id: "cp1" },
     ]);
   });
@@ -312,7 +308,6 @@ describe("ensureTimelineMarkersFromJournal", () => {
     const persisted: ProcessStep[] = [
       { kind: "content", text: "我来安排团队。" },
       { kind: "team_preview", checkpoint_id: "tp1" } as unknown as ProcessStep,
-      { kind: "team", execution_id: "exec1" },
       { kind: "checkpoint", checkpoint_id: "cp1" },
       leftoverPlanReview,
       { kind: "content", text: "收尾。" },
@@ -332,86 +327,7 @@ describe("ensureTimelineMarkersFromJournal", () => {
     ]);
   });
 
-  it("does not insert team for host_message_id run_plan", () => {
-    const process = ensureTimelineMarkersFromJournal(
-      [{ kind: "content", text: "再加一人。" }],
-      [
-        {
-          type: "run_plan",
-          payload: {
-            execution_id: "exec1",
-            host_message_id: "m1",
-          },
-        },
-      ],
-    );
-    expect(process).toEqual([{ kind: "content", text: "再加一人。" }]);
-  });
-
   // 缺 team 且已有队后 content：按 journal 槽插入，禁止尾部 append 把终稿挤到图上方。
-  it("inserts missing team before post-plan content (journal slot)", () => {
-    const process = ensureTimelineMarkersFromJournal(
-      [
-        { kind: "content", text: "我来安排团队。" },
-        { kind: "content", text: "终稿已完成。" },
-      ],
-      [
-        { type: "content_delta", payload: { delta: "我来安排团队。" } },
-        { type: "run_plan", payload: { execution_id: "exec1" } },
-        { type: "content_delta", payload: { delta: "终稿已完成。" } },
-      ],
-    );
-    expect(process).toEqual([
-      { kind: "content", text: "我来安排团队。" },
-      { kind: "team", execution_id: "exec1" },
-      { kind: "content", text: "终稿已完成。" },
-    ]);
-  });
-
-  it("does not insert team for unknown journal types", () => {
-    const process = ensureTimelineMarkersFromJournal(
-      [
-        { kind: "content", text: "再加一人。" },
-        { kind: "content", text: "已追加。" },
-      ],
-      [
-        { type: "content_delta", payload: { delta: "再加一人。" } },
-        {
-          type: "retired_unknown_event",
-          payload: { execution_id: "exec1" },
-        },
-        {
-          type: "run_plan",
-          payload: {
-            execution_id: "exec1",
-            host_message_id: "m1",
-          },
-        },
-        { type: "content_delta", payload: { delta: "已追加。" } },
-      ],
-    );
-    expect(process).toEqual([
-      { kind: "content", text: "再加一人。" },
-      { kind: "content", text: "已追加。" },
-    ]);
-  });
-  // progressive process_* journals omit content_delta from runs.events — missing team
-  // must still pin above all settled content (not legacy append).
-  it("pins missing team above process when journal has no pre-plan deltas", () => {
-    const process = ensureTimelineMarkersFromJournal(
-      [
-        { kind: "content", text: "进展。" },
-        { kind: "content", text: "终稿。" },
-      ],
-      [{ type: "run_plan", payload: { execution_id: "exec1" } }],
-    );
-    expect(process).toEqual([
-      { kind: "team", execution_id: "exec1" },
-      { kind: "content", text: "进展。" },
-      { kind: "content", text: "终稿。" },
-    ]);
-  });
-
   it("backfills user_interjection at journal slot and dedupes later statuses", () => {
     const process = ensureTimelineMarkersFromJournal(
       [
@@ -467,128 +383,4 @@ describe("ensureTimelineMarkersFromJournal", () => {
   });
 });
 
-describe("foldTeamMarker", () => {
-  it("promotes scalar CEO lead-in before stamping team (图在回复下方)", () => {
-    const base = messageLaneFromMessage({
-      content: "这是个很有意思的方向",
-      process: [{ kind: "reasoning", text: "想一下" }],
-    });
-    const next = foldTeamMarker(base, "exec1");
-    expect(next.process).toEqual([
-      { kind: "reasoning", text: "想一下" },
-      { kind: "content", text: "这是个很有意思的方向" },
-      { kind: "team", execution_id: "exec1" },
-    ]);
-  });
-});
-
 /** 截图同款：派队前三连工具 + team。第二次折同一批 start 时，工具会出现在图后。 */
-function foldCeoLeadInThenTeam() {
-  let lane = messageLaneFromMessage({ content: "" });
-  const tools: Array<{
-    id: string;
-    name: string;
-    args: Record<string, string>;
-  }> = [
-    {
-      id: "c1",
-      name: "consult",
-      args: { name: "staffing" },
-    },
-    { id: "c2", name: "list_folders", args: {} },
-    {
-      id: "c3",
-      name: "write",
-      args: { file_path: "docs/00-创作基准.md" },
-    },
-  ];
-  for (const [i, t] of tools.entries()) {
-    lane = foldReasoningDelta(lane, `想 ${i + 1}`);
-    lane = foldToolUseStart(
-      lane,
-      startPayload({
-        tool_call_id: t.id,
-        tool_name: t.name,
-        arguments: t.args,
-      }),
-    );
-    lane = foldToolUseEnd(lane, {
-      tool_call_id: t.id,
-      tool_name: t.name,
-      result: "ok",
-      status: "success",
-    } as ToolUseEndPayload);
-  }
-  lane = foldReasoningDelta(lane, "开始派队");
-  return foldTeamMarker(lane, "exec-court");
-}
-
-describe("协作图下重复工具 · 同一批 tool_use_start 再折", () => {
-  it("live 只折一次：工具都在 team 前，且被思考隔开", () => {
-    const kinds = foldCeoLeadInThenTeam().process.map((s) =>
-      s.kind === "tool" ? s.tool_name : s.kind,
-    );
-    expect(kinds).toEqual([
-      "reasoning",
-      "consult",
-      "reasoning",
-      "list_folders",
-      "reasoning",
-      "write",
-      "reasoning",
-      "team",
-    ]);
-  });
-
-  it("team 已在时再折同一批 start：同 id 不追加到图后", () => {
-    let lane = foldCeoLeadInThenTeam();
-    lane = foldReasoningDelta(lane, "想 1");
-    lane = foldToolUseStart(
-      lane,
-      startPayload({
-        tool_call_id: "c1",
-        tool_name: "consult",
-        arguments: { name: "staffing" },
-      }),
-    );
-    lane = foldToolUseStart(
-      lane,
-      startPayload({
-        tool_call_id: "c2",
-        tool_name: "list_folders",
-        arguments: {},
-      }),
-    );
-    lane = foldToolUseStart(
-      lane,
-      startPayload({
-        tool_call_id: "c3",
-        tool_name: "write",
-        arguments: { path: "docs/00-创作基准.md" },
-      }),
-    );
-    lane = foldTeamMarker(lane, "exec-court");
-    const afterTeam = lane.process.slice(
-      lane.process.findIndex((s) => s.kind === "team") + 1,
-    );
-    expect(afterTeam).toEqual([]);
-  });
-
-  it("图后新 id 的工具仍追加", () => {
-    let lane = foldCeoLeadInThenTeam();
-    lane = foldToolUseStart(
-      lane,
-      startPayload({
-        tool_call_id: "c-after",
-        tool_name: "web_search",
-        arguments: { query: "规则" },
-      }),
-    );
-    const afterTeam = lane.process.slice(
-      lane.process.findIndex((s) => s.kind === "team") + 1,
-    );
-    expect(
-      afterTeam.map((s) => (s.kind === "tool" ? s.tool_name : s.kind)),
-    ).toEqual(["web_search"]);
-  });
-});

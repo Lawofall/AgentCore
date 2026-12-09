@@ -59,7 +59,6 @@ from agentcore.middleware.origin_device import OriginDeviceMiddleware
 from agentcore.middleware.rate_limit import AuthRateLimitMiddleware
 from agentcore.middleware.request_attribution import RequestAttributionMiddleware
 from agentcore.runtime.audit_retention import audit_retention_loop
-from agentcore.runtime.session_retention import session_retention_loop
 from agentcore.runtime.stream_state_retention import stream_state_retention_loop
 from agentcore.runtime.suspension.retention import paused_turn_retention_loop
 from agentcore.security.keys import KeyEncryptor
@@ -342,12 +341,6 @@ async def lifespan(app: FastAPI):
     # fails startup (web_search just degrades while SearXNG is down).
     searxng_probe_task = asyncio.create_task(probe_search_at_startup())
 
-    # Recoverable-worker roster TTL sweep (留人 跨进程落盘 P3): prune run_sessions
-    # rows idle past the 7-day window so the durable roster stays bounded.
-    session_retention_task: asyncio.Task | None = None
-    if settings.session_roster_persist_enabled:
-        session_retention_task = asyncio.create_task(session_retention_loop())
-
     audit_retention_task: asyncio.Task | None = None
     audit_retention_task = asyncio.create_task(audit_retention_loop())
 
@@ -371,18 +364,10 @@ async def lifespan(app: FastAPI):
 
         seat_sweep_task = asyncio.create_task(seat_sweep_loop())
 
-    # Durable RUNNING lease sweeper (crash recover): claim heartbeat-expired leases and
-    # redrive unfinished DAG via recover_turn. The boot sweep is awaited here, before
-    # the unstarted FIFO is reloaded, so a recovering turn still owns the slot.
-    # Install the DelegateTool factory BEFORE the sweeper so a boot reclaim can redrive
-    # (not just salvage) unfinished workers.
     turn_lease_sweep_task: asyncio.Task | None = None
     if settings.turn_lease_enabled:
-        from agentcore.conversation.crash_delegate import production_crash_delegate_factory
         from agentcore.runtime.leases import run_turn_lease_sweep, turn_lease_sweep_loop
-        from agentcore.runtime.recover_hooks import set_crash_delegate_factory
 
-        set_crash_delegate_factory(production_crash_delegate_factory)
         # Reclaim killed turns before reloading the FIFO, so a recovering lease
         # owns the slot and the queue does not start beside it.
         try:
@@ -477,10 +462,6 @@ async def lifespan(app: FastAPI):
                 retention_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await retention_task
-            if session_retention_task is not None:
-                session_retention_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await session_retention_task
             if audit_retention_task is not None:
                 audit_retention_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

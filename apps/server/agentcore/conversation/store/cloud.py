@@ -44,7 +44,6 @@ from agentcore.db.repositories import (
     TurnMetricsRepository,
     TurnStreamStateRepository,
 )
-from agentcore.folders.placement import resolve_folder_placement
 from agentcore.llm.credentials import LLMCredentials
 from agentcore.llm.factory import build_provider
 from agentcore.llm.resolve import resolve_turn_model as resolve_user_model
@@ -53,8 +52,6 @@ from agentcore.observability.cost_log import log_cost_recorded
 from agentcore.runtime.events import (
     EventSink,
     FinishReason,
-    workspace_snapshot_done,
-    workspace_snapshot_failed,
 )
 from agentcore.runtime.journal import (
     KIND_TURN_END,
@@ -68,7 +65,6 @@ from agentcore.runtime.journal.pending_interactions import (
 )
 from agentcore.runtime.turn.outcome import coerce_produced_outcome
 from agentcore.workspace.protocol import WorkspaceBackend
-from agentcore.workspace.snapshots import create_snapshot
 
 logger = get_logger(__name__)
 
@@ -1046,41 +1042,6 @@ class CloudStore:
         # END_TURN 不再因 motion_card 登记阶段推进卡（开辩须用户同意，不主动启动）。
 
         await schedule_compaction_if_due(conversation_id, result.get("input_tokens", 0))
-
-        if (
-            settings.workspace_snapshot_enabled
-            and backend.location == "server"
-            and getattr(backend, "dirty", False)
-        ):
-            try:
-                ref = await create_snapshot(
-                    user_id=user_id,
-                    folder_id=folder_id,
-                    folder_rel_path=(
-                        await resolve_folder_placement(folder_id)
-                    ).rel_path,
-                    conversation_id=conversation_id,
-                )
-                logger.info(
-                    "workspace.snapshot_created",
-                    conversation_id=conversation_id,
-                    snapshot_id=ref.snapshot_id,
-                    size_bytes=ref.size_bytes,
-                )
-                sink.emit(
-                    workspace_snapshot_done(
-                        snapshot_id=ref.snapshot_id,
-                        conversation_id=conversation_id,
-                        size_bytes=ref.size_bytes,
-                    )
-                )
-            except Exception as e:
-                logger.warning(
-                    "workspace.snapshot_failed",
-                    conversation_id=conversation_id,
-                    error=str(e),
-                )
-                sink.emit(workspace_snapshot_failed(conversation_id=conversation_id))
 
     async def _finalize_ceo_continue_pause(
         self,

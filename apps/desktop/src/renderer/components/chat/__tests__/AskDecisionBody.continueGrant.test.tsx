@@ -22,11 +22,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("@/components/ManualHelpLink", () => ({
-  MANUAL_HELP: { checkpoint: "/manual" },
-  ManualHelpLink: () => null,
-}));
-
 /** Leftover wire from a deleted Ask action — runtime string, not in the union. */
 const staleReadonlyOption = {
   label: "授权访问本机目录",

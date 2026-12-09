@@ -39,11 +39,11 @@ describe("SidecarEventBuffer (mirror EventSink._history + D2 deviation)", () => 
     expect(snap[1].payload).toMatchObject({ run_id: "b", delta: "x" });
   });
 
-  it("skips progress / workspace_op / handoff; keeps content_reset raw", () => {
+  it("skips progress / workspace_op; keeps content_reset raw", () => {
     const buf = new SidecarEventBuffer();
     buf.record(ev("tool_progress", { pct: 1 }));
+    buf.record(ev("tool_use_progress", { pct: 2 }));
     buf.record(ev("workspace_op_required", { op: "x" }));
-    buf.record(ev("handoff_job_started", {}));
     buf.record(ev("content_reset", {}));
     buf.record(ev("approval_required", { id: "a1" }));
     const snap = buf.snapshot();

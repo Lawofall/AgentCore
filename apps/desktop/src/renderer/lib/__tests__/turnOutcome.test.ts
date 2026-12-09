@@ -29,19 +29,7 @@ function measuredCase(
       context: {},
     },
     executionStatus: "failed",
-    runs: [
-      {
-        id: "r1",
-        status: "failed",
-        error: LLM_RATE_LIMIT_MESSAGE,
-        errorCode: "LLM_RATE_LIMIT",
-        retryable: true,
-        retryAfter: null,
-        productLanded: true,
-      },
-    ],
-    deliveryState: "partial",
-    deliverySummary: "已交付 3 个文件；1 项未完成",
+    attestedKind: "partial",
     conversationError: LLM_RATE_LIMIT_MESSAGE,
     ...overrides,
   };
@@ -61,8 +49,6 @@ describe("arbitrateTurnOutcome", () => {
     expect(o.showSessionBanner).toBe(false);
     expect(o.showFooter).toBe(false);
     expect(o.showRegenerate).toBe(false);
-    expect(o.showStripFailure).toBe(false);
-    expect(o.showStripStopped).toBe(false);
     expect(o.supportPackHost).toBe("none");
     expect(o.message).toBe(LLM_RATE_LIMIT_WHY);
     expect(o.message).not.toMatch(/请约|稍后再试/);
@@ -105,17 +91,6 @@ describe("arbitrateTurnOutcome", () => {
           context: {},
         },
         conversationError: LLM_RATE_LIMIT_MESSAGE,
-        runs: [
-          {
-            id: "r1",
-            status: "failed",
-            error: LLM_RATE_LIMIT_MESSAGE,
-            errorCode: "LLM_RATE_LIMIT",
-            retryable: true,
-            retryAfter: null,
-            productLanded: true,
-          },
-        ],
       }),
     );
     expect(o.kind).toBe("paused");
@@ -134,10 +109,8 @@ describe("arbitrateTurnOutcome", () => {
     expect(o.recovery.kind).not.toBe("send_next");
     expect(o.showComposerHint).toBe(true);
     expect(o.supportPackHost).toBe("none");
-    expect(o.showStripFailure).toBe(false);
     expect(o.message).toBe(LLM_RATE_LIMIT_WHY);
     expect(o.message).not.toMatch(/请约|稍后再试/);
-    expect(o.message).not.toBe("已交付 3 个文件；1 项未完成");
   });
 
   it("partial folds attested wait into the composer hint, not the strip", () => {
@@ -167,16 +140,6 @@ describe("arbitrateTurnOutcome", () => {
             "上游限流，本回合无法继续。你的服务商额度恢复前重试仍会失败。",
           context: { retry_after: MAX_RETRY_AFTER + 1 },
         },
-        runs: [
-          {
-            id: "r1",
-            status: "failed",
-            errorCode: "LLM_RATE_LIMIT",
-            retryable: true,
-            retryAfter: MAX_RETRY_AFTER + 1,
-            productLanded: true,
-          },
-        ],
       }),
     );
     expect(o.kind).toBe("partial");
@@ -195,15 +158,6 @@ describe("arbitrateTurnOutcome", () => {
           "平台模型暂时不可用（上游鉴权失败）。请改用自己的 API Key，或联系管理员。",
       },
       executionStatus: "failed",
-      runs: [
-        {
-          id: "r1",
-          status: "failed",
-          errorCode: "LLM_KEY_INVALID",
-          retryable: false,
-          productLanded: false,
-        },
-      ],
     });
     expect(o.kind).toBe("error");
     expect(o.recovery.kind).toBe("configure");
@@ -280,9 +234,6 @@ describe("arbitrateTurnOutcome", () => {
         code: "LLM_RATE_LIMIT",
         message: LLM_RATE_LIMIT_MESSAGE,
       },
-      runs: [
-        { id: "r1", status: "failed", retryable: true, productLanded: true },
-      ],
     });
     expect(o.kind).toBe("partial");
     expect(o.kind).not.toBe("error");
@@ -293,32 +244,27 @@ describe("arbitrateTurnOutcome", () => {
       content: "",
       attestedKind: "error",
       executionStatus: "failed",
-      deliveryState: "partial",
-      runs: [{ id: "r1", status: "failed", productLanded: true }],
     });
     expect(o.kind).toBe("error");
     expect(o.kind).not.toBe("partial");
   });
 
-  it("attested ok + delivery.partial paints 部分完成 even when the team graph completed", () => {
+  it("attested ok is final even with a completed execution slot", () => {
     const o = arbitrateTurnOutcome({
       content: "做到一半",
       attestedKind: "ok",
       executionStatus: "completed",
-      deliveryState: "partial",
-      hasTeamStrip: true,
     });
-    expect(o.kind).toBe("partial");
+    expect(o.kind).toBe("ok");
+    expect(o.recovery.kind).toBe("none");
   });
 
-  it("completed graph + delivery.partial without attested still paints 部分完成", () => {
+  it("without an attest a clean turn reads ok, never a locally invented partial", () => {
     const o = arbitrateTurnOutcome({
       content: "做到一半",
       executionStatus: "completed",
-      deliveryState: "partial",
-      hasTeamStrip: true,
     });
-    expect(o.kind).toBe("partial");
+    expect(o.kind).toBe("ok");
   });
 
   it("empty cancelled and empty rate-limit both omit the assistant bubble", () => {
@@ -329,7 +275,6 @@ describe("arbitrateTurnOutcome", () => {
     expect(cancelled.kind).toBe("ok");
     expect(cancelled.hideEmptyBubble).toBe(true);
     expect(cancelled.showComposerHint).toBe(false);
-    expect(cancelled.showStripStopped).toBe(false);
     expect(cancelled.supportPackHost).toBe("none");
 
     const rateLimit = arbitrateTurnOutcome({
@@ -344,7 +289,6 @@ describe("arbitrateTurnOutcome", () => {
     expect(rateLimit.hideEmptyBubble).toBe(true);
     expect(rateLimit.face?.code).toBe("LLM_RATE_LIMIT");
     expect(rateLimit.showComposerHint).toBe(true);
-    expect(rateLimit.showStripStopped).toBe(false);
     expect(rateLimit.supportPackHost).toBe("none");
   });
 
@@ -364,7 +308,6 @@ describe("arbitrateTurnOutcome", () => {
     expect(o.recovery.kind).toBe("resume");
     expect(o.recovery.kind).not.toBe("continue");
     expect(isAttestedPauseContinue(o)).toBe(false);
-    expect(o.showStripFailure).toBe(false);
     expect(o.supportPackHost).toBe("none");
   });
 });
@@ -375,13 +318,10 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
       content: "",
       finishReason: "cancelled",
       processLength: 1,
-      hasTeamStrip: true,
       executionStatus: "cancelled",
     });
     expect(o.kind).toBe("ok");
     expect(o.hideEmptyBubble).toBe(false);
-    expect(o.showStripStopped).toBe(true);
-    expect(o.showStripFailure).toBe(false);
     expect(o.showComposerHint).toBe(false);
     expect(o.showFooter).toBe(true);
     expect(o.showRegenerate).toBe(true);
@@ -394,13 +334,11 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
     const withSession = arbitrateTurnOutcome({
       content: "半成品",
       finishReason: "cancelled",
-      hasTeamStrip: true,
       executionStatus: "cancelled",
       conversationError: "已停止",
       processLength: 2,
     });
     expect(withSession.kind).toBe("ok");
-    expect(withSession.showStripStopped).toBe(true);
     expect(withSession.showSessionBanner).toBe(false);
     expect(withSession.showTurnWarning).toBe(false);
 
@@ -408,7 +346,6 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
       content: "半成品",
       finishReason: "cancelled",
       attestedKind: "error",
-      hasTeamStrip: false,
       processLength: 1,
     });
     expect(attestedError.showComposerHint).toBe(false);
@@ -418,12 +355,10 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
     const withPreflight = arbitrateTurnOutcome({
       content: "半成品",
       finishReason: "cancelled",
-      hasTeamStrip: true,
       executionStatus: "cancelled",
       turnWarning: true,
       processLength: 2,
     });
-    expect(withPreflight.showStripStopped).toBe(true);
     expect(withPreflight.showTurnWarning).toBe(false);
     expect(withPreflight.showComposerHint).toBe(false);
   });
@@ -432,14 +367,12 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
     const o = arbitrateTurnOutcome({
       content: "好，按确认的方案开工",
       finishReason: "cancelled",
-      hasTeamStrip: true,
       hasDedicatedPauseOrAskUi: true,
       executionStatus: "cancelled",
       processLength: 2,
     });
     expect(o.kind).toBe("ok");
     expect(o.kind).not.toBe("paused");
-    expect(o.showStripStopped).toBe(true);
     expect(o.showTurnWarning).toBe(false);
     expect(o.face?.code).toBe("TURN_CANCELLED");
   });
@@ -449,13 +382,11 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
       content: "半成品",
       finishReason: "cancelled",
       attestedKind: "paused",
-      hasTeamStrip: true,
       hasDedicatedPauseOrAskUi: true,
       executionStatus: "cancelled",
       processLength: 2,
     });
     expect(o.kind).toBe("ok");
-    expect(o.showStripStopped).toBe(true);
   });
 
   it("preflight turn_warning still paints when the turn is not a user-stop", () => {
@@ -466,54 +397,43 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
     });
     expect(o.kind).toBe("ok");
     expect(o.showTurnWarning).toBe(true);
-    expect(o.showStripStopped).toBe(false);
   });
 
-  it("rate-limit on cancelled status follows kind, never 已停止", () => {
+  it("rate-limit on a cancelled status follows the face, never 已停止", () => {
     const o = arbitrateTurnOutcome(
       measuredCase({
         executionStatus: "cancelled",
         attestedKind: undefined,
-        hasTeamStrip: true,
       }),
     );
-    expect(o.kind).toBe("partial");
-    expect(o.showStripStopped).toBe(false);
-    expect(o.showStripFailure).toBe(false);
+    expect(o.kind).toBe("error");
+    expect(o.code).toBe("LLM_RATE_LIMIT");
     expect(o.showComposerHint).toBe(true);
-    expect(o.supportPackHost).toBe("more");
+    // 空壳失败没有气泡，句子归输入框上方的横幅。
+    expect(o.hideEmptyBubble).toBe(true);
+    expect(o.supportPackHost).toBe("none");
   });
 
-  it("partial + rate-limit: composer owns why with or without a team strip", () => {
-    for (const hasTeamStrip of [false, true]) {
-      const o = arbitrateTurnOutcome(measuredCase({ hasTeamStrip }));
-      expect(o.kind).toBe("partial");
-      expect(o.recovery.kind).toBe("wait_then_retry");
-      expect(o.recovery.kind).not.toBe("send_next");
-      expect(o.showComposerHint).toBe(true);
-      expect(o.showStripFailure).toBe(false);
-      expect(o.supportPackHost).toBe(hasTeamStrip ? "more" : "none");
-      expect(o.message).toBe(LLM_RATE_LIMIT_WHY);
-      expect(o.message).not.toBe("已交付 3 个文件；1 项未完成");
-    }
+  it("partial + rate-limit: composer owns why, not the bubble", () => {
+    const o = arbitrateTurnOutcome(measuredCase());
+    expect(o.kind).toBe("partial");
+    expect(o.recovery.kind).toBe("wait_then_retry");
+    expect(o.recovery.kind).not.toBe("send_next");
+    expect(o.showComposerHint).toBe(true);
+    expect(o.message).toBe(LLM_RATE_LIMIT_WHY);
   });
 
   it("partial without rate-limit still hosts 排查包 in bubble more", () => {
     const o = arbitrateTurnOutcome({
-      content: "",
+      content: "做到一半",
       attestedKind: "partial",
-      hasTeamStrip: true,
-      deliveryState: "partial",
-      deliverySummary: "已交付 1 个文件；1 项未完成",
-      runs: [{ id: "r1", status: "failed", productLanded: true }],
     });
     expect(o.kind).toBe("partial");
     expect(o.showComposerHint).toBe(false);
     expect(o.supportPackHost).toBe("more");
-    expect(o.message).toBe("已交付 1 个文件；1 项未完成");
   });
 
-  it("team strip keeps the scoreboard; the timeout sentence is on the composer banner", () => {
+  it("empty timeout hides the bubble; the sentence lives on the composer banner", () => {
     const o = arbitrateTurnOutcome({
       content: "",
       finishReason: "error",
@@ -522,14 +442,12 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
         message: "连接超时，请检查网络后重试。",
       },
       executionStatus: "failed",
-      hasTeamStrip: true,
     });
     expect(o.kind).toBe("error");
-    expect(o.showStripFailure).toBe(true);
     expect(o.showSessionBanner).toBe(false);
     expect(o.showComposerHint).toBe(true);
-    expect(o.hideEmptyBubble).toBe(false);
-    expect(o.supportPackHost).toBe("more");
+    expect(o.hideEmptyBubble).toBe(true);
+    expect(o.supportPackHost).toBe("none");
     expect(o.message).toBe("连接超时，请检查网络后重试。");
     expect(o.recovery.kind).toBe("wait_then_retry");
     expect(o.showFooter).toBe(false);
@@ -539,14 +457,11 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
     const o = arbitrateTurnOutcome({
       content: "",
       finishReason: "interrupted",
-      hasTeamStrip: true,
       processLength: 1,
     });
     expect(o.kind).toBe("error");
     expect(o.recovery.kind).toBe("send_next");
     expect(o.showComposerHint).toBe(true);
-    expect(o.showStripFailure).toBe(false);
-    expect(o.showStripStopped).toBe(false);
     expect(o.supportPackHost).toBe("more");
     expect(o.message).toBe(TURN_INTERRUPTED_EMPTY_MESSAGE);
   });
@@ -564,15 +479,6 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
         },
       },
       executionStatus: "failed",
-      runs: [
-        {
-          id: "r1",
-          status: "failed",
-          errorCode: "QUOTA_EXCEEDED",
-          retryable: true,
-          productLanded: false,
-        },
-      ],
     });
     expect(o.kind).toBe("error");
     expect(o.recovery.kind).toBe("configure");
@@ -679,16 +585,15 @@ describe("arbitrateTurnOutcome · rest-of-states flag contract", () => {
     expect(o.showRegenerate).toBe(false);
   });
 
-  it("conformance envelope keeps hasTeamStrip + supportPackHost", () => {
+  it("conformance envelope carries supportPackHost only", () => {
     const o = arbitrateTurnOutcome({
-      content: "",
+      content: "正文在",
       finishReason: "error",
       messageError: { code: "LLM_ERROR", message: "模型调用失败，请重试。" },
-      hasTeamStrip: true,
     });
-    const v = toConformanceTurnVerdict({ outcome: o, hasTeamStrip: true });
-    expect(v.hasTeamStrip).toBe(true);
+    const v = toConformanceTurnVerdict({ outcome: o });
     expect(v.supportPackHost).toBe("more");
+    expect(v).not.toHaveProperty("hasTeamStrip");
     expect(v).not.toHaveProperty("surface");
   });
 
@@ -765,7 +670,6 @@ describe("arbitrateTurnOutcome · utility footer vs regenerate", () => {
     const o = arbitrateTurnOutcome({
       content: "",
       finishReason: "interrupted",
-      hasTeamStrip: true,
       processLength: 1,
     });
     expect(o.recovery.kind).toBe("send_next");

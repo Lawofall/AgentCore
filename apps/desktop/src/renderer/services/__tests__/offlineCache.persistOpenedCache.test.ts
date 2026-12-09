@@ -28,7 +28,6 @@ function msg(
     role,
     content,
     createdAt: "2026-01-01T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     ...extra,
   };

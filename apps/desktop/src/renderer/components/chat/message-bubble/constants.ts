@@ -269,8 +269,7 @@ export function toolRowPhaseLabel(phase: string | undefined): string | null {
 /** Locator args — safe to chip into the collapsed ToolLine title.
  *
  * 内部标识（run_id / conversation_id / interjection_id）不在此列，且**不要再加回来**：
- * 用户在协作图上认的是角色名，`Cancel worker r-a3f2e1c8-…` 让他无从判断 CEO 撤的是谁、
- * 处置得对不对。撤队员 / 裁决求助的标题改挂角色名（{@link RUN_TARGET_ARG_TOOLS}），
+ * 用户认的是对话/文件名，`r-a3f2e1c8-…` 只会让他无从判断这步做得对不对。
  * 查阅历史对话改挂对话标题（结果 peek）；`query` 是定位用的内部词，不进标题。
  * `summary` 故意不在此列：handoff 摘要走 `HandoffBriefCard`，不经 toolDetail
  * 再塞一遍（否则和卡片折叠行重复）。
@@ -302,17 +301,6 @@ function skipTitleChip(key: string, raw: string, toolName?: string): boolean {
     return true;
   }
   return false;
-}
-
-/** 拿 `run_id` 指人的 CEO 处置工具——标题上要显示的是那名队员的角色名。 */
-export const RUN_TARGET_ARG_TOOLS = new Set(["cancel_worker", "replan"]);
-
-/** 形似内部标识（长十六进制串 / `wave_3` 式生成 id）——绝不进用户面标题。
- *
- * 这两个工具的 `run_id` 也接受角色名 / 短名（后端自行解析），CEO 那样填时它本就是用户
- * 认得的词，可直接显示；只有真 id 才需要靠协作图翻译，翻不出来就不显示。 */
-export function looksLikeInternalId(raw: string): boolean {
-  return /[0-9a-f]{8,}/i.test(raw) || /^[a-z][a-z0-9]*[_-]\d+$/i.test(raw);
 }
 
 /** Short one-liner body args (e.g. a tiny `code` snippet). Long / multiline prose

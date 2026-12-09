@@ -379,15 +379,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "sidecar.warm_llm_http_failed": {
         "error": "str",
     },
-    "delegate.started": {
-        "nodes": "int",
-        "call": "str",
-        "parallel": "int",
-        "agents": "list",
-        "plan": "list",
-        "waves": "list",
-        "task_chars": "list",
-    },
     "delegate.context_capped": {
         "site": "str",
         "original_chars": "int",
@@ -396,64 +387,11 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "final_count": "int",
         "execution_id": "str",
     },
-    "delegate.completed": {
-        "escalations": "int",
-        "scope": "int",
-        "scope_ratio": "float",
-    },
-    "delegate.yielded": {"reason": "str"},
-    "delegate.continuation_ok": {"run_id": "str"},
-    "delegate.continuation_rejected": {
-        "run_id": "str",
-        "reason": "str",
-        "cause": "str",
-    },
-    "roster.conversation_evicted": {
-        "evicted_conversation_id": "str",
-    },
-    "roster.session_evicted": {
-        "run_id": "str",
-        "reason": "str",
-        "bytes": "int",
-        "total_bytes": "int",
-        "max_bytes": "int",
-        "n_sessions": "int",
-    },
     "search_cache.conversation_evicted": {
         "evicted_conversation_id": "str",
     },
     "url_cache.conversation_evicted": {
         "evicted_conversation_id": "str",
-    },
-    "session_roster.wired": {
-        "persist": "bool",
-        "loader": "bool",
-        "conversation_id": "str",
-    },
-    "delegate.run_redirect_hot": {
-        "execution_id": "str",
-        "cancelled_run_id": "str",
-        "continuation_run_id": "str",
-        "recall_count": "int",
-    },
-    "delegate.delivery_status_empty": {
-        "execution_id": "str",
-        "delivered_count": "int",
-        "gaps_count": "int",
-        "rejected_count": "int",
-    },
-    "delegate.delivery_status_emitted": {
-        "execution_id": "str",
-        "state": "str",
-        "artifacts_count": "int",
-        "accepted_count": "int",
-        "rejected_count": "int",
-        "gaps_count": "int",
-    },
-    "worker.escalate": {
-        "reason": "str",
-        "question": "str",
-        "assumption": "str",
     },
     "tool.execute_start": {"tool": "str", "url": "str", "host": "str"},
     "tool.execute_end": {
@@ -476,14 +414,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
     "tool.args_salvaged": {"args_preview": "str"},
     "tool.web_search": {"query": "str", "hosts": "list"},
     "tool.web_fetch_error": {"url": "str", "host": "str", "error": "str"},
-    "worker.handoff": {
-        "run_id": "str",
-        "body_chars": "int",
-    },
-    "worker.prepare_phase": {
-        "phase": "str",
-        "ms": "int",
-    },
     "react.round_start": {"round": "int"},
     "react.round_end": {
         "round": "int",
@@ -501,25 +431,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "rounds": "int",
         "tokens": "int",
         "token_budget": "int",
-    },
-    "engine.retrieval_budget_awareness": {
-        "round": "int",
-        "limit": "int",
-        "used": "int",
-        "searches": "int",
-        "reads": "int",
-        "remaining": "int",
-        "critical": "bool",
-        "final": "bool",
-    },
-    "engine.finish_guard_honesty_shadow": {
-        "verdict_state": "str",
-        "hit": "str",
-        "has_delivered_files": "bool",
-        "gap_reasons": "list",
-        "requires_draft_ack": "bool",
-        "execution_id": "str",
-        "tier_label": "str",
     },
     "engine.llm_round_exception": {
         "error_type": "str",
@@ -582,8 +493,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "committed": "bool",
         "platform_credential_id": "str",
     },
-    "contract.retry": {},
-    "run.failed": {"error": "str"},
     "run.captain_failed": {"error": "str"},
     "cost.recorded": {
         "runs": "int",
@@ -631,12 +540,7 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "error": "str",
     },
     "workspace.atomic_write_inplace_fallback": {"target": "str", "error": "str"},
-    "workspace.snapshot_created": {},
-    "workspace.snapshot_failed": {"error": "str"},
     "workspace.system_snapshot_prune_failed": {"error": "str"},
-    "workspace.index_failed": {
-        "error": "str",
-    },
     "pipeline.error": {"error": "str"},
     "http.unhandled_error": {"method": "str", "path": "str", "error": "str"},
     "http.db_pool_exhausted": {"method": "str", "path": "str", "error": "str"},
@@ -693,18 +597,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "turn_id": "str",
         "reason": "str",
         "salvaged": "bool",
-    },
-    "delegate.coordinate_cancelled": {
-        "execution_id": "str",
-        "reason": "str",
-    },
-    "coordination.user_stop_cancelled": {
-        "execution_id": "str",
-        "conversation_id": "str",
-        "cancelled_workers": "int",
-        "completed": "int",
-        "total": "int",
-        "reason": "str",
     },
     "compaction.done": {
         "conversation_id": "str",
@@ -1118,38 +1010,17 @@ KEY_DESC: dict[str, str] = {
         "origin 可标历史 execution_harvest 行）"
     ),
     "desktop.mcp_list_cache_seed": "MCP list 结果写入进程内缓存（非回合暖）",
-    "delegate.started": "编排委派开始（agents/plan/waves；task_chars=完整 task 长度）",
     "delegate.context_capped": (
         "上下文管线帽触发（site + 原长/切后长或条数；不落正文）"
     ),
-    "delegate.completed": "委派批次完成（escalations/scope）",
-    "delegate.yielded": "委派中途让出（replan 边界）",
-    "delegate.run_redirect_hot": "redirect 热修续派（revise 重算桶，与 continuation_ok 同义）",
-    "delegate.delivery_status_empty": (
-        "交付卡判定无物质不发（delivered/gaps/rejected 计数；巡检可证静默原因）"
-    ),
-    "delegate.delivery_status_emitted": (
-        "交付卡已发射（state + artifacts/accepted/rejected/gaps 计数）"
-    ),
-    "worker.escalate": "worker 升级求决策",
     "tool.execute_start": "工具开始执行（web_fetch 带 url/host）",
     "tool.execute_end": "工具执行结束（status/duration_ms；error 时带 reason；URL 工具带 url/host）",
     "tool.web_fetch_error": "web_fetch 抓取失败（url/host/error）",
     "tool.args_salvaged": "参数 JSON 结构修复成功（完整值后的尾部多余字符被丢掉）",
-    "worker.handoff": "worker 收尾（body_chars=同轮交付正文长）",
-    "worker.prepare_phase": "worker 冷开分段耗时（phase + ms；每 phase 一行）",
     "react.round_end": "ReAct 轮结束（reasoning_tokens/tools）",
     "engine.loop_nudge": "收敛治理：循环提醒",
     "engine.loop_finalize": "收敛治理：强制收尾",
     "engine.ceiling_finalize": "收敛治理：硬顶强制收尾（reason=max_rounds 轮预算耗尽 / token_budget）",
-    "engine.retrieval_budget_awareness": (
-        "检索余额注入（分项用量变化记一行；final=true 是每个 worker run 的最终 searches/reads）"
-    ),
-    "engine.finish_guard_honesty_shadow": (
-        "收口诚实性本该回炉但只观测：verdict_state / "
-        "hit=posture_a|draft_ack|overview_length / "
-        "has_delivered_files / gap_reasons（不记正文；不回炉不 reset）"
-    ),
     "engine.llm_round_exception": (
         "ReAct 一轮 stream 在引擎侧抛了异常。叶子 fence 观测失败不得改写 inner 成败"
         "（见 llm.observation_failed）；若仍缺 llm.call_failed，是引擎在收齐 chunk "
@@ -1218,12 +1089,6 @@ KEY_DESC: dict[str, str] = {
     ),
     "sidecar.turn_cancelled": (
         "本地回合 CancelledError salvage；reason=cancelled_without_rpc 表示非 RPC cancel"
-    ),
-    "delegate.coordinate_cancelled": (
-        "后台 drive 被取消；reason 为取消指纹（无指纹=cancelled_without_rpc）"
-    ),
-    "coordination.user_stop_cancelled": (
-        "显式 Stop 级联取消协调；reason 恒为 user_stop，与 drive 任务戳对齐"
     ),
     "billing.background_byok_provider_error": (
         "后台 chrome 因非重试配置形失败将用户 BYOK 服务商标为 error"
@@ -1326,7 +1191,6 @@ KEY_DESC: dict[str, str] = {
     "workspace.atomic_write_inplace_fallback": (
         "工作区原子写 replace 重试耗尽后降级原地 write_bytes（与 write 同档）"
     ),
-    "workspace.index_failed": "工作区文件清单 listing 失败（best-effort，不挡回合）",
     "sidecar.warm_mcp_discover": "静默暖 MCP 列表进进程缓存（warmMcpDiscover RPC seed）",
     "sidecar.warm_account_rules_memory": (
         "静默暖账户 rules/memory 进 prepare 快照缓存（warmAccountRulesMemory）"
@@ -1381,10 +1245,6 @@ KEY_DESC: dict[str, str] = {
     ),
     "sidecar.outbox_ready_overflow": "outbox 已 READY 仍追加 execution 终态（pause 快照定格、终态不丢）",
     "sidecar.outbox_ready_skip": "outbox 已 READY，非 execution 终态的 journal append 被跳过",
-    "roster.conversation_evicted": (
-        "空闲 TTL 清掉另一会话的进程内 roster；victim 记 evicted_conversation_id，"
-        "不写 canonical conversation_id（本行发生在驱逐方请求的 contextvars 里）"
-    ),
     "search_cache.conversation_evicted": (
         "空闲 TTL 清掉另一会话的检索缓存；victim 记 evicted_conversation_id，"
         "不写 canonical conversation_id（本行发生在驱逐方请求的 contextvars 里）"

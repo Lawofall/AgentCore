@@ -23,13 +23,7 @@ from agentcore.runtime.events.types import EventType
 # DURABLE 但当前尚无专门 conformance 向量覆盖的显式豁免：EventType → 理由。
 # A+ 要求 DURABLE「须有向量或豁免」；进这里等于知情记账（而非静默盲区），
 # 后续应尽量补真向量再从本表移除。空 = 全部 DURABLE 已被向量覆盖。
-DURABLE_VECTOR_WAIVERS: dict[EventType, str] = {
-    EventType.BATCH_METRICS: (
-        "调度埋点量化——DURABLE（落 journal，重载折入桌面 Execution.batches；"
-        "采集仍在、产品不展示；手机 conformance fold 显式 no-op），但**不进**规范化 ProjectedTurn "
-        "表面，故没有 golden 能断言其往返。属知情记账，非静默盲区。"
-    ),
-}
+DURABLE_VECTOR_WAIVERS: dict[EventType, str] = {}
 
 
 def test_every_event_type_has_a_disposition() -> None:

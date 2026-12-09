@@ -49,21 +49,6 @@ def test_fallback_title_takes_the_first_line_of_a_task_card():
     assert "\n" not in fallback_title(card)
 
 
-def test_fallback_title_marks_a_short_first_line_as_a_fragment():
-    """丢了后文就得留省略号——否则用户原话会被 auto_cloud_desk_name 当成目录名收下。
-
-    这里钉的是跨模块约束：``auto_cloud_desk_name`` 只做形状判断（够短 + 无截断标记），
-    没有任何办法追溯标题是不是模型生成的。首行短的任务卡若不留标记，「帮我查一下张伟
-    的社保记录」就会变成云端磁盘上真实存在的目录段。
-    """
-    from agentcore.runtime.delegate.target_desktop_auto_cloud import auto_cloud_desk_name
-
-    card = "帮我查一下张伟的社保记录\n身份证号是 3101xxxxxxxxxxxxxx，手机 138xxxxxxxx"
-    label = fallback_title(card)
-    assert label.endswith("…")
-    assert auto_cloud_desk_name(conversation_title=label) == "云文件夹"
-
-
 def test_fallback_title_cuts_at_a_clause_boundary():
     """长句在最后一个从句边界断开，而不是在第 30 个字符处拦腰截断。"""
     long_line = "帮我写一份要求男方支付抚养费的起诉状、金额为4000元每月，另附证据清单"

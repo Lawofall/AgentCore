@@ -3,6 +3,11 @@
 Pinned 开源仓源码树（去 `.git`、无 `node_modules`）+ 每仓 `SOURCE.json`。  
 **禁止**评测/CI 现拉 upstream `main`；复现请按各仓 `SOURCE.json` 的 `fetch_url` / tag。
 
+> **当前状态（2026-12-10）**：源码树已清出仓库（905 文件 / 约 13 MiB）。本目录只剩本 README
+> 与 `_fetch_r0b.py`。重建依据是上级 README 的 `pin` 列与脚本内 `SPECS`。
+> 注意：评测引擎 `agentcore/evals` 同期已整体移除，因此即便重拉 vendor，`r*_control.py`
+> 也**不再可执行**——重建只服务历史查阅与外部复用。
+
 ## 布局
 
 ```text

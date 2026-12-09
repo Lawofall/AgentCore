@@ -583,16 +583,8 @@ def resolve_write_coordinator(
     execution_id: str | None = None,
     fallback: WriteCoordinator | None = None,
 ) -> WriteCoordinator:
-    """Session ledger when coordination is live; else ``fallback`` or a fresh batch book.
-
-    Nested sub-teams share the parent coordination session via
-    :data:`current_execution_id` when their own ``execution_id`` has no session.
-    """
-    from agentcore.runtime.coordination.session import resolve_coordination_session
-
-    session = resolve_coordination_session(execution_id)
-    if session is not None:
-        return session.ensure_file_ownership()
+    """Return ``fallback`` or a fresh batch book (single-agent mode)."""
+    del execution_id
     if fallback is not None:
         return fallback
     return WriteCoordinator()
@@ -603,52 +595,13 @@ def lookup_owner_status(
     *,
     execution_id: str | None = None,
 ) -> tuple[str | None, str]:
-    """Return ``(owner_role | None, owner_status)`` from the coordination session.
-
-    Uses the same parent-session fallback as :func:`resolve_write_coordinator`
-    (``current_execution_id``) so nested workers do not always see ``unknown``.
-
-    ``owner_status`` is ``running`` / ``completed`` / ``ended`` / ``unknown``.
-    """
-    rid = (owner_run_id or "").strip()
-    if not rid:
-        return None, "unknown"
-    try:
-        from agentcore.runtime.coordination.session import resolve_coordination_session
-
-        session = resolve_coordination_session(execution_id)
-    except Exception:  # noqa: BLE001
-        return None, "unknown"
-    if session is None:
-        return None, "unknown"
-
-    role: str | None = None
-    running = dict(session.running_workers())
-    if rid in running:
-        status = "running"
-        label = (running.get(rid) or "").strip()
-        role = label if label and label != rid else None
-    elif rid in session.completed_run_ids:
-        status = "completed"
-    else:
-        ledger = session.file_ownership
-        if ledger is not None and getattr(ledger, "is_ended", None) and ledger.is_ended(rid):
-            status = "ended"
-        else:
-            status = "unknown"
-
-    plan = getattr(session, "live_plan", None)
-    if plan is not None and hasattr(plan, "by_id"):
-        node = plan.by_id(rid)
-        if node is not None:
-            node_role = (getattr(node, "role", None) or "").strip()
-            if node_role:
-                role = role or node_role
-    return role, status
+    """Single-agent mode has no coordination peers; always ``(None, 'unknown')``."""
+    del owner_run_id, execution_id
+    return None, "unknown"
 
 
 def parse_ownership_conflict_paths(text: str) -> list[str]:
-    """Extract paths from ownership-conflict tool errors embedded in escalate questions."""
+    """Extract paths from ownership-conflict tool errors."""
     import re
 
     return list(
@@ -689,27 +642,5 @@ def _is_nested_child_of(
     *,
     execution_id: str | None = None,
 ) -> bool:
-    child = (child_run_id or "").strip()
-    parent = (parent_run_id or "").strip()
-    if not child or not parent or child == parent:
-        return False
-    try:
-        from agentcore.runtime.coordination.session import resolve_coordination_session
-
-        session = resolve_coordination_session(execution_id)
-    except Exception:  # noqa: BLE001
-        return False
-    if session is None:
-        return False
-    plan = getattr(session, "live_plan", None)
-    if plan is None or not hasattr(plan, "by_id"):
-        return False
-    node = plan.by_id(child)
-    if node is None:
-        for n in getattr(plan, "nodes", ()) or ():
-            if getattr(n, "run_id", None) == child:
-                node = n
-                break
-    if node is None:
-        return False
-    return (getattr(node, "parent_run_id", None) or "").strip() == parent
+    del child_run_id, parent_run_id, execution_id
+    return False

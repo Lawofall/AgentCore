@@ -48,7 +48,6 @@ export function draftFromOverride(
   return {
     name: "",
     main: override.main,
-    worker: override.worker ?? null,
     reasoning_effort: override.reasoning_effort ?? null,
     context_budget: override.context_budget ?? null,
   };
@@ -87,7 +86,6 @@ export function useComposerModelPickerSession(disabled?: boolean) {
     if (!draft.main || disabled) return;
     const override = completeModelOverride({
       main: draft.main,
-      worker: draft.worker,
       reasoning_effort: draft.reasoning_effort,
       context_budget: draft.context_budget,
     });

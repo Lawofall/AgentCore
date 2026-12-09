@@ -682,32 +682,6 @@ async def reorder_queued_turns(
 
 
 @router.post(
-    "/{conversation_id}/queued-turns/{queue_id}/to-captain",
-    response_model=StatusResponse,
-)
-async def deliver_queued_turn_to_captain(
-    conversation_id: str,
-    queue_id: str,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-):
-    """Hand this queued line to the live captain and drop it from the FIFO.
-
-    The team keeps running. The user row stays (hidden until the interjection
-    is injected). No live coordination → 409 and the item stays queued.
-    """
-    await _require_conversation_write(conversation_id, user.user_id, conv_repo._session)
-    from agentcore.runtime.turn.delivery import deliver_queued_item_to_captain
-
-    result = await deliver_queued_item_to_captain(conversation_id, queue_id)
-    if result.status == "missing":
-        raise NotFoundError("排队项不存在或已开始")
-    if result.status == "no_captain":
-        raise ConflictError("团队已经不在，这句话还在排队")
-    return StatusResponse()
-
-
-@router.post(
     "/{conversation_id}/queued-turns/{queue_id}/edit",
     response_model=StatusResponse,
 )

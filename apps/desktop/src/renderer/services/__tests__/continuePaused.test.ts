@@ -32,7 +32,6 @@ function seedPausedAssistant(opts?: { withTeam?: boolean }): string {
     role: "user",
     content: "go",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   const bubbleId = conv.createAssistantMessage(CID);
@@ -49,7 +48,6 @@ function seedPausedAssistant(opts?: { withTeam?: boolean }): string {
   );
   conv.setTurnPhase("completed", CID);
   if (opts?.withTeam) {
-    useExecutionStore.getState().startExecution(TEAM_PLAN, MID);
     useExecutionStore.getState().setStatus("paused", MID);
     useExecutionStore.getState().setAttestedOutcome("paused", MID);
   }

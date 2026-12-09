@@ -35,33 +35,6 @@ export function turnGrantScope(
   return null;
 }
 
-/**
- * 把「协作图 frame 里的调用」和「CEO 过程线里的调用」并成一条可比先后的序列。
- *
- * frame 流里既有 CEO 自己的调用也有队员的，本身就是全量按序——只要授权那次调用在里面，
- * 它就是唯一权威。它不在里面只有一种情形：授权发生在派团之前（那时还没有图，frame 被丢），
- * 此时队员的调用必然都在授权之后，接在 CEO 过程线尾部即为真序；重复 id 只保留过程线那次，
- * 免得同一次调用被数两遍。
- */
-export function observedCallSpine({
-  processCalls,
-  frameCalls,
-  grantToolCallId,
-}: {
-  processCalls: readonly ObservedToolCall[];
-  frameCalls: readonly ObservedToolCall[];
-  grantToolCallId: string;
-}): ObservedToolCall[] {
-  if (frameCalls.some((c) => c.toolCallId === grantToolCallId)) {
-    return [...frameCalls];
-  }
-  const inProcess = new Set(processCalls.map((c) => c.toolCallId));
-  return [
-    ...processCalls,
-    ...frameCalls.filter((c) => !inProcess.has(c.toolCallId)),
-  ];
-}
-
 /** 授权之后、覆盖面内、始终没弹过卡的调用数。 */
 export function countUnaskedSinceGrant({
   calls,

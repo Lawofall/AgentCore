@@ -10,11 +10,7 @@ import {
   throwIfCannotOpenStream,
   useConversationStore,
 } from "@/stores/conversation";
-import {
-  type ExecutionPlan,
-  execRuntime,
-  useExecutionStore,
-} from "@/stores/execution";
+import { execRuntime, useExecutionStore } from "@/stores/execution";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/api", () => ({
@@ -34,20 +30,6 @@ import { api } from "@/services/api";
 
 const CID = "conv-turn-phase";
 const apiPost = vi.mocked(api.post);
-
-const plan: ExecutionPlan = {
-  id: "exec-stop",
-  planType: "multi_agent",
-  taskSummary: "并行调研",
-  agents: [
-    { id: "w1", role: "研究员" },
-    { id: "w2", role: "撰写员" },
-  ],
-  runs: [
-    { id: "r1", agentId: "w1", task: "调研", dependsOn: [] },
-    { id: "r2", agentId: "w2", task: "撰写", dependsOn: ["r1"] },
-  ],
-};
 
 beforeEach(() => {
   useConversationStore.setState({ currentConversationId: CID, byId: {} });
@@ -71,32 +53,6 @@ describe("turn stop lifecycle", () => {
     );
   });
 
-  it("进入 stopping 时清掉该回合 coordinationWait stamp", () => {
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
-    useExecutionStore.getState().setCoordinationWait(
-      {
-        execution_id: plan.id,
-        waiting: true,
-        completed: 1,
-        total: 2,
-      },
-      mid,
-    );
-    expect(
-      execRuntime(useExecutionStore.getState(), mid).coordinationWait,
-    ).not.toBeNull();
-
-    useConversationStore.getState().stopGeneration();
-
-    expect(getTurnPhase(CID)).toBe("stopping");
-    expect(
-      execRuntime(useExecutionStore.getState(), mid).coordinationWait,
-    ).toBeNull();
-  });
 
   it("已 abort 的 signal → throwIfCannotOpenStream 阻断", () => {
     beginTurnPreflight(CID);
@@ -152,58 +108,6 @@ describe("turn stop lifecycle", () => {
     expect(last?.isStreaming).toBe(false);
   });
 
-  it("Stop 点击即冻图 cancelled，迟到 run_* 仍入折对账", () => {
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
-    useExecutionStore.getState().recordFrame(
-      {
-        t: 1,
-        kind: "run_started",
-        runId: "r1",
-        agentId: "w1",
-        parentRunId: null,
-        runKind: "agent",
-        continuesRunId: null,
-      },
-      mid,
-    );
-
-    useConversationStore.getState().stopGeneration();
-    expect(getTurnPhase(CID)).toBe("stopping");
-    expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(
-      "cancelled",
-    );
-
-    dispatchSSEEvent(
-      {
-        type: "run_completed",
-        payload: {
-          run_id: "r1",
-          agent_id: "w1",
-          output_summary: "调研完成",
-          duration_ms: 100,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-    dispatchSSEEvent(
-      {
-        type: "run_cancelled",
-        payload: { run_id: "r2", agent_id: "w2" },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-
-    const frames = execRuntime(useExecutionStore.getState(), mid).frames;
-    expect(frames.some((f) => f.kind === "run_completed")).toBe(true);
-    expect(frames.some((f) => f.kind === "run_cancelled")).toBe(true);
-    expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(
-      "cancelled",
-    );
-  });
 
   it("message_end 正常路径推进 terminal completed", () => {
     beginTurnPreflight(CID);
@@ -225,244 +129,10 @@ describe("turn stop lifecycle", () => {
     expect(getRuntime(CID).isGenerating).toBe(false);
   });
 
-  it("terminal completed 仍消费 detached 后的 run_*（D1 后台帧）", () => {
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
-    useExecutionStore.getState().recordFrame(
-      {
-        t: 1,
-        kind: "run_started",
-        runId: "r1",
-        agentId: "w1",
-        parentRunId: null,
-        runKind: "agent",
-        continuesRunId: null,
-      },
-      mid,
-    );
 
-    dispatchSSEEvent(
-      {
-        type: "message_end",
-        payload: {
-          finish_reason: "stop",
-          rounds: 1,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-    expect(getTurnPhase(CID)).toBe("completed");
-    // 未结算 worker 时 execution 保持 running（messageStream）
-    expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(
-      "running",
-    );
 
-    dispatchSSEEvent(
-      {
-        type: "execution_detached",
-        payload: {
-          execution_id: plan.id,
-          conversation_id: CID,
-          completed: 0,
-          total: 2,
-          host_turn_id: mid,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-    // 收口后同连接续推（对齐 async_delivery 向量）；不得被 terminal 门禁丢弃。
-    dispatchSSEEvent(
-      {
-        type: "run_completed",
-        payload: {
-          run_id: "r1",
-          agent_id: "w1",
-          output_summary: "调研完成",
-          duration_ms: 100,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
 
-    const frames = execRuntime(useExecutionStore.getState(), mid).frames;
-    expect(frames.some((f) => f.kind === "run_completed")).toBe(true);
-    expect(
-      execRuntime(useExecutionStore.getState(), mid).executionDetached,
-    ).toEqual({
-      execution_id: plan.id,
-      conversation_id: CID,
-      completed: 0,
-      total: 2,
-      host_turn_id: mid,
-    });
-  });
 
-  it("terminal + detached unknown event does not re-enter the turn", () => {
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
-
-    dispatchSSEEvent(
-      {
-        type: "message_end",
-        payload: {
-          finish_reason: "stop",
-          rounds: 1,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-    expect(getTurnPhase(CID)).toBe("completed");
-
-    dispatchSSEEvent(
-      {
-        type: "execution_detached",
-        payload: {
-          execution_id: plan.id,
-          conversation_id: CID,
-          completed: 0,
-          total: 2,
-          host_turn_id: mid,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-
-    dispatchSSEEvent(
-      {
-        type: "retired_unknown_event",
-        payload: { headline: "x" },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-
-    expect(getTurnPhase(CID)).toBe("completed");
-    expect(
-      execRuntime(useExecutionStore.getState(), mid).executionDetached,
-    ).not.toBeNull();
-  });
-
-  it("terminal + detached running 点停止：打 stop API，不进入 stopping", async () => {
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
-    useExecutionStore.getState().recordFrame(
-      {
-        t: 1,
-        kind: "run_started",
-        runId: "r1",
-        agentId: "w1",
-        parentRunId: null,
-        runKind: "agent",
-        continuesRunId: null,
-      },
-      mid,
-    );
-
-    dispatchSSEEvent(
-      {
-        type: "message_end",
-        payload: {
-          finish_reason: "stop",
-          rounds: 1,
-        },
-      } as never,
-      { conversationId: CID, source: "server" },
-    );
-    expect(getTurnPhase(CID)).toBe("completed");
-    expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(
-      "running",
-    );
-
-    useConversationStore.getState().stopGeneration();
-    expect(getTurnPhase(CID)).toBe("completed");
-
-    await vi.waitFor(() => {
-      expect(apiPost).toHaveBeenCalledWith(`/v1/conversations/${CID}/stop`);
-    });
-  });
-
-  it("terminal + paused 仅 captain running → 不打 stop API", () => {
-    const pausePlan: ExecutionPlan = {
-      id: "exec-pause-captain-only",
-      planType: "multi_agent",
-      taskSummary: "并行调研",
-      agents: [
-        { id: "ceo", role: "CEO" },
-        { id: "w1", role: "研究员" },
-        { id: "w2", role: "撰写员" },
-      ],
-      runs: [
-        {
-          id: "captain",
-          agentId: "ceo",
-          task: "编排",
-          dependsOn: [],
-          kind: "captain",
-        },
-        { id: "r1", agentId: "w1", task: "调研", dependsOn: [] },
-        { id: "r2", agentId: "w2", task: "撰写", dependsOn: [] },
-      ],
-    };
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(pausePlan, mid);
-    useExecutionStore.getState().recordFrame(
-      {
-        t: 1,
-        kind: "run_started",
-        runId: "captain",
-        agentId: "ceo",
-        parentRunId: null,
-        runKind: "captain",
-        continuesRunId: null,
-      },
-      mid,
-    );
-    useExecutionStore.getState().setStatus("paused", mid);
-    useConversationStore.getState().setTurnPhase("completed", CID);
-
-    useConversationStore.getState().stopGeneration();
-    expect(apiPost).not.toHaveBeenCalled();
-    expect(getTurnPhase(CID)).toBe("completed");
-  });
-
-  it("terminal + paused 且 worker 仍 running → 打 stop API", async () => {
-    beginTurnPreflight(CID);
-    enterTurnStreaming(CID);
-    const mid = useConversationStore.getState().createAssistantMessage(CID);
-    if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
-    useExecutionStore.getState().recordFrame(
-      {
-        t: 1,
-        kind: "run_started",
-        runId: "r1",
-        agentId: "w1",
-        parentRunId: null,
-        runKind: "agent",
-        continuesRunId: null,
-      },
-      mid,
-    );
-    useExecutionStore.getState().setStatus("paused", mid);
-    useConversationStore.getState().setTurnPhase("completed", CID);
-
-    useConversationStore.getState().stopGeneration();
-    expect(getTurnPhase(CID)).toBe("completed");
-    await vi.waitFor(() => {
-      expect(apiPost).toHaveBeenCalledWith(`/v1/conversations/${CID}/stop`);
-    });
-  });
 
   it("terminal 且无可停 execution → 不打 stop API", () => {
     beginTurnPreflight(CID);
@@ -480,7 +150,7 @@ describe("turn stop lifecycle", () => {
     enterTurnStreaming(CID);
     const mid = useConversationStore.getState().createAssistantMessage(CID);
     if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
+    useExecutionStore.getState().setStatus("running", mid);
     useConversationStore.getState().stopGeneration();
     expect(getTurnPhase(CID)).toBe("stopping");
     expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(
@@ -511,7 +181,7 @@ describe("turn stop lifecycle", () => {
     const mid = useConversationStore.getState().createAssistantMessage(CID);
     if (!mid) throw new Error("expected assistant message id");
     useConversationStore.getState().appendToLastMessage("成功回复", CID);
-    useExecutionStore.getState().startExecution(plan, mid);
+    useExecutionStore.getState().setStatus("running", mid);
     // 先把图收到成功终局（message_end  alone 不会把未结算 execution 打成 completed）。
     useExecutionStore.getState().setStatus("completed", mid);
 
@@ -550,7 +220,7 @@ describe("turn stop lifecycle", () => {
     const mid = useConversationStore.getState().createAssistantMessage(CID);
     if (!mid) throw new Error("expected assistant message id");
     useConversationStore.getState().appendToLastMessage("半截", CID);
-    useExecutionStore.getState().startExecution(plan, mid);
+    useExecutionStore.getState().setStatus("running", mid);
     useConversationStore.getState().stopGeneration();
     expect(getTurnPhase(CID)).toBe("stopping");
     expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(
@@ -579,7 +249,7 @@ describe("turn stop lifecycle", () => {
     enterTurnStreaming(CID);
     const mid = useConversationStore.getState().createAssistantMessage(CID);
     if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
+    useExecutionStore.getState().setStatus("running", mid);
 
     dispatchSSEEvent(
       {
@@ -602,7 +272,7 @@ describe("turn stop lifecycle", () => {
     enterTurnStreaming(CID);
     const mid = useConversationStore.getState().createAssistantMessage(CID);
     if (!mid) throw new Error("expected assistant message id");
-    useExecutionStore.getState().startExecution(plan, mid);
+    useExecutionStore.getState().setStatus("running", mid);
 
     useConversationStore.getState().stopGeneration();
     expect(execRuntime(useExecutionStore.getState(), mid).status).toBe(

@@ -48,11 +48,7 @@ import {
   useBrowserSessionsStore,
 } from "@/stores/browserSessions";
 import { useConversationStore } from "@/stores/conversation";
-import {
-  assistantProjectionId,
-  runtimeOf,
-} from "@/stores/conversation/runtime";
-import { projectRuntime, useExecutionStore } from "@/stores/execution";
+import { runtimeOf } from "@/stores/conversation/runtime";
 import { useOverlayStore } from "@/stores/overlay";
 import { useSidePanelStore } from "@/stores/sidePanel";
 import type {
@@ -142,25 +138,15 @@ export function BrowserPanel({
     pages.find((p) => p.id === activePageId) ?? pages[pages.length - 1] ?? null;
 
   // browser_* 步进指纹：工具进行中/结束后触发重 hydrate（对齐裸 session 真 view）。
-  const browserToolSig = useExecutionStore((s) => {
+  const browserToolSig = useConversationStore((s) => {
     if (!conversationId) return "";
-    const messages = runtimeOf(
-      useConversationStore.getState(),
-      conversationId,
-    ).messages;
     const parts: string[] = [];
-    for (const msg of messages) {
+    for (const msg of runtimeOf(s, conversationId).messages) {
       if (msg.role !== "assistant") continue;
-      const rt = s.byId[assistantProjectionId(msg)];
-      if (!rt) continue;
-      const exec = projectRuntime(rt);
-      if (!exec) continue;
-      for (const agent of exec.agents) {
-        for (const tc of agent.toolCalls) {
-          if (isBrowserTool(tc.toolName)) {
-            parts.push(`${tc.id}:${tc.status}`);
-          }
-        }
+      for (const step of msg.process ?? []) {
+        if (step.kind !== "tool") continue;
+        if (!isBrowserTool(step.tool_name)) continue;
+        parts.push(`${step.id}:${step.status}`);
       }
     }
     return parts.join("|");

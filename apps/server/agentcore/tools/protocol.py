@@ -275,8 +275,7 @@ class RetrievalBudgetState:
 
     @property
     def searches_used(self) -> int:
-        """Charged ``web_search`` calls (names mirror ``RETRIEVAL_TOOL_NAMES``,
-        which lives in runtime.runs.retrieval_budget and imports this module)."""
+        """Charged ``web_search`` calls."""
         return self.used_by_tool.get("web_search", 0)
 
     @property
@@ -427,13 +426,13 @@ class ToolContext:
     # (tests / evals) — the tool simply skips the ping.
     on_progress: Callable[[str, dict[str, Any] | None], None] | None = None
     # Successful disk land → sibling verify cache is stale (typecheck/build).
-    # Engine closes over ``active_coordination``; called with ``execution_id``.
     # ``None`` in tests / unscoped writes — the leaf skips the ping.
     on_file_landed: Callable[[str], None] | None = None
-    # 检索预算 (提案 A1): per-run counter for ``web_search`` / ``web_fetch``. Wired by the
-    # worker executor from ``RunSpec.retrieval_budget``; ``None`` for CEO / tests without a
-    # budget (no enforcement). Shared by reference across ``replace`` so parallel tool
-    # calls in one run share one reserve/refund lock. Orthogonal to LoopController.
+    # 检索预算 (提案 A1): counter for ``web_search`` / ``web_fetch``. No producer sets it
+    # since the per-run executor retired, so it is ``None`` in production today — the
+    # reserve / refund enforcement went with ``runtime/runs/retrieval_budget.py``. Kept
+    # because ``web_search`` still reads ``evidence_gap`` off it. Shared by reference
+    # across ``replace`` so parallel tool calls share one lock.
     retrieval_budget: RetrievalBudgetState | None = None
     # Per-run web_search posture (structured run signal — never prompt text).
     # ``""`` = default research;

@@ -43,7 +43,6 @@ class EventType(StrEnum):
     APPROVAL_RESOLVED = "approval_resolved"
     CHECKPOINT_REQUIRED = "checkpoint_required"
     CHECKPOINT_RESOLVED = "checkpoint_resolved"
-    PLAN_REVISED = "plan_revised"
     WORKSPACE_OP_REQUIRED = "workspace_op_required"
     # External directory mount: transport-only client-tool — desktop mints a
     # session root (computer/full silent; folder/read may confirm). NOT journaled.
@@ -58,51 +57,7 @@ class EventType(StrEnum):
     # DURABLE（落 journal）；对话内不再渲染落点条。告知 ≠ 审批——不挂起回合。
     # 仅首次建成发一次，跨回合复用同一张桌时不再发。
     AUTO_FOLDER_CREATED = "auto_folder_created"
-    HANDOFF_SNAPSHOT_DONE = "handoff_snapshot_done"
-    HANDOFF_JOB_STARTED = "handoff_job_started"
-    HANDOFF_APPLY_DONE = "handoff_apply_done"
-    # Post-turn cloud auto-backup (axis-3): EPHEMERAL UX signal after message_end.
-    # Success clears the failure banner; failure never blocks the turn.
-    WORKSPACE_SNAPSHOT_DONE = "workspace_snapshot_done"
-    WORKSPACE_SNAPSHOT_FAILED = "workspace_snapshot_failed"
-    RUN_PLAN = "run_plan"
-    RUN_STARTED = "run_started"
     RUN_CONTEXT = "run_context"
-    RUN_OUTPUT_DELTA = "run_output_delta"
-    RUN_OUTPUT_RESET = "run_output_reset"
-    RUN_REASONING_DELTA = "run_reasoning_delta"
-    RUN_COMPLETED = "run_completed"
-    RUN_FAILED = "run_failed"
-    # 跑一半改方向 / 整轮停止：单 run 被中断（与 run_failed 正交）。
-    # reason=redirect → 用户「立即改此人」；reason=stop → 整轮 abort；
-    # reason=user_stop → 只停这项工作（无热/冷续派）。
-    RUN_CANCELLED = "run_cancelled"
-    # 级联跳过 / graceful abort / 终端 cancel：未运行尾部物化为 SKIPPED（与 run_cancelled 正交）。
-    # reason=cascade → on_failure=skip 波及下游；reason=abort → 整波 ABORT / 调度 abort /
-    # 父 force_cancel·nested 中止·user_stop（ask_user soft_stop 续跑取消除外）。
-    RUN_SKIPPED = "run_skipped"
-    RUN_PROGRESS = "run_progress"
-    RUN_TOOL_PROGRESS = "run_tool_progress"
-    # Worker/run 活动相位（multi-agent fold 单一源）：等 LLM / 跑工具 / 等子团队 / 收尾。
-    # EPHEMERAL liveliness（对称 run_tool_progress / coordination_wait）——reload 后由
-    # status（pending/skipped/terminal）兜底；queued/skipped 不走本事件（见 status）。
-    RUN_PHASE = "run_phase"
-    # 一次模型调用返回后，该 run 的累计用量与已计价金额。
-    # EPHEMERAL——不进 journal。进行中的侧栏 / 回复脚「至今」靠它；
-    # 终态以 run_completed / run_failed / run_cancelled 上的用量为准。
-    RUN_SPEND = "run_spend"
-    BATCH_METRICS = "batch_metrics"
-    RUN_ESCALATION = "run_escalation"
-    # Worker 内部路由 Phase 1：Escalation Gate 方案层判定（确定性后置检查，正交于
-    # 模型主动 escalate → run_escalation）。DERIVED：耐久记录仍走 ESCALATION_REQUIRED
-    # / RunState.escalations；本事件是实时诊断信号。
-    RUN_ESCALATION_GATE = "run_escalation_gate"
-    ESCALATION_REQUIRED = "escalation_required"
-    ESCALATION_RESOLVED = "escalation_resolved"
-    # CEO 协调等待：captain 在 await_coordination_injection 空等团队事件期间推前端 UX。
-    # EPHEMERAL——传输态心跳（进入 waiting=true / 退出 waiting=false；长等 ≤15s 刷新计数）；
-    # 不落 journal（reload 时等待已结束或由 live SSE 重挂）。
-    COORDINATION_WAIT = "coordination_wait"
     # 同 folder 写锁短等（决策④ / A′）：争用 workspace_lock 即将阻塞 → waiting=true；
     # acquire 后 waiting=false。EPHEMERAL——桌面禁空「Thinking…」冒充；无争用不发射
     # （不得静默等锁）。与同对话 FIFO turn_queued 正交。
@@ -111,17 +66,9 @@ class EventType(StrEnum):
     # 开通结束（成功或失败）waiting=false。EPHEMERAL——空气泡「正在准备云端环境」，
     # 禁空 Thinking… 冒充开机。缺桌仍不装配 run（诚实失败，不冒充测过代码）。
     DESK_PROVISION_WAIT = "desk_provision_wait"
-    # 交付状态（能力闸门与交付诚实性）：delegate 批次收尾时把已有的完成度缺口 / artifacts
-    # 对账 / degraded 信号汇成结构化交付对账（已交付文件 / 缺口 / 操作元数据），
-    # 模板拼接、不调 LLM。DURABLE——落 journal；前端 fold 同 execution_id 保最新（反映
-    # 最近一批委派的对账），供 finish_guard 读路径；用户面无验收大卡、
-    # 无聊天流产物清单卡。
-    # 仅在有实质内容（有落盘文件或有缺口 / 行动项）时发射——纯 prose 成功批次保持无声。
-    DELIVERY_STATUS = "delivery_status"
-    # 运行中用户插话（经典 steer + 协调插话共用）：POST …/messages delivery=steer 时注入；
-    # status 同 interjection_id 保最新。协调与经典：received→injected（终态）|failed；
-    # 经典另有赶不上下一步的 queued。addressed 与协调侧改排的 queued 新回合不发，
-    # 旧日记回放仍读。DURABLE——落 journal，刷新可回看；injected = 内容真正进模型上下文。
+    # 运行中用户插话（经典 steer）：POST …/messages delivery=steer 时注入；
+    # status 同 interjection_id 保最新：received→injected（终态）|queued|failed。
+    # DURABLE——落 journal，刷新可回看；injected = 内容真正进模型上下文。
     USER_INTERJECTION = "user_interjection"
     # 同对话 FIFO 排队（D9 · 发送即有流）：in-flight 时 POST …/messages 立即在响应 SSE 上
     # 发射；队列 drain 启动该回合后**同一连接**续流。EPHEMERAL——传输态排队提示，不落 journal。
@@ -141,16 +88,12 @@ class EventType(StrEnum):
     # 「继续」不再 404，先发本帧告知谁的决策 / 何时 / 回合当前状态；续跑仍在跑则同连接续流。
     # EPHEMERAL——传输态，对齐 resume_deferred（settlement 事实本身在 journal，不重复落盘）。
     RESUME_SETTLED = "resume_settled"
-    # 异步团队产出投递（批次 1）：执行与附着回合解耦后的一等状态。
-    # DURABLE——落宿主 turn journal；前端 v1 静态「后台运行中」/完成后刷新（实时通道二期）。
-    EXECUTION_DETACHED = "execution_detached"
-    EXECUTION_COMPLETED = "execution_completed"
     # 提问确认交互统一：热路 pending 交互失效（假卡消灭）。payload={interaction_id, kind}。
     INTERACTION_ORPHANED = "interaction_orphaned"
     # BYOK soft gate (开放主流AI模型接入 §4.5): preflight hint when probe says the
     # user's model may lack tool calling. DURABLE（P2）——落 journal；runs 投影 → 横幅。
     TURN_WARNING = "turn_warning"
-    # L3 团队浏览器 M1 直播 (内置浏览器与Agent浏览器提案.md · D13–D14): live screencast
+    # 浏览器直播 (内置浏览器与Agent浏览器提案.md · D13–D14): live screencast
     # frames + coarse status ride a per-conversation SSE bypass (GET …/browser/live), NOT the
     # turn journal. Both EPHEMERAL (disposition.py) — base64 jpeg frames + status never persist.
     BROWSER_LIVE_FRAME = "browser_live_frame"

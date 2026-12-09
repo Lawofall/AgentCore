@@ -322,13 +322,13 @@ def test_respond_settles_approval_with_enum_decision():
 def test_respond_refuses_kind_mismatch():
     """A respond whose kind ≠ the pending interaction's kind is refused
     (``resolved: false``) and leaves the Future pending — mirrors the cloud route's
-    kind guard, so a stray approval can't settle an escalation (or vice versa)."""
+    kind guard, so a stray approval can't settle a pending ask (or vice versa)."""
     registry = default_interaction_registry()
     sent, write_line = _recorder()
     server = SidecarServer(write_line)
 
     async def drive() -> bool:
-        fut = registry.create("cp_1", "c1", kind=InteractionKind.ESCALATION)
+        fut = registry.create("cp_1", "c1", kind=InteractionKind.ASK_USER)
         try:
             await server.handle_line(
                 json.dumps(
@@ -1111,63 +1111,6 @@ def test_sidecar_threads_permission_axes_per_turn(tmp_path, monkeypatch):
 
     asyncio.run(drive())
     assert captured == [managed, cautious, cautious]
-
-
-def test_sidecar_threads_delegate_mode_per_turn(tmp_path, monkeypatch):
-    """Conversation 「统筹」reaches the local engine via RPC ``session.delegateMode``."""
-    captured: list[bool] = []
-
-    async def fake_pipeline(**kwargs: Any) -> dict[str, Any]:
-        captured.append(bool(kwargs["conversation"].prefer_delegate))
-        kwargs["sink"].close()
-        return {"finish_reason": "end_turn", "content": "ok", "rounds": 1}
-
-    monkeypatch.setattr("agentcore.sidecar.server.run_chat_pipeline", fake_pipeline)
-
-    sent, write_line = _recorder()
-    server = SidecarServer(write_line)
-
-    async def start_turn(turn_id: str, extra: dict[str, Any]) -> None:
-        await server.handle_line(
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": turn_id,
-                    "method": "startTurn",
-                    "params": {
-                        **_CLIENT_TURN_IDS,
-                        "turnId": turn_id,
-                        "conversationId": "c1",
-                        "userMessage": "拆任务",
-                        **extra,
-                    },
-                }
-            )
-        )
-        await asyncio.gather(*list(server._turns.values()))
-
-    async def drive() -> None:
-        await server.handle_line(
-            json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "userId": "u",
-                        "workspaceRoot": str(tmp_path),
-                        "inference": _FAKE_INFERENCE,
-                    },
-                }
-            )
-        )
-        await start_turn("t1", {"session": sidecar_session(delegateMode=False)})
-        await start_turn("t2", {"session": sidecar_session(delegateMode=True)})
-        await start_turn("t3", {"session": sidecar_session(delegateMode=True)})
-        await start_turn("t4", {"session": sidecar_session(delegateMode=False)})
-
-    asyncio.run(drive())
-    assert captured == [False, True, True, False]
 
 
 def test_creds_for_stamps_conversation_and_trace_headers():

@@ -197,7 +197,9 @@ function OpeningContextBody({ sections }: { sections: OpeningSection[] }) {
             body={section.body}
             truncated={section.truncated}
             fidelity={section.fidelity}
-            files={section.files}
+            // 「全部」是正文投影：pointer 的 files 是它的指向，不是这一段的来源，
+            // 与「已截断」同一口径不在这层重画（要读文件走目录里的单项）。
+            files={section.fidelity === "pointer" ? [] : section.files}
           />
         </section>
       ))}
@@ -249,8 +251,7 @@ function ContextCopy({
           <Markdown content={body} />
         )}
       </div>
-      {/* team_result body already inlines 文件产出; don't paint `files` twice. */}
-      {files.length > 0 && channel !== "team_result" ? (
+      {files.length > 0 ? (
         <div className="space-y-0.5" data-testid="received-context-files">
           {files.map((f) => (
             <div

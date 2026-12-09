@@ -1,12 +1,7 @@
 import { ChatView } from "@/components/chat/ChatView";
-import { ProcessLane } from "@/components/chat/ProcessLane";
-import { resolveChatTurn } from "@/components/chat/chatTurn";
-import { CollapsibleBody } from "@/components/conversation-replay/shared";
 import { Page, PageHeader } from "@/components/ui/Page";
 import { Select } from "@/components/ui/Select";
 import { PREVIEW_FIXTURES, type PreviewFixture } from "@/preview/fixtures";
-import { X } from "lucide-react";
-import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 /**
@@ -20,21 +15,11 @@ export function PreviewPage({
   fixtures?: PreviewFixture[];
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const requested = searchParams.get("s");
   const current =
     fixtures.find((f) => f.name === requested) ?? fixtures[0] ?? null;
-  const previewTurn = current
-    ? resolveChatTurn({
-        content: current.projected.content,
-        projected: current.projected,
-      })
-    : null;
-  const selectedRun =
-    previewTurn?.runs.find((r) => r.id === selectedRunId) ?? null;
 
   function selectScenario(name: string) {
-    setSelectedRunId(null);
     setSearchParams({ s: name }, { replace: true });
   }
 
@@ -72,64 +57,8 @@ export function PreviewPage({
             <ChatView
               content={current.projected.content}
               projected={current.projected}
-              selectedRunId={selectedRunId}
-              onSelectRun={setSelectedRunId}
             />
           </div>
-          {selectedRun && (
-            <aside
-              aria-label="队员过程"
-              className="sticky top-4 ml-4 flex w-full max-w-[400px] shrink-0 flex-col border-border border-l bg-background pl-4 lg:w-[400px]"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-foreground">
-                  {selectedRun.role || selectedRun.agentId || "队员"}
-                </span>
-                <button
-                  type="button"
-                  aria-label="关闭"
-                  onClick={() => setSelectedRunId(null)}
-                  className="rounded-md p-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              {selectedRun.task && (
-                <p className="mb-3 text-sm text-muted-foreground">
-                  {selectedRun.task}
-                </p>
-              )}
-              {(() => {
-                const processHasContent = selectedRun.process.some(
-                  (s) => s.kind === "content",
-                );
-                const bodyBlock = selectedRun.outputSummary ? (
-                  <CollapsibleBody content={selectedRun.outputSummary} />
-                ) : null;
-                const showLane =
-                  selectedRun.process.length > 0 ||
-                  (!processHasContent && bodyBlock);
-                if (!showLane) {
-                  if (!selectedRun.task) {
-                    return (
-                      <p className="text-muted-foreground text-xs italic">
-                        该向量未带队员过程
-                      </p>
-                    );
-                  }
-                  return null;
-                }
-                return (
-                  <ProcessLane
-                    steps={selectedRun.process}
-                    collapse={false}
-                    hideContentSteps={false}
-                    fallbackContent={!processHasContent ? bodyBlock : null}
-                  />
-                );
-              })()}
-            </aside>
-          )}
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">没有可用向量。</p>

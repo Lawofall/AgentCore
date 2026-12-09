@@ -13,7 +13,8 @@ from agentcore.runtime.facts import ToolCallFact, record_turn_fact
 from agentcore.runtime.recover import SettledSuspension
 from agentcore.runtime.suspension import TurnSuspension
 from agentcore.runtime.turn.state import TurnState
-from agentcore.tools.builtin.delegate import DelegateTool
+
+DelegateTool = object
 
 __all__ = [
     "SettledSuspension",

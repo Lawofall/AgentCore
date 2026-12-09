@@ -3,12 +3,11 @@ import { PausedContinueSurface } from "@/components/chat/PausedContinueSurface";
 import { TurnWarningBanner } from "@/components/chat/TurnWarningBanner";
 import { Badge } from "@/components/ui/badge";
 import { useChatPaneId, useChatPaneSliceKey } from "@/lib/chatPane";
-import { type SpendRun, resolveReplyInvoice } from "@/lib/cost";
+import { resolveReplyInvoice } from "@/lib/cost";
 import { formatCostBill } from "@/lib/format";
 import { completedAtIso } from "@/lib/runningElapsed";
 import { precedingUserMessageId } from "@/lib/supportDiagnostics";
 import {
-  assistantHasTeamStrip,
   isAttestedPauseContinue,
   turnOutcomeForAssistant,
 } from "@/lib/turnOutcome";
@@ -23,13 +22,7 @@ import {
   useConversationStore,
   useLiveTailWriting,
 } from "@/stores/conversation";
-import {
-  type AgentState,
-  type Execution,
-  type RunNode,
-  useExecutionStore,
-  useMessageExecution,
-} from "@/stores/execution";
+import { useExecutionStore } from "@/stores/execution";
 import { useMessageInteractionCards } from "@/stores/interactions";
 import { useUsageStore } from "@/stores/usage";
 import { RotateCcw } from "lucide-react";
@@ -46,23 +39,6 @@ import { SyncStatusHint } from "./SyncStatusHint";
 import { ThinkingPanel } from "./Thinking";
 import { WholeFilePasteHint } from "./WholeFilePasteHint";
 import type { MessageBubbleProps } from "./types";
-
-function spendLabel(run: RunNode, agents: AgentState[]): string {
-  const titled = agents.find((agent) => agent.id === run.agentId)?.role.trim();
-  if (titled) return titled;
-  return run.role === "captain" ? "队长" : "队员";
-}
-
-function invoiceRuns(execution: Execution): SpendRun[] {
-  return execution.runs.map((run) => ({
-    id: run.id,
-    status: run.status,
-    role: run.role,
-    label: spendLabel(run, execution.agents),
-    cost: run.cost,
-    usage: run.usage,
-  }));
-}
 
 /**
  * 「曾中断恢复」：这条回合中途崩过、由系统重驱跑完，成果仍在本条消息里。
@@ -138,10 +114,8 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
     (c) => c.status === "pending",
   );
   const execSlot = useExecutionStore((s) => s.byId[projectionId]);
-  const hasTeamStrip = assistantHasTeamStrip(message, execSlot);
   const outcome = turnOutcomeForAssistant(message, execSlot, {
     hasDedicatedPauseOrAskUi,
-    hasTeamStrip,
     finishReason,
     isStreaming: bubbleLive,
   });
@@ -184,8 +158,6 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
     rawContent,
   );
   const displayContent = rawContent;
-  const hasTeamGraph = message.executionId != null;
-  const execution = useMessageExecution(hasTeamGraph ? projectionId : null);
   const ledger =
     message.cost ??
     (cachedTurn
@@ -198,7 +170,6 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
       : null);
   const invoice = resolveReplyInvoice({
     ledger,
-    runs: execution ? invoiceRuns(execution) : [],
     soloAccrued: message.accruedCost,
     soloUsage: message.accruedUsage,
     bubbleLive,
@@ -232,9 +203,7 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
     return null;
   }
 
-  // 回合正文（时间线或答案）：对话页恒为传统聊天平铺（单 Agent 回合不再退化成 CEO 节点卡——
-  // 那条「图主界面化」第一刀已撤，图相关体验只在画布；多 Agent 回合协作图内嵌在
-  // `team` 标记槽——CEO 导语 content 步之下（协作图时间线落点））。
+  // 回合正文（时间线或答案）：对话页恒为传统聊天平铺。
   // 回合级附件（收到的上下文 / 产物 / 引用 / 检查点 / 操作行）随后平铺。失败说明在输入区横幅。
   const turnBody = hasProcess ? (
     <ProcessTimeline
@@ -243,12 +212,9 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
       citations={citations}
       knownLedgerIds={knownLedgerIds}
       evidenceLedger={evidenceLedger}
-      composingTool={
-        message.executionId === null ? (message.composingTool ?? null) : null
-      }
+      composingTool={message.composingTool ?? null}
       fallbackContent={hideContentForCheckpoint ? "" : displayContent}
       messageId={projectionId}
-      journal={message.runs}
       conversationId={conversationId}
       checkpoints={checkpoints}
     />
@@ -276,7 +242,7 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
         />
       )}
       {bubbleLive &&
-        (message.composingTool && message.executionId === null ? (
+        (message.composingTool ? (
           <ComposingToolLine tool={message.composingTool} />
         ) : displayContent.length === 0 && !hasReasoning ? (
           <LiveWaitLabel>
@@ -304,13 +270,9 @@ export function AssistantMessage({ message }: MessageBubbleProps) {
       )}
       {turnBody}
       {!bubbleLive && (
-        <WholeFilePasteHint
-          content={message.content}
-          process={message.process}
-          journal={message.runs}
-        />
+        <WholeFilePasteHint content={message.content} process={message.process} />
       )}
-      {isAttestedPauseContinue(outcome) && !hasTeamStrip && conversationId && (
+      {isAttestedPauseContinue(outcome) && conversationId && (
         <PausedContinueSurface
           reason={outcome.message}
           retryAfterSec={outcome.recovery.retryAfterSec}

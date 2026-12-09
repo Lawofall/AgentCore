@@ -18,7 +18,7 @@ from typing import Any
 
 from agentcore.runtime.costing import ROLE_MEMBER
 from agentcore.runtime.facts import FactKind
-from agentcore.runtime.runs.types import RunPhase
+from agentcore.runtime.captain import RunPhase
 
 
 def turn_worker_stats(result: Mapping[str, Any]) -> tuple[bool, int]:

@@ -91,9 +91,3 @@ class ErrorCode(StrEnum):
     SANDBOX_TIMEOUT = "SANDBOX_TIMEOUT"
     # Cloud user preview unconfigured or execution-face proxy down (HTTP 503).
     PREVIEW_UNAVAILABLE = "PREVIEW_UNAVAILABLE"
-
-    # ── Handoff (跨端接力) ─────────────────────────────────────────────────
-    HANDOFF_DISPATCH_FAILED = "HANDOFF_DISPATCH_FAILED"
-    HANDOFF_FAILED = "HANDOFF_FAILED"
-    HANDOFF_SNAPSHOT_NOT_FOUND = "HANDOFF_SNAPSHOT_NOT_FOUND"
-    HANDOFF_APPLY_FAILED = "HANDOFF_APPLY_FAILED"

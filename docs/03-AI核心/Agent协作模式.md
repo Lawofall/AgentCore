@@ -1,131 +1,67 @@
 ---
 status: landed
-code: apps/server/agentcore/runtime/runs/
+code: （已删除：apps/server/agentcore/runtime/runs/ · runtime/delegate/ · runtime/coordination/ · tools/builtin/delegate/）
 related:
   - docs/03-AI核心/运行时总览.md
   - docs/03-AI核心/编排器与CEO主Agent.md
 skip_if:
-  - 只改 CEO delegate 字段（读编排器）
+  - 只改单 Agent 回合（读 03-AI核心/编排器与CEO主Agent.md）
 ---
 
-# Agent 协作模式
+# Agent 协作模式（已卸）
 
-> **权威**：协作哲学、通信、`escalate` / handoff、冲突裁决。编排字段 → [编排器](/docs/03-AI核心/编排器与CEO主Agent.md)；辩论 → 辩论编排。
+> **状态**：整层已删除——多 Agent 的 DAG 编排、`delegate` / `replan` 工具、`escalate` 向上通道、`handoff` 收尾便条、`team_brief` 共享口径、写占用（`workspace_lock` 的协作面）、座位 / `vacated_run_ids` / `replaces_run_id`、辩论与审查的多人循环、协作图标记（`team` / `escalation`）与「队员流水」。
 >
-> **主循环归属**：「**组**」（队员之间怎么协作）；`escalate` 阻塞升级是「**拍**」的入口之一 → [主循环](/docs/01-产品/产品定位与品牌.md)。
->
-> → 见代码: `apps/server/agentcore/runtime/runs/`
+> **留下的是**：一个 CEO 主 Agent 在单回合里自己思考、调工具、给结论 → [编排器与 CEO 主 Agent](/docs/03-AI核心/编排器与CEO主Agent.md)。回合内用户可插话，但那不是「队员之间通信」→ [运行时三模型与挂起](/docs/03-AI核心/运行时三模型与挂起.md)。
 
-## 一、哲学
+---
 
-Multi-Agent First：组合优于堆叠；单 Agent = 无成员的 Team（统一执行路径）；委派一等公民（depth&lt;2 默认 `delegate`，`replan` 在已有子计划后挂上；depth=2 叶子；单 lead ≤4 sub）；形状由 `depends_on` 数据决定，非独立模式枚举。
+## 一、为什么删
 
-| 范式 | 表示 |
+判据是主循环（[产品定位 · §二](/docs/01-产品/产品定位与品牌.md)）：**说 → 组 → 看 → 拍 → 收**。
+
+协作图服务的是「组」这一拍。删它的理由不是「做得不好」，而是**它把这一拍变成了用户的负担**：
+
+| 被删的东西 | 服务哪一拍 | 结论 |
+|---|---|---|
+| `delegate` / `replan` / DAG 编排 | 组 | 用户要先理解「分几个人、谁依赖谁」才能提需求 |
+| 协作图（节点 / 边 / 座位 / 幕） | 看 | 图在回答「内部怎么分工」，而用户只想知道「做完了吗、对不对」 |
+| `escalate(wait/adjust)` | 拍 | 拍板被拆成「队员卡上的定向问题」，与用户对 CEO 说话的主回路并行 |
+| `handoff` 交接便条 | 收 | 便条是给下一棒的机器读者写的，用户读到的是一份不像人话的摘要 |
+| 座位 / `replaces_run_id` / `continue_from_run_id` | 组 | 「同一个队员接着干」是内部概念，用户只关心产物改没改对 |
+
+三条硬理由：
+
+1. **单 Agent 已经能做完绝大多数回合**：模型自己多轮调用工具（读、搜、跑命令、写文件）就覆盖了「分工」的收益，而 DAG 的调度成本、跨节点上下文传递损失、失败面的组合爆炸都是净负。
+2. **图的读法没有唯一答案**：同一回合可以被画成树、星、链、幕；团队反复调整「谁在哪个节点」的视觉语义，说明这个抽象本身不稳。删掉之后，「一回合一条时间线」没有歧义。
+3. **每一层协作都要付两份代价**：写侧（提示词里解释怎么组队）与读侧（前端解释图怎么读）。单 Agent 只付一份。
+
+## 二、拆的时候顺带纠正了什么
+
+| 旧状 | 现状 |
 |---|---|
-| 串行 / 并行 / 混合 | `depends_on` DAG |
-| 辩论 / 审查 | `debate` 工具内主持人循环（底层仍普通 DAG） |
+| 时间线有 8 种 step（含 `team` / `escalation`），其中两种只是图标记 | 6 种：`reasoning` / `content` / `tool` / `checkpoint` / `approval` / `user_interjection` |
+| 执行态是协作图投影（`agents` / `runs` / `acts` / `progress` / `deliveryStatus`） | `Execution` 塌成 `{ status, userInterjections, attestedOutcome }`；步骤时间线归 `message.process` |
+| `delegate` 的调用步被 `team` 标记顶替 | `delegate` 不再是 marker-standin；历史日志里的调用现在如实画成工具行，不再静默消失 |
+| 输入区有「统筹」开关（`delegate_mode` / `prefer_delegate` 贯穿 UI→RPC→装配） | 整条链路删除；装配函数已不接收该参数 |
+| `ContextBlockWire.channel` 有 28 个标签（含 `team_position` / `dependency` / `deliverable` / `gate_notes` / 辩论各阶段） | 7 个：`system` / `tools` / `history` / `request` / `materials` / `workspace` / `interjection` |
 
-## 二、通信：不直连
+## 三、留在别处的
 
-上游产物经调度器注入；被动通道 = 扇出感知 / 拓扑 / `escalate`。共享口径开局走 `team_brief`；完整成稿互吃走 `depends_on` 或短规格岗。无 worker 侧向广播。扇出感知（团队位置）是开局名册：自己一行（角色，本职见「你的任务」）+ 同扇出队友切面（`task` 全文）与已钉 `artifacts`；不按条摘录。宽扇出病态体积走 `run_context` 块帽。上游一环 / 终端环拓扑句同块。
-
-**否决** Agent 直聊：成本翻倍、不可观测。**否决** 便签墙（波内 `post_note` 黑板）：独立价值只剩「无规格并肩时的边信道」，与「墙不代替 `depends_on`」互拆；对齐用 brief / DAG / 落盘 / `escalate`。
-
-### `escalate`
-
-worker 唯一向上通道。`reason` 三选一（缺省 / 无法识别 = `wait`，宁停不留言）：
-
-- `wait`：猜错后面白干 → 原地挂起。须写 `assumption`（「按假设继续」、未武装 / 并发满退化、或运维超时回落都落在这句上）。经典路径直挂**用户**（否决挂 CEO——会死锁）；协调模式例外：CEO 波内存活 → 主管用 `replan` 的 `tell` 把决定说回来，同一次 run 继续（单 worker 同样进协调，一并适用）。等 CEO 时该队员不算短调用 in-flight，wait 不得空等该队员。仅嵌套 lead 等阻塞路径不走这条——那时主管卡在 `delegate` 内，挂主管必死锁。
-- `adjust`：自己这份做完，但后面的安排要主管看。人不停。主管用 `tell` 给还没开始的人补一句，或 `add` 加人。
-
-不认旧参数 `blocking` / `kind`。留言式上报已撤：小假设写进交差。不设用户总开关。
-
-前端分卡：`wait` 真挂起 →「请你拍板」。引擎早停 / 硬顶打转（wire `source=validation_thrash|ceiling_backstop`）→「卡住早停」。`scope` / `dep` 只走协作图标记，**不出**留言卡、**不**冒充「边干边上报」。
-
-| reason | 语义 |
+| 主题 | 现在在哪 |
 |---|---|
-| `wait` | 停下等拍板 |
-| `adjust` | 自己这份做完，后面的安排要主管看 |
+| CEO 是谁、工具面怎么装、限流怎么续跑 | [编排器与 CEO 主 Agent](/docs/03-AI核心/编排器与CEO主Agent.md) |
+| 回合、检查点、挂起与恢复 | [运行时三模型与挂起](/docs/03-AI核心/运行时三模型与挂起.md) |
+| 思考 / 正文 / 工具的时间线怎么折 | [SSE 事件与录制回放](/docs/03-AI核心/SSE事件与录制回放.md) |
+| 上下文块怎么组装、怎么展示 | [上下文传递可视化](/docs/03-AI核心/上下文传递可视化.md) |
+| 前端怎么画这条时间线 | [前端UX设计](/docs/04-前端/前端UX设计.md) |
 
-### 交付三面（正文 / 产出 / 简报）
-
-一次交付分三条通道，各装一类信息、各有唯一读者——**按信息类型切，不按详细程度切**：切成「长版 / 短版」时短版必是长版子集，重复无法靠提示词消除。
-
-| 通道 | 装什么 | 读者 |
-|---|---|---|
-| **产出**（`deliverable`：钉路径则落盘；否则即正文） | 事实的唯一完整载体，可寻址、可回读 | 要完整内容的人；按需回读的机器 |
-| **正文**（`RunState.content`） | 给人的说明：结论、根因、关键取舍、意外、怎么用 | 人；叶子 + 不催写时另加 CEO（见下） |
-| **简报**（`handoff` → `debrief.summary`） | 收尾轮正文便条（接力契约 + 增量交代） | 机器：下游 worker、CEO 综述。人看侧栏时挂在该队员的成功 `handoff` 工具行，不另开页脚（降级简报除外）→ [前端 UX · 详情面板](/docs/04-前端/前端UX设计.md#十详情面板右坞) |
-
-铁律：正文与简报**只指向产出、不复述其内容**——钉路径时正文只交代路径 / 怎么运行 / 关键取舍，落盘产物才装完整说明。不催写时产出 ≡ 正文；简报要不要再带结论见下节矩阵。
-
-下游整合（扇入写总稿）：引擎把上游落盘路径注入「前置结果」；终端环**先读这些路径再写**，不把开工做成全仓勘探。CEO 派单应点名路径；缺稿用同一整合员续派。**否决**「整合员必须 `write`」硬闸。
-
-### `handoff`
-
-收尾信号（非正文复述）。**有下一棒必须交，并在收尾轮正文写清结论；没有下一棒默认不交，只有正文或文件里没写的增量才补。** 便条写在收尾那一轮的普通正文，工具参数表为空——不把「做成了什么」再倒进 JSON。便条形状（一句话：现在什么已成立；下一棒要接的路径/数字/决定；便条 ≠ 文件说明。叶子仅盘上没有的假设/风险/未验证）写在 `handoff` 工具 description，不进身份。有下游且门禁不足则合成降级 debrief；叶子不补要、不降级合成。协议 `RunDebrief` 字段名不改：新回合只填 `summary` = 便条全文；`key_points` / `assumptions` / `next_steps` 新回合不写，历史四格仍可展示。队长综述不再单列「队员建议的下一步」。
-
-**简报是否带结论，取决于下一棒 / 队长读不读得到正文。** 这条耦合横跨写侧提示词与读侧综述，单看一边看不出来：
-
-| 节点 | CEO 读什么 | 简报 |
-|---|---|---|
-| 叶子 | 正文（不催写时整份 allowance）或文件指针 + 已核路径 | 默认不写；有增量才补，不复述结论 |
-| 有下游 | 只读简报 | 必须写，且带结论；下游只吃这份简报或落盘路径，不读正文 |
-
-有下游时简报是机器读者的正文通道：CEO 读简报，下游也只读简报或文件指针。正文不沿链转发，所以结论、路径、数字必须写进简报或文件。引擎降级合成的正文切片只给 CEO 和展示，不注入下游。要看正文才知道下一步的，不要连这条边。叶子不再靠简报当队长唯一信息源——队长读正文或落盘路径。→ 见代码: `tools/builtin/handoff.py` · `runtime/delegate/ceo_format.py`
-
-被否决：把便条塞进工具 JSON（刚写完长文再倒进 `summary`，引号/换行导致 `args_parse_failed`，窄 salvage 救不了；空 `{}` 是失败后最小合法对象）；从成稿切「## 交接简报」；JSON 里再留一个 `text` 字段；给最后一棒卸掉 handoff 工具；`key_points` 换成纯接力状态（新回合不写这些字段）；门禁改「必须 ≥2 条 key_points」（数条数挡不住结论复述，却误伤只写长 summary 的合规上游 → [拦截纪律](/rules/prompt-design.md)）；叶节点「干了不少」（用过工具 / 正文较长）也强制交接（误伤最后一棒，便条抄正文；队长已能看见正文或文件）。handoff 无参数字段，不做运行时拒收空便条（空交硬拒已撤）。
-
-约束边界：`degraded` 不是 `RunDebrief` wire 字段，两端读 dict 额外键（降级 debrief = 正文切片，展示必然与正文重复，故只留提示；依赖注入不把它当简报）——payload 若加严格校验或剔未声明键会静默失效。8 员全平行 prose 叶子共享 `CEO_SYNTHESIS_BUDGET`（水填）；名册不进这笔预算。禁止再对整包做第二次内容整形。收获只取**最后一次可用** handoff：有正文用正文；没正文才回落历史参数四格（失败解析后的空 `{}` 不覆盖先前正文便条）。
-
-### 自主度三档
-
-琐碎自修 → 执行层试一轮再 escalate → 方案层立刻 escalate。与对话边界正交。
-
-Worker 工具后还有确定性 **Escalation Gate**：只把工具失败当执行层自愈，**不**扫工具输出自由文猜方案层。方案层只走结构化 `escalate(reason=wait|adjust)`（真写越界由写工具层硬拒）。同 run 同 question 只 live 上报一次。Gate 内部 `SCOPE` / `DEP` 折成同一条 wire `reason=adjust`。若仍产出内部 `gate_kind=contract|contradiction`，**不得**占这条 reason。→ 见代码: `runtime/routing/models.py` · `runtime/routing/gate.py`
-
-### 协调态与视图（写/读分工）
-
-一句话：**写只走 `drive*` / `CoordinationSession`，`pipeline_view` 与前端协作图只是读投影**。完整分工表（含各面的「禁止」与定案）→ [编排器 · 执行写路径 vs 进度读视图](/docs/03-AI核心/编排器与CEO主Agent.md#执行写路径-vs-进度读视图)（**权威，勿在本文复制**）。
-
-本文只钉一条协作侧边界：写占用（§三）与「图上怎么画」**正交**——图只反映进度；能不能写这一下看权限、短锁和版本，不看「文件归谁到交卷」。
-
-## 三、冲突与文件写权
-
-CEO 唯一裁决；置信度低才 `ask_user`。资源先后靠 DAG（`depends_on`）。
-
-### 写占用 = 这一次工具调用
-
-Agent 没有「文件开在编辑器里」。写盘占用只包住**这一次** `write` / `edit`（以及同族改盘工具）：磁盘短串行（`workspace_lock`）+ 整篇覆盖须对得上刚读的版本（CAS）。写完（成败）即放开；人还在队里也不占着。
-
-并肩两人可以点名同一份产出、同时开工。冲突 = 原文或整篇版本对不上（`edit` 找不到原文；`write` 盘上已不是刚读到的那一版），不是「这份文件归谁」。新建空路径两人同时创建 = 后写覆盖，可接受。
-
-**留下**：真有先后的 `depends_on`（下游吃上游产出）；同一岗位不要同时坐两个人（`sibling_role`）；写权限 / 哪张桌 / `write_scope`。
-
-**已撤**（不要半套兼容）：派工 `declare` 当排他锁；写时因「归别人」拒绝；做完交接 / 用户卡「移交写权 / 保持原主」；对账「写权冲突未解」blocking；写权冲突把队员打成 `FAILED` / vacated；同批 `artifacts` 交叉 `sibling_artifact` 硬拒整批；队长「并行别写同一份 / 各写私有再整合」纪律。不扫 task 长文猜路径，不加「不许用命令改文件」。
-
-同座位续派仍可 auto-`replaces`（预算触顶后再派同一岗位）。`replaces_run_id` / `continue_from_run_id` 是计划手术，与写占用无关。
-
-### 验收与座位（质量两档）
-
-| 档 | 信号（例） | 座位 / 修路 |
-|---|---|---|
-| **Hard** | 结构契约失败、能力缺失等 | `FAILED` → 进 `vacated_run_ids`；同座可 auto-`replaces` |
-| **Soft** | 薄交接、批次 `files_written` soft note | 仍 `COMPLETED`；**不** vacated；修路 = **同座位** replan/append（系统 auto-`replaces`） |
-
-声明未命中时工人另写下的文件即产物，不是 soft 缺口。→ [执行引擎](/docs/03-AI核心/执行引擎架构设计.md)。
-
-**不做**：把 soft 质量塞进 vacated（污染失败语义）。**已撤**：空 handoff / 零声明清单把节点或整轮打成失败（实测误伤；行业也无此闸）。**禁止**：另起 `-v2` 角色名假装新座位。单次工具失败（原文不对、整篇 CAS 失败）不是座位失败。
-
-→ 见代码: `tools/builtin/file_ops/integrity.py` · `coordination/append_guard.py` · `workspace_lock`
-
-## 四、⏳ / 否决
+## 四、否决（不复活）
 
 | 项 | 状态 |
 |---|---|
-| 完整 Preflight Audit | ⏳；薄预览不等于编制确认；编制到即开跑 |
-| 一等 Team 实体 / A2A | **否决**可保存 Team / 上架 Agent（现行组队是 `delegate`；可保存拆法写用户技能；A2A 不另立可发现实体）→ [工具与能力 · 能力商店（已卸）](/docs/03-AI核心/工具与能力系统.md#能力商店) |
-| 独立 Arena | **否决** |
+| 可保存 Team / 上架 Agent（A2A 可发现实体） | **否决**；拆法写用户技能，不另立实体 |
+| 便签墙 / worker 侧向广播 | **否决** |
 | 树级共享 Semaphore | **否决**（父子互等死锁） |
-| 便签墙 / worker 侧向广播 | **否决**（第四套实体；不留波内推送。旧 journal `team_note_posted` 跳过、不展示） |
-| 两篇成稿靠边信道互焊 / 互 `depends_on` 成环 | **否决**；先非空 `team_brief` 或短规格岗。不复活 `consumer_deps` 漏边软提示 |
+| 独立 Arena / 全屏对比透镜 | **否决** |
+| 用「多 Agent」当卖点 | **否决**；卖点是产物，不是内部分工 |

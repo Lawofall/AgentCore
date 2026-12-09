@@ -1,6 +1,6 @@
 """A1+ turn file diff — baseline snapshot vs live workspace (read-only).
 
-复用 ``handoff_diff.diff_archives`` / ``FileChange``；另附 ``base_content`` 方便
+复用 ``archive_diff.diff_archives`` / ``FileChange``；另附 ``base_content`` 方便
 桌面 ``lineDiff``。不做 apply。无基线 → ``available=False``。
 
 Cloud: OSS/FS snapshot vs ``resolve_workspace_root``.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from agentcore.folders.placement import resolve_folder_placement
 from agentcore.storage._archive import unzip_into, zip_dir
-from agentcore.workspace.handoff_diff import (
+from agentcore.workspace.archive_diff import (
     FileChange,
     _decode_text,
     diff_archives,

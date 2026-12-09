@@ -7,11 +7,8 @@ import {
   type SidecarCancelQueuedTurnAck,
   type SidecarCancelQueuedTurnRequest,
   type SidecarCancelRequest,
-  type SidecarCreateWorkspaceVersionRequest,
   type SidecarDeliverMessageAck,
   type SidecarDeliverMessageRequest,
-  type SidecarDeliverQueuedToCaptainAck,
-  type SidecarDeliverQueuedToCaptainRequest,
   type SidecarEditQueuedTurnAck,
   type SidecarEditQueuedTurnRequest,
   type SidecarExecOutputRequest,
@@ -30,7 +27,6 @@ import {
   type SidecarReorderQueuedTurnsRequest,
   type SidecarRespondRequest,
   type SidecarRestoreTurnBaselineRequest,
-  type SidecarRestoreWorkspaceVersionRequest,
   type SidecarResumeRequest,
   type SidecarRunRedirectRequest,
   type SidecarRunStopRequest,
@@ -41,7 +37,6 @@ import {
   type SidecarTurnResult,
   type SidecarWarmAccountRulesMemoryResult,
   type SidecarWarmMcpDiscoverResult,
-  type SidecarWorkspaceVersionResult,
   buildSidecarResumeRpcParams,
 } from "@shared/sidecar-contract";
 import { BrowserWindow, type WebContents } from "electron";
@@ -352,17 +347,6 @@ function parseDeliverMessageAck(reply: unknown): SidecarDeliverMessageAck {
     };
   }
   throw new Error("本地引擎回执无法识别");
-}
-
-function parseDeliverQueuedToCaptainAck(
-  reply: unknown,
-): SidecarDeliverQueuedToCaptainAck {
-  if (!isRecord(reply)) throw new Error("本地引擎回执无效");
-  const status = String(reply.status ?? "").trim();
-  if (status === "no_captain") return { status: "no_captain" };
-  if (status === "not_found") return { status: "not_found" };
-  if (status === "delivered") return { status: "delivered" };
-  throw new Error("本地引擎回执无效");
 }
 
 function parseCancelQueuedTurnAck(reply: unknown): SidecarCancelQueuedTurnAck {
@@ -1218,40 +1202,6 @@ export class SidecarManager {
     });
   }
 
-  /** 本地留版本：ensure sidecar → `createWorkspaceVersion`（zip 只在 Python 侧）。 */
-  async createWorkspaceVersion(
-    req: SidecarCreateWorkspaceVersionRequest,
-    workspaceRoot: string,
-  ): Promise<SidecarWorkspaceVersionResult> {
-    const entry = this.ensure(
-      req.rootId,
-      req.subpath ?? "",
-      workspaceRoot,
-      undefined,
-    );
-    await entry.ready;
-    return entry.client.request("createWorkspaceVersion", {
-      name: req.name,
-    }) as Promise<SidecarWorkspaceVersionResult>;
-  }
-
-  /** 本地恢复命名版本：ensure sidecar → `restoreWorkspaceVersion`（overlay unzip）。 */
-  async restoreWorkspaceVersion(
-    req: SidecarRestoreWorkspaceVersionRequest,
-    workspaceRoot: string,
-  ): Promise<SidecarWorkspaceVersionResult> {
-    const entry = this.ensure(
-      req.rootId,
-      req.subpath ?? "",
-      workspaceRoot,
-      undefined,
-    );
-    await entry.ready;
-    return entry.client.request("restoreWorkspaceVersion", {
-      versionId: req.versionId,
-    }) as Promise<SidecarWorkspaceVersionResult>;
-  }
-
   /** Local hydrate: ensure sidecar → `listBrowserSessions`（同进程 Registry）。 */
   async listBrowserSessions(
     req: SidecarListBrowserSessionsRequest,
@@ -1621,24 +1571,6 @@ export class SidecarManager {
       conversationId: req.conversationId,
       queueIds: req.queueIds,
     });
-  }
-
-  /** 已排队的话送给在跑的主管。无进程抛错；已不在队 → ``not_found``。 */
-  async deliverQueuedTurnToCaptain(
-    req: SidecarDeliverQueuedToCaptainRequest,
-  ): Promise<SidecarDeliverQueuedToCaptainAck> {
-    const entry = this.entries.get(entryKey(req.rootId, req.subpath));
-    if (!entry) throw new Error("本地引擎未运行，无法送给主管");
-    try {
-      const reply = await entry.client.request("deliverQueuedTurnToCaptain", {
-        conversationId: req.conversationId,
-        queueId: req.queueId,
-      });
-      return parseDeliverQueuedToCaptainAck(reply);
-    } catch (err) {
-      if (isQueuedTurnNotFound(err)) return { status: "not_found" };
-      throw err;
-    }
   }
 
   /** 就地改正文 / 附件 / @。无进程或已不在队 → ``not_found``。 */

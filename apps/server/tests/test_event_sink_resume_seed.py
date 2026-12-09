@@ -16,7 +16,6 @@ from agentcore.runtime.events import (
     content_delta,
     content_reset,
     reasoning_delta,
-    run_plan,
     tool_use_end,
     tool_use_start,
 )
@@ -24,16 +23,6 @@ from agentcore.runtime.events.interaction import (
     checkpoint_required,
 )
 from agentcore.runtime.events.sink import synthesize_required_marker
-
-
-def _plan(execution_id: str = "exec-1") -> object:
-    return run_plan(
-        execution_id=execution_id,
-        plan_type="multi_agent",
-        task_summary="workers",
-        agents=[{"id": "a1", "role": "研究员"}],
-        runs=[{"id": "s1", "agent_id": "a1", "task": "调研", "depends_on": []}],
-    )
 
 
 def test_seed_isolation_streamed_excludes_seeded():
@@ -115,31 +104,6 @@ def test_raw_process_merges_seeded_and_live():
     ]
 
 
-def test_seed_run_processes_merge_and_stream_isolation():
-    from agentcore.runtime.events import run_output_delta, run_reasoning_delta, run_started
-
-    sink = EventSink()
-    sink.seed_run_processes(
-        {"r1": [{"kind": "reasoning", "text": "seeded-think"}, {"kind": "content", "text": "seeded-out"}]}
-    )
-    sink.emit(run_started("r1", "w1"))
-    sink.emit(run_reasoning_delta("r1", "w1", "live-think"))
-    sink.emit(run_output_delta("r1", "w1", "live-out"))
-
-    merged = sink.run_process_timelines()
-    assert merged is not None
-    assert [s["kind"] for s in merged["r1"]] == [
-        "reasoning",
-        "content",
-        "reasoning",
-        "content",
-    ]
-    assert merged["r1"][0]["text"] == "seeded-think"
-    assert merged["r1"][-1]["text"] == "live-out"
-    # raw accessor has no empty-gate either
-    assert sink.raw_run_processes()["r1"] == merged["r1"]
-
-
 @pytest.mark.parametrize(
     "retired_type",
     ["team_preview_required", "plan_review_required"],
@@ -148,7 +112,7 @@ def test_synthesize_retired_required_is_noop_before_team(retired_type: str):
     """Leftover team_preview / plan_review required does not insert a marker."""
     steps: list[dict] = [
         {"kind": "content", "text": "intro"},
-        {"kind": "team", "execution_id": "exec-1"},
+        {"kind": "tool", "id": "t1"},
         {"kind": "content", "text": "after"},
     ]
     assert not synthesize_required_marker(
@@ -158,7 +122,7 @@ def test_synthesize_retired_required_is_noop_before_team(retired_type: str):
     )
     assert [s["kind"] for s in steps] == [
         "content",
-        "team",
+        "tool",
         "content",
     ]
     assert not any(s.get("kind") in {"team_preview", "plan_review"} for s in steps)
@@ -210,7 +174,7 @@ def test_live_emit_marker_dedups_against_seeded():
 def test_live_retired_required_does_not_insert_marker(retired_type: str):
     """New turns do not emit leftover markers; unknown type is skipped."""
     sink = EventSink()
-    sink.emit(_plan())
+    sink.emit(tool_use_start("t1", "web_search", {}))
     sink.persist_required_marker(
         retired_type,
         {"checkpoint_id": "cp-retired"},
@@ -218,7 +182,7 @@ def test_live_retired_required_does_not_insert_marker(retired_type: str):
     timeline = sink.process_timeline()
     assert timeline is not None
     kinds = [s["kind"] for s in timeline]
-    assert kinds == ["team"]
+    assert kinds == ["tool"]
     assert "team_preview" not in kinds
     assert "plan_review" not in kinds
 

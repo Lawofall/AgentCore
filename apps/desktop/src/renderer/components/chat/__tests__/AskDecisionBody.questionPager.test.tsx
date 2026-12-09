@@ -29,11 +29,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("@/components/ManualHelpLink", () => ({
-  MANUAL_HELP: { checkpoint: "/manual" },
-  ManualHelpLink: () => null,
-}));
-
 const twoQuestions: AskUserContent = {
   question: "总标题不要画",
   questions: [

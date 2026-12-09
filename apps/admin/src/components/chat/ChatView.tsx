@@ -1,54 +1,35 @@
 import { InteractionLane } from "@/components/chat/InteractionLane";
 import { ProcessLane } from "@/components/chat/ProcessLane";
 import { SourceCards } from "@/components/chat/SourceCards";
-import { TeamLane } from "@/components/chat/TeamLane";
 import {
   type ChatTurnInput,
   resolveChatTurn,
   slottedResolvedAskIds,
 } from "@/components/chat/chatTurn";
-import { CollapsibleBody } from "@/components/conversation-replay/shared";
+import { CollapsibleBody } from "@/components/ui/Collapsible";
 import { cn } from "@/lib/utils";
 
 /**
- * Admin AI-chat final-state shell. Eats a replay assistant row's combination:
- * content + `runs_payload` + nullable `projected` — not a client fold.
+ * Admin AI-chat final-state shell. Eats an assistant turn's golden `projected`
+ * (the backend oracle) — no client fold, no journal reverse-engineering.
  *
- * `/replay/:id` mounts this via {@link chatTurnFromReplay}.
+ * Mounted by the hidden `/preview` page; `/replay/:id` was retired with the
+ * admin 会话复盘 console.
  */
 export function ChatView({
   content,
-  runsPayload,
   projected,
   reasoningContent,
   className,
-  selectedRunId,
-  onSelectRun,
 }: ChatTurnInput & {
   className?: string;
-  selectedRunId?: string | null;
-  onSelectRun?: (runId: string) => void;
 }) {
-  const turn = resolveChatTurn({
-    content,
-    runsPayload,
-    projected,
-    reasoningContent,
-  });
+  const turn = resolveChatTurn({ content, projected, reasoningContent });
   const hasReasoningStep = turn.process.some((s) => s.kind === "reasoning");
   const fallbackReasoning =
     !hasReasoningStep && turn.reasoning.trim() ? turn.reasoning : "";
   const body = turn.content.trim();
   const processHasContent = turn.process.some((s) => s.kind === "content");
-  const teamLane =
-    turn.runs.length > 0 ? (
-      <TeamLane
-        runs={turn.runs}
-        progress={turn.progress}
-        selectedRunId={selectedRunId}
-        onSelectRun={onSelectRun}
-      />
-    ) : null;
   const bodyBlock = body ? (
     <CollapsibleBody content={turn.content} />
   ) : null;
@@ -80,21 +61,14 @@ export function ChatView({
           hideContentSteps={Boolean(body)}
           interactions={turn.interactions}
           fallbackContent={bodyBlock}
-          team={teamLane}
         />
         {!body &&
         !processHasContent &&
-        turn.runs.length === 0 &&
         turn.process.length === 0 &&
         leftoverInteractions.length === 0 ? (
           <p className="text-muted-foreground text-sm italic">（无正文）</p>
         ) : null}
         <SourceCards citations={turn.citations} />
-          {turn.deliveryStatus?.state && (
-          <p className="text-xs text-muted-foreground">
-            交付 {turn.deliveryStatus.state}
-          </p>
-        )}
         <InteractionLane interactions={leftoverInteractions} />
       </article>
     </div>

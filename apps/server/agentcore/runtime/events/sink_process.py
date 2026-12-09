@@ -18,22 +18,17 @@ from agentcore.runtime.events.process_persist import (
 )
 from agentcore.runtime.events.types import EventType, SSEEvent, is_live_event_type
 
-# Orchestration tools hand the turn to a sub-team and open a team execution. Their
-# captain-level call is NOT rendered as a tool step — the `team` marker (emitted at
-# run_plan) stands in its place as the collaboration graph's timeline slot. Mirrors
-# the TS SSOT `@agentcore/protocol-fold-kit` (desktop/mobile consume that; keep Python
-# twin in lockstep). Shared with the conformance oracle (projection.py) so live +
-# golden agree.
-ORCHESTRATION_TOOLS = frozenset({"delegate"})
-
 # CEO self-calls whose inline-timeline slot is stood in for by a DEDICATED marker, so
-# they make NO captain tool step: delegate → `team` (at run_plan); ask_user →
-# `checkpoint` (at checkpoint_required). Superset of ORCHESTRATION_TOOLS
-# (which stays scoped to team/graph semantics). ask_user belongs here because a blocking
-# ask SUSPENDs without a tool_use_end (its card marker represents it), and a rejected ask
-# (card-shape validation) must not leak a red tool-error row — the model self-corrects and
-# re-asks. Mirrors `@agentcore/protocol-fold-kit` + oracle (projection.py); keep lockstep.
-MARKER_STANDIN_TOOLS = ORCHESTRATION_TOOLS | frozenset({"ask_user"})
+# they make NO captain tool step: ask_user → `checkpoint` (at checkpoint_required).
+# ask_user belongs here because a blocking ask SUSPENDs without a tool_use_end (its card
+# marker represents it), and a rejected ask (card-shape validation) must not leak a red
+# tool-error row — the model self-corrects and re-asks.
+#
+# `delegate` used to sit here, stood in by the retired `team` marker. With the
+# collaboration graph gone there is no marker left to stand in for it, so it is an
+# ordinary tool call again (a dropped step would make a real model action invisible).
+# Mirrors `@agentcore/protocol-fold-kit` + oracle (projection.py); keep lockstep.
+MARKER_STANDIN_TOOLS = frozenset({"ask_user"})
 
 
 def _step_has_marker(steps: list[dict[str, Any]], kind: str, key: str, value: str) -> bool:
@@ -79,11 +74,6 @@ def _marker_spec_for_required(
         if not cid:
             return None
         return {"kind": "checkpoint", "checkpoint_id": cid}, False
-    if t in (EventType.ESCALATION_REQUIRED, EventType.RUN_ESCALATION):
-        eid = payload.get("escalation_id") or ""
-        if not eid:
-            return None
-        return {"kind": "escalation", "escalation_id": eid}, False
     if t == EventType.APPROVAL_REQUIRED:
         aid = payload.get("approval_id") or ""
         if not aid:
@@ -248,114 +238,14 @@ class SinkProcessMixin:
         )
 
     def _accumulate_run_process(self, event: SSEEvent) -> list[Any]:
-        """Accumulate a worker run's ProcessStep[] (mirrors captain ``_accumulate_process``)."""
-        futures: list[Any] = []
-        t = event.type
-        payload = event.payload
-        if t == EventType.RUN_REASONING_DELTA:
-            run_id = payload.get("run_id") or ""
-            delta = payload.get("delta") or ""
-            if not run_id or not delta:
-                return futures
-            steps = self._run_process(run_id)
-            if steps and steps[-1].get("kind") == "reasoning":
-                steps[-1]["text"] += delta
-            else:
-                if steps and should_persist_on_close(steps[-1]):
-                    futures.extend(self._persist_closed_run_text(run_id))
-                steps.append({"kind": "reasoning", "text": delta})
-        elif t == EventType.RUN_OUTPUT_DELTA:
-            run_id = payload.get("run_id") or ""
-            delta = payload.get("delta") or ""
-            if not run_id or not delta:
-                return futures
-            steps = self._run_process(run_id)
-            if steps and steps[-1].get("kind") == "content":
-                steps[-1]["text"] += delta
-            else:
-                if steps and should_persist_on_close(steps[-1]):
-                    futures.extend(self._persist_closed_run_text(run_id))
-                steps.append({"kind": "content", "text": delta})
-        elif t == EventType.RUN_OUTPUT_RESET:
-            run_id = payload.get("run_id") or ""
-            if not run_id:
-                return futures
-            steps = self._run_process(run_id)
-            # Discard open (unpersisted) trailing content — do not journal it.
-            # All reasons (finish_guard / retry / narration / …) clear the draft
-            # without a process trace.
-            while steps and steps[-1].get("kind") == "content":
-                steps.pop()
-        elif t == EventType.TOOL_USE_START:
-            run_id = payload.get("run_id") or ""
-            if not run_id:
-                return futures
-            futures.extend(self._persist_closed_run_text(run_id))
-            self._run_process(run_id).append(
-                {
-                    "kind": "tool",
-                    "id": payload.get("tool_call_id", ""),
-                    "tool_name": payload.get("tool_name", ""),
-                    "arguments": payload.get("arguments") or {},
-                    "result": None,
-                    "status": "running",
-                }
-            )
-            seeded = self._seeded_run_processes.get(run_id) or []
-            live = self._run_process(run_id)
-            merged = [*seeded, *live] if seeded else list(live)
-            futures.extend(self._process_cursor.persist_new_run_tail(run_id, merged))
-        elif t == EventType.TOOL_USE_END:
-            run_id = payload.get("run_id") or ""
-            if not run_id:
-                return futures
-            call_id = payload.get("tool_call_id", "")
-            result = cap_process_result(payload.get("result"))
-            display = payload.get("display")
-            failure = payload.get("failure")
-            for step in reversed(self._run_process(run_id)):
-                if step.get("kind") == "tool" and step.get("id") == call_id:
-                    step["result"] = result
-                    step["status"] = process_tool_status_from_end(payload)
-                    if display is not None:
-                        step["display"] = display
-                    if failure is not None:
-                        step["failure"] = failure
-                    break
-            seeded = self._seeded_run_processes.get(run_id) or []
-            live = self._run_process(run_id)
-            merged = [*seeded, *live] if seeded else list(live)
-            # Terminal tool persist (same id overwrites running; compensates if cursor
-            # already advanced past a stale running row).
-            futures.extend(
-                self._process_cursor.persist_resolved_run_tool(run_id, merged, call_id)
-            )
-        return futures
+        """Single-agent mode has no worker per-run process lanes."""
+        _ = event
+        return []
 
     def _accumulate_process(self, event: SSEEvent) -> list[Any]:
-        # Worker-scoped deltas / tools accumulate on the per-run lane first (then the
-        # captain branch no-ops them via run_id / event-type guards below).
-        futures = self._accumulate_run_process(event)
+        futures: list[Any] = []
         t = event.type
-        if t == EventType.RUN_PLAN:
-            # 旧 divert 生长帧带 host_message_id：不在新回合插 team（锚点曾由 graph_append
-            # 承担）。新路径每回合新图，无 host_message_id，正常插 team。
-            if event.payload.get("host_message_id"):
-                return futures
-            # 协作图时间线落点 (统一团队时间线): the FIRST run_plan of an execution drops a
-            # zero-width `team` marker at its chronological spot, so the inline graph renders
-            # there rather than at the bottom. Later batches (same execution_id) merge into the
-            # same graph — one marker per execution.
-            execution_id = event.payload.get("execution_id") or ""
-            if execution_id and not self._has_marker("team", "execution_id", execution_id):
-                futures.extend(self._persist_closed_captain_text())
-                self._process.append({"kind": "team", "execution_id": execution_id})
-                # Same as other timeline markers: journal at insert so mid-run reload
-                # (workers still running, no captain flush yet) replays ``team``.
-                futures.extend(
-                    self._process_cursor.persist_new_captain_tail(self.raw_process())
-                )
-        elif t == EventType.USER_INTERJECTION:
+        if t == EventType.USER_INTERJECTION:
             # 用户插话时间线落点: 同 interjection_id 首次出现（received）钉零宽 marker，
             # 正文与五态仍由旁路 userInterjections 按 id 查；后续 injected/addressed/
             # queued/failed 只更新旁路，不重复落标记。打断 content 尾部合并是预期红利。
@@ -448,8 +338,6 @@ class SinkProcessMixin:
             )
         elif t in (
             EventType.CHECKPOINT_REQUIRED,
-            EventType.ESCALATION_REQUIRED,
-            EventType.RUN_ESCALATION,
             EventType.APPROVAL_REQUIRED,
         ):
             # Positional card / 痕迹 anchors — shared builder with synthesize_required_marker

@@ -5,7 +5,7 @@ import { useConversationStore } from "@/stores/conversation";
 import {
   CHANGES_TAB_ID,
   WORKSPACE_TAB_ID,
-  runDetailTabId,
+  fileTabId,
   useSidePanelStore,
 } from "@/stores/sidePanel";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -48,6 +48,13 @@ function renderHost(ui: ReactElement = <SidePanelFloatHost />) {
   return render(<TooltipProvider>{ui}</TooltipProvider>);
 }
 
+/** 可浮动夹具：文件 tab（§十 只允许 file / 工作区 / 改动 浮动）。 */
+function openFloatableFile(title: string): string {
+  const path = `src/${title}.ts`;
+  useSidePanelStore.getState().showFile(path, title);
+  return fileTabId(path);
+}
+
 describe("SidePanelFloatHost", () => {
   it("stays mounted empty when there are no floats", () => {
     renderHost();
@@ -56,16 +63,8 @@ describe("SidePanelFloatHost", () => {
     ).toBe("true");
   });
 
-  it("renders floated run tabs from the store and docks on 钉回", () => {
-    const mid = "msg-1";
-    const tabId = runDetailTabId(mid, "run-a");
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: tabId,
-      title: "研究员",
-      messageId: mid,
-      runId: "run-a",
-    });
+  it("renders floated file tabs from the store and docks on 钉回", () => {
+    const tabId = openFloatableFile("研究员");
     expect(useSidePanelStore.getState().floatTab(tabId)).toBe(true);
 
     renderHost();
@@ -78,24 +77,9 @@ describe("SidePanelFloatHost", () => {
     expect(useSidePanelStore.getState().focusSurface).toEqual({ type: "dock" });
   });
 
-  it("shows two floated runs side by side", () => {
-    const mid = "msg-1";
-    const a = runDetailTabId(mid, "run-a");
-    const b = runDetailTabId(mid, "run-b");
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: a,
-      title: "Worker A",
-      messageId: mid,
-      runId: "run-a",
-    });
-    useSidePanelStore.getState().openTab({
-      kind: "run",
-      id: b,
-      title: "Worker B",
-      messageId: mid,
-      runId: "run-b",
-    });
+  it("shows two floated tabs side by side", () => {
+    const a = openFloatableFile("Worker A");
+    const b = openFloatableFile("Worker B");
     useSidePanelStore.getState().floatTab(a);
     useSidePanelStore.getState().floatTab(b);
 

@@ -44,7 +44,6 @@ function seedTurn(serverMessageId?: string): void {
     role: "user",
     content: "做 A 还是 B？",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   conv().addMessage({
@@ -52,7 +51,6 @@ function seedTurn(serverMessageId?: string): void {
     role: "assistant",
     content: "",
     createdAt: "",
-    executionId: null,
     isStreaming: true,
   });
   if (serverMessageId)
@@ -303,7 +301,6 @@ describe("listVisibleColdResumes (InteractionStore authority)", () => {
       role: "user",
       content: "再问",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     conv().addMessage({
@@ -311,7 +308,6 @@ describe("listVisibleColdResumes (InteractionStore authority)", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
     conv().setServerMessageIdOnLastMessage("m-server-2", CID);

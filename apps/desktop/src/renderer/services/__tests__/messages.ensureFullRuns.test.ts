@@ -99,7 +99,6 @@ describe("ensureFullMessageRuns", () => {
       role: "assistant",
       content: "结论",
       createdAt: "2026-01-01T00:00:00Z",
-      executionId: "exec-full",
       isStreaming: false,
       runs: {
         events: slimRow().runs.events as never,
@@ -119,7 +118,7 @@ describe("ensureFullMessageRuns", () => {
       useConversationStore.getState().byId[CID]?.messages[0]?.runs?.events
         .length,
     ).toBe(2);
-    expect(useExecutionStore.getState().byId[MID]?.plan?.id).toBe("exec-full");
+    expect(useExecutionStore.getState().byId[MID]).toBeTruthy();
     expect(persistResidentOpenedCache).toHaveBeenCalledTimes(1);
     expect(persistResidentOpenedCache).toHaveBeenCalledWith(CID);
 
@@ -136,7 +135,6 @@ describe("ensureFullMessageRuns", () => {
       role: "assistant",
       content: "结论",
       createdAt: "",
-      executionId: "exec-full",
       isStreaming: false,
       runs: {
         events: slimRow().runs.events as never,
@@ -167,7 +165,6 @@ describe("ensureFullMessageRuns", () => {
       role: "assistant",
       content: "结论",
       createdAt: "2026-01-01T00:00:00Z",
-      executionId: "exec-full",
       isStreaming: false,
       runs: {
         events: slimRow().runs.events as never,
@@ -189,7 +186,6 @@ describe("ensureFullMessageRuns", () => {
       role: "assistant",
       content: "结论",
       createdAt: "2026-01-01T00:00:00Z",
-      executionId: "exec-full",
       isStreaming: true,
       runs: {
         events: slimRow().runs.events as never,

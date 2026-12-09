@@ -26,9 +26,9 @@ import {
 const REGISTERED = INTERACTION_REGISTRY.map((d) => d.kind);
 
 describe("INTERACTION_REGISTRY live kinds", () => {
-  it("registers live UserInteractionKind rows (approval / ask_user / escalation)", () => {
+  it("registers live UserInteractionKind rows (approval / ask_user)", () => {
     expect([...new Set(REGISTERED)].sort()).toEqual(
-      ["approval", "ask_user", "escalation"].sort(),
+      ["approval", "ask_user"].sort(),
     );
     for (const kind of REGISTERED) {
       expect(INTERACTION_KIND_WIRE[kind]).toBeDefined();
@@ -37,8 +37,8 @@ describe("INTERACTION_REGISTRY live kinds", () => {
 });
 
 describe("kind bags derived from INTERACTION_KIND_WIRE flags", () => {
-  it("HOT_INTERACTION_KINDS = hot (current: approval / escalation)", () => {
-    expect(HOT_INTERACTION_KINDS).toEqual(["approval", "escalation"]);
+  it("HOT_INTERACTION_KINDS = hot (current: approval)", () => {
+    expect(HOT_INTERACTION_KINDS).toEqual(["approval"]);
     for (const kind of REGISTERED) {
       expect(isHotInteractionKind(kind)).toBe(INTERACTION_KIND_WIRE[kind].hot);
     }
@@ -83,7 +83,6 @@ describe("kind bags derived from INTERACTION_KIND_WIRE flags", () => {
 
   it("submitPathOf matches the flag priority (hot / cold)", () => {
     expect(submitPathOf("approval")).toBe("hot");
-    expect(submitPathOf("escalation")).toBe("hot");
     expect(submitPathOf("ask_user")).toBe("cold");
     for (const kind of REGISTERED) {
       const w = INTERACTION_KIND_WIRE[kind];

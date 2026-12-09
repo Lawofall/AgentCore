@@ -8,13 +8,10 @@
 
 import {
   type FileOp,
-  fileArtifactsFromExecution,
   fileArtifactsFromProcess,
-  mergeArtifacts,
 } from "@/lib/fileArtifacts";
 import { assistantProjectionId } from "@/stores/conversation/runtime";
 import type { Message } from "@/stores/conversation/types";
-import { type ExecutionRuntime, projectRuntime } from "@/stores/execution";
 import { CHANGES_TAB_ID } from "@/stores/sidePanel/types";
 
 /** 当前对话 messages 是否已有至少一条成功的 AI 文件改动。 */
@@ -30,18 +27,11 @@ export type ConversationChangeCounts = {
  */
 export function conversationChangeCounts(
   messages: Message[],
-  byId: Record<string, ExecutionRuntime>,
 ): ConversationChangeCounts {
   const lastOp = new Map<string, FileOp>();
   for (const msg of messages) {
     if (msg.role !== "assistant") continue;
-    const messageId = assistantProjectionId(msg);
-    const rt = byId[messageId];
-    const execution = rt ? projectRuntime(rt) : null;
-    const artifacts = mergeArtifacts(
-      fileArtifactsFromProcess(msg.process),
-      fileArtifactsFromExecution(execution),
-    );
+    const artifacts = fileArtifactsFromProcess(msg.process);
     for (const artifact of artifacts) {
       if (!artifact.op) continue;
       lastOp.set(artifact.path, artifact.op);
@@ -60,20 +50,10 @@ export function conversationChangeCounts(
   return counts;
 }
 
-export function conversationHasFileArtifacts(
-  messages: Message[],
-  byId: Record<string, ExecutionRuntime>,
-): boolean {
+export function conversationHasFileArtifacts(messages: Message[]): boolean {
   for (const msg of messages) {
     if (msg.role !== "assistant") continue;
-    const messageId = assistantProjectionId(msg);
-    const rt = byId[messageId];
-    const execution = rt ? projectRuntime(rt) : null;
-    const artifacts = mergeArtifacts(
-      fileArtifactsFromProcess(msg.process),
-      fileArtifactsFromExecution(execution),
-    );
-    if (artifacts.length > 0) return true;
+    if (fileArtifactsFromProcess(msg.process).length > 0) return true;
   }
   return false;
 }
@@ -81,10 +61,9 @@ export function conversationHasFileArtifacts(
 /** 本对话是否有可恢复入口：file_* 产物或（已发现的）回合基线。 */
 export function conversationHasRestorableEntry(
   messages: Message[],
-  byId: Record<string, ExecutionRuntime>,
   baselineMessageIds: ReadonlySet<string>,
 ): boolean {
-  if (conversationHasFileArtifacts(messages, byId)) return true;
+  if (conversationHasFileArtifacts(messages)) return true;
   if (baselineMessageIds.size === 0) return false;
   for (const msg of messages) {
     if (msg.role !== "assistant") continue;

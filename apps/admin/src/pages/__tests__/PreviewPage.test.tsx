@@ -27,13 +27,8 @@ function projected(partial: Partial<ProjectedTurn>): ProjectedTurn {
     citations: [],
     evidenceLedger: [],
     citedIds: [],
-    agents: [],
-    runs: [],
-    acts: [],
-    progress: { completed: 0, total: 0 },
     interactions: [],
     cost: null,
-    deliveryStatus: null,
     turnWarning: null,
     autoFolder: null,
     userInterjections: [],
@@ -65,53 +60,6 @@ const FIXTURES: PreviewFixture[] = [
           arguments: {},
         },
       ],
-    }),
-  },
-  {
-    name: "team_worker",
-    description: "多 Agent 队员过程",
-    projected: projected({
-      content: "综合结论",
-      runs: [
-        {
-          id: "r1",
-          agentId: "researcher",
-          task: "查资料",
-          status: "completed",
-          dependsOn: [],
-          outputSummary: "调研摘要",
-          debrief: null,
-          durationMs: null,
-          error: null,
-          failureKind: null,
-          productLanded: null,
-          parentRunId: null,
-          kind: "agent",
-          role: "调研员",
-          model: null,
-          usage: null,
-          cost: null,
-          continuesRunId: null,
-          revised: null,
-          replacesRunId: null,
-          actId: "act-1",
-          checkpoint: null,
-          receivedContext: [],
-          escalations: [],
-          process: [
-            { kind: "reasoning", text: "先搜公开材料。" },
-            {
-              kind: "tool",
-              id: "t1",
-              tool_name: "web_search",
-              arguments: {},
-              result: null,
-              status: "success",
-            },
-          ],
-        },
-      ],
-      progress: { completed: 1, total: 1 },
     }),
   },
 ];
@@ -149,11 +97,4 @@ describe("PreviewPage", () => {
     expect(screen.getByText("pending")).toBeTruthy();
   });
 
-  it("opens a worker process dock from the team graph", () => {
-    renderPreview("/preview?s=team_worker");
-    fireEvent.click(screen.getByText("调研员"));
-    expect(screen.getByLabelText("队员过程")).toBeTruthy();
-    expect(screen.getByText("web_search")).toBeTruthy();
-    expect(screen.getByText("调研摘要")).toBeTruthy();
-  });
 });

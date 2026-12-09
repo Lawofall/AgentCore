@@ -112,21 +112,6 @@ def _refuse(exc: ContextCutError) -> ConflictError:
 
 
 async def _assert_idle(session: AsyncSession, conversation_id: str) -> None:
-    from agentcore.runtime.coordination.session import (
-        registered_coordination_for_conversation,
-    )
-
-    team = registered_coordination_for_conversation(conversation_id)
-    if (
-        team is not None
-        and team.settled_via is None
-        and (
-            team.turn_attached
-            or team.has_inflight_work()
-            or bool(team.running_workers())
-        )
-    ):
-        raise ConflictError(TEAM_OPEN)
     lease = await session.execute(
         select(TurnLeaseRow.message_id)
         .where(TurnLeaseRow.conversation_id == conversation_id)

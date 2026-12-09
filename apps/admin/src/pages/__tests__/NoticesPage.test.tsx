@@ -54,8 +54,6 @@ afterEach(() => {
 function notice(p: Partial<Notice> & { id: string; title: string }): Notice {
   return {
     body: "公告正文",
-    card_template: "service",
-    cover_url: null,
     created_at: "2026-08-01T00:00:00Z",
     created_by: "admin-1",
     cta_label: null,
@@ -66,8 +64,7 @@ function notice(p: Partial<Notice> & { id: string; title: string }): Notice {
     severity: "normal",
     start_at: null,
     status: "draft",
-    summary: null,
-    surface: "both",
+    surface: "banner",
     updated_at: "2026-08-01T00:00:00Z",
     ...p,
   };
@@ -209,7 +206,7 @@ describe("NoticesPage", () => {
     expect(vi.mocked(publishNotice)).not.toHaveBeenCalled();
 
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/无法撤回/)).toBeTruthy();
+    expect(dialog.getByText(/立即对所有在线用户/)).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: /确认发布/ }));
 
     await waitFor(() => expect(vi.mocked(publishNotice)).toHaveBeenCalledWith("n1"));
@@ -269,26 +266,35 @@ describe("NoticesPage", () => {
     );
   });
 
-  it("封面必须是绝对 URL，改好后可以提交", async () => {
+  it("弹窗展示面不允许选择常驻策略，切回可关闭后可提交", async () => {
     vi.mocked(listNotices).mockResolvedValue(listResp([]));
-    vi.mocked(createNotice).mockResolvedValue(notice({ id: "n9", title: "维护通知" }));
+    vi.mocked(createNotice).mockResolvedValue(
+      notice({ id: "n9", title: "维护通知", surface: "modal" }),
+    );
     renderNotices();
     await screen.findByText("还没有公告");
 
     const dialog = await openDraftForm();
-    const cover = dialog.getByLabelText("封面 URL（可选）");
-    fireEvent.change(cover, { target: { value: "images/banner.png" } });
+    fireEvent.change(dialog.getByLabelText("展示面"), {
+      target: { value: "modal" },
+    });
+    fireEvent.change(dialog.getByLabelText("关闭策略"), {
+      target: { value: "never" },
+    });
     fireEvent.click(dialog.getByRole("button", { name: "创建草稿" }));
     expect(vi.mocked(createNotice)).not.toHaveBeenCalled();
 
-    fireEvent.change(cover, { target: { value: "https://cdn.example.com/b.png" } });
+    fireEvent.change(dialog.getByLabelText("关闭策略"), {
+      target: { value: "once" },
+    });
     fireEvent.click(dialog.getByRole("button", { name: "创建草稿" }));
 
     await waitFor(() =>
       expect(vi.mocked(createNotice)).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "维护通知",
-          cover_url: "https://cdn.example.com/b.png",
+          surface: "modal",
+          dismiss_policy: "once",
         }),
       ),
     );

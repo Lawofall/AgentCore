@@ -42,16 +42,8 @@ class InteractionKind(StrEnum):
     """
 
     APPROVAL = "approval"  # GRANTABLE tool gate → result: ApprovalDecision
-    ASK_USER = "ask_user"  # CEO checkpoint → result: CheckpointResponse
+    ASK_USER = "ask_user"  # checkpoint → result: CheckpointResponse
     CLIENT_TOOL = "client_tool"  # desktop workspace op → result: envelope dict
-    # 阻塞式求决策 (escalate reason=wait): a delegated worker hit a「猜错就作废」fork and
-    # suspended. Classic path asks the user directly; coordination-active path awaits CEO
-    # ``resolve_escalation`` (awaiting=ceo, not user-answerable) →
-    # result: ``{answer | use_assumption}``.
-    # Unlike the halting gates above, this does NOT pause the turn — siblings keep running
-    # and a timeout degrades to the worker's stated assumption
-    # (设计: 编排器 · 失败与否决 / 协作模式 · escalate)。
-    ESCALATION = "escalation"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,16 +84,6 @@ INTERACTION_KIND_SPECS: Mapping[InteractionKind, InteractionKindSpec] = {
         "approval_id",
         hot=True,
         pauses_turn=True,
-        reconnect_answerable=True,
-        journal_surface=True,
-        attention=True,
-    ),
-    InteractionKind.ESCALATION: InteractionKindSpec(
-        "escalation_required",
-        "escalation_resolved",
-        "escalation_id",
-        hot=True,
-        pauses_turn=False,
         reconnect_answerable=True,
         journal_surface=True,
         attention=True,

@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentcore.api.dependencies import AuthUser, get_conversation_repo, get_message_repo
+from agentcore.api.dependencies import (
+    AuthUser,
+    get_conversation_repo,
+    get_db,
+    get_message_repo,
+)
+from agentcore.api.schemas import StatusResponse
 from agentcore.api.schemas.turn_files_diff import TurnFileChange, TurnFilesDiffResponse
-from agentcore.core.errors import NotFoundError
+from agentcore.conversation.common import resolve_local_binding
+from agentcore.core.errors import ConflictError, NotFoundError
 from agentcore.db.repositories import ConversationRepository, MessageRepository
+from agentcore.folders.placement import resolve_folder_placement
 from agentcore.storage.protocol import SnapshotNotFound
+from agentcore.workspace.snapshots import restore_snapshot
 from agentcore.workspace.turn_diff import compute_turn_files_diff
 
 from ._helpers import _get_owned_conversation
@@ -85,3 +95,41 @@ async def get_turn_files_diff(
         modified=modified,
         deleted=deleted,
     )
+
+
+@router.post(
+    "/{conversation_id}/messages/{message_id}/files/restore",
+    response_model=StatusResponse,
+)
+async def restore_turn_files_baseline(
+    conversation_id: str,
+    message_id: str,
+    user: AuthUser,
+    conv_repo: ConversationRepository = Depends(get_conversation_repo),
+    msg_repo: MessageRepository = Depends(get_message_repo),
+    session: AsyncSession = Depends(get_db),
+) -> StatusResponse:
+    """Restore the cloud workspace to this turn's baseline snapshot (overlay)."""
+    conv = await _get_owned_conversation(conversation_id, user.user_id, conv_repo)
+    if await resolve_local_binding(session, conv) is not None:
+        raise ConflictError("本地工作区不支持云端基线恢复，请在桌面侧操作")
+    msg = await msg_repo.get_by_id(message_id, conversation_id=conversation_id)
+    if msg is None:
+        raise NotFoundError("消息不存在")
+    if msg.role != "assistant":
+        raise NotFoundError("仅助手回合支持基线恢复")
+    baseline_id = (msg.baseline_snapshot_id or "").strip()
+    if not baseline_id:
+        raise NotFoundError("该回合没有可恢复的基线")
+    placement = await resolve_folder_placement(conv.folder_id, session=session)
+    try:
+        await restore_snapshot(
+            user_id=user.user_id,
+            folder_id=conv.folder_id,
+            folder_rel_path=placement.rel_path,
+            conversation_id=conversation_id,
+            snapshot_id=baseline_id,
+        )
+    except SnapshotNotFound as e:
+        raise NotFoundError("该回合的基线已过期或不存在") from e
+    return StatusResponse()

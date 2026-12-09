@@ -1,5 +1,4 @@
 import {
-  type SpendRun,
   resolveReplyInvoice,
   resolveTurnCost,
   resolveTurnDisplayBill,
@@ -96,102 +95,61 @@ describe("resolveTurnDisplayBill", () => {
   });
 });
 
-function spendRun(over: Partial<SpendRun> & Pick<SpendRun, "id">): SpendRun {
-  return {
-    status: "completed",
-    role: "member",
-    label: "队员",
-    cost: null,
-    usage: null,
-    ...over,
-  };
-}
-
 const cny = (total: number) => ({ total, currency: "CNY" });
 
 describe("resolveReplyInvoice", () => {
-  it("sums an open team and marks the bill 至今", () => {
+  it("一次回复就是一条账单：solo 累计直接成为本轮行", () => {
     const invoice = resolveReplyInvoice({
       ledger: null,
       bubbleLive: true,
-      soloAccrued: null,
-      runs: [
-        spendRun({
-          id: "cap",
-          role: "captain",
-          label: "队长",
-          status: "completed",
-          cost: cny(5),
-        }),
-        spendRun({
-          id: "w",
-          status: "running",
-          cost: cny(3),
-        }),
-      ],
+      soloAccrued: cny(8),
     });
     expect(invoice.billed).toEqual(credit(8));
     expect(invoice.extra).toBeNull();
     expect(invoice.provisional).toBe(true);
-    expect(invoice.lines.map((line) => line.provisional)).toEqual([
-      false,
-      true,
-    ]);
+    expect(invoice.lines).toHaveLength(1);
+    expect(invoice.lines[0]?.label).toBe("本轮");
+    expect(invoice.lines[0]?.provisional).toBe(true);
   });
 
-  it("settles on the larger of the ledger and the run sum", () => {
-    const late = resolveReplyInvoice({
+  it("settles on the larger of the ledger and the local accrual", () => {
+    const soloWins = resolveReplyInvoice({
       ledger: cny(5),
       bubbleLive: false,
-      soloAccrued: null,
-      runs: [
-        spendRun({ id: "cap", role: "captain", cost: cny(5) }),
-        spendRun({ id: "w", cost: cny(3) }),
-      ],
+      soloAccrued: cny(8),
     });
-    expect(late.billed?.nano).toBe(8);
-    expect(late.provisional).toBe(false);
+    expect(soloWins.billed?.nano).toBe(8);
+    expect(soloWins.provisional).toBe(false);
 
-    const ledgerExtra = resolveReplyInvoice({
+    const ledgerWins = resolveReplyInvoice({
       ledger: cny(10),
       bubbleLive: false,
-      soloAccrued: null,
-      runs: [spendRun({ id: "cap", role: "captain", cost: cny(8) })],
+      soloAccrued: cny(8),
     });
-    expect(ledgerExtra.billed?.nano).toBe(10);
-    expect(ledgerExtra.provisional).toBe(false);
+    expect(ledgerWins.billed?.nano).toBe(10);
+    expect(ledgerWins.provisional).toBe(false);
   });
 
   it("keeps platform credits and leftover USD on separate columns", () => {
     const invoice = resolveReplyInvoice({
-      ledger: cny(5),
+      ledger: {
+        total: 5,
+        currency: "CNY",
+        estimated_total: 9,
+        estimated_currency: "USD",
+      },
       bubbleLive: false,
       soloAccrued: null,
-      runs: [
-        spendRun({
-          id: "w",
-          cost: { total: 9, currency: "USD", estimated_total: 9 },
-        }),
-      ],
     });
     expect(invoice.billed).toEqual(credit(5));
     expect(invoice.extra).toEqual(cashUsd(9));
   });
 
-  it("fills the captain line from solo accrued without double-counting", () => {
+  it("fills the turn line from the local accrual without double-counting", () => {
     const invoice = resolveReplyInvoice({
       ledger: null,
       bubbleLive: true,
       soloAccrued: cny(5),
-      runs: [
-        spendRun({
-          id: "cap",
-          role: "captain",
-          label: "队长",
-          status: "running",
-          cost: cny(3),
-        }),
-      ],
     });
     expect(invoice.billed?.nano).toBe(5);
     expect(invoice.lines).toHaveLength(1);
@@ -199,7 +157,7 @@ describe("resolveReplyInvoice", () => {
     expect(invoice.lines[0]?.provisional).toBe(true);
   });
 
-  it("shows solo accrued as 至今 while the reply is live, then the ledger", () => {
+  it("shows the accrual as 至今 while the reply is live, then the ledger", () => {
     const live = resolveReplyInvoice({
       ledger: null,
       bubbleLive: true,
@@ -211,22 +169,22 @@ describe("resolveReplyInvoice", () => {
         cache_hit: 0,
         cache_miss: 0,
       },
-      runs: [],
     });
     expect(live.provisional).toBe(true);
     expect(live.billed?.nano).toBe(2);
-    expect(live.lines[0]?.label).toBe("队长");
+    expect(live.lines[0]?.label).toBe("本轮");
     expect(live.lines[0]?.usage?.input).toBe(10);
 
     const closed = resolveReplyInvoice({
       ledger: cny(5),
       bubbleLive: false,
       soloAccrued: cny(2),
-      runs: [],
     });
     expect(closed.provisional).toBe(false);
     expect(closed.billed?.nano).toBe(5);
-    expect(closed.lines).toEqual([]);
+    // 关门后仍留一条「本轮」明细，好让用户点到用量。
+    expect(closed.lines).toHaveLength(1);
+    expect(closed.lines[0]?.label).toBe("本轮");
   });
 
   it("splits mixed platform + BYOK on the same reply", () => {
@@ -234,17 +192,6 @@ describe("resolveReplyInvoice", () => {
       ledger: { total: 8, estimated_total: 3, currency: "CNY" },
       bubbleLive: false,
       soloAccrued: null,
-      runs: [
-        spendRun({
-          id: "cap",
-          role: "captain",
-          cost: { total: 5, currency: "CNY" },
-        }),
-        spendRun({
-          id: "w",
-          cost: { total: 3, estimated_total: 3, currency: "CNY" },
-        }),
-      ],
     });
     expect(invoice.billed).toEqual(credit(5));
     expect(invoice.extra).toEqual(cashCny(3));

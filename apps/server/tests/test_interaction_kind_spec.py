@@ -29,10 +29,10 @@ def test_specs_cover_every_user_facing_kind() -> None:
 
 
 def test_derived_behavior_sets_match_declared_flags() -> None:
-    assert frozenset({"approval", "escalation"}) == HOT_KINDS
+    assert frozenset({"approval"}) == HOT_KINDS
     assert frozenset({"approval", "ask_user"}) == GATE_KINDS
-    assert frozenset({"approval", "escalation"}) == RECOVERY_PENDING_KINDS
-    assert frozenset({"approval", "escalation", "ask_user"}) == ATTENTION_KINDS
+    assert frozenset({"approval"}) == RECOVERY_PENDING_KINDS
+    assert frozenset({"approval", "ask_user"}) == ATTENTION_KINDS
     assert frozenset({InteractionKind.ASK_USER}) == DURABLE_INTERACTION_KINDS
     assert SUSPENSION_DURABLE is DURABLE_INTERACTION_KINDS
 
@@ -43,27 +43,18 @@ def test_journal_surface_includes_every_spec_required_event() -> None:
             assert spec.required_event in _JOURNAL_SURFACE_TYPES
 
 
-def test_settlement_event_kinds_are_derived_from_specs() -> None:
-    expected = frozenset(
-        {
-            EventType.APPROVAL_RESOLVED.value,
-            EventType.ESCALATION_RESOLVED.value,
-            EventType.CHECKPOINT_RESOLVED.value,
-            EventType.INTERACTION_ORPHANED.value,
-        }
-    )
-    assert expected == SETTLEMENT_EVENT_KINDS
-
-
 def test_attention_kind_enum_matches_spec() -> None:
     assert {k.value for k in AttentionKind} == ATTENTION_KINDS
 
 
 def test_awaiting_ceo_is_instance_filter_not_kind_set() -> None:
-    assert is_hot_user_pending_kind("escalation", {"awaiting": "user"})
-    assert not is_hot_user_pending_kind("escalation", {"awaiting": "ceo"})
+    assert is_hot_user_pending_kind("approval", {"awaiting": "user"})
+    assert not is_hot_user_pending_kind("approval", {"awaiting": "ceo"})
     assert is_hot_user_pending_kind("approval", {})
     assert not is_hot_user_pending_kind("stage_card", {})
-    assert is_user_answerable("escalation", {"awaiting": "user"})
-    assert not is_user_answerable("escalation", {"awaiting": "ceo"})
+    # answerable ≠ hot: ask_user always waits on the user but never on the hot path.
+    assert is_user_answerable("ask_user", {})
+    assert not is_hot_user_pending_kind("ask_user", {})
+    assert is_user_answerable("approval", {"awaiting": "user"})
+    assert not is_user_answerable("approval", {"awaiting": "ceo"})
     assert not is_user_answerable("client_tool", {})

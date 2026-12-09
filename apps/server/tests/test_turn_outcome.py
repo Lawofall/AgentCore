@@ -6,9 +6,7 @@ from agentcore.llm.provider.protocol import LLMMessage, ToolCall, ToolCallFuncti
 from agentcore.runtime.events import (
     EventSink,
     FinishReason,
-    delivery_status,
     message_end,
-    run_failed,
     tool_use_end,
 )
 from agentcore.runtime.turn.outcome import (
@@ -250,49 +248,3 @@ def test_tool_use_end_omits_audience_unless_ceo():
     ToolUseEndPayload.model_validate(ceo.payload)
 
 
-def test_resolve_from_live_sse_objects():
-    sink = EventSink()
-    sink.emit(
-        delivery_status(
-            execution_id="e1",
-            state="partial",
-            summary="已交付 3 个文件；1 项未完成",
-            delivered_files=["订单.csv"],
-            gaps=[{"role": "数据分析", "description": "限流"}],
-            actions=[],
-        )
-    )
-    sink.emit(run_failed("r1", "w1", "429", product_landed=True))
-    sink.emit(message_end(FinishReason.DEGRADED, outcome="partial"))
-    assert resolve_turn_outcome(events=sink.history_snapshot()) == "partial"
-
-
-def test_salvage_stamps_partial_when_ledger_verdict_partial():
-    """end_turn with no SSE partial bits still follows delivery_verdict.partial."""
-    from agentcore.runtime.delegate.delivery_status import (
-        DeliveryVerdict,
-        bind_delivery_verdict,
-        current_delivery_verdict,
-    )
-    from agentcore.runtime.pipeline.settle import _salvage_reply_and_outcome
-
-    token = current_delivery_verdict.set(None)
-    try:
-        bind_delivery_verdict(
-            DeliveryVerdict(
-                state="partial",
-                delivered_files=("a.ts",),
-                execution_id="e1",
-                gap_reasons=("token_budget", "verify_failed"),
-            )
-        )
-        sink = EventSink()
-        content, outcome = _salvage_reply_and_outcome(
-            sink=sink,
-            content="做到一半",
-            finish=FinishReason.END_TURN,
-        )
-        assert content == "做到一半"
-        assert outcome == "partial"
-    finally:
-        current_delivery_verdict.reset(token)

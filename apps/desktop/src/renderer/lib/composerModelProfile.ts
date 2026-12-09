@@ -149,7 +149,6 @@ export function restoreComposerKnobs(
 
 export type ConversationModelOverride = {
   main: ModelProfileSlot;
-  worker?: ModelProfileSlot | null;
   reasoning_effort?: string | null;
   context_budget?: number | null;
 };
@@ -160,7 +159,6 @@ export function completeModelOverride(
 ): ConversationModelOverride {
   return {
     main: override.main,
-    worker: override.worker ?? null,
     reasoning_effort: override.reasoning_effort ?? null,
     context_budget: override.context_budget ?? null,
   };
@@ -210,7 +208,6 @@ export function overlayProfileModel<T extends LlmModelProfileView>(
   return {
     ...profile,
     main: snap.main,
-    worker: snap.worker ?? null,
     reasoning_effort: snap.reasoning_effort ?? null,
     context_budget: snap.context_budget ?? null,
   };
@@ -222,7 +219,6 @@ export function slotsFromProfile(
   if (!profile?.main) return null;
   return {
     main: profile.main,
-    worker: profile.worker ?? null,
     reasoning_effort: profile.reasoning_effort ?? null,
     context_budget: profile.context_budget ?? null,
   };

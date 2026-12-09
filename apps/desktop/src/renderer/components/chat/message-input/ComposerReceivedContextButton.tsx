@@ -8,7 +8,6 @@ import { effectiveContextWindow } from "@/lib/contextBudget";
 import { cn } from "@/lib/utils";
 import {
   WINDOW_FILL_WARN_RATIO,
-  captainCompletedModel,
   catalogContextLength,
   sessionWindowPrompt,
   windowFill,
@@ -16,17 +15,14 @@ import {
 } from "@/lib/windowFill";
 import {
   type Message,
-  assistantProjectionId,
   runtimeOf,
   useConversationStore,
 } from "@/stores/conversation";
-import { useExecutionStore } from "@/stores/execution";
 import type { ContextBlockWire, ProcessStep } from "@/types/events";
 import { useEffect, useState } from "react";
 
 const EMPTY_BLOCKS: ContextBlockWire[] = [];
 const EMPTY_PROCESS: ProcessStep[] = [];
-const EMPTY_FRAMES: [] = [];
 
 function lastAssistant(messages: Message[]): Message | null {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -93,10 +89,6 @@ export function ComposerReceivedContextButton() {
     (s) => runtimeOf(s, paneKey).ceoWindowTokens,
   );
   const message = lastAssistant(messages);
-  const projectionId = message ? assistantProjectionId(message) : null;
-  const frames = useExecutionStore((s) =>
-    projectionId ? s.byId[projectionId]?.frames : undefined,
-  );
   const { data: catalog } = useModels();
   const profile = useComposerActiveProfile();
   const [open, setOpen] = useState(false);
@@ -104,7 +96,6 @@ export function ComposerReceivedContextButton() {
   const process = message?.process ?? EMPTY_PROCESS;
   const used = sessionWindowPrompt(measured, messages);
   const catalogWindow = catalogContextLength(catalog?.models ?? [], {
-    modelId: captainCompletedModel(frames ?? EMPTY_FRAMES),
     slot: profile?.main ?? null,
   });
   const windowTokens = effectiveContextWindow(

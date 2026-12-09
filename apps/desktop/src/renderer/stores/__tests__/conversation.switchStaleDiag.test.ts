@@ -50,7 +50,6 @@ function msg(
   role: "user" | "assistant";
   content: string;
   createdAt: string;
-  executionId: null;
   isStreaming: boolean;
 } {
   return {
@@ -58,7 +57,6 @@ function msg(
     role,
     content,
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   };
 }

@@ -72,7 +72,6 @@ def test_log_tools_are_not_in_worker_only_names():
     from agentcore.tools.registration import worker_only_tool_names
 
     names = worker_only_tool_names()
-    assert {"escalate", "handoff"} <= names
     assert names.isdisjoint({"search_conversations", "read_conversation"})
     assert "desktop_notify" not in names
 

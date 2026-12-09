@@ -65,14 +65,10 @@ def pending_interaction_kinds(conversation_id: str) -> list[str]:
     """Hot pending kinds that block a new user message (HTTP 409 / RPC error)."""
     from agentcore.runtime.interaction import InteractionKind, default_interaction_registry
 
-    hot = frozenset({InteractionKind.APPROVAL, InteractionKind.ESCALATION})
     pending = [
         r
         for r in default_interaction_registry().list_pending(conversation_id)
-        if r.kind in hot
-        and not (
-            r.kind is InteractionKind.ESCALATION and (r.payload or {}).get("awaiting") == "ceo"
-        )
+        if r.kind is InteractionKind.APPROVAL
     ]
     return sorted({r.kind.value for r in pending})
 
@@ -143,102 +139,13 @@ async def stop_live_turn(conversation_id: str) -> bool:
     Marks user-stop before the orphan pass so the unwind closes as 已停止.
     Does not clear the FIFO. Returns whether a live run was signalled.
     """
-    from agentcore.runtime.coordination.session import cancel_coordination_on_user_stop
     from agentcore.runtime.events.client_tool_reattach import cancel_pending_client_tools
     from agentcore.runtime.interaction_orphan import orphan_live_turn_hot_pending
 
     turn_runs.mark_user_stop(conversation_id)
     await orphan_live_turn_hot_pending(conversation_id)
     cancel_pending_client_tools(conversation_id)
-    stopped = turn_runs.stop(conversation_id)
-    if not stopped:
-        stopped = cancel_coordination_on_user_stop(conversation_id)
-    return stopped
-
-
-@dataclass(frozen=True, slots=True)
-class QueuedToCaptain:
-    """Result of handing one queued line to the live captain.
-
-    ``delivered`` withdrew the FIFO row and posted ``user_interjection``.
-    The persisted user row stays; the team is not stopped.
-    ``no_captain`` leaves the row queued (session gone or refused the post).
-    ``missing`` is unknown or already started.
-    """
-
-    status: Literal["delivered", "missing", "no_captain"]
-    interjection_id: str = ""
-
-
-async def deliver_queued_item_to_captain(
-    conversation_id: str, queue_id: str
-) -> QueuedToCaptain:
-    """Move one pending queue item into the live coordination turn.
-
-    Same landing as coordination ``delivery=steer``: stash + ``USER_INTERJECTION``,
-    then drop the FIFO row (durable + memory) without deleting the user message.
-    No active session, or ``post`` refused → ``no_captain`` and the item stays.
-    """
-    from agentcore.runtime.coordination.session import (
-        CoordinationEvent,
-        CoordinationEventKind,
-        active_coordination_for_conversation,
-    )
-    from agentcore.runtime.turn.durable import delete_durable_item
-
-    async with turn_queue.mutation_lock(conversation_id):
-        item = turn_queue.find_pending(conversation_id, queue_id)
-        if item is None:
-            return QueuedToCaptain("missing")
-        coord = active_coordination_for_conversation(conversation_id)
-        if coord is None or not getattr(coord, "active", False):
-            return QueuedToCaptain("no_captain")
-        interjection_id = new_id()
-        mentions = list(item.agent_mentions or [])
-        attachments = list(item.attachments or [])
-        att_meta = interjection_attachment_meta(attachments)
-        coord.stash_interjection(
-            interjection_id,
-            {
-                "content": item.content,
-                "user_id": item.user_id,
-                "conversation_id": conversation_id,
-                "attachments": attachments,
-                "agent_mentions": mentions,
-            },
-        )
-        posted = coord.post(
-            CoordinationEvent(
-                kind=CoordinationEventKind.USER_INTERJECTION,
-                payload={
-                    "interjection_id": interjection_id,
-                    "content": item.content,
-                    **({"attachments": att_meta} if att_meta else {}),
-                    **({"agent_mentions": mentions} if mentions else {}),
-                },
-            )
-        )
-        if not posted:
-            coord.take_interjection(interjection_id)
-            return QueuedToCaptain("no_captain")
-        # post already handed the line to the captain. Drop the FIFO row so drain
-        # cannot also open a new turn. A durable-delete miss still drops memory;
-        # ``delete_durable_item`` logs that write failure itself.
-        await delete_durable_item(queue_id)
-        cancel_queued_item(conversation_id, queue_id)
-        run = turn_runs.get(conversation_id)
-        live_sink = run.sink if run is not None and not run.task.done() else None
-        if live_sink is not None:
-            _emit_received_once(
-                live_sink,
-                interjection_id=interjection_id,
-                execution_id=str(getattr(coord, "execution_id", "") or ""),
-                content=item.content,
-                attachments_meta=att_meta,
-                agent_mentions=mentions,
-                user_message_id=item.user_message_id,
-            )
-        return QueuedToCaptain("delivered", interjection_id=interjection_id)
+    return turn_runs.stop(conversation_id)
 
 
 async def edit_queued_item(
@@ -384,22 +291,11 @@ async def deliver_in_flight(
             raise NoLiveTurnError()
         return None
 
-    from agentcore.runtime.coordination.session import (
-        CoordinationEvent,
-        CoordinationEventKind,
-        active_coordination_for_conversation,
-    )
     from agentcore.runtime.turn.steer import try_enqueue as try_enqueue_steer
 
     raw_attachments = list(attachments or [])
     raw_agent_mentions = list(agent_mentions or [])
-    coord = active_coordination_for_conversation(conversation_id)
-    coord_active = coord is not None and coord.active
-    try_interject = delivery == "steer" and coord_active
-
-    if try_interject:
-        assert coord is not None
-        interjection_id = new_id()
+    if delivery == "steer":
         persisted = raw_attachments
         if persist_attachments_fn is not None and raw_attachments:
             persisted = await persist_attachments_fn(
@@ -408,57 +304,11 @@ async def deliver_in_flight(
                 attachments=raw_attachments,
                 sink=existing.sink,
             )
-        att_meta = interjection_attachment_meta(persisted)
-        coord.stash_interjection(
-            interjection_id,
-            {
-                "content": content,
-                "user_id": user_id,
-                "conversation_id": conversation_id,
-                "attachments": persisted,
-                "agent_mentions": raw_agent_mentions,
-            },
-        )
-        posted = coord.post(
-            CoordinationEvent(
-                kind=CoordinationEventKind.USER_INTERJECTION,
-                payload={
-                    "interjection_id": interjection_id,
-                    "content": content,
-                    **({"attachments": att_meta} if att_meta else {}),
-                    **({"agent_mentions": raw_agent_mentions} if raw_agent_mentions else {}),
-                },
-            )
-        )
-        if not posted:
-            coord.take_interjection(interjection_id)
-        else:
-            _emit_received_once(
-                existing.sink,
-                interjection_id=interjection_id,
-                execution_id=coord.execution_id,
-                content=content,
-                attachments_meta=att_meta,
-                agent_mentions=raw_agent_mentions,
-                user_message_id=user_message_id,
-            )
-            return InFlightDelivery(
-                status="received",
-                conversation_id=conversation_id,
-                content=content,
-                interjection_id=interjection_id,
-                execution_id=coord.execution_id,
-                attachments_meta=att_meta,
-                agent_mentions=raw_agent_mentions,
-                confirm_reason="interjection_confirm",
-            )
-
-    elif delivery == "steer":
         parked = try_enqueue_steer(
             conversation_id=conversation_id,
             content=content,
             user_id=user_id,
-            attachments=raw_attachments,
+            attachments=persisted,
             agent_mentions=raw_agent_mentions,
             requires_tools=requires_tools,
             x_client_platform=x_client_platform,

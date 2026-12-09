@@ -1,6 +1,6 @@
 """User-facing product notice routes (全局 Notice).
 
-- ``GET  /v1/notices/active``          banner + modal + inbox for current user
+- ``GET  /v1/notices/active``          banner + modal for current user
 - ``POST /v1/notices/{id}/dismiss``    dismiss (once); never → 409; idempotent
 """
 
@@ -21,9 +21,6 @@ def _active(row, *, dismissed: bool) -> ActiveNotice:
         severity=row.severity,
         surface=row.surface,
         dismiss_policy=row.dismiss_policy,
-        card_template=row.card_template or "service",
-        summary=row.summary,
-        cover_url=row.cover_url,
         cta_label=row.cta_label,
         cta_url=row.cta_url,
         published_at=row.published_at,
@@ -36,7 +33,7 @@ async def get_active_notices(
     user: AuthUser,
     repo: ProductNoticeRepository = Depends(get_notice_repo),
 ):
-    """Return banner (≤1), modal (≤1, undismissed), and inbox for the signed-in user.
+    """Return banner (≤1) and modal (≤1, undismissed) for the signed-in user.
 
     Priority: ``critical`` banner > undismissed modal > non-critical banner.
     When an undismissed modal is present and the banner candidate is not
@@ -47,27 +44,24 @@ async def get_active_notices(
 
     banner: ActiveNotice | None = None
     modal: ActiveNotice | None = None
-    inbox: list[ActiveNotice] = []
     for row in rows:
         dismissed = row.id in dismissed_ids
         # once+dismissed → hide from banner; never stays visible even if dismissed.
         if (
             banner is None
-            and row.surface in ("banner", "both")
+            and row.surface == "banner"
             and (not dismissed or row.dismiss_policy == "never")
         ):
             banner = _active(row, dismissed=dismissed)
         # modal: only undismissed (policy is always once); ≤1 via sort order.
         if modal is None and row.surface == "modal" and not dismissed:
             modal = _active(row, dismissed=False)
-        if row.surface in ("inbox", "both", "modal"):
-            inbox.append(_active(row, dismissed=dismissed))
 
     # critical > modal > normal/high banner
     if modal is not None and banner is not None and banner.severity != "critical":
         banner = None
 
-    return ActiveNoticesResponse(banner=banner, modal=modal, inbox=inbox)
+    return ActiveNoticesResponse(banner=banner, modal=modal)
 
 
 @router.post("/{notice_id}/dismiss", status_code=204)

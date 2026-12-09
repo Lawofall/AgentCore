@@ -17,44 +17,6 @@ from agentcore.runtime.journal.pending_interactions import fold_pending_interact
 
 
 @pytest.mark.asyncio
-async def test_orphan_registry_hot_kinds(monkeypatch: pytest.MonkeyPatch) -> None:
-    reg = InteractionRegistry()
-    reg.create("a1", "c1", kind=InteractionKind.APPROVAL, payload={"tool_name": "x"})
-    reg.create(
-        "e-ceo",
-        "c1",
-        kind=InteractionKind.ESCALATION,
-        payload={"awaiting": "ceo"},
-    )
-    reg.create(
-        "e-user",
-        "c1",
-        kind=InteractionKind.ESCALATION,
-        payload={"awaiting": "user"},
-    )
-
-    written: list[tuple[str, str]] = []
-
-    async def fake_emit(**kwargs):
-        written.append((kwargs["interaction_id"], kwargs["kind"]))
-
-    monkeypatch.setattr(
-        "agentcore.runtime.interaction_orphan.emit_orphan_fact",
-        fake_emit,
-    )
-    monkeypatch.setattr(
-        "agentcore.runtime.interaction_orphan.default_interaction_registry",
-        lambda: reg,
-    )
-
-    ids = await orphan_registry_pending("c1", turn_id="t1")
-    assert set(ids) == {"a1", "e-user"}
-    assert reg.get("e-ceo") is not None
-    assert reg.get("a1") is None
-    assert ("a1", "approval") in written
-
-
-@pytest.mark.asyncio
 async def test_orphan_prefer_direct_without_contextvar_writer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -187,7 +149,8 @@ def test_projector_accepts_timed_out_and_orphaned() -> None:
         assert draft.action == "escalate.resolved"
 
 
-def test_fold_three_hot_kinds_all_pending() -> None:
+def test_fold_hot_kind_pending() -> None:
+    """approval is the only hot kind left; folding it yields one pending card."""
     entries = [
         {
             "kind": "approval_required",
@@ -199,22 +162,9 @@ def test_fold_three_hot_kinds_all_pending() -> None:
                 "arguments": {},
             },
         },
-        {
-            "kind": "escalation_required",
-            "payload": {
-                "escalation_id": "e",
-                "run_id": "r",
-                "agent_id": "a",
-                "question": "q",
-                "assumption": "x",
-            },
-        },
     ]
     pending = fold_pending_interactions(entries)
-    assert {p.kind for p in pending} == {
-        "approval",
-        "escalation",
-    }
+    assert {p.kind for p in pending} == {"approval"}
 
 
 @pytest.mark.asyncio

@@ -9,13 +9,9 @@ from typing import Any
 from agentcore.config import settings
 from agentcore.core.logging import get_logger
 from agentcore.core.types import ToolApproval, ToolFace
-from agentcore.llm.provider.protocol import LLMMessage, ToolCall
+from agentcore.llm.provider.protocol import LLMMessage
 from agentcore.runtime.events import FinishReason
-from agentcore.runtime.loop_controller import (
-    Intervention,
-    LoopController,
-    ToolAttempt,
-)
+from agentcore.runtime.loop_controller import Intervention, LoopController
 from agentcore.tools.registry import ToolRegistry
 
 from .constants import FINALIZE_COORDINATION_TOOLS, FINALIZE_PERSIST_TOOLS
@@ -55,38 +51,6 @@ def maybe_inject_turn_token_budget_gate(
     """Retired: execute-layer reject copy is enough. Never injects."""
     del controller, messages, run_id, round_idx, role
     return False
-
-
-# Successful returns that enter post-delegate synthesis mode (G5: live/resume symmetric).
-_POST_DELEGATE_TOOLS = frozenset({"delegate"})
-
-
-def note_delegate_batches(
-    controller: LoopController,
-    tool_calls: list[ToolCall],
-    attempts: list[ToolAttempt],
-) -> None:
-    """Inform the controller of each successful delegate batch's shape (post-return)."""
-    for tc, attempt in zip(tool_calls, attempts, strict=False):
-        if attempt.tool_name not in _POST_DELEGATE_TOOLS or not attempt.success:
-            continue
-        nodes = int(attempt.meta.get("batch_nodes") or 0)
-        has_deps = bool(attempt.meta.get("batch_has_deps"))
-        if nodes == 0:
-            args = ""
-            if tc is not None and getattr(tc, "function", None) is not None:
-                args = tc.function.arguments or ""
-            from agentcore.runtime.delegate.batch_shape import (
-                batch_shape_from_arguments,
-            )
-
-            nodes, has_deps = batch_shape_from_arguments(args)
-        controller.mark_post_delegate(
-            node_count=nodes,
-            has_deps=has_deps,
-            audit_hard=bool(attempt.meta.get("audit_hard")),
-            includes_review=bool(attempt.meta.get("batch_includes_review")),
-        )
 
 
 def classify_investigation_tools(
@@ -276,15 +240,9 @@ def resolve_finalize_coordination_tools(
 
 
 def is_workspace_channel_sticky_dead(tool_context: Any | None = None) -> bool:
-    """True when this desk's files are unreachable (fulfiller gone, not a timeout).
-
-    Live hub presence wins: a reconnecting or live desktop clears a stale session
-    stamp. Session flag covers CEO / teammates whose backend is not a local channel.
-    """
-    from agentcore.runtime.coordination.session import active_coordination
+    """True when this desk's files are unreachable (fulfiller gone, not a timeout)."""
     from agentcore.workspace.presence import local_workspace_files_reachable
 
-    session = active_coordination()
     user_id = None
     backend = None
     if tool_context is not None:
@@ -294,37 +252,12 @@ def is_workspace_channel_sticky_dead(tool_context: Any | None = None) -> bool:
     reachable = local_workspace_files_reachable(user_id=user_id, backend=backend)
     if reachable is True:
         return False
-    if reachable is False:
-        return True
-    return bool(session is not None and getattr(session, "workspace_channel_dead", False))
+    return reachable is False
 
 
 def is_exec_env_sticky_dead(tool_context: Any | None = None) -> bool:
-    """True when the coordination session has latched ``exec_env_dead``.
-
-    Nested workers often bind a child ``execution_id`` with no session of its
-    own. Fall back to the conversation's registered session so teammates still
-    inherit the latch. No backend-channel twin (unlike workspace channel-dead).
-    """
-    from agentcore.runtime.coordination.session import (
-        registered_coordination_for_conversation,
-        resolve_coordination_session,
-    )
-
-    eid = None
-    cid = None
-    if tool_context is not None:
-        raw_eid = getattr(tool_context, "execution_id", None)
-        eid = str(raw_eid).strip() if raw_eid else None
-        raw_cid = getattr(tool_context, "conversation_id", None)
-        cid = str(raw_cid).strip() if raw_cid else None
-    session = resolve_coordination_session(eid)
-    if session is not None and bool(getattr(session, "exec_env_dead", False)):
-        return True
-    if cid:
-        registered = registered_coordination_for_conversation(cid)
-        if registered is not None and bool(getattr(registered, "exec_env_dead", False)):
-            return True
+    """Always False in single-agent mode (no shared coordination session latch)."""
+    _ = tool_context
     return False
 
 
@@ -397,28 +330,15 @@ def _revive_workspace_file_family(
     disabled_tools: set[str],
     controller: LoopController | None,
 ) -> bool:
-    """Undo presence-retire when the desktop fulfiller is back.
-
-    Only undoes a presence latch (session stamp / controller flag). A single-op
-    timeout may force-retire one file tool; that is not a family presence retire
-    and must stay.
-    """
-    from agentcore.runtime.coordination.session import active_coordination
+    """Undo presence-retire when the desktop fulfiller is back."""
     from agentcore.workspace.limits import (
         WORKSPACE_CHANNEL_DEAD_RETIRE_STEER,
         WORKSPACE_CHANNEL_DEAD_RETIRE_TOOLS,
     )
 
-    session = active_coordination()
-    session_stamped = session is not None and bool(
-        getattr(session, "workspace_channel_dead", False)
-    )
     latched = controller is not None and bool(controller._workspace_channel_dead)
-    if not session_stamped and not latched:
+    if not latched:
         return False
-    if session is not None and session_stamped:
-        session.workspace_channel_dead = False
-        session.channel_dead_user_notice_emitted = False
     if controller is not None and latched:
         controller._workspace_channel_dead = False
         family = set(WORKSPACE_CHANNEL_DEAD_RETIRE_TOOLS)

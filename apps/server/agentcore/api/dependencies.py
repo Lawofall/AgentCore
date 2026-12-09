@@ -35,7 +35,6 @@ from agentcore.db.repositories import (
     EmailChallengeRepository,
     FolderMemberRepository,
     FolderRepository,
-    HandoffJobRepository,
     MemoryUpdateRepository,
     MessageRepository,
     PendingRegistrationRepository,
@@ -223,10 +222,6 @@ def get_turn_journal_repo(
     session: AsyncSession = Depends(get_db),
 ) -> TurnJournalRepository:
     return TurnJournalRepository(session)
-
-
-def get_handoff_job_repo(session: AsyncSession = Depends(get_db)) -> HandoffJobRepository:
-    return HandoffJobRepository(session)
 
 
 def get_push_device_repo(

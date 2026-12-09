@@ -1,5 +1,4 @@
 import type { Message } from "@/stores/conversation/types";
-import type { RunFrame } from "@/stores/execution";
 import { describe, expect, it } from "vitest";
 import {
   deriveExecutionRecords,
@@ -7,7 +6,6 @@ import {
   outputFromDisplay,
   recordsFromProcess,
   resolveRecordOutput,
-  runIdFromFrames,
 } from "../executionRecords";
 import { shouldShowTerminalTab } from "../processOutput";
 
@@ -149,37 +147,6 @@ describe("recordsFromProcess", () => {
   });
 });
 
-describe("runIdFromFrames", () => {
-  it("returns worker run id from tool_use_start", () => {
-    const frames: RunFrame[] = [
-      {
-        t: 1,
-        kind: "tool_use_start",
-        toolCallId: "tc1",
-        toolName: "code_execute",
-        arguments: {},
-        runId: "run-w1",
-      },
-    ];
-    expect(runIdFromFrames(frames, "tc1")).toBe("run-w1");
-    expect(runIdFromFrames(frames, "missing")).toBeUndefined();
-  });
-
-  it("treats empty runId as absent", () => {
-    const frames: RunFrame[] = [
-      {
-        t: 1,
-        kind: "tool_use_start",
-        toolCallId: "tc1",
-        toolName: "code_execute",
-        arguments: {},
-        runId: "",
-      },
-    ];
-    expect(runIdFromFrames(frames, "tc1")).toBeUndefined();
-  });
-});
-
 describe("deriveExecutionRecords", () => {
   it("flattens process tools across assistant messages in order", () => {
     const messages: Message[] = [
@@ -188,7 +155,6 @@ describe("deriveExecutionRecords", () => {
         role: "user",
         content: "hi",
         createdAt: "2026-01-01T00:00:00.000Z",
-        executionId: null,
         isStreaming: false,
       },
       {
@@ -196,7 +162,6 @@ describe("deriveExecutionRecords", () => {
         role: "assistant",
         content: "",
         createdAt: "2026-01-01T00:00:01.000Z",
-        executionId: null,
         isStreaming: false,
         process: [
           {
@@ -221,7 +186,6 @@ describe("deriveExecutionRecords", () => {
         content: "",
         createdAt: "2026-01-01T00:00:02.000Z",
         serverMessageId: "srv-2",
-        executionId: null,
         isStreaming: false,
         process: [
           {
@@ -236,7 +200,7 @@ describe("deriveExecutionRecords", () => {
         ],
       },
     ];
-    const recs = deriveExecutionRecords(messages, {});
+    const recs = deriveExecutionRecords(messages);
     expect(recs.map((r) => r.id)).toEqual(["t1", "t2"]);
     expect(recs[0]?.messageId).toBe("a1");
     expect(recs[1]?.messageId).toBe("srv-2");

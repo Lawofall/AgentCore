@@ -22,29 +22,15 @@
 import type {
   ContextBlockWire,
   CostBreakdown,
-  DeliveryStatusPayload,
-  PlanRevisionKind,
   ProcessStep,
-  RunDebrief,
-  RunKind,
   UsageBreakdown,
-  WorkerRunPhase,
 } from "@agentcore/contract-types";
 import {
   INTERACTION_KIND_WIRE,
   USER_INTERACTION_KIND_VALUES,
 } from "@agentcore/contract-types";
 
-export type {
-  ContextBlockWire,
-  CostBreakdown,
-  DeliveryStatusPayload,
-  PlanRevisionKind,
-  ProcessStep,
-  RunDebrief,
-  UsageBreakdown,
-  WorkerRunPhase,
-};
+export type { ContextBlockWire, CostBreakdown, ProcessStep, UsageBreakdown };
 
 /** Turn-level lifecycle, the single fold of desktop's ExecutionStatus + the chat
  * turn's own state. `running` until a gate (→ `paused`) or the terminal event:
@@ -60,17 +46,6 @@ export type TurnStatus =
  * `paused` is produced when the wire sets ``message_end.outcome=paused``
  * (CEO rate-limit continue). Gate pauses keep outcome null. */
 export type TurnOutcome = "ok" | "partial" | "paused" | "error";
-
-export type RunStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "skipped";
-
-/** `run_failed.failure_kind` — collaboration-graph face class (additive). */
-export type RunFailureKind = "model" | "call";
 
 /** A web source consulted for the assistant message (citations event). */
 export interface ProjectedCitation {
@@ -104,135 +79,6 @@ export interface ProjectedEvidenceLedgerEntry {
   citable?: boolean;
 }
 
-/** A delegated worker's live state (mirrors desktop AgentState, with the streamed
- * chunk arrays normalized to joined strings for a serializable snapshot). */
-export interface ProjectedAgent {
-  id: string;
-  role: string;
-  thinking: boolean;
-  status: "idle" | "working" | "completed" | "error" | "cancelled";
-  currentRunId: string | null;
-  output: string;
-  reasoning: string;
-  toolProgress: { toolName: string; chars: number } | null;
-}
-
-/** Per-run checkpoint slot on the team graph (almost always `null`; ask_user is a
- * turn-level card, not a node pause). `orphaned` = the pending gate was invalidated
- * by restart/recover. */
-export interface ProjectedRunCheckpoint {
-  status: "pending" | "resolved";
-  decision:
-    | "continue"
-    | "adjust"
-    | "stop"
-    | "timeout"
-    | "orphaned"
-    | null;
-}
-
-/** 升级：``escalate`` 工人向上通道。``kind`` = wait 停下等 / adjust 请看后面。
- * Folded onto its {@link ProjectedRun} so every end's node carries the same signal.
- *
- * `status` is the lifecycle: `raised` = 协作图标记（scope/dep 或引擎早停）；`pending` =
- * wait 停下等拍板；`resolved` = answered; `assumed` = explicit 按假设继续; `timed_out` =
- * wall-clock miss. `assumed` and `timed_out` both leave `answer` null (worker falls
- * back to assumption) but must stay distinct — conflating them made「点了按假设继续」
- * look like system timeout. */
-export type EscalationKind = "wait" | "adjust";
-
-export interface RunEscalation {
-  question: string;
-  assumption: string;
-  status: "raised" | "pending" | "resolved" | "assumed" | "timed_out";
-  answer: string | null;
-  /** wait / scope / dep。raised 早停可缺。 */
-  kind?: EscalationKind;
-  /** 谁在仲裁：user=经典可答卡；ceo=协调模式等主管。旧向量缺字段按 user。 */
-  awaiting?: "user" | "ceo";
-  /** 裁决方：user=用户直答；ceo=主管仲裁。旧向量缺字段按 user。 */
-  arbitrated_by?: "user" | "ceo";
-  /** 仅 arbitrated_by=ceo：是否经 ask_user 转交用户。 */
-  via_user?: boolean;
-  /**
-   * 早停 / 打转收口标记（`validation_thrash` / `ceiling_backstop`）。
-   * 缺省 = scope/dep 协作图标记。
-   */
-  source?: string;
-}
-
-/** 幕类型 = 能力档取用键（现存 multi_agent）。 */
-export type ActKind = "multi_agent";
-
-/** One act in an execution's act sequence (批 A1 幕契约). */
-export interface ProjectedAct {
-  actId: string;
-  kind: ActKind;
-  title: string | null;
-  /** 本幕从宿主图哪个节点后长出；首幕 / 合成幕为 null。 */
-  anchorRunId: string | null;
-}
-
-/** One node in the team graph (mirrors desktop RunNode — stores/execution.ts). The
- * tree is encoded by `parentRunId`; `usage`/`cost` ride verbatim from run_completed. */
-export interface ProjectedRun {
-  id: string;
-  agentId: string;
-  task: string;
-  status: RunStatus;
-  dependsOn: string[];
-  /** The worker's authored 结论 (`debrief.summary`) or "" — a scan line, not a truncation;
-   * null until run_completed folds in. */
-  outputSummary: string | null;
-  /** 完工交接简报: the worker's structured wrap-up (结论/关键要点/关键假设/建议下一步), set by
-   * run_completed when it authored one; null otherwise (辩手 / trivial worker / captain). */
-  debrief: RunDebrief | null;
-  durationMs: number | null;
-  error: string | null;
-  /** `run_failed.failure_kind` — face class; null when absent (old journals). */
-  failureKind: RunFailureKind | null;
-  /** `run_failed.product_landed` — files already on disk before failure. */
-  productLanded: boolean | null;
-  parentRunId: string | null;
-  kind: RunKind;
-  role: string | null;
-  model: string | null;
-  usage: UsageBreakdown | null;
-  cost: CostBreakdown | null;
-  /** 同人续派 / 热修续写：现场根 run id（星型）；null = 冷开局. */
-  continuesRunId: string | null;
-  /**「计划已调整」轻痕迹 (设计 §7.2): set by `plan_revised` to "bind" (a late-bound
-   * placeholder finalised from upstream evidence) or "steer" (a not-yet-run node re-steered
-   * after a scope deviation) when the CEO autonomously adjusted this paused node mid-flight;
-   * null otherwise. Drives the node's non-interrupting trace label; bind wins over steer. */
-  revised: PlanRevisionKind | null;
-  /** 回落换人：接手的原 run id；null = 普通委派。 */
-  replacesRunId: string | null;
-  /** 幕归属：该 run 所属幕的 actId（旧 run_plan 无 act → 合成 act-1）。 */
-  actId: string;
-  checkpoint: ProjectedRunCheckpoint | null;
-  /** 收到的上下文 (上下文传递可视化): the structured context blocks this run was fed at
-   * assembly time (from its `run_context` event), carried VERBATIM (wire-shaped
-   * snake_case) — the SAME data the LLM saw. Empty until that event folds in (or for a
-   * run whose opening was not block-assembled). */
-  receivedContext: ContextBlockWire[];
-  /** 升级实时可见: escalations this run raised via `escalate`, in fire order (`run_escalation`
-   * events). Empty for the common case; non-empty drives every end's node ⚠️ badge + live
-   * notice. Transport-only on the wire — the durable copy rides RunState.escalations. */
-  escalations: RunEscalation[];
-  /** Per-run 思考·正文·工具 timeline (对称 CEO ``process``). Empty until deltas/tools fold. */
-  process: ProcessStep[];
-  /**
-   * Worker mid-flight activity phase (SSE `run_phase` / fold 单一源).
-   * Absent on older journals / vectors without `run_phase`.
-   * `queued` = `status: pending`; `skipped` = `status: skipped` (not carried here).
-   * Cleared on terminal run frames.
-   */
-  phase?: WorkerRunPhase | null;
-  /** When `phase === "tool"`, the tool currently running / being composed. */
-  phaseTool?: string | null;
-}
-
 /** Mid-flight user interjection into a live turn (`user_interjection`).
  * Same `interjectionId` keeps latest `status`
  * (协调与经典: received → injected | failed；经典另有 queued。
@@ -250,7 +96,6 @@ export interface ProjectedUserInterjectionMention {
 
 export interface ProjectedUserInterjection {
   interjectionId: string;
-  executionId: string;
   content: string;
   status: "received" | "injected" | "addressed" | "queued" | "failed" | string;
   note: string | null;
@@ -290,17 +135,6 @@ export type ProjectedInteraction =
       status: InteractionStatus;
       question: string;
     }
-  | {
-      kind: "escalation";
-      id: string;
-      status: InteractionStatus;
-      runId: string;
-      agentId: string;
-      question: string;
-      assumption: string;
-      awaiting?: "user" | "ceo";
-    };
-
 /** Turn-level structured error from the transport ``error`` SSE event (reload face
  * authority when content is empty). Null when the turn never emitted ``error``. */
 export interface ProjectedTurnError {
@@ -332,37 +166,22 @@ export interface ProjectedTurn {
   reasoning: string;
   /** 收到的上下文 · CEO 侧 (上下文传递可视化, 通道①): the structured context the CEO captain
    * was fed at assembly time — `system` (本回合系统提示，决策②默认隐藏) / `history` / `request`
-   * — from its `run_context` event (run_started kind=`captain`). Turn-level, NOT a graph
-   * node: the captain is the bubble above the graph, so this shows on EVERY turn (pure chat
-   * included), not only when it delegates. Empty until that event folds in. */
+   * — from its `run_context` event. Turn-level (the bubble is the turn, not a node), so
+   * this shows on EVERY turn, pure chat included. Empty until that event folds in. */
   captainContext: ContextBlockWire[];
-  /** Single-agent 思考·正文·工具 inline timeline. Empty for a multi-agent turn (the
-   * team graph carries the activity instead — parity with EventSink.process_timeline
-   * returning None once run_plan fired). */
+  /** 思考·正文·工具 inline timeline (parity with EventSink.process_timeline). */
   process: ProcessStep[];
   citations: ProjectedCitation[];
   /** 回合调研台账（`evidence_ledger` 通道）：delta 累积 / entries 权威覆盖。非调研恒 `[]`。 */
   evidenceLedger: ProjectedEvidenceLedgerEntry[];
   /** 成稿实际引用的台账 id 集（P2 投影钩子；settle 旁路字段）。 */
   citedIds: string[];
-  /** Team graph (empty for a single-agent turn). */
-  agents: ProjectedAgent[];
-  runs: ProjectedRun[];
-  /** 幕序列（批 A1）：旧 run_plan 无 act → fold 合成单幕 act-1；无协作图时 `[]`。 */
-  acts: ProjectedAct[];
-  /** Derived from run states (terminal-completed over total), cumulative across
-   * multi-batch delegates — never the per-batch run_progress counters. */
-  progress: { completed: number; total: number };
   /** Full interaction inventory (live user-facing kinds × pending|resolved|orphaned).
    * Replaces the legacy single-slot `pendingInteraction` (P3 breaking). */
   interactions: ProjectedInteraction[];
   /** Turn total from message_end.cost (回合总账); null until the turn ends or when no
    * turn ran (error/not-found paths). */
   cost: CostBreakdown | null;
-  /** 交付状态（`delivery_status`，同 execution_id 保最新）：delegate 批次收尾的结构化交付
-   * 对账——已交付文件 / 缺口 / 待用户操作（能力闸门与交付诚实性）。DURABLE，刷新后交付状态卡
-   * 重建。null 当无（纯 prose 成功批次保持无声）。 */
-  deliveryStatus: DeliveryStatusPayload | null;
   /** 预检警告（`turn_warning`）：P2 DURABLE；刷新后横幅重建。null 当无。 */
   turnWarning: string | null;
   /** 裸聊写盘自动建的云文件夹（`auto_folder_created`，双模式工作区 §5.4 裸聊行）：

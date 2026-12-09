@@ -10,10 +10,6 @@ vi.mock("@/lib/newConversation", () => ({
   startNewConversation: vi.fn(),
 }));
 
-vi.mock("@/stores/productNotices", () => ({
-  useProductNoticesUndismissedCount: () => 0,
-}));
-
 vi.mock("../RecentConversations", () => ({
   RecentConversations: () => null,
   ViewAllConversations: () => null,
@@ -67,7 +63,7 @@ describe("Sidebar · overlay", () => {
     expect(screen.getByRole("dialog", { name: "侧栏" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "文件" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "通知" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "通知" })).toBeNull();
     expect(screen.queryByRole("button", { name: "工具箱" })).toBeNull();
     expect(screen.queryByRole("button", { name: "折叠侧栏" })).toBeNull();
 

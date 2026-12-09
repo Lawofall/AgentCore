@@ -25,7 +25,6 @@ function msg(id: string, role: "user" | "assistant", minute: number): Message {
     role,
     content: id,
     createdAt: `2026-10-04T00:0${minute}:00Z`,
-    executionId: null,
     isStreaming: false,
   };
 }

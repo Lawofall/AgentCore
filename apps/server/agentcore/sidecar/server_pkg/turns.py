@@ -546,7 +546,7 @@ class TurnExecutionMixin:
         result: dict[str, Any] | None = None
         try:
             # No inference JWT (probe-spawned sidecar / mint omitted) → fail before
-            # prepare/build_turn_router with structured INFERENCE_TOKEN_EXPIRED so
+            # prepare/build_router with structured INFERENCE_TOKEN_EXPIRED so
             # outbox → local finalize can land usage.error (no English internal leak).
             if turn_creds is None:
                 result = missing_inference_turn_result(message_id)
@@ -684,16 +684,10 @@ class TurnExecutionMixin:
                             duration_ms=int((time.monotonic() - started) * 1000),
                             llm_credentials=turn_creds,
                         )
-                        # Pillar D1: keep sink open while a detached background drive is
-                        # still live so run_completed / execution_completed reach the UI
-                        # and outbox READY is not sealed mid-DURABLE append. Cancel /
-                        # exception skip this await and still close below.
-                        from agentcore.runtime.coordination import await_live_detached_drive
                         from agentcore.runtime.pipeline.finalize import (
                             refresh_result_journal_from_host,
                         )
 
-                        await await_live_detached_drive(conversation_id)
                         refresh_result_journal_from_host(result, sink=sink)
             finally:
                 disarm_conversation_assembly(assembly_token)
@@ -1155,13 +1149,10 @@ class TurnExecutionMixin:
                         )
                         stamp_turn_wall(result)
                         await _remember_pause_meter(self._paused_store, turn_id, result)
-                        # Same D1 hold as _run_turn: delay close while detached drive lives.
-                        from agentcore.runtime.coordination import await_live_detached_drive
                         from agentcore.runtime.pipeline.finalize import (
                             refresh_result_journal_from_host,
                         )
 
-                        await await_live_detached_drive(conversation_id)
                         refresh_result_journal_from_host(result, sink=sink)
             finally:
                 disarm_conversation_assembly(assembly_token)

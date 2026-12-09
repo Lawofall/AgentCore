@@ -193,7 +193,6 @@ function bubble(
     role,
     content,
     createdAt: "2026-08-15T00:00:00Z",
-    executionId: extra.executionId ?? null,
     isStreaming: false,
     ...extra,
   };
@@ -213,17 +212,18 @@ describe("ConversationPage cold reconcile", () => {
     });
   });
 
-  it("adopts the server GET even when opened cache has a thicker team journal", async () => {
+  it("adopts the server GET even when opened cache has a thicker journal", async () => {
     const thick = [
       bubble("u1", "user", "做 G1-C1"),
       bubble("a1", "assistant", "等待核验员", {
-        executionId: "exec-1",
-        process: [
-          { kind: "team", execution_id: "exec-1" },
-        ] as Message["process"],
+        process: [{ kind: "reasoning", text: "等待核验员" }] as Message["process"],
         runs: {
           events: [
-            { type: "run_plan", payload: { execution_id: "exec-1" } } as never,
+            {
+              type: "content_delta",
+              timestamp: "t",
+              payload: { delta: "等待核验员" },
+            } as never,
           ],
           finishReason: "end_turn",
         },

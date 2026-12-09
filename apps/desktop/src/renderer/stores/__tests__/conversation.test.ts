@@ -17,7 +17,7 @@ import {
   liveTailWritingForMessage,
   useConversationStore,
 } from "../conversation";
-import { execRuntime, useExecutionStore } from "../execution";
+import { useExecutionStore } from "../execution";
 import { entryToCheckpoint, useInteractionStore } from "../interactions";
 import { useQueuedTurnsStore } from "../queuedTurns";
 
@@ -52,7 +52,6 @@ describe("conversation store", () => {
         role: "user",
         content: "hello",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       });
       store().setGenerating(true);
@@ -70,7 +69,6 @@ describe("conversation store", () => {
         role: "user",
         content: "hello",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       });
 
@@ -86,7 +84,6 @@ describe("conversation store", () => {
         role: "user",
         content: "hello",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       });
       store().createAssistantMessage();
@@ -116,7 +113,6 @@ describe("conversation store", () => {
         role: "user",
         content: "hello",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       });
       store().setGenerating(true);
@@ -133,7 +129,6 @@ describe("conversation store", () => {
       role: "user" as const,
       content: id,
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
 
@@ -194,7 +189,6 @@ describe("conversation store", () => {
       role: "user" as const,
       content: "hi",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     };
 
@@ -242,7 +236,6 @@ describe("conversation store", () => {
       role: "user" as const,
       content: "hi",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     };
 
@@ -299,7 +292,6 @@ describe("conversation store", () => {
       role: "user" as const,
       content: "hi",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     };
 
@@ -409,7 +401,6 @@ describe("conversation store", () => {
         role: "user" as const,
         content: "test",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       };
 
@@ -426,7 +417,6 @@ describe("conversation store", () => {
         role: "assistant",
         content: "Hello",
         createdAt: "",
-        executionId: null,
         isStreaming: true,
       });
 
@@ -494,7 +484,6 @@ describe("conversation store", () => {
         role: "user",
         content: "用户问题",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       });
       store().resetStreamingContent("finish_guard");
@@ -597,23 +586,12 @@ describe("conversation store", () => {
 
     it("aligns execution slot client→server on first stamp", () => {
       const clientId = store().createAssistantMessage();
-      useExecutionStore.getState().startExecution(
-        {
-          id: "exec-1",
-          planType: "multi_agent",
-          taskSummary: "t",
-          agents: [{ id: "a1", role: "r" }],
-          runs: [{ id: "r1", agentId: "a1", task: "t", dependsOn: [] }],
-        },
-        clientId,
-      );
+      useExecutionStore.getState().setStatus("running", clientId);
       store().setServerMessageIdOnLastMessage("srv-align");
-      expect(
-        execRuntime(useExecutionStore.getState(), clientId).plan,
-      ).toBeNull();
-      expect(
-        execRuntime(useExecutionStore.getState(), "srv-align").plan?.id,
-      ).toBe("exec-1");
+      expect(useExecutionStore.getState().byId[clientId]).toBeUndefined();
+      expect(useExecutionStore.getState().byId["srv-align"]?.status).toBe(
+        "running",
+      );
     });
   });
 
@@ -623,7 +601,6 @@ describe("conversation store", () => {
       role: "user" as const,
       content: "hi",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     };
 
@@ -655,7 +632,6 @@ describe("conversation store", () => {
       role: "user" as const,
       content: id,
       createdAt: id,
-      executionId: null,
       isStreaming: false,
     });
 

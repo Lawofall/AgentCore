@@ -37,15 +37,8 @@ def structured_options_summary(
 
 
 def _note_user_consulted() -> None:
-    """Remember that this coordination stretch heard the user, for the next tell."""
-    try:
-        from agentcore.runtime.coordination.session import active_coordination
-
-        session = active_coordination()
-    except Exception:  # noqa: BLE001 — asking must not fail if coordination is absent
-        return
-    if session is not None and session.active:
-        session.user_consulted = True
+    """No-op in single-agent mode."""
+    return None
 
 
 def ask_user_tool_result(

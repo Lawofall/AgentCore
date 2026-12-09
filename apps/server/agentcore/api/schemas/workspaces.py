@@ -110,36 +110,6 @@ class WorkspaceListResponse(BaseModel):
     total: int
 
 
-# --- Workspace snapshots ---
-
-
-class CreateSnapshotRequest(BaseModel):
-    """Take a manual snapshot of a conversation's workspace.
-
-    A non-empty ``label`` is a user-pinned kept version when it is not a system
-    label (turn-baseline / handoff / export·merge). Automatic post-turn backups
-    use ``label=null``.
-    """
-
-    label: str | None = Field(None, max_length=200)
-
-
-class SnapshotSummary(BaseModel):
-    """One persisted workspace snapshot (kept version or automatic backup)."""
-
-    snapshot_id: str
-    label: str | None
-    created_at: datetime
-    size_bytes: int
-
-    model_config = {"from_attributes": True}
-
-
-class SnapshotListResponse(BaseModel):
-    data: list[SnapshotSummary]
-    total: int
-
-
 # --- AgentCore/trash (soft-delete restore; not OS recycle bin) ---
 
 

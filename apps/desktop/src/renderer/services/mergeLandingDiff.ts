@@ -3,7 +3,11 @@
  * 不经 applyHandoffJob；写盘仅 workspaceOp。
  */
 
-import { type ReviewRow, buildSelections } from "@/lib/handoff-review";
+import {
+  type ReviewRow,
+  buildSelections,
+  sha256HexFromBase64,
+} from "@/lib/handoff-review";
 import {
   MERGE_LANDING_ARCHIVE_MAX_BYTES,
   type MergeLandingApplyRow,
@@ -15,10 +19,44 @@ import {
   summarizeApply,
 } from "@/lib/mergeLandingDiff";
 import { BASE_URL } from "@/services/api";
-import { readLocalShas } from "@/services/handoff";
-import { createSnapshot } from "@/services/workspace";
 import { authedFetch } from "@/services/workspaceHttp";
 import type { WorkspaceOpName } from "@shared/ipc-contract";
+
+/**
+ * 逐文件读本地字节并算 sha256 hex，供三方判定的「本地输入」。
+ * 文件本地不存在 / 不可读 / 非桌面环境一律为 null。
+ */
+export async function readLocalShas(
+  rootId: string,
+  paths: string[],
+): Promise<Map<string, string | null>> {
+  const map = new Map<string, string | null>();
+  const fsApi = typeof window !== "undefined" ? window.fsApi : undefined;
+  if (!fsApi?.workspaceOp) {
+    for (const p of paths) map.set(p, null);
+    return map;
+  }
+  await Promise.all(
+    paths.map(async (path) => {
+      try {
+        const res = await fsApi.workspaceOp(
+          rootId,
+          "read_bytes" as WorkspaceOpName,
+          { path },
+        );
+        map.set(
+          path,
+          res.ok && typeof res.value === "string"
+            ? await sha256HexFromBase64(res.value)
+            : null,
+        );
+      } catch {
+        map.set(path, null);
+      }
+    }),
+  );
+  return map;
+}
 
 export type PreparedMergeLandingDiff = {
   conversationId: string;
@@ -32,16 +70,15 @@ export type PreparedMergeLandingDiff = {
 };
 
 /**
- * 云 createSnapshot + 下载 zip → 与落点比对 → 评审行。
+ * 拉取云端工作区实时 zip（不写持久化快照）→ 与落点比对 → 评审行。
  */
 export async function prepareMergeLandingDiff(
   conversationId: string,
   rootId: string,
   rootName: string,
 ): Promise<PreparedMergeLandingDiff> {
-  const snap = await createSnapshot(conversationId, "合回到本机");
   const res = await authedFetch(
-    `${BASE_URL}/v1/conversations/${conversationId}/snapshots/${snap.snapshotId}/download`,
+    `${BASE_URL}/v1/conversations/${conversationId}/workspace/archive`,
   );
   const blob = await res.blob();
   if (blob.size > MERGE_LANDING_ARCHIVE_MAX_BYTES) {

@@ -19,7 +19,6 @@ function msg(
     role,
     content,
     createdAt: "",
-    executionId: null,
     isStreaming: false,
     ...extra,
   };
@@ -191,7 +190,6 @@ describe("adoptLatestWindowMessages", () => {
     const existing = [
       msg("m1", "user", "hi"),
       msg("m2", "assistant", "old", {
-        executionId: "e1",
         runs: complete,
         process: [{ kind: "team", execution_id: "e1" } as never],
       }),
@@ -199,7 +197,6 @@ describe("adoptLatestWindowMessages", () => {
     const incoming = [
       msg("m1", "user", "hi"),
       msg("m2", "assistant", "new body", {
-        executionId: "e1",
         runs: {
           events: [{ type: "run_plan" } as never],
           finishReason: "stop",
@@ -214,8 +211,8 @@ describe("adoptLatestWindowMessages", () => {
     expect(applied[1]?.runs?.events).toHaveLength(2);
     expect(applied[1]?.runs?.eventsComplete).not.toBe(false);
     expect(applied[1]?.process).toEqual([
-      { kind: "content", text: "new body" },
       { kind: "team", execution_id: "e1" },
+      { kind: "content", text: "new body" },
     ]);
   });
 
@@ -227,7 +224,6 @@ describe("adoptLatestWindowMessages", () => {
     };
     const existing = [
       msg("m2", "assistant", "三份核查都已交回。现在我核对条文原文。", {
-        executionId: "e1",
         runs: complete,
         process: [
           { kind: "content", text: "三份核查都已交回。现在我核对条文原文。" },
@@ -241,7 +237,6 @@ describe("adoptLatestWindowMessages", () => {
         "assistant",
         "三份核查都已交回。现在我核对条文原文。\n\n正式备忘录已写好。",
         {
-          executionId: "e1",
           runs: {
             events: [{ type: "run_plan" } as never],
             finishReason: "stop",
@@ -266,7 +261,6 @@ describe("adoptLatestWindowMessages", () => {
   it("lets a complete server journal replace a complete local one", () => {
     const existing = [
       msg("m2", "assistant", "old", {
-        executionId: "e1",
         runs: {
           events: [{ type: "run_plan" } as never],
           finishReason: "stop",
@@ -276,7 +270,6 @@ describe("adoptLatestWindowMessages", () => {
     ];
     const incoming = [
       msg("m2", "assistant", "old", {
-        executionId: "e1",
         runs: {
           events: [
             { type: "run_plan" } as never,

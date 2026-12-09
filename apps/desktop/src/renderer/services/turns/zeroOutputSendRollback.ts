@@ -41,21 +41,7 @@ function assistantHasReasoning(assistant: Message): boolean {
 
 function assistantHasTools(assistant: Message): boolean {
   if (assistant.composingTool) return true;
-  if (assistant.process?.some((s) => s.kind === "tool")) return true;
-  return Boolean(
-    assistant.runs?.events?.some((e) => e.type === "tool_use_start"),
-  );
-}
-
-function assistantHasTeamWork(assistant: Message): boolean {
-  if (assistant.process?.some((s) => s.kind === "team")) return true;
-  return Boolean(
-    assistant.runs?.events?.some((e) => {
-      if (e.type !== "run_started") return false;
-      const kind = (e.payload as { kind?: string } | undefined)?.kind;
-      return Boolean(kind && kind !== "captain");
-    }),
-  );
+  return Boolean(assistant.process?.some((s) => s.kind === "tool"));
 }
 
 function isKeepAlivePause(assistant: Message): boolean {
@@ -77,7 +63,6 @@ function collectSupportPack(
     messageId: assistantProjectionId(assistant),
     userMessageId: user.id,
     traceId: assistant.traceId ?? null,
-    executionId: assistant.executionId,
     ...supportDiagnosticExtrasFromError(attached ?? { code, message: "" }),
   };
 }
@@ -122,7 +107,6 @@ export function inspectZeroOutputSendRollback(
   if (assistantHasBody(assistant)) return null;
   if (assistantHasReasoning(assistant)) return null;
   if (assistantHasTools(assistant)) return null;
-  if (assistantHasTeamWork(assistant)) return null;
 
   const attached = assistant.error ?? assistant.usage?.error ?? null;
   const code = attached?.code ?? opts?.thrownCode ?? "";

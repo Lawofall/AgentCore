@@ -31,6 +31,17 @@ from agentcore.tools.registration import (
 )
 
 
+class LocalBackend:
+    """Minimal ``WorkspaceBackend`` stand-in: a local workspace, no gVisor guest.
+
+    The gate helpers only read ``location``; a true-local engine with neither a
+    Desktop Browser Bridge nor a cloud desk must withhold the browser class.
+    """
+
+    location = "local"
+    root_label = "ws"
+
+
 def _alias(action: str) -> type[BrowserTool]:
     class _Aliased(BrowserTool):
         async def execute(self, arguments, context):  # type: ignore[no-untyped-def]
@@ -62,7 +73,6 @@ from agentcore.tools.sandbox.browser.protocol import (
 from agentcore.tools.sandbox.cloud_health import set_cloud_sandbox_health_for_tests
 from agentcore.tools.sandbox.subprocess import SubprocessSandbox
 from agentcore.workspace.server import ServerWorkspace
-from tests.delegate.conftest import LocalBackend
 
 _BROWSER_NAMES = frozenset({"browser"})
 

@@ -21,12 +21,10 @@ from agentcore.tools.registry import ToolRegistry
 
 from .ask_user_absorb import prepare_blocking_ask_user_tool_calls
 from .directive import Continue, Finalize, LoopDirective, Return, Rework
-from .escalation_gate import apply_escalation_gate
 from .finalize import force_finalize
 from .governance import (
     apply_circuit_breaker,
     govern_after_tools,
-    note_delegate_batches,
 )
 from .outcome import RoundOutcome
 from .round import apply_finish_guard_rework
@@ -39,29 +37,9 @@ def _captain_closing_honesty(
     *,
     promotion_ledger: Any = None,
 ) -> str:
-    """CEO soft banners: write-ownership → cloud-web verify.
-
-    Cutoff latch still arms finish_guard; ``enforce_cutoff_closing_honesty`` no
-    longer prefixes 【收口说明】 into the answer.
-    Each remaining enforce_* skips when an honesty banner prefix is already present.
-    """
-    if not content:
-        return content
-    from agentcore.runtime.closing_posture import (
-        downgrade_verdict_for_unresolved_write_ownership,
-        enforce_cloud_web_verify_honesty,
-        enforce_cutoff_closing_honesty,
-        enforce_write_ownership_honesty,
-        rewrite_stale_ask_after_dispatch,
-    )
-
-    downgrade_verdict_for_unresolved_write_ownership(
-        promotion_ledger=promotion_ledger,
-    )
-    out = rewrite_stale_ask_after_dispatch(content)
-    out = enforce_write_ownership_honesty(out)
-    out = enforce_cutoff_closing_honesty(out)
-    return enforce_cloud_web_verify_honesty(out)
+    """No-op in single-agent mode (multi-agent closing posture retired)."""
+    _ = promotion_ledger
+    return content
 
 
 @dataclass
@@ -263,15 +241,7 @@ async def apply_loop_directive(
                     disabled_tools=disabled_tools,
                 )
                 messages.extend(tool_results)
-                if gate_escalation_sink is not None and role == "worker":
-                    apply_escalation_gate(
-                        attempts=attempts,
-                        tool_results=tool_results,
-                        sink=sink,
-                        run_id=run_id,
-                        agent_id=tool_context.agent_id,
-                        gate_escalation_sink=gate_escalation_sink,
-                    )
+                _ = gate_escalation_sink
                 if terminal is not None:
                     usage_meta = terminal.metadata or {}
                     total_usage = total_usage + TokenUsage.from_call_meta(usage_meta)
@@ -290,7 +260,6 @@ async def apply_loop_directive(
                         rounds=rounds,
                     )
                 controller.record(attempts)
-                note_delegate_batches(controller, tool_calls, attempts)
                 breaker = apply_circuit_breaker(
                     controller,
                     messages=messages,

@@ -147,26 +147,6 @@ async def test_provision_emits_desk_wait_on_sink():
     assert events[2] == ("desk_provision_wait", False)
 
 
-def test_prepare_and_resume_provision_final_sitting_root():
-    from agentcore.runtime.delegate import target_desktop as target_mod
-    from agentcore.runtime.pipeline import prepare as prepare_mod
-    from agentcore.runtime.pipeline.resume import wire as wire_mod
-
-    prepare_src = inspect.getsource(prepare_mod.prepare_fresh_turn)
-    resume_src = inspect.getsource(wire_mod._wire_continuation_toolset)
-    for src in (prepare_src, resume_src):
-        assert src.index("adopt_persisted_auto_desk") < src.index("provision_server_desk")
-        assert "bind_tool_context_to_landing_desk" not in src
-    assert "provision_server_desk" in inspect.getsource(
-        target_mod.bind_tool_context_to_landing_desk
-    )
-    assert "provision_server_desk" in inspect.getsource(target_mod.apply_target_desktop)
-    assert "provision_server_desk" not in inspect.getsource(target_mod._try_landing_backend)
-    assert "provision_server_desk" not in inspect.getsource(
-        target_mod.adopt_persisted_auto_desk
-    )
-
-
 def test_short_run_and_server_execute_do_not_boot_desk():
     assert "ensure_workspace_desk" not in inspect.getsource(execute_short)
     assert "ensure_workspace_desk" not in inspect.getsource(ServerWorkspace.execute)

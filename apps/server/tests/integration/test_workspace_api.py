@@ -270,43 +270,15 @@ async def test_create_workspace_dir(client, _fs_data_dir):
     assert r.status_code == 200 and r.content == b"X"
 
 
-async def test_snapshot_create_list_restore_download(client, _fs_data_dir):
+async def test_workspace_root_archive_download(client, _fs_data_dir):
     await register_and_login(client, "wsuser2")
     conv_id = await _new_conversation(client)
 
-    # Seed v1, snapshot it, then overwrite with v2.
     await client.put(f"/v1/conversations/{conv_id}/workspace/files/doc.txt", content=b"v1")
-    r = await client.post(f"/v1/conversations/{conv_id}/snapshots", json={"label": "milestone"})
-    assert r.status_code == 201, r.text
-    snap = r.json()
-    assert snap["label"] == "milestone"
-    sid = snap["snapshot_id"]
-
-    r = await client.get(f"/v1/conversations/{conv_id}/snapshots")
-    assert r.status_code == 200
-    assert sid in {s["snapshot_id"] for s in r.json()["data"]}
-
-    await client.put(f"/v1/conversations/{conv_id}/workspace/files/doc.txt", content=b"v2")
-
-    # Restore brings v1 back.
-    r = await client.post(f"/v1/conversations/{conv_id}/snapshots/{sid}/restore")
-    assert r.status_code == 200, r.text
-    r = await client.get(f"/v1/conversations/{conv_id}/workspace/files/doc.txt")
-    assert r.content == b"v1"
-
-    # Download the archive (zip bytes).
-    r = await client.get(f"/v1/conversations/{conv_id}/snapshots/{sid}/download")
+    r = await client.get(f"/v1/conversations/{conv_id}/workspace/archive")
     assert r.status_code == 200
     assert r.content[:2] == b"PK"
     assert r.headers["content-type"] == "application/zip"
-
-    # Unknown snapshot id → 404 on both restore and download.
-    assert (
-        await client.post(f"/v1/conversations/{conv_id}/snapshots/nope/restore")
-    ).status_code == 404
-    assert (
-        await client.get(f"/v1/conversations/{conv_id}/snapshots/nope/download")
-    ).status_code == 404
 
 
 async def test_clone_repo_into_workspace(client, _fs_data_dir, tmp_path, monkeypatch):
@@ -356,7 +328,9 @@ async def test_other_user_cannot_touch_workspace(client, new_client, _fs_data_di
         assert (
             await other.get(f"/v1/conversations/{conv_id}/workspace/files/secret.txt")
         ).status_code == 404
-        assert (await other.get(f"/v1/conversations/{conv_id}/snapshots")).status_code == 404
+        assert (
+            await other.get(f"/v1/conversations/{conv_id}/workspace/archive")
+        ).status_code == 404
         # Mutating routes are owner-scoped too (404, not a silent delete/move/copy).
         assert (
             await other.delete(f"/v1/conversations/{conv_id}/workspace/files/secret.txt")

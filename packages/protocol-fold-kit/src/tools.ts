@@ -2,27 +2,23 @@
  * Protocol tool-name sets shared by desktop / mobile folds (and mirrored by the
  * Python sink / oracle). Pure data + predicates only — not a fold implementation.
  *
- * Keep in lockstep with `apps/server/agentcore/runtime/events/sink.py`
- * (`ORCHESTRATION_TOOLS` / `MARKER_STANDIN_TOOLS`); `pnpm conformance` is the gate.
+ * Keep in lockstep with `apps/server/agentcore/runtime/events/sink_process.py`
+ * (`MARKER_STANDIN_TOOLS`); `pnpm conformance` is the gate.
  */
-
-/** Tools that hand the turn to a sub-team: captain call is stood in by a `team` marker. */
-export const ORCHESTRATION_TOOLS: ReadonlySet<string> = new Set([
-  "delegate",
-]);
-
-/** Whether a tool name hands the turn to a sub-team (see {@link ORCHESTRATION_TOOLS}). */
-export function isOrchestrationTool(toolName: string): boolean {
-  return ORCHESTRATION_TOOLS.has(toolName);
-}
 
 /**
- * CEO self-calls whose inline-timeline slot is stood in for by a dedicated marker
- * (no captain `tool` step): delegate → `team`; ask_user → `checkpoint`/`ask`.
- * Superset of {@link ORCHESTRATION_TOOLS}.
+ * CEO self-calls whose inline-timeline slot is stood in for by a dedicated marker,
+ * so they make NO `tool` step: `ask_user` → `checkpoint` (at checkpoint_required).
+ *
+ * `ask_user` belongs here because a blocking ask SUSPENDs without a `tool_use_end`
+ * (its card marker represents it), and a rejected ask (card-shape validation) must
+ * not leak a red tool-error row — the model self-corrects and re-asks.
+ *
+ * `delegate` used to sit here, stood in by the retired `team` marker. With the
+ * collaboration graph gone there is no marker left to stand in for it, so it is an
+ * ordinary tool call again (a dropped step would make a real model action invisible).
  */
 export const MARKER_STANDIN_TOOLS: ReadonlySet<string> = new Set([
-  ...ORCHESTRATION_TOOLS,
   "ask_user",
 ]);
 

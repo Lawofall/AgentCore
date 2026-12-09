@@ -9,11 +9,10 @@
   "scripts": {
     "conformance": "pnpm -r run conformance",
     "gen:types": "node scripts/gen-types.mjs",
-    "sync:manual-corpus": "node scripts/sync-manual-corpus.mjs",
-    "sync:manual-corpus:check": "node scripts/sync-manual-corpus.mjs --check",
     "sync:rules": "node scripts/sync-agentcore-rules.mjs",
     "sync:rules:check": "node scripts/sync-agentcore-rules.mjs --check",
     "check:doc-sections": "node scripts/check-doc-section-pointers.mjs",
+    "check:deadcode": "knip --include files --no-progress",
     "bump-version": "node scripts/bump-version.mjs",
     "release:gate": "node scripts/release-gate.mjs",
     "release:gate:lite": "node scripts/release-gate.mjs --lite",
@@ -67,5 +66,8 @@
       "undici@^7.0.0": "^7.29.0",
       "hono": "^4.12.34"
     }
+  },
+  "devDependencies": {
+    "knip": "^6.53.0"
   }
 }

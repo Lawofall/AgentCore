@@ -10,14 +10,12 @@ import { handleExecutionEvent } from "./handlers/execution";
 import { handleInteractionEvent } from "./handlers/interaction";
 import { handleMessageStreamEvent } from "./handlers/messageStream";
 import { handleMetaEvent } from "./handlers/meta";
-import { handleWorkspaceEvent } from "./handlers/workspace";
 import type { DispatchContext } from "./types";
 
 const HANDLERS = [
   handleMessageStreamEvent,
   handleInteractionEvent,
   handleMetaEvent,
-  handleWorkspaceEvent,
   handleDesktopEvent,
   handleExecutionEvent,
 ] as const;
@@ -87,4 +85,3 @@ export {
   discardPendingContent,
   flushPendingContent,
 } from "./contentBuffer";
-export { flushPendingFrames } from "./execFrameBuffer";

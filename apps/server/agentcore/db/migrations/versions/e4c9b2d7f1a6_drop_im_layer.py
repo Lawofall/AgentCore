@@ -37,10 +37,12 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 # Child → parent order matters: chat_members / chat_messages hold FKs to chats,
+# 且 chat_members.last_read_message_id 指向 chat_messages——先删 chat_messages
+# 会被这条边挡住，故 chat_members 必须排在 chat_messages 之前。
 # friend_requests references nothing but is dropped with its sibling.
 _TABLES = (
-    "chat_messages",
     "chat_members",
+    "chat_messages",
     "chats",
     "friend_requests",
     "friendships",

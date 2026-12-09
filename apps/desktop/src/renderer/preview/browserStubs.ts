@@ -72,8 +72,6 @@ const fsApi: FsApi = {
   trashPath: async () => fail(),
   listWorkspaceTrash: async () => fail(),
   restoreWorkspaceTrash: async () => fail(),
-  listWorkspaceVersions: async () => fail(),
-  deleteWorkspaceVersion: async () => fail(),
   pickAndStageAttachment: async () => null,
   stageFromRoot: async () => fail(),
   stageDroppedFile: async () => fail(),
@@ -119,7 +117,6 @@ const sidecarApi: SidecarApi = {
   cancelQueuedTurn: async () => ({ status: "not_found" as const }),
   listQueuedTurns: async () => ({ items: [] }),
   reorderQueuedTurns: async () => undefined,
-  deliverQueuedTurnToCaptain: async () => ({ status: "not_found" as const }),
   editQueuedTurn: async () => ({ status: "not_found" as const }),
   occupancy: async () => ({ occupied: false }),
   resume: async () => {
@@ -147,12 +144,6 @@ const sidecarApi: SidecarApi = {
     deleted: 0,
   }),
   restoreTurnBaseline: async () => {
-    throw new Error("sidecar unavailable in web preview");
-  },
-  createWorkspaceVersion: async () => {
-    throw new Error("sidecar unavailable in web preview");
-  },
-  restoreWorkspaceVersion: async () => {
     throw new Error("sidecar unavailable in web preview");
   },
   listBrowserSessions: async () => ({

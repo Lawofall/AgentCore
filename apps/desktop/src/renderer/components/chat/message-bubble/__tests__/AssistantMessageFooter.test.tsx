@@ -49,7 +49,6 @@ const message: Message = {
   role: "assistant",
   content: "",
   createdAt: "2026-08-05T00:00:00Z",
-  executionId: "exec-1",
   isStreaming: false,
   traceId: "trace-1",
 };

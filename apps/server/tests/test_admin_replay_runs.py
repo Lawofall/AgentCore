@@ -1,98 +1,12 @@
-"""Admin replay run projection — turn_journal → lightweight ReplayRun list."""
+"""Admin replay projection — turn_journal → spans + (projected, payload) pair."""
 
 from __future__ import annotations
 
-from agentcore.api.routes.admin._shared import (
-    _project_runs,
-    _project_spans,
-    fold_replay_journal,
-)
-from agentcore.conformance.projection import project_turn
-from agentcore.runtime.journal.fold import runs_from_entries
+from agentcore.api.routes.admin._shared import _project_spans, fold_replay_journal
 
 
-def _multi_agent_journal() -> list[dict]:
-    return [
-        {
-            "kind": "run_plan",
-            "payload": {
-                "execution_id": "e1",
-                "plan_type": "multi_agent",
-                "agents": [{"id": "w1", "role": "研究员", "thinking": True}],
-                "runs": [
-                    {
-                        "id": "r1",
-                        "agent_id": "w1",
-                        "task": "调研方案",
-                        "depends_on": [],
-                        "parent_run_id": None,
-                    },
-                ],
-            },
-            "ts": "t0",
-        },
-        {
-            "kind": "run_started",
-            "payload": {
-                "run_id": "r1",
-                "agent_id": "w1",
-                "kind": "agent",
-                "parent_run_id": "cap",
-            },
-            "ts": "t1",
-        },
-        {
-            "kind": "message_final",
-            "payload": {
-                "run_id": "r1",
-                "phase": "completed",
-                "content": "调研全文：方案 A 最优",
-                "reasoning": "",
-            },
-            "ts": None,
-        },
-        {
-            "kind": "run_completed",
-            "payload": {
-                "run_id": "r1",
-                "agent_id": "w1",
-                "output_summary": "完成调研",
-                "role": "member",
-                "debrief": {
-                    "summary": "完成调研",
-                    "key_points": ["横评 A/B/C", "A 成本最低"],
-                },
-            },
-            "ts": "t2",
-        },
-        {
-            "kind": "llm_call",
-            "payload": {
-                "run_id": "r1",
-                "round_idx": 0,
-                "finish_reason": "stop",
-                "usage": {"input": 10, "output": 20},
-            },
-            "ts": None,
-        },
-        {
-            "kind": "tool_call",
-            "payload": {
-                "run_id": "r1",
-                "tool_call_id": "tc1",
-                "name": "web_search",
-                "arguments": '{"q": "x"}',
-                "result": "ok",
-                "success": True,
-            },
-            "ts": None,
-        },
-        {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": None},
-    ]
-
-
-def test_project_runs_empty_for_plain_tool_journal():
-    """Plain chat journal (llm/tool only, no team surface) → no ReplayRun."""
+def test_spans_project_plain_tool_journal():
+    """A plain single-agent journal still yields its llm/tool spans."""
     entries = [
         {
             "kind": "llm_call",
@@ -116,49 +30,15 @@ def test_project_runs_empty_for_plain_tool_journal():
             "ts": None,
         },
     ]
-    assert _project_runs(entries) == []
-    assert len(_project_spans(entries)) == 2
+    spans = _project_spans(entries)
+    assert len(spans) == 2
+    assert spans[0].kind == "llm"
+    assert spans[1].kind == "tool"
+    assert spans[1].name == "read_file"
 
 
-def test_project_runs_lifts_message_final_and_tree():
-    runs = _project_runs(_multi_agent_journal())
-    assert len(runs) == 1
-    r = runs[0]
-    assert r.run_id == "r1"
-    assert r.agent_id == "w1"
-    assert r.task == "调研方案"
-    assert r.status == "completed"
-    assert r.parent_run_id == "cap"
-    assert r.depends_on == []
-    assert r.content == "调研全文：方案 A 最优"
-    assert r.output_summary == "完成调研"
-    assert r.role == "member"
-    assert r.debrief is not None
-    assert r.debrief["summary"] == "完成调研"
-    assert r.error is None
-
-    spans = _project_spans(_multi_agent_journal())
-    assert [s.kind for s in spans] == ["llm", "tool"]
-    assert spans[0].run_id == "r1"
-    assert spans[1].name == "web_search"
-
-
-def test_project_runs_empty_entries():
-    assert _project_runs([]) == []
-
-
-def test_fold_replay_journal_projected_matches_project_turn():
-    """Admin final-state is the existing oracle, not a third projection."""
-    entries = _multi_agent_journal()
-    runs, projected, display = fold_replay_journal(entries)
-    folded = runs_from_entries(entries)
-    assert folded is not None
-    assert projected == project_turn(folded["events"])
-    assert display is not None
-    assert display.events == folded["events"]
-    assert display.finish_reason == "end_turn"
-    assert len(runs) == 1
-    assert runs[0].content == "调研全文：方案 A 最优"
+def test_spans_empty_entries():
+    assert _project_spans([]) == []
 
 
 def test_fold_replay_journal_process_only_keeps_display_without_inventing_events():
@@ -178,10 +58,14 @@ def test_fold_replay_journal_process_only_keeps_display_without_inventing_events
         },
         {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": None},
     ]
-    runs, projected, display = fold_replay_journal(entries)
-    assert runs == []
+    projected, display = fold_replay_journal(entries)
     assert projected is None
     assert display is not None
     assert display.events == []
     assert display.process is not None
     assert display.process[0]["tool_name"] == "web_search"
+
+
+def test_fold_replay_journal_empty_for_no_payload():
+    """A journal with nothing replayable → both halves None (no empty shell)."""
+    assert fold_replay_journal([]) == (None, None)

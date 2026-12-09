@@ -110,7 +110,6 @@ function useSendHarness({
     agentMentions,
     setAgentMentions,
     isGenerating,
-    backgroundMode: false,
     isLocal,
     closeMenu: () => {},
   });
@@ -260,23 +259,13 @@ describe("useComposerSend 本机占槽", () => {
               role: "assistant",
               content: "换打法",
               createdAt: new Date().toISOString(),
-              executionId: "e-live",
               isStreaming: false,
             },
           ],
         },
       },
     });
-    useExecutionStore.getState().startExecution(
-      {
-        id: "e-live",
-        planType: "multi_agent",
-        taskSummary: "调研",
-        agents: [{ id: "a-w", role: "研究员" }],
-        runs: [{ id: "r-w", agentId: "a-w", task: "查", dependsOn: [] }],
-      },
-      mid,
-    );
+    useExecutionStore.getState().setStatus("running", mid);
     occupancy.mockResolvedValue({ occupied: false });
     const { result } = renderHook(() =>
       useSendHarness({ isGenerating: false, isLocal: false }),

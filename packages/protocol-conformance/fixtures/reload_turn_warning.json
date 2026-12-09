@@ -65,13 +65,6 @@
     "citations": [],
     "evidenceLedger": [],
     "citedIds": [],
-    "agents": [],
-    "runs": [],
-    "acts": [],
-    "progress": {
-      "completed": 0,
-      "total": 0
-    },
     "interactions": [],
     "cost": {
       "input": 240000,
@@ -81,7 +74,6 @@
       "currency": "CNY",
       "pricing_source": "curated"
     },
-    "deliveryStatus": null,
     "turnWarning": "当前模型可能不支持工具调用，复杂任务效果可能受限。",
     "autoFolder": null,
     "userInterjections": []

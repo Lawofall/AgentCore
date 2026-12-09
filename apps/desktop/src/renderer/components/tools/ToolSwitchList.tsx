@@ -5,10 +5,10 @@ import {
 import { ASSEMBLY_CARD_GRID_CLASS, CatalogTile } from "@/components/ui";
 import { Switch } from "@/components/ui/Switch";
 import { patchConversationCache } from "@/hooks/useConversations";
+import { APP_PATHS } from "@/lib/appPaths";
 import { refreshAssembliesAfterWrite } from "@/lib/assemblyWrite";
 import { notifyError } from "@/lib/toast";
 import { ASSEMBLY_TURN_HINT } from "@/pages/toolbox/assemblyTabs";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import {
   type ToolSwitchboard,
   disabledAfterToggle,

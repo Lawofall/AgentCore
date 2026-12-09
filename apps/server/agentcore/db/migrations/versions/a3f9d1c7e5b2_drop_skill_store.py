@@ -24,6 +24,16 @@ _GROUPS = "shelf_group in ('legal', 'writing', 'research', 'product', 'engineeri
 
 
 def upgrade() -> None:
+    # listings 与 versions 互为外键（listings.current_version_id → versions；
+    # versions.listing_id → listings），互相构成依赖环，任何单表先删都会被
+    # Postgres 以 DependentObjectsStillExist 拒绝。故先显式拆掉 listings 指向
+    # versions 的那条边，剩下的依赖是单向的：reports / installs → listings、versions。
+    op.drop_constraint(
+        "fk_skill_store_listings_current_version_id",
+        "skill_store_listings",
+        type_="foreignkey",
+        if_exists=True,
+    )
     op.drop_table("skill_store_reports")
     op.drop_table("skill_store_installs")
     op.drop_table("skill_store_versions")

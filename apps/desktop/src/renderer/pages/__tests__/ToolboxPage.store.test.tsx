@@ -1,6 +1,5 @@
+import { APP_PATHS } from "@/lib/appPaths";
 import { ToolboxShell } from "@/pages/toolbox/ToolboxShell";
-import { isKnownAppRoute } from "@/pages/toolbox/manual/gates/appRoutes";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -58,9 +57,9 @@ describe("工具箱壳", () => {
     expect(skillsInner?.className).toContain("py-6");
   });
 
-  it("旧书签仍是已知路由", () => {
-    expect(isKnownAppRoute(APP_PATHS.toolbox.official)).toBe(true);
-    expect(isKnownAppRoute(APP_PATHS.toolbox.guides)).toBe(true);
-    expect(isKnownAppRoute("/toolbox/model")).toBe(true);
+  it("旧书签路径常量保持定义", () => {
+    expect(APP_PATHS.toolbox.official).toBe("/toolbox/official");
+    expect(APP_PATHS.toolbox.guides).toBe("/toolbox/guides");
+    expect(APP_PATHS.toolbox.model).toBe("/toolbox/model");
   });
 });

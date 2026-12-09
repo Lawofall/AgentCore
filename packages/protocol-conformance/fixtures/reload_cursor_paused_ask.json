@@ -58,13 +58,6 @@
     "citations": [],
     "evidenceLedger": [],
     "citedIds": [],
-    "agents": [],
-    "runs": [],
-    "acts": [],
-    "progress": {
-      "completed": 0,
-      "total": 0
-    },
     "interactions": [
       {
         "kind": "ask_user",
@@ -74,7 +67,6 @@
       }
     ],
     "cost": null,
-    "deliveryStatus": null,
     "turnWarning": null,
     "autoFolder": null,
     "userInterjections": []

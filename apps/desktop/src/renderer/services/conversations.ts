@@ -18,8 +18,6 @@ type BackendConversation = Schemas["ConversationSummary"] & {
   context_cut_undoable?: boolean;
   /** Present once OpenAPI includes the field; older generated types omit it. */
   model_override?: Conversation["modelOverride"];
-  /** Present once OpenAPI includes the field; older generated types omit it. */
-  delegate_mode?: boolean;
 };
 /** Paginated conversation list (`GET /v1/conversations`). */
 type ConversationListResponse = Schemas["ConversationListResponse"];
@@ -56,7 +54,6 @@ function toConversation(c: BackendConversation): Conversation {
     permissionAxes: normalizeAxes(c.permission_axes ?? undefined),
     assemblyId: c.assembly_id ?? null,
     modelOverride: c.model_override ?? null,
-    delegateMode: Boolean(c.delegate_mode),
     contextCompacted: c.context_compacted ?? false,
     compactedThrough: c.compacted_through ?? null,
     contextCutUndoable: c.context_cut_undoable ?? false,
@@ -392,17 +389,6 @@ export async function setConversationModelProfile(
   const assembly_id = profileId?.trim() ? profileId.trim() : null;
   const res = await api.patch<BackendConversation>(`/v1/conversations/${id}`, {
     assembly_id,
-  });
-  return toConversation(res);
-}
-
-/** 换这场的「统筹」。true = 优先派；false = 现行注意力尺。 */
-export async function setConversationDelegateMode(
-  id: string,
-  on: boolean,
-): Promise<Conversation> {
-  const res = await api.patch<BackendConversation>(`/v1/conversations/${id}`, {
-    delegate_mode: on,
   });
   return toConversation(res);
 }

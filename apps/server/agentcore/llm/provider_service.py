@@ -447,7 +447,6 @@ class LlmProviderService:
         for row in rows:
             for origin, pid, model in (
                 (row.main_origin, row.main_provider_id, row.main_model),
-                (row.worker_origin, row.worker_provider_id, row.worker_model),
             ):
                 if origin != "byok" or pid != provider_id:
                     continue

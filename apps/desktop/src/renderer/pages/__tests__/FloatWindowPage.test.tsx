@@ -103,12 +103,12 @@ describe("floatWindowEmptyCopy", () => {
 
 describe("FloatWindowPage", () => {
   it("renders a thin shell without AppShell chrome and shows waiting when tab data missing", () => {
-    renderFloat("?cid=conv-1&tab=run:missing");
+    renderFloat("?cid=conv-1&tab=content-detail:missing:missing");
     expect(screen.getByTestId("float-window-page")).toBeTruthy();
     expect(screen.getByTestId("float-window-empty")).toBeTruthy();
     expect(screen.getByText("面板数据尚未同步")).toBeTruthy();
     expect(screen.getByText("正在从主窗同步面板数据…")).toBeTruthy();
-    expect(screen.queryByTestId("float-body-run:missing")).toBeNull();
+    expect(screen.queryByTestId("float-body-content-detail:missing:missing")).toBeNull();
   });
 
   it("shows structural sync failure when BroadcastChannel is unavailable", () => {
@@ -116,7 +116,7 @@ describe("FloatWindowPage", () => {
     // @ts-expect-error intentional capability probe
     globalThis.BroadcastChannel = undefined;
     try {
-      renderFloat("?cid=conv-1&tab=run:missing");
+      renderFloat("?cid=conv-1&tab=content-detail:missing:missing");
       expect(screen.getByText("无法同步面板数据")).toBeTruthy();
       expect(
         screen.getByText(
@@ -137,30 +137,32 @@ describe("FloatWindowPage", () => {
     expect(screen.getByText("工作区")).toBeTruthy();
   });
 
-  it("renders body for a run tab present in the store", () => {
+  it("renders body for a content tab present in the store", () => {
     const tab: DetailTab = {
-      id: "run:abc",
-      kind: "run",
-      title: "Worker",
+      id: "content-detail:m1:m1",
+      kind: "content",
+      title: "最终回答",
       messageId: "m1",
-      runId: "abc",
+      contentMessageId: "m1",
+      endpoint: "answer",
     };
     useSidePanelStore.setState({ tabs: [tab], activeTabId: tab.id });
-    renderFloat("?cid=conv-1&tab=run:abc");
-    expect(screen.getByTestId("float-body-run:abc")).toBeTruthy();
-    expect(screen.getByText("Worker")).toBeTruthy();
+    renderFloat("?cid=conv-1&tab=content-detail:m1:m1");
+    expect(screen.getByTestId("float-body-content-detail:m1:m1")).toBeTruthy();
+    expect(screen.getByText("最终回答")).toBeTruthy();
   });
 
   it("renders WindowControls without minimize (max + close only)", () => {
     const tab: DetailTab = {
-      id: "run:abc",
-      kind: "run",
-      title: "Worker",
+      id: "content-detail:m1:m1",
+      kind: "content",
+      title: "最终回答",
       messageId: "m1",
-      runId: "abc",
+      contentMessageId: "m1",
+      endpoint: "answer",
     };
     useSidePanelStore.setState({ tabs: [tab], activeTabId: tab.id });
-    renderFloat("?cid=conv-1&tab=run:abc");
+    renderFloat("?cid=conv-1&tab=content-detail:m1:m1");
 
     expect(screen.getByTestId("window-controls")).toBeTruthy();
     expect(
@@ -179,7 +181,7 @@ describe("FloatWindowPage", () => {
   });
 
   it("shows missing-cid empty state when cid is absent", () => {
-    renderFloat("?tab=run:missing");
+    renderFloat("?tab=content-detail:missing:missing");
     expect(screen.getByText("面板数据尚未同步")).toBeTruthy();
     expect(
       screen.getByText("缺少对话 id（cid）；无法同步投影态。"),
@@ -205,9 +207,9 @@ describe("FloatWindowPage", () => {
     } as unknown as typeof BroadcastChannel;
 
     try {
-      renderFloat("?cid=conv-1&tab=run:abc");
+      renderFloat("?cid=conv-1&tab=content-detail:m1:m1");
       expect(posted).toEqual([
-        { type: "request", conversationId: "conv-1", tabId: "run:abc" },
+        { type: "request", conversationId: "conv-1", tabId: "content-detail:m1:m1" },
       ]);
       expect(screen.getByText("正在从主窗同步面板数据…")).toBeTruthy();
 
@@ -217,17 +219,18 @@ describe("FloatWindowPage", () => {
             data: {
               type: "snapshot",
               conversationId: "conv-1",
-              tabId: "run:abc",
+              tabId: "content-detail:m1:m1",
               snapshot: {
                 conversationId: "conv-1",
-                tabId: "run:abc",
+                tabId: "content-detail:m1:m1",
                 tabs: [
                   {
-                    id: "run:abc",
-                    kind: "run",
-                    title: "Worker",
+                    id: "content-detail:m1:m1",
+                    kind: "content",
+                    title: "最终回答",
                     messageId: "m1",
-                    runId: "abc",
+                    contentMessageId: "m1",
+                    endpoint: "answer",
                   },
                 ],
                 changesFocusMessageId: null,
@@ -240,7 +243,7 @@ describe("FloatWindowPage", () => {
         );
       });
 
-      expect(screen.getByTestId("float-body-run:abc")).toBeTruthy();
+      expect(screen.getByTestId("float-body-content-detail:m1:m1")).toBeTruthy();
       expect(posted).toHaveLength(1);
     } finally {
       globalThis.BroadcastChannel = OriginalBC;

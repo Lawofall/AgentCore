@@ -1,6 +1,6 @@
+import { APP_PATHS } from "@/lib/appPaths";
 import { FactoryGuidePage } from "@/pages/toolbox/FactoryGuidePage";
 import { OfficialShelfRedirect } from "@/pages/toolbox/assemblyPages";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import {

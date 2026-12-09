@@ -360,10 +360,6 @@ async def test_pause_ready_resume_rewrites_journal_and_appends_live(tmp_path) ->
     assert after.get("content") == "工人已收工"
     cards = fold_interactions(journal_entries_from_map(after.get("journal")) or [])
     assert not any(c.kind == "team_preview" for c in cards)
-    runs = runs_from_entries(journal_entries_from_map(after.get("journal")) or [])
-    types = [e.get("type") for e in ((runs or {}).get("events") or [])]
-    assert "team_preview_resolved" not in types
-    assert "run_started" in types
 
 
 @pytest.mark.asyncio

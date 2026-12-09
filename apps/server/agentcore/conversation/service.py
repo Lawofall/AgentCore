@@ -6,7 +6,6 @@ Import from here to keep route and test import paths stable:
 
 from typing import Any
 
-from agentcore.conversation.handoff_jobs import dispatch_handoff, run_handoff_job
 from agentcore.conversation.local_turn import (
     abort_local_turn,
     append_local_turn_journal,
@@ -27,12 +26,10 @@ __all__ = [
     "append_local_turn_journal",
     "begin_local_turn",
     "continue_chat",
-    "dispatch_handoff",
     "heartbeat_local_turn",
     "record_local_turn",
     "regenerate_chat",
     "resume_chat",
-    "run_handoff_job",
     "stream_chat",
     "upsert_local_turn_stream_segments",
 ]

@@ -18,9 +18,6 @@ function notice(
   return {
     title: "t",
     body: "b",
-    card_template: "service",
-    cover_url: null,
-    summary: null,
     cta_label: null,
     cta_url: null,
     dismiss_policy: "once",
@@ -38,7 +35,6 @@ beforeEach(() => {
   useProductNoticesStore.setState({
     banner: null,
     modal: null,
-    inbox: [],
     sessionSnoozed: [],
     loading: false,
   });
@@ -48,19 +44,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("productNotices store · modal", () => {
-  it("refresh writes banner + modal + inbox", async () => {
+describe("productNotices store · banner + modal", () => {
+  it("refresh writes banner + modal", async () => {
     const banner = notice({ id: "b1", surface: "banner" });
     const modal = notice({ id: "m1", surface: "modal" });
-    const inbox = [notice({ id: "i1", surface: "inbox" })];
-    fetchActiveMock.mockResolvedValue({ banner, modal, inbox });
+    fetchActiveMock.mockResolvedValue({ banner, modal });
 
     await useProductNoticesStore.getState().refresh();
 
     const s = useProductNoticesStore.getState();
     expect(s.banner).toEqual(banner);
     expect(s.modal).toEqual(modal);
-    expect(s.inbox).toEqual(inbox);
   });
 
   it("dismiss modal clears modal and calls API (no session snooze)", async () => {
@@ -77,7 +71,6 @@ describe("productNotices store · modal", () => {
     fetchActiveMock.mockResolvedValue({
       banner: notice({ id: "b1" }),
       modal: null,
-      inbox: [],
     });
 
     await useProductNoticesStore.getState().dismiss("m1");
@@ -93,7 +86,7 @@ describe("productNotices store · modal", () => {
     const banner = notice({
       id: "b-never",
       dismiss_policy: "never",
-      surface: "both",
+      surface: "banner",
     });
     useProductNoticesStore.setState({
       banner,
@@ -115,7 +108,6 @@ describe("productNotices store · modal", () => {
     fetchActiveMock.mockResolvedValue({
       banner: notice({ id: "b1", dismiss_policy: "never" }),
       modal: notice({ id: "m1", surface: "modal" }),
-      inbox: [],
     });
 
     await useProductNoticesStore.getState().refresh();

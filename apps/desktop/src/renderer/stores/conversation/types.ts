@@ -61,11 +61,6 @@ export interface Conversation {
     | import("@/lib/composerModelProfile").ConversationModelOverride
     | null;
   /**
-   * 输入区「统筹」。true = 优先派；false / 缺省 = 现行注意力尺。
-   * 源自 `ConversationSummary.delegate_mode`。
-   */
-  delegateMode?: boolean;
-  /**
    * 较早对话已压缩（`ConversationSummary.context_compacted`）。
    * 时间线隔断以 ``compactedThrough`` 为准；不携带摘要正文。
    */
@@ -169,7 +164,6 @@ export interface Message {
   reasoning?: string;
   process?: ProcessStep[];
   createdAt: string;
-  executionId: string | null;
   isStreaming: boolean;
   /**
    * Local-only outbox sync hint for sidecar turns (as-built: 前端 UX §一B；双模式 §10.3).
@@ -219,12 +213,6 @@ export interface Message {
    * as `attestedKind`; local delivery/productLanded bits are fallback only.
    */
   outcome?: "ok" | "partial" | "paused" | "error" | null;
-  /** 协作质量 (学·度量 §2.5): turn-level orchestration signals. Live via
-   * message_end; reload via messages API (nested in usage column). Orchestration
-   * counts also surface in the assistant footer; audit_drops 采集仍在、产品不展示. */
-  collab?: import("@/types/events").TurnCollabMetrics;
-  /** 本回合团队状态（`message_end.team_batch` live；REST 从 journal 派生）。 */
-  teamBatch?: import("@/types/events").TeamBatchStatus;
   runs?: ExecutionJournal;
   captainContext?: ContextBlockWire[];
   error?: {

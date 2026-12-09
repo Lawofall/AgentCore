@@ -2,15 +2,14 @@
 //
 // 服务端 `apps/server/scripts/probe_turn.py` 已证「后端发射 + fold 顺序」忠实；这一件抓的是
 // 另一条线——**浏览器内**的实时渲染：React/rAF 合批后，气泡上 `process[]` 的最终顺序是否仍
-// 等于事件到达顺序，以及多 Agent 回合的固定布局是否才是「观感乱序」的真正来源。
+// 等于事件到达顺序。
 //
 // 默认关闭（零噪音、prod 全量编译掉）。开：DevTools 控制台执行 `__sseTrace()`（或
 // `localStorage.sseTrace = "1"` 后刷新），再发一条消息——
 //   · 每个非 delta 事件按到达顺序打一行（`+<ms>` 自 message_start 起）；
-//   · 连续同类 delta 合成一行（content ×N / reasoning ×N / run·output ×N…），不刷屏；
+//   · 连续同类 delta 合成一行（content ×N / reasoning ×N…），不刷屏；
 //   · `message_end` 把「到达折叠序」与气泡最终 `process[].kind` 序并排 dump 并判定：
-//       单 Agent 一致 → fold 忠实、无前端重排；不一致 → 重排在前端 mutator/rAF；
-//       多 Agent → 气泡走团队图忽略 process[]，屏幕顺序由布局决定（观感乱序多半在此）。
+//       一致 → fold 忠实、无前端重排；不一致 → 重排在前端 mutator/rAF。
 // 关：`__sseTrace(false)`。
 //
 // 纯诊断、零生产副作用：只读 store 传入的 `process`，不改任何状态。
@@ -21,20 +20,15 @@ import type { ProcessStep, SSEEvent, SSEEventType } from "@/types/events";
 const DELTA_LABEL: Partial<Record<SSEEventType, string>> = {
   content_delta: "content",
   reasoning_delta: "reasoning",
-  run_output_delta: "run·output",
-  run_reasoning_delta: "run·reasoning",
-  run_tool_progress: "run·tool…",
   tool_progress: "compose…",
 };
 
-/** 气泡单 Agent process 时间线只含这三种步——到达侧按后端 `_accumulate_process` 同款折叠，
+/** 气泡 process 时间线只含这三种步——到达侧按后端 `_accumulate_process` 同款折叠，
  * 与 store 折出的 `process[].kind` 直接对账。 */
 type ProcessKind = "reasoning" | "content" | "tool";
 
 interface ConvTrace {
   start: number;
-  /** 是否多 Agent（见到 run_plan）：决定 message_end 的判定文案。 */
-  multiAgent: boolean;
   /** 事件总数（含 delta）。 */
   total: number;
   /** 到达侧折叠出的 process 镜像（fold_process 同款规则）。 */
@@ -51,7 +45,6 @@ const traces = new Map<string, ConvTrace>();
 function fresh(): ConvTrace {
   return {
     start: performance.now(),
-    multiAgent: false,
     total: 0,
     folded: [],
     curLabel: null,
@@ -109,7 +102,7 @@ function flushLive(t: ConvTrace): void {
   t.curChars = 0;
 }
 
-/** 把事件折进到达侧的 process 镜像——只有这四类影响单 Agent 气泡时间线。 */
+/** 把事件折进到达侧的 process 镜像——只有这几类影响气泡时间线。 */
 function foldArrival(t: ConvTrace, event: SSEEvent): void {
   const last = (): ProcessKind | undefined => t.folded[t.folded.length - 1];
   switch (event.type) {
@@ -144,14 +137,6 @@ function milestone(event: SSEEvent): string {
       return `[tool▶] ${p.tool_name ?? "?"}`;
     case "tool_use_end":
       return `[tool◀] ${p.tool_name ?? "?"} (${p.status ?? "?"})`;
-    case "run_plan":
-      return `[TEAM] run_plan type=${p.plan_type} agents=${len(p.agents)} runs=${len(p.runs)}`;
-    case "run_started":
-      return `[run▶] ${String(p.kind ?? "")} ${String(p.agent_id ?? "")}`.trim();
-    case "run_completed":
-      return `[run✓] ${p.agent_id ?? ""}`;
-    case "run_failed":
-      return `[run✗] ${p.agent_id ?? ""}`;
     case "run_context":
       return `[ctx] run_context blocks=${len(p.blocks)}`;
     case "citations":
@@ -188,7 +173,6 @@ export function traceSSEEvent(event: SSEEvent, conversationId: string): void {
     traces.set(conversationId, t);
   }
   t.total++;
-  if (event.type === "run_plan") t.multiAgent = true;
   foldArrival(t, event);
 
   const at = Math.round(performance.now() - t.start);
@@ -237,20 +221,13 @@ export function traceTurnEnd(
   );
   console.info(`  到达折叠 arrival : ${arrival.join(" → ") || "(空)"}`);
   console.info(`  气泡 process[]   : ${stored.join(" → ") || "(空)"}`);
-  if (t.multiAgent) {
-    console.warn(
-      "  ⚠ 多 Agent：气泡按团队图渲染、忽略 process[]；屏幕顺序由固定布局" +
-        "（思考面板 → 团队图 → 底部正文）决定，与 process 顺序无关——观感乱序多半在此。",
-    );
-  } else if (stored.length === 0) {
-    console.info("  ⓘ process 为空：纯委派 / 无步骤回合。");
+  if (stored.length === 0) {
+    console.info("  ⓘ process 为空：无步骤回合。");
   } else if (match) {
-    console.info(
-      "  ✓ 单 Agent：fold 忠实，气泡内联时间线 = 到达顺序（无前端重排）。",
-    );
+    console.info("  ✓ fold 忠实，气泡内联时间线 = 到达顺序（无前端重排）。");
   } else {
     console.warn(
-      "  ✗ 单 Agent 不一致：store 折叠改了顺序——重排根因在前端 mutator/rAF，查这里。",
+      "  ✗ 不一致：store 折叠改了顺序——重排根因在前端 mutator/rAF，查这里。",
     );
   }
   traces.delete(conversationId);

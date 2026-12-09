@@ -136,7 +136,6 @@ beforeEach(() => {
     role: "user",
     content: "组团做定价",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   useConversationStore.getState().addMessage({
@@ -144,7 +143,6 @@ beforeEach(() => {
     role: "assistant",
     content: "",
     createdAt: "",
-    executionId: null,
     isStreaming: true,
   });
   useConversationStore
@@ -178,7 +176,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "user",
       content: "组团",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -186,7 +183,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
 
@@ -208,7 +204,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "user",
       content: "组团",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -216,7 +211,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
 
@@ -246,7 +240,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "user",
       content: "组团",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -254,7 +247,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
 
@@ -297,7 +289,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "user",
       content: "再组一轮",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -305,7 +296,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
     useConversationStore
@@ -346,7 +336,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "user",
       content: "继续问",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -354,7 +343,6 @@ describe("ResumePrompt · live InteractionStore authority", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
     useConversationStore
@@ -482,7 +470,6 @@ describe("ResumePrompt · ask continue → leftover team_preview SSE skip", () =
       role: "user",
       content: "怎么推进？",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -490,7 +477,6 @@ describe("ResumePrompt · ask continue → leftover team_preview SSE skip", () =
       role: "assistant",
       content: "先确认路径",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
     useConversationStore
@@ -642,7 +628,6 @@ describe("ResumePrompt · ask continue → leftover team_preview SSE skip", () =
       role: "user",
       content: "组团",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     useConversationStore.getState().addMessage({
@@ -650,7 +635,6 @@ describe("ResumePrompt · ask continue → leftover team_preview SSE skip", () =
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
 

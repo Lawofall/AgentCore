@@ -22,12 +22,9 @@ import {
   appendApprovalStep,
   appendCheckpointStep,
   appendContentStep,
-  appendEscalationStep,
   appendReasoningStep,
-  appendTeamStep,
   appendToolStep,
   appendUserInterjectionStep,
-  completeProcessTranscript,
   dropTrailingContentSteps,
   hasClosedBlockWithText,
   openBlockText,
@@ -166,19 +163,6 @@ export function foldCitations(
   return { ...state, citations };
 }
 
-/** Fold a `run_plan` into the timeline as a `team` marker (协作图时间线落点) — the FIRST
- * plan of an execution fixes the collaboration graph's slot; later same-id batches no-op.
- * Promotes scalar CEO prose into a content step first so the graph slots below the lead-in. */
-export function foldTeamMarker(
-  state: MessageLaneState,
-  executionId: string,
-): MessageLaneState {
-  const promoted = completeProcessTranscript(state.process, state.content);
-  const process = appendTeamStep(promoted, executionId);
-  if (process === state.process && promoted === state.process) return state;
-  return { ...state, process };
-}
-
 /** Fold any registered interaction timeline marker (registry-driven). */
 export function foldInteractionTimelineMarker(
   state: MessageLaneState,
@@ -197,8 +181,6 @@ function appendMarkerStep(
   switch (marker.processKind) {
     case "checkpoint":
       return appendCheckpointStep(process, id);
-    case "escalation":
-      return appendEscalationStep(process, id);
     case "approval":
       return appendApprovalStep(process, id);
   }
@@ -303,31 +285,21 @@ function foldSettledPrefix(
 }
 
 /**
- * Journal-relative insert index for a missing `team` marker.
+ * Journal-relative insert index for a missing positional marker.
  *
  * Counts settled steps implied by events before the marker, then maps that onto
  * the persisted process (skipping any already-present markers in between). When
  * the journal slice has no settled events but process already carries content
  * (minimal test / truncated events), falls back to append — same as legacy.
- *
- * `advancePastBeforeTeam`: after the settled prefix, pin `team` at the start when
- * the journal slice has no settled events but process already carries content
- * (legacy missing ``process_team`` hydrate). Current product emits the graph when
- * `run_plan` lands.
  */
 function journalMarkerInsertIndex(
   process: ProcessStep[],
   events: ReadonlyArray<{ type: string; payload?: unknown }>,
   endExclusive: number,
-  advancePastBeforeTeam: boolean,
 ): number {
   const { count, sawSettledEvent } = foldSettledPrefix(events, endExclusive);
-  // No content_delta/tool slice before the marker, but process already has settled
-  // steps (progressive ``process_*`` journals omit deltas from ``runs.events``):
-  // - ``team`` (advancePastBeforeTeam): pin at start — post-plan 进展/终稿 must stay
-  //   below the graph (legacy missing ``process_team`` hydrate).
   if (!sawSettledEvent && process.some(isSettledProcessStep)) {
-    return advancePastBeforeTeam ? 0 : process.length;
+    return process.length;
   }
   if (count <= 0) {
     return 0;
@@ -344,16 +316,14 @@ function journalMarkerInsertIndex(
 }
 
 /** Reload 补标记（时间线一期）: backfill every positional marker the journal implies
- * into a persisted `process[]` — `run_plan` → `team`，`*_required` → registry marker
- * （退役 team_preview / plan_review journal 事件 skip，不补标记）。保证不变量「有交互卡必有时间线
- * 标记」在重载后成立（底部堆叠回退已废除，缺标记的卡会整段消失）。
+ * into a persisted `process[]` — `*_required` / `user_interjection` → registry marker。
+ * 保证不变量「有交互卡必有时间线标记」在重载后成立（底部堆叠回退已废除，缺标记的卡会整段消失）。
  *
  * 纯补标记：绝不吞正文。absorb 只走 ``content_reset``；重载的 process 是终态，
- * resolved 后 CEO 的收尾正文必须保留。全部 append* 自带 dedup no-op，后端已写
- * 标记时原样返回。
+ * resolved 后收尾正文必须保留。全部 append* 自带 dedup no-op，后端已写标记时原样返回。
  *
- * `team` / `user_interjection` 按 journal 相对时序插入（禁止一律
- * 尾部 append），避免队后进展/终稿 content 被挤到图/插话上方。 */
+ * `user_interjection` 按 journal 相对时序插入（禁止一律尾部 append），避免后续
+ * content 被挤到插话上方。 */
 export function ensureTimelineMarkersFromJournal(
   process: ProcessStep[] | undefined,
   events: ReadonlyArray<{ type: string; payload?: unknown }>,
@@ -362,31 +332,12 @@ export function ensureTimelineMarkersFromJournal(
   for (let i = 0; i < events.length; i++) {
     const ev = events[i];
     const payload = (ev.payload ?? {}) as Record<string, unknown>;
-    if (ev.type === "run_plan") {
-      // 旧 journal 跨回合同图追加：生长 run_plan 带 host_message_id，不在追加回合插 team。
-      // 新路径无此字段 → 正常补 team（本回合开图）。
-      if (payload.host_message_id) continue;
-      const executionId = payload.execution_id;
-      if (typeof executionId === "string" && executionId) {
-        const at = journalMarkerInsertIndex(steps, events, i, true);
-        steps = appendTeamStep(steps, executionId, at);
-      }
-      continue;
-    }
-    // Raised 非阻塞升级：不走 interaction registry required 路径，仍须补标记（D1/D6）。
-    if (ev.type === "run_escalation") {
-      const eid = payload.escalation_id;
-      if (typeof eid === "string" && eid) {
-        steps = appendEscalationStep(steps, eid);
-      }
-      continue;
-    }
     // 用户运行中插话：同 id 首次出现钉位（后续 status 更新 dedup）；按 journal 槽插入，
     // 避免队后 content 把插话挤到末尾造成因果倒置。
     if (ev.type === "user_interjection") {
       const iid = payload.interjection_id;
       if (typeof iid === "string" && iid.trim()) {
-        const at = journalMarkerInsertIndex(steps, events, i, false);
+        const at = journalMarkerInsertIndex(steps, events, i);
         steps = appendUserInterjectionStep(steps, iid.trim(), at);
       }
       continue;

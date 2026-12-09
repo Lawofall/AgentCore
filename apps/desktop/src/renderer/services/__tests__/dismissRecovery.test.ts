@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const acceptRunOutcome = vi.fn().mockResolvedValue({ recorded: true });
+const execStatus = vi.hoisted(() => ({ value: "failed" as string }));
 const clearExecution = vi.fn();
 const markDismissed = vi.fn();
-const projectRuntime = vi.fn();
-
-vi.mock("@/services/runRedirect", () => ({
-  acceptRunOutcome: (...args: unknown[]) => acceptRunOutcome(...args),
-}));
 
 vi.mock("@/stores/conversation", () => ({
   assistantProjectionId: (m: { id: string }) => m.id,
@@ -18,7 +13,6 @@ vi.mock("@/stores/conversation", () => ({
         role: "user",
         content: "q",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       },
       {
@@ -26,7 +20,6 @@ vi.mock("@/stores/conversation", () => ({
         role: "assistant",
         content: "a",
         createdAt: "",
-        executionId: "e1",
         isStreaming: false,
       },
     ],
@@ -34,8 +27,11 @@ vi.mock("@/stores/conversation", () => ({
 }));
 
 vi.mock("@/stores/execution", () => ({
-  execRuntime: () => ({ plan: { id: "p1" } }),
-  projectRuntime: (...args: unknown[]) => projectRuntime(...args),
+  execRuntime: () => ({
+    status: execStatus.value,
+    userInterjections: [],
+    attestedOutcome: null,
+  }),
   useExecutionStore: {
     getState: () => ({ clearExecution }),
   },
@@ -54,42 +50,27 @@ vi.mock("@/stores/recoveryDismissed", () => ({
 
 describe("dismissRecoverableHints", () => {
   beforeEach(() => {
-    acceptRunOutcome.mockClear();
+    execStatus.value = "failed";
     clearExecution.mockClear();
     markDismissed.mockClear();
-    projectRuntime.mockReset();
   });
 
-  it("audits recovery_ignored and latches UI dismiss without clearing projection", async () => {
-    projectRuntime.mockReturnValue({
-      status: "failed",
-      runs: [{ status: "failed" }],
-    });
+  it("latches UI dismiss without clearing the turn's own state", async () => {
     const { dismissRecoverableHints } = await import(
       "../turns/dismissRecovery"
     );
     dismissRecoverableHints("conv-1");
-    expect(acceptRunOutcome).toHaveBeenCalledWith(
-      "conv-1",
-      expect.objectContaining({
-        messageId: "a1",
-        reason: "recovery_ignored",
-      }),
-    );
     expect(markDismissed).toHaveBeenCalledWith("a1");
+    // 气泡照旧说实话：忽略只是收起「救火」，不是把回合抹掉。
     expect(clearExecution).not.toHaveBeenCalled();
   });
 
   it("skips non-recoverable executions", async () => {
-    projectRuntime.mockReturnValue({
-      status: "completed",
-      runs: [{ status: "completed" }],
-    });
+    execStatus.value = "completed";
     const { dismissRecoverableHints } = await import(
       "../turns/dismissRecovery"
     );
     dismissRecoverableHints("conv-1");
-    expect(acceptRunOutcome).not.toHaveBeenCalled();
     expect(markDismissed).not.toHaveBeenCalled();
     expect(clearExecution).not.toHaveBeenCalled();
   });

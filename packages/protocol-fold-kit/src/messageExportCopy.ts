@@ -12,7 +12,6 @@ export const MESSAGE_EXPORT_PROCESS_HEADING = "【过程】";
 export const MESSAGE_EXPORT_DELIVERABLE_HEADING = "【交付】";
 
 export const MESSAGE_EXPORT_STEP_CHROME = {
-  team: "· （团队协作）",
   checkpoint: "· （向你确认）",
 } as const;
 

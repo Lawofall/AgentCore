@@ -22,7 +22,6 @@ import {
 } from "@/stores/backgroundProcesses";
 import { useConversationStore } from "@/stores/conversation";
 import { runtimeOf } from "@/stores/conversation/runtime";
-import { useExecutionStore } from "@/stores/execution";
 import { useSidePanelStore } from "@/stores/sidePanel";
 import { useToolOutputLiveStore } from "@/stores/toolOutputLive";
 import {
@@ -30,7 +29,7 @@ import {
   isPtySessionBusy,
   useUserTerminalStore,
 } from "@/stores/userTerminals";
-import { ArrowUpRight, Plus, Square, Terminal, X } from "lucide-react";
+import { Plus, Square, Terminal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Selection =
@@ -49,7 +48,6 @@ export function TerminalPanelBody({
   const messages = useConversationStore(
     (s) => runtimeOf(s, conversationId).messages,
   );
-  const executionById = useExecutionStore((s) => s.byId);
 
   const processes = useBackgroundProcessStore((s) =>
     s.processesFor(conversationId),
@@ -74,8 +72,8 @@ export function TerminalPanelBody({
   const selectRecord = useToolOutputLiveStore((s) => s.select);
 
   const records = useMemo(
-    () => deriveExecutionRecords(messages, executionById),
-    [messages, executionById],
+    () => deriveExecutionRecords(messages),
+    [messages],
   );
 
   const [selection, setSelection] = useState<Selection>(null);
@@ -554,7 +552,6 @@ function RecordRow({
   active: boolean;
   onSelect: () => void;
 }) {
-  const showRunDetail = useSidePanelStore((s) => s.showRunDetail);
   const [, setTick] = useState(0);
   const startedAt = live?.startedAt;
   useEffect(() => {
@@ -597,28 +594,10 @@ function RecordRow({
             <span className="mx-1 text-muted-foreground/50">·</span>
             {r.summary}
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {r.agentRole}
-          </span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {duration}
           </span>
         </button>
-        {r.runId ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              showRunDetail(r.messageId, r.runId as string, r.agentRole);
-            }}
-            className="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground"
-            icon={<ArrowUpRight size={12} />}
-            aria-label="跳到 run 详情"
-          >
-            详情
-          </Button>
-        ) : null}
       </div>
     </li>
   );
@@ -715,7 +694,6 @@ export function useTerminalRegion(): { show: boolean } {
   const messages = useConversationStore(
     (s) => runtimeOf(s, conversationId).messages,
   );
-  const executionById = useExecutionStore((s) => s.byId);
   const ensureSubscribed = useBackgroundProcessStore((s) => s.ensureSubscribed);
   const hydrateConversation = useBackgroundProcessStore(
     (s) => s.hydrateConversation,
@@ -730,8 +708,8 @@ export function useTerminalRegion(): { show: boolean } {
   const hydratePty = useUserTerminalStore((s) => s.hydrateConversation);
 
   const recordCount = useMemo(
-    () => deriveExecutionRecords(messages, executionById).length,
-    [messages, executionById],
+    () => deriveExecutionRecords(messages).length,
+    [messages],
   );
 
   const show = shouldShowTerminalTab(

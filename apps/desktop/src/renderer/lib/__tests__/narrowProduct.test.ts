@@ -8,7 +8,7 @@ import {
 describe("isNarrowBlockedPath", () => {
   it("blocks toolbox / hidden settings", () => {
     expect(isNarrowBlockedPath("/toolbox")).toBe(true);
-    expect(isNarrowBlockedPath("/toolbox/manual/intro")).toBe(true);
+    expect(isNarrowBlockedPath("/toolbox/tools")).toBe(true);
     expect(isNarrowBlockedPath("/unknown/abc")).toBe(false);
     expect(isNarrowBlockedPath("/more/about")).toBe(false);
     expect(isNarrowBlockedPath("/more/shortcuts")).toBe(true);

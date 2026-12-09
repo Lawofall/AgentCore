@@ -497,7 +497,7 @@ async def ensure_route_extras(
         needed_byok[prefix] = ident
 
     if need_platform and platform_catalog_visible():
-        # 覆盖已有冻结 leaf（旧 build_turn_router / 误注册），保证一 key 一模型。
+        # 覆盖已有冻结 leaf（误注册），保证一 key 一模型。
         llm.register(PLATFORM_PROVIDER_SENTINEL, build_platform_provider())
 
     if not needed_byok:

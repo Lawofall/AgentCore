@@ -264,11 +264,8 @@ async def _merge_remote(
 
 
 def _cache_miss_origin_fields() -> dict[str, str]:
-    """Searchable origin on empty MCP injection (historical ``execution_harvest``)."""
-    from agentcore.runtime.delegate.post_close_gate import current_user_message_origin
-
-    origin = current_user_message_origin()
-    return {"origin": origin} if origin else {}
+    """No-op in single-agent mode."""
+    return {}
 
 
 async def discover_mcp_tools(

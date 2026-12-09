@@ -24,12 +24,7 @@ import {
 export function isFloatableKind(
   kind: DetailTab["kind"] | "workspace" | "changes",
 ): kind is FloatableTabKind {
-  return (
-    kind === "run" ||
-    kind === "file" ||
-    kind === "workspace" ||
-    kind === "changes"
-  );
+  return kind === "file" || kind === "workspace" || kind === "changes";
 }
 
 /** Whether this strip / fixed id may float under §十. */
@@ -152,7 +147,7 @@ export function createFloatActions(
       const state = get();
       if (!state.floats.some((f) => f.tabId === tabId)) return false;
       const tab = state.tabs.find((t) => t.id === tabId);
-      if (!tab || (tab.kind !== "run" && tab.kind !== "file")) return false;
+      if (!tab || tab.kind !== "file") return false;
       // closeTab also strips the float entry.
       get().closeTab(tabId);
       return true;

@@ -303,7 +303,7 @@ def compose_salvage_content(
     snap = pre_pause_from_journal(entries)
     pre = (snap.content if snap is not None else "") or ""
     from agentcore.core.assistant_content import prepare_assistant_content
-    from agentcore.runtime.closing_posture import reconcile_resume_closing
+    from agentcore.runtime.pipeline.resume.finish import reconcile_resume_closing
 
     joined = reconcile_resume_closing(pre, live or "")
     return prepare_assistant_content(joined, salvage=True)

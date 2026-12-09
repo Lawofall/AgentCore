@@ -1,5 +1,4 @@
 import {
-  isCoordinationActive,
   isLiveCoordinatingTurn,
   resolveDefaultDelivery,
   resolveOccupiedShortcutDelivery,
@@ -16,62 +15,35 @@ beforeEach(() => {
   useConversationStore.getState().switchConversation(CID);
 });
 
+/** 造一条「回合仍在跑」的执行态，返回该助手泡 id。 */
+function seedRunningExecution(): string {
+  useConversationStore.getState().createAssistantMessage(CID);
+  const messages = useConversationStore.getState().byId[CID]?.messages ?? [];
+  const aid = messages[0]?.id;
+  if (!aid) throw new Error("expected an assistant message");
+  useExecutionStore.getState().setStatus("running", aid);
+  return aid;
+}
+
 describe("composerDelivery", () => {
   it("空闲 → steer", () => {
     expect(resolveDefaultDelivery(false, CID)).toBe("steer");
   });
 
-  it("经典 in-flight（无 plan）→ queue", () => {
+  it("生成中但执行态未 running → queue", () => {
     useConversationStore.getState().createAssistantMessage(CID);
-    expect(isCoordinationActive(CID)).toBe(false);
+    expect(isLiveCoordinatingTurn(CID)).toBe(false);
     expect(resolveDefaultDelivery(true, CID)).toBe("queue");
   });
 
-  it("协调活跃（有 plan）+ 生成中 → queue", () => {
-    useConversationStore.getState().createAssistantMessage(CID);
-    const messages = useConversationStore.getState().byId[CID]?.messages ?? [];
-    const aid = messages[0]?.id;
-    expect(aid).toBeTruthy();
-    useExecutionStore.setState({
-      byId: {
-        [aid as string]: {
-          plan: {
-            executionId: "e1",
-            steps: [],
-            acts: [{ id: "act-1", title: null }],
-          },
-          frames: [],
-          status: "running",
-          debate: null,
-          debateRounds: [],
-          crossExamEnabled: false,
-          debateOpening: null,
-          coordinationWait: null,
-          deliveryStatus: null,
-          userInterjections: [],
-        } as never,
-      },
-    });
-    expect(isCoordinationActive(CID)).toBe(true);
+  it("执行态 running + 生成中 → queue", () => {
+    seedRunningExecution();
     expect(isLiveCoordinatingTurn(CID)).toBe(true);
     expect(resolveDefaultDelivery(true, CID)).toBe("queue");
   });
 
-  it("灯灭但协作图还在转 → 仍是这桌（非空闲）", () => {
-    useConversationStore.getState().createAssistantMessage(CID);
-    const messages = useConversationStore.getState().byId[CID]?.messages ?? [];
-    const aid = messages[0]?.id;
-    expect(aid).toBeTruthy();
-    useExecutionStore.getState().startExecution(
-      {
-        id: "e-live",
-        planType: "multi_agent",
-        taskSummary: "t",
-        agents: [{ id: "a1", role: "r" }],
-        runs: [{ id: "r1", agentId: "a1", task: "t", dependsOn: [] }],
-      },
-      aid as string,
-    );
+  it("生成灯灭但回合还在跑 → 仍是这桌（非空闲）", () => {
+    seedRunningExecution();
     expect(isLiveCoordinatingTurn(CID)).toBe(true);
     expect(resolveDefaultDelivery(false, CID)).toBe("steer");
     expect(resolveOccupiedShortcutDelivery(CID)).toBe("steer");

@@ -1,25 +1,14 @@
-import type { ReplayMessage } from "@/services/adminObservability";
 import type { ProcessStep } from "@agentcore/protocol-conformance";
 
 /**
- * Replay assistant-row final state: content + runs_payload + nullable projected.
- * Same pair the user client reads on reload — no client fold, no journal
- * reverse-engineering, no synthesized message_end.
+ * Admin final-state turn: the backend oracle's `projected` (conformance
+ * `project_turn` output) plus the raw message body.
  *
- * `projected` is null for plain chat and process-only single-agent; process /
- * finish_reason then live on `runsPayload`. Production `projected` is a loose
- * dict — treat every nested field as optional.
+ * `projected` is null for a turn with nothing to replay. Production `projected`
+ * is a loose dict — treat every nested field as optional.
  */
-export type ChatRunsPayload = {
-  process?: unknown[] | null;
-  finish_reason?: string | null;
-  error?: { code?: string; message?: string } | null;
-  turn_warning?: string | null;
-};
-
 export type ChatTurnInput = {
   content?: string | null;
-  runsPayload?: ChatRunsPayload | null;
   projected?: unknown;
   /** List-row thinking column (`ReplayMessage.reasoning_content`). */
   reasoningContent?: string | null;
@@ -32,21 +21,6 @@ export type NormalizedCitation = {
   site: string;
   id: string;
   tier: string;
-};
-
-export type NormalizedRun = {
-  id: string;
-  agentId: string;
-  role: string;
-  status: string;
-  task: string;
-  kind: string;
-  parentRunId: string | null;
-  outputSummary: string;
-  error: string;
-  debriefSummary: string;
-  /** Per-worker timeline (symmetric with CEO `process`). */
-  process: ProcessStep[];
 };
 
 export type NormalizedInteraction = {
@@ -65,10 +39,7 @@ export type NormalizedProjected = {
   reasoning: string;
   process: ProcessStep[];
   citations: NormalizedCitation[];
-  runs: NormalizedRun[];
-  progress: { completed: number; total: number };
   interactions: NormalizedInteraction[];
-  deliveryStatus: { state: string } | null;
   error: { code: string; message: string } | null;
   turnWarning: string | null;
 };
@@ -84,10 +55,7 @@ export type ResolvedChatTurn = {
   error: { code?: string; message?: string } | null;
   turnWarning: string | null;
   citations: NormalizedCitation[];
-  runs: NormalizedRun[];
-  progress: { completed: number; total: number };
   interactions: NormalizedInteraction[];
-  deliveryStatus: { state: string } | null;
 };
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -98,10 +66,6 @@ function asRecord(v: unknown): Record<string, unknown> | null {
 
 function asString(v: unknown): string | null {
   return typeof v === "string" ? v : null;
-}
-
-export function asProjectedTurn(raw: unknown): Record<string, unknown> | null {
-  return asRecord(raw);
 }
 
 export function asProcessSteps(raw: unknown): ProcessStep[] | null {
@@ -121,27 +85,6 @@ function normalizeCitation(raw: unknown, index: number): NormalizedCitation {
     site: asString(o.site) ?? "",
     id: asString(o.id) ?? `#r${index + 1}`,
     tier: asString(o.tier) ?? "",
-  };
-}
-
-function normalizeRun(raw: unknown): NormalizedRun | null {
-  const o = asRecord(raw);
-  if (!o) return null;
-  const id = asString(o.id);
-  if (!id) return null;
-  const debrief = asRecord(o.debrief);
-  return {
-    id,
-    agentId: asString(o.agentId) ?? "",
-    role: asString(o.role) ?? "",
-    status: asString(o.status) ?? "pending",
-    task: asString(o.task) ?? "",
-    kind: asString(o.kind) ?? "agent",
-    parentRunId: asString(o.parentRunId),
-    outputSummary: asString(o.outputSummary) ?? "",
-    error: asString(o.error) ?? "",
-    debriefSummary: asString(debrief?.summary) ?? "",
-    process: asProcessSteps(o.process) ?? [],
   };
 }
 
@@ -203,17 +146,6 @@ export function slottedResolvedAskIds(
 export function normalizeProjected(raw: unknown): NormalizedProjected | null {
   const o = asRecord(raw);
   if (!o) return null;
-  const runs = Array.isArray(o.runs)
-    ? o.runs.map(normalizeRun).filter((r): r is NormalizedRun => r !== null)
-    : [];
-  const progressRaw = asRecord(o.progress);
-  const completed =
-    typeof progressRaw?.completed === "number"
-      ? progressRaw.completed
-      : runs.filter((r) => r.status === "completed").length;
-  const total =
-    typeof progressRaw?.total === "number" ? progressRaw.total : runs.length;
-  const delivery = asRecord(o.deliveryStatus);
   const err = asRecord(o.error);
   return {
     status: asString(o.status),
@@ -225,16 +157,11 @@ export function normalizeProjected(raw: unknown): NormalizedProjected | null {
     citations: Array.isArray(o.citations)
       ? o.citations.map(normalizeCitation)
       : [],
-    runs,
-    progress: { completed, total },
     interactions: Array.isArray(o.interactions)
       ? o.interactions
           .map(normalizeInteraction)
           .filter((i): i is NormalizedInteraction => i !== null)
       : [],
-    deliveryStatus: delivery
-      ? { state: asString(delivery.state) ?? "" }
-      : null,
     error: err
       ? {
           code: asString(err.code) ?? "",
@@ -245,29 +172,9 @@ export function normalizeProjected(raw: unknown): NormalizedProjected | null {
   };
 }
 
-export function chatTurnFromReplay(
-  message: Pick<
-    ReplayMessage,
-    "content" | "runs_payload" | "projected" | "reasoning_content"
-  >,
-): ChatTurnInput {
-  return {
-    content: message.content,
-    runsPayload: message.runs_payload,
-    projected: asProjectedTurn(message.projected),
-    reasoningContent: message.reasoning_content,
-  };
-}
-
 export function resolveChatTurn(input: ChatTurnInput): ResolvedChatTurn {
   const projected = normalizeProjected(input.projected);
-  const runs = input.runsPayload ?? null;
-  // projected present (even with empty process) wins — `asProcessSteps([])`
-  // is [] not null, so `fromRuns ?? projected.process` would swallow the
-  // multi-agent timeline.
-  const process = projected
-    ? projected.process
-    : (asProcessSteps(runs?.process) ?? []);
+  const process = projected?.process ?? [];
   const projectedReasoning = projected?.reasoning ?? "";
   return {
     content: input.content ?? projected?.content ?? "",
@@ -276,15 +183,12 @@ export function resolveChatTurn(input: ChatTurnInput): ResolvedChatTurn {
       ? projectedReasoning
       : (input.reasoningContent?.trim() ?? ""),
     projected,
-    finishReason: runs?.finish_reason ?? projected?.finishReason ?? null,
+    finishReason: projected?.finishReason ?? null,
     status: projected?.status ?? null,
     outcome: projected?.outcome ?? null,
-    error: runs?.error ?? projected?.error ?? null,
-    turnWarning: runs?.turn_warning ?? projected?.turnWarning ?? null,
+    error: projected?.error ?? null,
+    turnWarning: projected?.turnWarning ?? null,
     citations: projected?.citations ?? [],
-    runs: projected?.runs ?? [],
-    progress: projected?.progress ?? { completed: 0, total: 0 },
     interactions: projected?.interactions ?? [],
-    deliveryStatus: projected?.deliveryStatus ?? null,
   };
 }

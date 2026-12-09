@@ -184,26 +184,6 @@ class AskUserTool:
         )
         # 结构化挂起 2b + D11: persist the durable frame BEFORE finalize. Save success
         # ⇒ 挂起即收口 (②); save failure ⇒ explicit error (no in-memory wait fallback).
-        # CEO 协调模式 Phase 2: snapshot coordination state into the journal before
-        # SUSPEND so resume can rebuild draft / completed / budget.
-        from agentcore.runtime.coordination.session import resolve_coordination_session
-
-        coord = resolve_coordination_session(context.execution_id)
-        if coord is not None:
-            from agentcore.runtime.coordination.journal import record_coordination_snapshot
-
-            record_coordination_snapshot(coord)
-            # Soft-stop the background scheduler — resume re-drives unfinished workers
-            # from the journal seed. Cancelling avoids orphan tasks after turn end.
-            # Mark soft_stop BEFORE cancel so the drive cancel handler skips wake
-            # events (no ALL_COMPLETED / DRIVE_CANCELLED in the hang-frame snapshot).
-            if coord.drive_task is not None and not coord.drive_task.done():
-                coord.soft_stop = True
-                from agentcore.runtime.coordination.drive_cancel import (
-                    cancel_drive_task,
-                )
-
-                cancel_drive_task(coord, "soft_stop")
         try:
             saved = await persist_suspension(
                 self,

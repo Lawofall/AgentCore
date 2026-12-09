@@ -1,5 +1,4 @@
 import { useBackgroundProcessStore } from "@/stores/backgroundProcesses";
-import { useBackgroundTasksStore } from "@/stores/backgroundTasks";
 import { useBrowserSessionsStore } from "@/stores/browserSessions";
 import { useInteractionStore } from "@/stores/interactions";
 import { usePausedTurnStore } from "@/stores/pausedTurns";
@@ -17,7 +16,6 @@ import { useUserTerminalStore } from "@/stores/userTerminals";
 export function purgeConversationRuntimeState(conversationId: string): void {
   usePausedTurnStore.getState().clear(conversationId);
   useInteractionStore.getState().clear(conversationId);
-  useBackgroundTasksStore.getState().clearConversation(conversationId);
   useBackgroundProcessStore.getState().clearConversation(conversationId);
   useUserTerminalStore.getState().clearConversation(conversationId);
   useToolOutputLiveStore.getState().clearConversation(conversationId);

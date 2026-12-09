@@ -139,50 +139,6 @@ def test_merge_paused_then_registry_dedupes_by_interaction_id(monkeypatch):
     assert merged[0]["title"] == "AI 需要你的回应"
 
 
-async def test_registry_hot_cards_only_for_this_users_live_runs(monkeypatch):
-    registry = InteractionRegistry()
-    monkeypatch.setattr(
-        "agentcore.attention.snapshot.default_interaction_registry",
-        lambda: registry,
-    )
-    mine = MagicMock()
-    mine.user_id = "u1"
-    mine.conversation_id = "c-mine"
-    mine.sink = EventSink()
-    mine.sink._message_id = "turn-mine"
-    other = MagicMock()
-    other.user_id = "u2"
-    other.conversation_id = "c-other"
-    other.sink = EventSink()
-    other.sink._message_id = "turn-other"
-    monkeypatch.setattr(
-        "agentcore.attention.snapshot.turn_runs.live_runs",
-        lambda: [mine, other],
-    )
-    registry.create(
-        "appr-mine",
-        "c-mine",
-        kind=InteractionKind.APPROVAL,
-        payload={"tool_name": "write"},
-    )
-    registry.create(
-        "appr-other",
-        "c-other",
-        kind=InteractionKind.APPROVAL,
-        payload={"tool_name": "shell"},
-    )
-    registry.create(
-        "ceo-esc",
-        "c-mine",
-        kind=InteractionKind.ESCALATION,
-        payload={"awaiting": "ceo", "question": "内部仲裁"},
-    )
-    entries = entries_from_registry_hot_cards("u1")
-    assert [e["interaction_id"] for e in entries] == ["appr-mine"]
-    assert entries[0]["title"] == "AI 需要你的授权"
-    assert entries[0]["turn_id"] == "turn-mine"
-
-
 async def test_connect_seed_empty_attention_still_replace(monkeypatch):
     monkeypatch.setattr("agentcore.api.routes.fulfill.turn_queue", TurnQueue())
     monkeypatch.setattr(

@@ -20,7 +20,7 @@ import {
 import { Suspense, useEffect, useRef, useState } from "react";
 // Plain `Link`, not `NavLink`: NavLink derives `aria-current` from its own path match,
 // which would drop the highlight on sub-routes that have no nav entry of their own
-// (/replay/:id belongs to 对话, /users/:id to 用户). `isNavActive` owns that decision.
+// (/users/:id belongs to 用户). `isNavActive` owns that decision.
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -40,7 +40,7 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   path: string;
-  /** Sub-routes that should keep this item lit (e.g. /users/:id, /replay/:id). */
+  /** Sub-routes that should keep this item lit (e.g. /users/:id). */
   match?: string[];
 }
 
@@ -64,7 +64,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         label: "对话",
         icon: MessageSquare,
         path: "/conversations",
-        match: ["/conversations", "/replay"],
       },
     ],
   },
@@ -325,12 +324,7 @@ export function AdminShell() {
           id="main"
           ref={mainRef}
           tabIndex={-1}
-          className={cn(
-            "flex-1 outline-none",
-            location.pathname.startsWith("/replay/")
-              ? "flex min-h-0 flex-col overflow-hidden"
-              : "overflow-y-auto",
-          )}
+          className="flex-1 overflow-y-auto outline-none"
         >
           {/* Pages are route-split: only the spinner swaps while a chunk loads, the
               sidebar stays put. Chunk-load failures bubble to the ErrorBoundary. */}
@@ -342,13 +336,7 @@ export function AdminShell() {
             }
           >
             <ErrorBoundary resetKey={location.pathname}>
-              {location.pathname.startsWith("/replay/") ? (
-                <div className="flex h-full min-h-0 flex-col">
-                  <Outlet />
-                </div>
-              ) : (
-                <Outlet />
-              )}
+              <Outlet />
             </ErrorBoundary>
           </Suspense>
         </main>

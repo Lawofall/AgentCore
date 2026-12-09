@@ -79,10 +79,6 @@ class Conversation(Base):
     # This conversation's model slots. Null = inherit the assembly. A write
     # here does not change other chats on the same assembly.
     model_override: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    # 输入区「统筹」：True = 优先派 description；False = 现行注意力尺。
-    delegate_mode: Mapped[bool] = mapped_column(
-        Boolean, server_default=text("false")
-    )
     # Project this conversation was born into; NULL = 裸聊 (ungrouped).
     # ``fk_conversations_folder_id`` is RESTRICT: soft-delete keeps the folder
     # row and this affiliation. Retention unfiles first; permanent wipe

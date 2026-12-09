@@ -48,7 +48,6 @@ function renderShell(path: string, element: React.ReactNode = <div>页面内容<
           <Route path="/users" element={element} />
           <Route path="/users/:id" element={element} />
           <Route path="/conversations" element={element} />
-          <Route path="/replay/:id" element={element} />
           <Route path="/quota" element={element} />
           <Route path="/analytics/cost" element={element} />
           <Route path="/redemption-codes" element={element} />
@@ -108,13 +107,6 @@ describe("AdminShell navigation", () => {
   it("keeps 用户 lit on the audit room", () => {
     renderShell("/audit");
     expect(currentNavLabel()).toBe("用户");
-  });
-
-  it("keeps 对话 lit while drilled into a replay", () => {
-    // /replay/:id has no nav entry of its own — it is reached *from* 对话, and losing
-    // the highlight there makes the drill-in feel like it left the console.
-    renderShell("/replay/conv-1");
-    expect(currentNavLabel()).toBe("对话");
   });
 
   it("marks the account row when on the account page", () => {
@@ -212,12 +204,5 @@ describe("AdminShell resilience", () => {
     renderShell("/overview");
     const skip = screen.getByRole("link", { name: "跳到主内容" });
     expect(skip.getAttribute("href")).toBe("#main");
-  });
-
-  it("lets the replay page fill the pane instead of scrolling the console", () => {
-    renderShell("/replay/c1");
-    const main = document.getElementById("main");
-    expect(main?.className).toMatch(/overflow-hidden/);
-    expect(main?.className).not.toMatch(/overflow-y-auto/);
   });
 });

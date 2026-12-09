@@ -100,7 +100,7 @@ def test_unclassified_fallback_is_pipeline_copy_not_llm():
 
 def test_error_fields_for_empty_fallback_degrades_to_product_default():
     """A caller with no curated copy still owes the user a sentence, not silence."""
-    boom = ValueError("PIPELINE_ERROR: build_turn_router requires explicit credentials")
+    boom = ValueError("PIPELINE_ERROR: build_router requires explicit credentials")
     code, message, err_ctx = error_fields_for(
         boom,
         fallback_code=ErrorCode.PIPELINE_ERROR,
@@ -108,7 +108,7 @@ def test_error_fields_for_empty_fallback_degrades_to_product_default():
     )
     assert code == ErrorCode.PIPELINE_ERROR
     assert message == UNCLASSIFIED_EXCEPTION_USER_MESSAGE
-    assert "build_turn_router" not in message
+    assert "build_router" not in message
 
 
 def test_error_fields_for_preserves_agentcore_over_unclassified_fallback():

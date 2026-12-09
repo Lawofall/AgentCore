@@ -1,10 +1,9 @@
 /**
- * Product notices (全局公告) — banner + modal + inbox, polled at the app shell.
- * Distinct from IM unread and standing-task inbox badge.
+ * Product notices (全局公告) — banner + modal, polled at the app shell.
  *
  * Banner close is always available:
  * - ``once`` → server dismiss (不回潮)
- * - ``never`` → session snooze banner only (inbox 仍可见；刷新会话后横幅可再出现)
+ * - ``never`` → session snooze banner only (刷新会话后横幅可再出现)
  *
  * Modal is always ``once`` (server-enforced); close → dismiss, never session-snoozed.
  */
@@ -23,7 +22,6 @@ const POLL_MS = 60_000;
 interface ProductNoticesState {
   banner: ActiveNotice | null;
   modal: ActiveNotice | null;
-  inbox: ActiveNotice[];
   /** Banner ids snoozed for this session (``dismiss_policy=never``). */
   sessionSnoozed: string[];
   loading: boolean;
@@ -45,7 +43,6 @@ export const useProductNoticesStore = create<ProductNoticesState>(
   (set, get) => ({
     banner: null,
     modal: null,
-    inbox: [],
     sessionSnoozed: [],
     loading: false,
 
@@ -58,7 +55,6 @@ export const useProductNoticesStore = create<ProductNoticesState>(
         set({
           banner: pickBanner(res.banner, snoozed),
           modal: res.modal ?? null,
-          inbox: Array.isArray(res.inbox) ? res.inbox : [],
         });
       } catch {
         // Soft-fail: keep last known notices (backend may not be up yet).
@@ -76,13 +72,9 @@ export const useProductNoticesStore = create<ProductNoticesState>(
     },
 
     dismiss: async (id: string) => {
-      const { banner, modal, inbox, sessionSnoozed } = get();
+      const { banner, modal, sessionSnoozed } = get();
       const notice =
-        banner?.id === id
-          ? banner
-          : modal?.id === id
-            ? modal
-            : (inbox.find((n) => n.id === id) ?? null);
+        banner?.id === id ? banner : modal?.id === id ? modal : null;
 
       // Optimistic: clear matching banner / modal immediately.
       const patch: Partial<ProductNoticesState> = {};
@@ -115,10 +107,3 @@ export const useProductNoticesStore = create<ProductNoticesState>(
     },
   }),
 );
-
-/** Undismissed inbox count for More nav badge. */
-export function useProductNoticesUndismissedCount(): number {
-  return useProductNoticesStore(
-    (s) => s.inbox.filter((n) => !n.dismissed).length,
-  );
-}

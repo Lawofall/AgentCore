@@ -25,9 +25,9 @@ import {
 import { startRealtime, stopRealtime } from "@/services/realtime";
 import { startServerHealthMonitor } from "@/services/serverHealth";
 import {
+  startAmbientNotifications,
   startNativeNotificationRouting,
-  startTeamActivityNotifications,
-} from "@/services/teamActivityNotifications";
+} from "@/services/ambientNotifications";
 import { stopAllConversationFollows } from "@/services/turns/conversationFollow";
 import { useProductNoticesStore } from "@/stores/productNotices";
 import { useSidePanelStore } from "@/stores/sidePanel";
@@ -123,7 +123,7 @@ function AppShellFrame() {
     };
   }, []);
 
-  // Product notices (全局公告 banner + modal + inbox) — soft-poll; skip offline preview.
+  // Product notices (全局公告 banner + modal) — soft-poll; skip offline preview.
   useEffect(() => {
     if (typeof window !== "undefined" && window.__WEB_PREVIEW__) return;
     return useProductNoticesStore.getState().startPolling();
@@ -144,10 +144,10 @@ function AppShellFrame() {
   useEffect(() => startUpdates(), []);
   useEffect(() => startAndroidUpdates(), []);
 
-  // 协作感知 (前端UX设计.md §一): 壳 × 场面选出口。订阅挂在壳上，跨路由常驻。
+  // 环境感知 (前端UX设计.md §一): 壳 × 场面选出口。订阅挂在壳上，跨路由常驻。
   useEffect(() => {
     const stopPresence = startShellPresence();
-    const stopActivity = startTeamActivityNotifications();
+    const stopActivity = startAmbientNotifications();
     const stopNativeRouting = startNativeNotificationRouting();
     return () => {
       stopActivity();

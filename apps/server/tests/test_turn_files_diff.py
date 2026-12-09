@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from agentcore.storage._archive import ArchiveLimitError, zip_dir
-from agentcore.workspace.handoff_diff import diff_archives, read_archive_entries
+from agentcore.workspace.archive_diff import diff_archives, read_archive_entries
 from agentcore.workspace.turn_baseline import (
     LOCAL_BASELINE_MAX_FILES,
     local_baseline_path,

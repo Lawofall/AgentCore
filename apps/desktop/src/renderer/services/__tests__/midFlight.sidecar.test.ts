@@ -170,7 +170,6 @@ describe("sendMidFlightMessage · sidecar live", () => {
         role: "user",
         content: "插一句",
         createdAt: "",
-        executionId: null,
         isStreaming: false,
       },
       CID,

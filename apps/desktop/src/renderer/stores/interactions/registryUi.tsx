@@ -5,10 +5,7 @@
  */
 
 import { CheckpointCard } from "@/components/chat/CheckpointCard";
-import { EscalationCard } from "@/components/chat/EscalationCard";
 import { ApprovalTrace } from "@/components/chat/HotDecisionTrace";
-import { type RunEscalation, useMessageExecution } from "@/stores/execution";
-import { useInteractionStore } from "@/stores/interactions";
 import type { ReactNode } from "react";
 import type { TimelineProcessKind } from "./registry";
 import {
@@ -22,7 +19,6 @@ export type { TimelineCardBags } from "./timelineCardSlot";
 
 type TimelineNodeId = {
   checkpoint_id?: string;
-  escalation_id?: string;
   approval_id?: string;
 };
 
@@ -61,24 +57,6 @@ export function renderTimelineInteractionCard(
       }
       return <CheckpointCard key={cp.id} checkpoint={cp} />;
     }
-    case "escalation": {
-      if (!ctx?.messageId || !node.escalation_id) {
-        return timelineMissingCard({
-          kind: "missing",
-          processKind,
-          id: node.escalation_id,
-        });
-      }
-      return (
-        <EscalationTimelineSlot
-          key={node.escalation_id}
-          escalationId={node.escalation_id}
-          messageId={ctx.messageId}
-          conversationId={ctx.conversationId}
-          interactive={ctx.interactive}
-        />
-      );
-    }
     case "approval": {
       if (!node.approval_id) {
         return timelineMissingCard({
@@ -96,63 +74,4 @@ export function renderTimelineInteractionCard(
       );
     }
   }
-}
-
-/** One escalation at its own timeline marker (统一时间线二期 D2). */
-function EscalationTimelineSlot({
-  escalationId,
-  messageId,
-  conversationId,
-  interactive,
-}: {
-  escalationId: string;
-  messageId: string;
-  conversationId: string | null;
-  interactive: boolean;
-}) {
-  const execution = useMessageExecution(messageId);
-  const orphaned = useInteractionStore((s) => {
-    const e = s.byId.get(escalationId);
-    return e?.kind === "escalation" && e.status === "orphaned";
-  });
-  // Orphaned: silent dismiss (no tombstone card) — 有意为空.
-  if (orphaned) return timelineIntentionalEmpty();
-
-  if (!execution) {
-    return timelineMissingCard({
-      kind: "missing",
-      processKind: "escalation",
-      id: escalationId,
-    });
-  }
-
-  let found: { esc: RunEscalation; role: string } | null = null;
-  for (const run of execution.runs) {
-    const esc = run.escalations.find((e) => e.id === escalationId);
-    if (esc) {
-      const role =
-        execution.agents.find((a) => a.id === run.agentId)?.role ?? run.agentId;
-      found = { esc, role };
-      break;
-    }
-  }
-  if (!found) {
-    return timelineMissingCard({
-      kind: "missing",
-      processKind: "escalation",
-      id: escalationId,
-    });
-  }
-
-  // 待拍板收到输入框上方决策区；时间线只留已问过的痕迹。
-  if (found.esc.status === "pending") return timelineIntentionalEmpty();
-
-  return (
-    <EscalationCard
-      escalation={found.esc}
-      role={found.role}
-      conversationId={conversationId}
-      interactive={interactive}
-    />
-  );
 }

@@ -1,6 +1,5 @@
 import { ApprovalPrompt } from "@/components/chat/ApprovalPrompt";
 import { Markdown } from "@/components/chat/Markdown";
-import { RunDetailScroll } from "@/components/chat/detail/RunDetailScroll";
 import { FileTabSurface } from "@/components/layout/FileTabSurface";
 import { ConversationChangesPanel } from "@/components/workspace/ConversationChangesPanel";
 import { WorkspaceMode } from "@/components/workspace/WorkspacePanel";
@@ -53,14 +52,6 @@ export function SidePanelSurfaceBody({
     body = <WorkspaceMode />;
   } else if (tabId === CHANGES_TAB_ID) {
     body = <ConversationChangesPanel />;
-  } else if (tab?.kind === "run") {
-    body = (
-      <RunDetailScroll
-        key={`${tab.id}:${tab.runId}`}
-        messageId={tab.messageId}
-        runId={tab.runId}
-      />
-    );
   } else if (tab?.kind === "file") {
     body = (
       <FileTabSurface

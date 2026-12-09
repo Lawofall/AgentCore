@@ -75,7 +75,6 @@ function userMsg(over: Partial<Message> = {}): Message {
     role: "user",
     content: "帮我调研",
     createdAt: "2026-01-01T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     ...over,
   };

@@ -9,19 +9,15 @@ import { hasLocalFiles } from "@/lib/capabilities";
 import { shouldIncludeChangesTurn } from "@/lib/conversationFileChanges";
 import {
   type FileArtifact,
-  fileArtifactsFromExecution,
   fileArtifactsFromProcess,
-  mergeArtifacts,
 } from "@/lib/fileArtifacts";
 import { formatMessageTime } from "@/lib/format";
 import { gitTrackHasWork } from "@/lib/gitRepoStatus";
-import { useAutoSnapshotStore } from "@/stores/autoSnapshot";
 import { useConversationStore } from "@/stores/conversation";
 import {
   assistantProjectionId,
   runtimeOf,
 } from "@/stores/conversation/runtime";
-import { projectRuntime, useExecutionStore } from "@/stores/execution";
 import { useSidePanelStore } from "@/stores/sidePanel";
 import { Diff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -30,7 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  * 右坞「改动」tab —— 上：这次对话动过的文件；下：这个文件夹的 Git。
  * Git 只认当前文件夹根下 `.git`。干净（无脏 / 冲突 / 领先落后）不占下面。
  * 零文件差异的回合不列出、不挂恢复。
- * 只读 process / execution，不为「出现产物」invalidate 工作区列表或换 FileSource。
+ * 只读 process，不为「出现产物」invalidate 工作区列表或换 FileSource。
  */
 
 interface TurnEntry {
@@ -41,26 +37,11 @@ interface TurnEntry {
   at: string;
 }
 
-function AutoBackupFailedNotice({
-  conversationId,
-}: { conversationId: string }) {
-  const failed = useAutoSnapshotStore((s) =>
-    Boolean(s.failedByConversation[conversationId]),
-  );
-  if (!failed) return null;
-  return (
-    <div className="shrink-0 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-      最近一次自动备份失败。回合已正常完成，下次改文件的回合会再试。
-    </div>
-  );
-}
-
 export function ConversationChangesPanel() {
   const conversationId = useConversationStore((s) => s.currentConversationId);
   const messages = useConversationStore(
     (s) => runtimeOf(s, conversationId).messages,
   );
-  const byId = useExecutionStore((s) => s.byId);
   const focusMessageId = useSidePanelStore((s) => s.changesFocusMessageId);
   const baselineMessageIds = useLocalTurnBaselineIds(conversationId, messages);
 
@@ -104,12 +85,7 @@ export function ConversationChangesPanel() {
       if (msg.role !== "assistant") continue;
       turnIndex += 1;
       const messageId = assistantProjectionId(msg);
-      const rt = byId[messageId];
-      const execution = rt ? projectRuntime(rt) : null;
-      const artifacts = mergeArtifacts(
-        fileArtifactsFromProcess(msg.process),
-        fileArtifactsFromExecution(execution),
-      );
+      const artifacts = fileArtifactsFromProcess(msg.process);
       if (
         !shouldIncludeChangesTurn({
           artifactsLength: artifacts.length,
@@ -138,7 +114,7 @@ export function ConversationChangesPanel() {
       });
     }
     return out;
-  }, [messages, byId, focusMessageId, baselineMessageIds]);
+  }, [messages, focusMessageId, baselineMessageIds]);
 
   const timeline = useMemo(() => [...turns].reverse(), [turns]);
 
@@ -169,7 +145,6 @@ export function ConversationChangesPanel() {
   if (!probingEmptyTurns && !anyTurnShown && !showGitTrack) {
     return (
       <div className="flex h-full flex-col">
-        <AutoBackupFailedNotice conversationId={conversationId} />
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <Diff size={26} className="text-muted-foreground/40" />
           <p className="text-sm text-muted-foreground">暂无改动</p>
@@ -180,7 +155,6 @@ export function ConversationChangesPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <AutoBackupFailedNotice conversationId={conversationId} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         <div className="space-y-3" data-testid="changes-timeline">
           {anyTurnShown && showGitTrack ? (

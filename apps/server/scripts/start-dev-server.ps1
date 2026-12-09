@@ -40,7 +40,7 @@ function Test-IsAgentcoreServerCommand {
     # Never touch test runners even if a weird argv mentions agentcore.
     if ($CommandLine -match '(?i)(?:^|[\s\\/"])pytest(?:\.exe)?(?:\s|"|$)') { return $false }
     if ($CommandLine -match '(?i)(?:^|[\s\\/"])_pytest(?:\s|"|$)') { return $false }
-    # Exact module `agentcore` only — not `agentcore.evals` / sidecar / etc.
+    # Exact module `agentcore` only — not `agentcore.sidecar` / submodules / etc.
     if ($CommandLine -match '(?i)(?:^|[\s"''])-m\s+agentcore(?:\s|$|"|'')') { return $true }
     return $false
 }

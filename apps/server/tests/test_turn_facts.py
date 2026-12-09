@@ -364,34 +364,6 @@ def test_pre_pause_from_journal_missing_returns_none():
     assert pre_pause_from_journal(legacy) is None
 
 
-def test_display_projection_skips_turn_paused():
-    # turn_paused is EXECUTION_ONLY — must not leak into runs.events (client fold).
-    # With no process_* lanes, G1 挂起中重载 still projects process from the snapshot.
-    entries = [
-        TurnStartedFact("sys", "hi", "chat").to_fact().entry(),
-        {"kind": "run_plan", "payload": {"execution_id": "e1"}, "ts": "t0"},
-        TurnPausedFact(
-            checkpoint_id="cp",
-            suspension_kind="team_preview",
-            content="正文",
-            process=[{"kind": "content", "text": "步"}],
-        )
-        .to_fact()
-        .entry(),
-        {"kind": "run_completed", "payload": {"run_id": "s1"}, "ts": "t1"},
-        {"kind": "turn_end", "payload": {"finish_reason": "paused"}, "ts": None},
-    ]
-    runs = runs_from_entries(entries)
-    assert runs is not None
-    assert [e["type"] for e in runs["events"]] == ["run_plan", "run_completed"]
-    assert runs["finish_reason"] == "paused"
-    assert runs["process"] == [
-        {"kind": "team", "execution_id": "e1"},
-        {"kind": "content", "text": "步"},
-    ]
-    assert pre_pause_from_journal(entries).content == "正文"
-
-
 def test_turn_fact_log_records_in_order():
     log = TurnFactLog()
     assert not log  # empty is falsy
@@ -478,36 +450,3 @@ def test_turn_fact_log_is_a_fact_recorder():
     assert isinstance(TurnFactLog(), FactRecorder)
 
 
-def test_display_projection_skips_execution_facts():
-    # Execution facts interleaved with display events must NOT leak into runs.events
-    # (the client fold would choke on an unknown event type) — they are skipped, while
-    # the genuine display events + turn_end still project as before.
-    entries = [
-        TurnStartedFact("sys", "hi", "chat").to_fact().entry(),
-        {"kind": "run_plan", "payload": {"execution_id": "e1"}, "ts": "t0"},
-        RoundBoundaryFact(0, "captain", "captain").to_fact().entry(),
-        LlmCallFact("captain", 0, content="ok").to_fact().entry(),
-        {"kind": "run_completed", "payload": {"run_id": "s1"}, "ts": "t1"},
-        MessageFinalFact("captain", content="全文").to_fact().entry(),
-        {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": None},
-    ]
-    runs = runs_from_entries(entries)
-    assert runs is not None
-    assert [e["type"] for e in runs["events"]] == ["run_plan", "run_completed"]
-    assert runs["finish_reason"] == "end_turn"
-
-
-def test_display_round_trip_unaffected_by_guard():
-    # The existing display round-trip (no execution facts) is unchanged by the new skip.
-    # Fold synthesizes ``team`` from ``run_plan`` when progressive process_team is absent.
-    runs = {
-        "events": [
-            {"type": "run_plan", "payload": {"execution_id": "e1"}, "timestamp": "t0"},
-            {"type": "run_completed", "payload": {"run_id": "s1"}, "timestamp": "t1"},
-        ],
-        "finish_reason": "end_turn",
-    }
-    assert runs_from_entries(entries_from_runs(runs)) == {
-        **runs,
-        "process": [{"kind": "team", "execution_id": "e1"}],
-    }

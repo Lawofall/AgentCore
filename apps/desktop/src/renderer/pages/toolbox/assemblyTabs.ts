@@ -1,4 +1,4 @@
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
+import { APP_PATHS } from "@/lib/appPaths";
 
 export type ToolboxTab =
   | "overview"

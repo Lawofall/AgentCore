@@ -76,13 +76,13 @@ async def observability_conversation(
 ) -> AdminConversationReplay:
     """会话复盘 (观测 P2): one conversation's merged timeline — the message thread
     (bodies) overlaid with each turn's outcome/quality (turn_metrics), spend
-    (cost_events), execution spans, and multi-agent runs (turn_journal), joined by
+    (cost_events), and execution spans (turn_journal), joined by
     trace_id / message_id. Per-message ``models`` / ``credential_source`` come from
     ``cost_calls`` (message_id; bare turn markers fall back to trace_id).
 
-    Assistant-row ``runs_payload`` / ``projected`` stay off this list (always
-    null) so a long thread does not re-inflate the payload ``ReplaySpan`` was
-    built to drop. ``has_final_state`` marks turns whose pair is available via
+    Assistant-row ``runs_payload`` / ``projected`` stay off this list so a long
+    thread does not re-inflate the payload ``ReplaySpan`` was built to drop.
+    ``has_final_state`` marks turns whose pair is available via
     ``GET .../messages/{id}/final-state``. The thread is the latest window
     (not oldest-first 500). Soft-deleted conversations are readable (roster
     default includes them).
@@ -90,7 +90,7 @@ async def observability_conversation(
     Admin-only and cross-user (any account's conversation), unlike the owner-scoped
     ``/v1/conversations/*``. The drill-down target of the 近期错误 feed: open a
     failed turn in full context (prompt + reply/error + rounds/latency + ¥ + the
-    turn's tool/LLM spans + member tree).
+    turn's tool/LLM spans).
     """
     conv = await conversations.get_by_id_unscoped(
         conversation_id, include_deleted=True
@@ -139,10 +139,9 @@ async def observability_conversation(
         journal = journals.get(m.id, [])
         models, cred_src = call_by_message.get(m.id, ([], None))
         origin, harvest_kind = _usage_origin_fields(m.usage)
-        runs = []
         has_final_state = False
         if m.role == "assistant":
-            runs, _, payload = fold_replay_journal(journal)
+            _, payload = fold_replay_journal(journal)
             has_final_state = payload is not None
         timeline.append(
             ReplayMessage(
@@ -159,9 +158,6 @@ async def observability_conversation(
                 origin=origin,
                 harvest_kind=harvest_kind,
                 spans=_project_spans(journal),
-                runs=runs,
-                runs_payload=None,
-                projected=None,
                 has_final_state=has_final_state,
                 attachments=m.attachments or [],
                 agent_mentions=m.agent_mentions or [],
@@ -250,7 +246,7 @@ async def observability_conversation_turn_final_state(
     if message.role != "assistant":
         return AdminReplayTurnFinalState(message_id=message_id)
     journal = await journal_repo.load_owned(message_id, conversation_id)
-    _, projected, runs_payload = fold_replay_journal(journal)
+    projected, runs_payload = fold_replay_journal(journal)
     return AdminReplayTurnFinalState(
         message_id=message_id,
         runs_payload=runs_payload,

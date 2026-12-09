@@ -87,10 +87,10 @@ class _StubTool:
 
 
 def _patch_pipeline(monkeypatch, provider, registry: ToolRegistry) -> None:
-    async def _fake_build_turn_router(*_a, **_k):
+    async def _fake_build_router(*_a, **_k):
         return provider
 
-    monkeypatch.setattr(pipeline, "build_turn_router", _fake_build_turn_router)
+    monkeypatch.setattr(pipeline, "build_router", _fake_build_router)
 
     async def _noop_dispose() -> None:
         return None

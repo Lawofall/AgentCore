@@ -22,7 +22,6 @@ function seedAskMessages(): void {
       role: "user",
       content: "选方案",
       createdAt: "2026-01-01T00:00:00Z",
-      executionId: null,
       isStreaming: false,
     },
     CID,
@@ -33,7 +32,6 @@ function seedAskMessages(): void {
       role: "assistant",
       content: "请拍板",
       createdAt: "2026-01-01T00:00:01Z",
-      executionId: null,
       isStreaming: false,
       serverMessageId: MID,
       runs: {

@@ -104,16 +104,14 @@ export function tabKey(wsId: string, path: string): string {
 }
 
 /**
- * Synthetic tab paths for a workspace's **non-file** panels (版本 / 软删区). They ride
+ * Synthetic tab path for a workspace's **non-file** panel (软删区). It rides
  * the real ws id — unlike the rules synthetic workspace — so a workspace
- * that disappears takes its panels' tabs with it, and so 打开 goes through the same
- * `onOpenFile(path, name)` seam every rail row already has. The double-underscore
- * shape keeps them from colliding with a real workspace-relative path.
+ * that disappears takes its panel's tab with it, and so 打开 goes through the same
+ * `onOpenFile(path, name)` seam every rail row already has.
  */
-export const WS_VERSIONS_PATH = "__ws_versions__";
 export const WS_TRASH_PATH = "__ws_trash__";
 
 /** Tab label for a workspace panel — the panel kind plus which workspace it is. */
-export function workspacePanelTabName(path: string, wsName: string): string {
-  return path === WS_VERSIONS_PATH ? `版本 · ${wsName}` : `软删区 · ${wsName}`;
+export function workspacePanelTabName(_path: string, wsName: string): string {
+  return `软删区 · ${wsName}`;
 }

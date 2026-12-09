@@ -83,13 +83,6 @@
     "citations": [],
     "evidenceLedger": [],
     "citedIds": [],
-    "agents": [],
-    "runs": [],
-    "acts": [],
-    "progress": {
-      "completed": 0,
-      "total": 0
-    },
     "interactions": [],
     "cost": {
       "input": 240000,
@@ -99,7 +92,6 @@
       "currency": "CNY",
       "pricing_source": "curated"
     },
-    "deliveryStatus": null,
     "turnWarning": null,
     "autoFolder": null,
     "userInterjections": []

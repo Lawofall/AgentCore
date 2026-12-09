@@ -1,8 +1,7 @@
 """Model combination profiles (模型组合) — CRUD + expand as a **derived query layer**.
 
-A profile is ``{main, worker?}`` plus optional vendor ``reasoning_effort``
-and optional ``context_budget`` (NULL = model window). Empty worker =
-follow_main. Images ride ``main``.
+A profile is a single ``main`` slot plus optional vendor ``reasoning_effort``
+and optional ``context_budget`` (NULL = model window). Images ride ``main``.
 
 **Not a model-metadata owner.** Platform 上架 / display enrichment live in
 :mod:`agentcore.llm.catalog` (+ :mod:`agentcore.llm.model_metadata`). The official
@@ -52,13 +51,12 @@ class ProfileSlot:
 
 @dataclass(frozen=True)
 class ExpandedProfile:
-    """Resolved slots after expand. Worker None = follow_main."""
+    """Resolved profile after expand — one model per turn."""
 
     profile_id: str
     name: str
     kind: ProfileKind
     main: ModelSelection
-    worker: ModelSelection | None = None
     reasoning_effort: str | None = None
     # Shorter than the main model's window. None = that model's catalog window.
     context_budget: int | None = None
@@ -83,7 +81,6 @@ class ModelProfileView:
     # None = account 交代 follow the documents (official recipes).
     skill_membership: dict[str, str] | None = None
     main: ProfileSlot | None = None
-    worker: ProfileSlot | None = None
     reasoning_effort: str | None = None
     context_budget: int | None = None
 
@@ -339,11 +336,6 @@ class LlmModelProfileService:
             omit_desk_rules=surface.omit_desk_rules,
             skill_membership=dict(skills),
             main=main,
-            worker=_slot_from_row(
-                getattr(row, "worker_origin", None),
-                getattr(row, "worker_model", None),
-                getattr(row, "worker_provider_id", None),
-            ),
             reasoning_effort=getattr(row, "reasoning_effort", None),
             context_budget=snap_context_budget(
                 main.model if main is not None else "",
@@ -577,7 +569,6 @@ class LlmModelProfileService:
         enabled_mcp_server_ids: list[str] | None = None,
         omitted_factory_skills: list[str] | None = None,
         main: ProfileSlot | None = None,
-        worker: ProfileSlot | None | object = _UNSET,
         reasoning_effort: str | None | object = _UNSET,
         context_budget: int | None | object = _UNSET,
         fields_set: set[str],
@@ -617,19 +608,6 @@ class LlmModelProfileService:
             kwargs["main_origin"] = main.origin
             kwargs["main_provider_id"] = main.provider_id if main.origin == "byok" else None
             kwargs["main_model"] = main.model.strip()
-        if "worker" in fields_set:
-            if worker is None:
-                kwargs["worker_origin"] = None
-                kwargs["worker_provider_id"] = None
-                kwargs["worker_model"] = None
-            else:
-                assert isinstance(worker, ProfileSlot)
-                await self._validate_slot(user_id, worker, label="worker")
-                kwargs["worker_origin"] = worker.origin
-                kwargs["worker_provider_id"] = (
-                    worker.provider_id if worker.origin == "byok" else None
-                )
-                kwargs["worker_model"] = worker.model.strip()
         main_model_for_effort = kwargs.get("main_model") or getattr(row, "main_model", "")
         if "reasoning_effort" in fields_set:
             raw = None if reasoning_effort is None else str(reasoning_effort)
@@ -659,22 +637,20 @@ class LlmModelProfileService:
         assert updated is not None
         default_id = await self._default_id(user_id)
         view = await self._owned_view(updated, is_default=(updated.id == default_id))
-        if fields_set & {"main", "worker"}:
+        if "main" in fields_set:
             from agentcore.llm.model_visibility import byok_refs_from_slots
 
             maybe = self._users.enable_picker_refs(
                 user_id,
-                byok_refs_from_slots(view.main, view.worker),
+                byok_refs_from_slots(view.main),
             )
             if inspect.isawaitable(maybe):
                 await maybe
-        if not (fields_set & {"main", "worker"}):
+        if "main" not in fields_set:
             return view
         warn_slots: list[tuple[str, ProfileSlot]] = []
         if view.main is not None:
             warn_slots.append(("main", view.main))
-        if view.worker is not None:
-            warn_slots.append(("worker", view.worker))
         warnings = await self._byok_reachability_warnings(user_id, warn_slots)
         if not warnings:
             return view
@@ -750,15 +726,12 @@ class LlmModelProfileService:
         main_slot = _slot_from_row(row.main_origin, row.main_model, row.main_provider_id)
         assert main_slot is not None
         main = await _live_selection(self._session, user_id, main_slot)
-        worker_slot = _slot_from_row(row.worker_origin, row.worker_model, row.worker_provider_id)
-        worker = await _live_selection(self._session, user_id, worker_slot) if worker_slot else None
         kind: ProfileKind = "implicit" if row.kind == "implicit" else "user"
         return ExpandedProfile(
             profile_id=row.id,
             name=row.name,
             kind=kind,
             main=main,
-            worker=worker,
             reasoning_effort=_snap_reasoning_effort(
                 main.model, getattr(row, "reasoning_effort", None)
             ),
@@ -823,14 +796,6 @@ class LlmModelProfileService:
             provider_id=override.main.provider_id,
         )
         await self._validate_slot(user_id, main, label="main")
-        worker = None
-        if override.worker is not None:
-            worker = ProfileSlot(
-                origin=override.worker.origin,
-                model=override.worker.model,
-                provider_id=override.worker.provider_id,
-            )
-            await self._validate_slot(user_id, worker, label="worker")
         effort = _normalize_reasoning_effort(main.model, override.reasoning_effort)
         budget = normalize_context_budget(main.model, override.context_budget)
         return {
@@ -839,15 +804,6 @@ class LlmModelProfileService:
                 "provider_id": main.provider_id,
                 "model": main.model,
             },
-            "worker": (
-                {
-                    "origin": worker.origin,
-                    "provider_id": worker.provider_id,
-                    "model": worker.model,
-                }
-                if worker is not None
-                else None
-            ),
             "reasoning_effort": effort,
             "context_budget": budget,
         }
@@ -860,12 +816,6 @@ class LlmModelProfileService:
         if main_slot is None:
             return base
         main = await _live_selection(self._session, user_id, main_slot)
-        worker_slot = _slot_from_mapping(raw.get("worker") if isinstance(raw, dict) else None)
-        worker = (
-            await _live_selection(self._session, user_id, worker_slot)
-            if worker_slot is not None
-            else None
-        )
         effort_raw = raw.get("reasoning_effort") if isinstance(raw, dict) else None
         budget_raw = raw.get("context_budget") if isinstance(raw, dict) else None
         effort = _snap_reasoning_effort(
@@ -877,7 +827,6 @@ class LlmModelProfileService:
         return replace(
             base,
             main=main,
-            worker=worker,
             reasoning_effort=effort,
             context_budget=budget,
         )

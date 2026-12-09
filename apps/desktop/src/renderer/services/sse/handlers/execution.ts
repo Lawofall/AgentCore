@@ -8,42 +8,20 @@ import { insertUserRowOnce } from "@/services/turns/queuedTurnLocal";
 import { useBrowserSessionsStore } from "@/stores/browserSessions";
 import { useConversationStore } from "@/stores/conversation";
 import {
-  execRuntime,
-  frameFromEvent,
-  frameTimeOf,
-  planFromRunPlan,
   useExecutionStore,
   userInterjectionFromPayload,
 } from "@/stores/execution";
-import {
-  INTERACTION_BY_KIND,
-  applyInteractionWireEvent,
-} from "@/stores/interactions";
 import { useToolOutputLiveStore } from "@/stores/toolOutputLive";
 import type {
-  CoordinationWaitPayload,
-  DeliveryStatusPayload,
-  EscalationRequiredPayload,
-  ExecutionDetachedPayload,
   RunContextPayload,
-  RunEscalationPayload,
-  RunPlanPayload,
-  RunSpendPayload,
-  RunStartedPayload,
   SSEEvent,
   ToolUseEndPayload,
   ToolUseProgressPayload,
   ToolUseStartPayload,
 } from "@/types/events";
-import {
-  growCaptainContext,
-  isCaptainRun,
-  setCaptainRunId,
-} from "../captainContext";
+import { growCaptainContext } from "../captainContext";
 import { flushPendingContent } from "../contentBuffer";
-import { flushPendingFrames, queueFrame } from "../execFrameBuffer";
-import { ceoMessageId, execMessageId, routeHintFromPayload } from "../helpers";
-import { refreshAfterBackgroundExecution } from "../refreshAfterBackgroundExecution";
+import { execMessageId } from "../helpers";
 import type { DispatchContext } from "../types";
 
 function rememberedInterjection(interjectionId: string) {
@@ -56,41 +34,11 @@ function rememberedInterjection(interjectionId: string) {
   return undefined;
 }
 
-/** Stamp an escalation process marker (required or raised) onto the CEO lane. */
-function stampEscalationTimelineMarker(
-  escalationId: string,
-  conversationId: string,
-): void {
-  const timeline = INTERACTION_BY_KIND.escalation.timeline;
-  if (!timeline || !escalationId) return;
-  // Flush rAF-buffered CEO prose first so the marker lands AFTER any same-round
-  // lead-in text (mirrors the synchronous conformance fold's ordering).
-  flushPendingContent(conversationId);
-  useConversationStore
-    .getState()
-    .stampTimelineMarker(timeline, escalationId, conversationId);
-}
-
-/** A structural (low-frequency) frame: flush any rAF-buffered hot frames FIRST so global
- * frame order is preserved, then append this one immediately. */
-function recordFrameNow(event: SSEEvent, conversationId: string): void {
-  flushPendingFrames(conversationId);
-  const mid = execMessageId(
-    conversationId,
-    routeHintFromPayload(event.payload),
-  );
-  const frame = frameFromEvent(event);
-  if (mid && frame) useExecutionStore.getState().recordFrame(frame, mid);
-}
-
-/** A high-frequency accumulate-only frame (run_*_delta / tool_progress / output_reset):
- * coalesce into the next animation frame ({@link queueFrame}) instead of a per-token store
- * write — the 白屏卡死 fix (逐 token → ≤60Hz). */
-function queueFrameEvent(event: SSEEvent, conversationId: string): void {
-  const frame = frameFromEvent(event);
-  if (frame) queueFrame(conversationId, frame);
-}
-
+/**
+ * 单 Agent 回合的执行事实。多 Agent 的 `run_*` / `escalation_*` / `run_plan`
+ * 已经从契约里消失；这里只剩三条真事：主 Agent 收到的上下文、用户插话、
+ * 工具调用（工具卡片本来就住在对话 store 的 `process` 里）。
+ */
 export function handleExecutionEvent(
   event: SSEEvent,
   ctx: DispatchContext,
@@ -98,197 +46,14 @@ export function handleExecutionEvent(
   const { conversationId } = ctx;
 
   switch (event.type) {
-    case "run_plan": {
-      const payload = event.payload as RunPlanPayload;
-      const mid = execMessageId(conversationId, {
-        // 旧 journal：host_message_id 仍把 plan merge 回宿主槽；新路径不写此字段。
-        host_message_id: payload.host_message_id,
-        execution_id: payload.execution_id,
-      });
-      if (!mid) return true;
-      useExecutionStore.getState().ingestPlan(planFromRunPlan(payload), mid);
-      // 旧 journal 跨回合同图追加：不在最新气泡插 team。
-      // 新路径无 host_message_id → 本回合正常开图。
-      if (payload.host_message_id) return true;
-      if (payload.plan_type === "multi_agent") {
-        // Flush any rAF-buffered content FIRST so it lands as content step(s) BEFORE the
-        // `team` marker — the collaboration graph slots after the CEO's intro line, not
-        // above it (协作图时间线落点; matches the conformance golden's [content, team] order).
-        flushPendingContent(conversationId);
-        useConversationStore
-          .getState()
-          .setLastAssistantExecutionId(payload.execution_id, conversationId);
-      }
-      return true;
-    }
-    case "run_started": {
-      const p = event.payload as RunStartedPayload;
-      if (p.kind === "captain") setCaptainRunId(conversationId, p.run_id);
-      recordFrameNow(event, conversationId);
-      return true;
-    }
+    // 收到的上下文（上下文传递可视化）：主 Agent 开口时的 system / 历史 / 请求块，
+    // 之后每次续读还会再发一次，所以累加（`message_start` 会清空重建）。
     case "run_context": {
       const p = event.payload as RunContextPayload;
-      if (isCaptainRun(conversationId, p.run_id)) {
-        const grown = growCaptainContext(conversationId, p.blocks);
-        useConversationStore
-          .getState()
-          .setCaptainContext(grown, conversationId);
-        return true;
-      }
-      recordFrameNow(event, conversationId);
-      return true;
-    }
-    // 高频纯累积帧 (流式性能，白屏卡死修复): ≤60Hz 合批，避免逐 token 全图重折叠 + 全消费者重
-    // 渲染 (整条流 O(n²))。run_output_reset (交付前核验回炉 finish_guard 的 worker 对偶,
-    // content_reset 之于 CEO 气泡: 清 worker 已流式累积的草稿产出、重写版从干净态重累积) 也走
-    // 同一有序缓冲，故与它清理的 delta 天然保序。Folds via the same frame path; transport-only.
-    case "run_output_delta":
-    case "run_output_reset":
-    case "run_reasoning_delta":
-    case "run_tool_progress": {
-      queueFrameEvent(event, conversationId);
-      return true;
-    }
-    // Worker mid-flight activity phase (`run_phase`): low-frequency structural
-    // stamp onto RunNode.phase / phaseTool (EPHEMERAL — not journaled; live +
-    // conformance vectors fold via the same frame path).
-    case "run_spend": {
-      recordFrameNow(event, conversationId);
-      const spent = event.payload as RunSpendPayload;
-      if (spent.role === "captain") {
-        useConversationStore
-          .getState()
-          .attachAccruedSpendToLastMessage(
-            spent.usage,
-            spent.cost,
-            conversationId,
-          );
-      }
-      return true;
-    }
-    case "run_phase":
-    // 结构性帧 (低频): recordFrameNow 先 flush 高频缓冲以保帧顺序，再立即落。
-    case "run_completed":
-    case "run_failed":
-    case "run_cancelled":
-    case "run_skipped":
-    case "run_progress":
-    // 调度埋点量化 (深层诊断指标): the WaveScheduler snapshot folds onto Execution.batches via
-    // the same frame path (journaled → replays on reload); 采集仍在、产品不展示.
-    case "batch_metrics":
-    // 「计划已调整」轻痕迹 (设计 §7.2): a NON-interrupting trace — the CEO re-bound / re-steered
-    // paused nodes via replan. Folds onto the runs' `revised` via the same frame path (no
-    // conversation-store gate); journaled, so it replays on reload.
-    case "plan_revised":
-    case "run_escalation":
-    // Worker 内部路由 Phase 1：Escalation Gate — 实时诊断信号，Phase 1 无独立 UI。
-    // 列在这里只为认领事件、不记 unhandled；下面两步对它都是空转（frameFromEvent
-    // 无此 case，处置为 DERIVED 不进 journal）。耐久升级走 run_escalation / escalate。
-    case "run_escalation_gate":
-    // 阻塞式求决策: a worker SUSPENDED on a blocking escalate (escalation_required) then settled
-    // (escalation_resolved). Both fold onto the run's escalations via the same frame path
-    // (projectExecution appends `pending` / flips `resolved`|`assumed`|`timed_out`), driving the bubble's
-    // EscalationCard + the node badge. UNLIKE the gates (approval) they do NOT pause
-    // the turn — siblings keep running — so there is no conversation-store card, just the journaled
-    // frame; both are journaled, so the exchange replays inline on reload.
-    // 统一时间线二期: escalation_required / run_escalation 另 stamp CEO 时间线标记（sseVia=execution，
-    // 不经 interaction 盖章路径）。
-    case "escalation_required":
-    case "escalation_resolved": {
-      applyInteractionWireEvent(
-        event.type,
-        (event.payload ?? {}) as Record<string, unknown>,
-        conversationId,
-        execMessageId(conversationId, routeHintFromPayload(event.payload)) ??
-          "",
-        ctx.source,
-        { live: ctx.replay !== true },
-      );
-      if (event.type === "escalation_required") {
-        const eid = (event.payload as EscalationRequiredPayload)?.escalation_id;
-        if (typeof eid === "string" && eid) {
-          stampEscalationTimelineMarker(eid, conversationId);
-        }
-      } else if (event.type === "run_escalation") {
-        const eid = (event.payload as RunEscalationPayload)?.escalation_id;
-        if (typeof eid === "string" && eid) {
-          stampEscalationTimelineMarker(eid, conversationId);
-        }
-      }
-      recordFrameNow(event, conversationId);
-      return true;
-    }
-    // CEO 协调等待：captain 空等团队事件。EPHEMERAL——仅 live；waiting=false 清除。
-    case "coordination_wait": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid) {
-        useExecutionStore
-          .getState()
-          .setCoordinationWait(event.payload as CoordinationWaitPayload, mid);
-      }
-      return true;
-    }
-    // 执行转后台：附着回合已收口，团队继续跑。EPHEMERAL live stamp → StatusStrip
-    // 「后台」徽标；进度与节点活体跟后续 run_* / 队员 tool_use_*。conformanceFold no-op。
-    // Soft refresh：拉最新 message.runs，配合 hydrate 终态优先，愈合 live 丢的
-    // worker `run_completed`（样本：detach 后图仍 Thinking、journal 已绿）。
-    case "execution_detached": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid) {
-        useExecutionStore
-          .getState()
-          .setExecutionDetached(event.payload as ExecutionDetachedPayload, mid);
-      }
-      refreshAfterBackgroundExecution(conversationId);
-      return true;
-    }
-    // 后台执行终态：清后台 chrome、按 payload.status 落 execution 终态（缺省 completed），
-    // 再补一次对话窗口（live 已有 execution_completed；不另等收口泡）。禁止无条件
-    // setStatus("completed")——cancel/fail 须忠实跟契约，否则顶栏会绿勾而图上仍 running。
-    case "execution_completed": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid) {
-        const exec = useExecutionStore.getState();
-        exec.setExecutionDetached(null, mid);
-        const rt = execRuntime(exec, mid);
-        if (rt.plan) {
-          const raw = (event.payload as { status?: string }).status;
-          const next =
-            raw === "cancelled" || raw === "failed" || raw === "completed"
-              ? raw
-              : "completed";
-          exec.setStatus(next, mid);
-        }
-      }
-      refreshAfterBackgroundExecution(conversationId);
-      return true;
-    }
-    // 交付状态（能力闸门与交付诚实性）：delegate 批次收尾的结构化交付对账。DURABLE——
-    // 入 journal；live 另 stamp 到 execution runtime（同 execution_id 保最新），
-    // hydrateFromJournal 取最后一条重建，驱动答复下方的交付状态卡。
-    case "delivery_status": {
-      const mid = execMessageId(
-        conversationId,
-        routeHintFromPayload(event.payload),
-      );
-      if (mid) {
-        useExecutionStore
-          .getState()
-          .setDeliveryStatus(event.payload as DeliveryStatusPayload, mid);
-      }
-      if (ctx.replay !== true) {
-        notifyConversationWorkspaceTree(conversationId);
-      }
+      const grown = growCaptainContext(conversationId, p.blocks);
+      useConversationStore
+        .getState()
+        .setCaptainContext(grown, conversationId);
       return true;
     }
     case "user_interjection": {
@@ -303,10 +68,7 @@ export function handleExecutionEvent(
             agentMentions: leaf.agentMentions ?? prior?.agentMentions,
           });
         }
-        const mid = execMessageId(
-          conversationId,
-          routeHintFromPayload(event.payload),
-        );
+        const mid = execMessageId(conversationId);
         if (mid) {
           useExecutionStore.getState().upsertUserInterjection(leaf, mid);
         }
@@ -319,17 +81,7 @@ export function handleExecutionEvent(
       return true;
     }
     case "tool_use_start": {
-      // Worker-scoped tools ride the execution slot (same execution_id merge);
-      // CEO orchestration stays on the current assistant (tool card).
       const startPayload = event.payload as ToolUseStartPayload;
-      if (startPayload.run_id) {
-        recordFrameNow(event, conversationId);
-      } else {
-        flushPendingFrames(conversationId);
-        const mid = ceoMessageId(conversationId);
-        const frame = frameFromEvent(event);
-        if (mid && frame) useExecutionStore.getState().recordFrame(frame, mid);
-      }
       flushPendingContent(conversationId);
       if (EXECUTION_RECORD_TOOLS.has(startPayload.tool_name)) {
         useToolOutputLiveStore.getState().seed({
@@ -340,33 +92,21 @@ export function handleExecutionEvent(
       }
       useConversationStore
         .getState()
-        .addProcessTool(startPayload, conversationId, frameTimeOf(event));
+        .addProcessTool(
+          startPayload,
+          conversationId,
+          Date.parse(event.timestamp) || Date.now(),
+        );
       return true;
     }
     case "tool_use_end": {
       const endPayload = event.payload as ToolUseEndPayload;
-      if (endPayload.run_id) {
-        recordFrameNow(event, conversationId);
-        const mid = execMessageId(
-          conversationId,
-          routeHintFromPayload(endPayload),
-        );
-        if (mid)
-          useExecutionStore
-            .getState()
-            .clearWorkerToolPhase(endPayload.run_id, mid);
-      } else {
-        flushPendingFrames(conversationId);
-        const mid = ceoMessageId(conversationId);
-        const frame = frameFromEvent(event);
-        if (mid && frame) useExecutionStore.getState().recordFrame(frame, mid);
-      }
       flushPendingContent(conversationId);
       // 结束态权威输出在 display；保留 live buffer 至会话清理，供竞态帧回落。
       if (EXECUTION_RECORD_TOOLS.has(endPayload.tool_name)) {
         useToolOutputLiveStore.getState().markEnded(endPayload.tool_call_id);
       }
-      // A 推送绑页：browser_* 成功 display 带 session_id → 右坞 upsert。
+      // A 推送绑页：browser 成功 display 带 session_id → 右坞 upsert。
       const display = endPayload.display as
         | {
             kind?: unknown;
@@ -406,10 +146,9 @@ export function handleExecutionEvent(
       }
       return true;
     }
-    // 工具执行阶段进度 (联网搜索前端展示优化): a running tool reported a coarse EXECUTION phase
-    // (web_search → querying / queued / fallback). Transport-only liveliness — NOT journaled, so
-    // no frame is recorded (a reloaded turn's tools are already resolved); it only stamps the live
-    // running tool step's phase for the waiting UI.
+    // 工具执行阶段进度 (联网搜索前端展示优化): a running tool reports a coarse
+    // EXECUTION phase (web_search → querying / queued / fallback). Transport-only
+    // liveliness — NOT journaled; only stamps the live running tool step's phase.
     // M2：code_execute / test_run 的 phase=output + {stream,chunk} 另写入 live-only buffer。
     case "tool_use_progress": {
       const progressPayload = event.payload as ToolUseProgressPayload;
@@ -418,18 +157,9 @@ export function handleExecutionEvent(
           .getState()
           .appendProgress(progressPayload, conversationId);
       }
-      if (progressPayload.run_id) {
-        const mid = execMessageId(
-          conversationId,
-          routeHintFromPayload(progressPayload),
-        );
-        if (mid)
-          useExecutionStore.getState().setWorkerToolPhase(progressPayload, mid);
-      } else {
-        useConversationStore
-          .getState()
-          .setProcessToolPhase(progressPayload, conversationId);
-      }
+      useConversationStore
+        .getState()
+        .setProcessToolPhase(progressPayload, conversationId);
       return true;
     }
     default:

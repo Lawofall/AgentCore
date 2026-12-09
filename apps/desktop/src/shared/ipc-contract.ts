@@ -83,18 +83,6 @@ export interface WorkspaceTrashEntry {
 }
 
 /**
- * 工作区 ``AgentCore/versions`` 条目（用户命名版本 = 本地版「留版本」）。
- * 字段与云端 ``SnapshotSummary`` 一一对位（`name` ↔ `label`），只是本地按盘上
- * 目录寻址而非快照 id。
- */
-export interface WorkspaceVersionEntry {
-  versionId: string;
-  name: string;
-  createdAt: string;
-  sizeBytes: number;
-}
-
-/**
  * Fs IPC 失败判别码——renderer 按码分支（如懒物化工作区对 `not_found`），
  * **禁止**匹配 `reason` 中文文案。
  */
@@ -320,10 +308,6 @@ export const FS_CHANNELS = {
   listWorkspaceTrash: "fs:listWorkspaceTrash",
   /** 还原一条 AgentCore/trash 条目到原相对路径。 */
   restoreWorkspaceTrash: "fs:restoreWorkspaceTrash",
-  /** 列出本地工作区 AgentCore/versions 用户命名版本（创建/恢复走 sidecar）。 */
-  listWorkspaceVersions: "fs:listWorkspaceVersions",
-  /** 删除一个用户命名版本（命名版本永不自动清理，只有显式删）。 */
-  deleteWorkspaceVersion: "fs:deleteWorkspaceVersion",
   /** 附加文件：区内引用原路径；区外才写入 attachments/ 或暂存。 */
   pickAndStageAttachment: "fs:pickAndStageAttachment",
   /** 从已授权根相对路径驻留。 */
@@ -676,21 +660,6 @@ export interface FsApi {
   listWorkspaceTrash(rootId: string): Promise<FsResult<WorkspaceTrashEntry[]>>;
   /** 还原一条 AgentCore/trash 条目到原相对路径。 */
   restoreWorkspaceTrash(rootId: string, entryId: string): Promise<FsResult>;
-  /**
-   * 列出本地工作区 ``AgentCore/versions`` 用户命名版本（新 → 旧）。
-   * `subpath` = 工作区在授权根内的相对子路径（裸聊 scratch / 项目子目录），
-   * 根自身传 `""`。创建 / 恢复不在这里——它们走 sidecar（zip/unzip 只一份实现）。
-   */
-  listWorkspaceVersions(
-    rootId: string,
-    subpath: string,
-  ): Promise<FsResult<WorkspaceVersionEntry[]>>;
-  /** 删除一个用户命名版本（不可撤销；命名版本永不自动清理）。 */
-  deleteWorkspaceVersion(
-    rootId: string,
-    subpath: string,
-    versionId: string,
-  ): Promise<FsResult>;
   /**
    * 附加文件：区内引用原路径；区外才复制进 ``attachments/``（有 dest）
    * 或主进程暂存（无 dest）。取消选择返回 ``null``。

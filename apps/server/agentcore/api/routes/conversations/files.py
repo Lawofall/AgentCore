@@ -329,6 +329,43 @@ async def download_workspace_file(
     )
 
 
+_ROOT_ARCHIVE_MAX_BYTES = 100 * 1024 * 1024
+
+
+@router.get("/{conversation_id}/workspace/archive")
+async def download_workspace_root_archive(
+    conversation_id: str,
+    user: AuthUser,
+    conv_repo: ConversationRepository = Depends(get_conversation_repo),
+    session: AsyncSession = Depends(get_db),
+):
+    """Download the entire cloud conversation workspace as a live zip (no snapshot stored)."""
+    conv = await _get_owned_conversation(conversation_id, user.user_id, conv_repo)
+    max_bytes = max(settings.workspace_upload_max_bytes, _ROOT_ARCHIVE_MAX_BYTES)
+    try:
+        data = await zip_subtree_for_download(
+            **await _workspace_coords(user.user_id, conv, session),
+            path=".",
+            max_bytes=max_bytes,
+        )
+    except OutsideWorkspace as e:
+        raise ValidationError("路径非法：超出工作区范围") from e
+    except PathNotFound as e:
+        raise NotFoundError("文件夹不存在") from e
+    except NotADirectory as e:
+        raise ValidationError("目标不是文件夹") from e
+    except ArchiveLimitError as e:
+        raise_http_for_archive_limit(e)
+    except WorkspaceIOError as e:
+        raise_http_for_download_io(e)
+
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers=download_headers(archive_filename(".")),
+    )
+
+
 @router.get("/{conversation_id}/workspace/archive/{path:path}")
 async def download_workspace_archive(
     conversation_id: str,

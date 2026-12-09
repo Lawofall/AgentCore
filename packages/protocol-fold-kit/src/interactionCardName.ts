@@ -9,7 +9,6 @@ import type { UserInteractionKind } from "@agentcore/contract-types";
 
 export const INTERACTION_CARD_NAME = {
   approval: "工具审批",
-  escalation: "拍板请求",
   ask_user: "提问确认",
 } as const satisfies Record<UserInteractionKind, string>;
 

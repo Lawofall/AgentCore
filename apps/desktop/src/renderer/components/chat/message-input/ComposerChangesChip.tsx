@@ -5,7 +5,6 @@ import {
 } from "@/lib/conversationFileChanges";
 import { useConversationStore } from "@/stores/conversation";
 import { runtimeOf } from "@/stores/conversation/runtime";
-import { useExecutionStore } from "@/stores/execution";
 import { CHANGES_TAB_ID, useSidePanelStore } from "@/stores/sidePanel";
 import { Diff } from "lucide-react";
 import { useComposerPlusClose, useComposerPlusHost } from "./ComposerPlusMenu";
@@ -29,13 +28,8 @@ export function ComposerChangesChip({
   const messages = useConversationStore(
     (s) => runtimeOf(s, conversationId).messages,
   );
-  const byId = useExecutionStore((s) => s.byId);
   const baselineIds = useLocalTurnBaselineIds(conversationId, messages);
-  const hasRestorable = conversationHasRestorableEntry(
-    messages,
-    byId,
-    baselineIds,
-  );
+  const hasRestorable = conversationHasRestorableEntry(messages, baselineIds);
 
   if (plusHost && plusHost.panel !== "list") return null;
   if (

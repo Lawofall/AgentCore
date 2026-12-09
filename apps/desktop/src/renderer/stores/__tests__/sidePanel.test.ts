@@ -17,7 +17,6 @@ vi.mock("@/lib/detachLocalBrowserHost", () => ({
 import { listBrowserSessions } from "@/services/browserSessions";
 import { useBrowserSessionsStore } from "../browserSessions";
 import { useConversationStore } from "../conversation";
-import { type ExecutionPlan, useExecutionStore } from "../execution";
 import {
   CHANGES_TAB_ID,
   type DetailTab,
@@ -33,7 +32,6 @@ import {
   dismissFocusedFloat,
   entryFileTab,
   fileTabId,
-  runDetailTabId,
   sidePanelFocusTabId,
   sidePanelMaxWidth,
   simpleTurnDetailTabId,
@@ -46,27 +44,24 @@ import { nextDockActiveAfterFloat } from "../sidePanel/float";
 const listMock = vi.mocked(listBrowserSessions);
 
 const panel = () => useSidePanelStore.getState();
-const exec = () => useExecutionStore.getState();
-// Each turn's execution + focus lives in its own message slot (§9.3); this suite
-// drives one message.
 const MID = "msg-1";
-const tabId = (runId: string) => runDetailTabId(MID, runId);
+const tabId = (contentId: string) => contentDetailTabId(MID, contentId);
 
-const plan: ExecutionPlan = {
-  id: "exec-1",
-  planType: "multi_agent",
-  taskSummary: "分析对比 React 和 Vue",
-  agents: [{ id: "agent-1", role: "研究员" }],
-  runs: [{ id: "run-1", agentId: "agent-1", task: "研究", dependsOn: [] }],
-};
-
-const runDetail = (runId: string): DetailTab => ({
-  kind: "run",
-  id: runDetailTabId(MID, runId),
-  title: runId,
+/** 通用「详情 tab」夹具：一条消息里的一个内容端点。 */
+const detailTab = (contentId: string): DetailTab => ({
+  kind: "content",
+  id: contentDetailTabId(MID, contentId),
+  title: contentId,
   messageId: MID,
-  runId,
+  contentMessageId: contentId,
+  endpoint: "answer",
 });
+
+/** 可浮动夹具：文件 tab（§十 只允许 file / 工作区 / 改动 浮动）。 */
+const openFloatableFile = (name: string): string => {
+  panel().showFile(`src/${name}.ts`, `${name}.ts`);
+  return fileTabId(`src/${name}.ts`);
+};
 
 beforeEach(() => {
   // The store hydrates from localStorage at import; pin a known baseline so each
@@ -84,7 +79,6 @@ beforeEach(() => {
     pendingBadge: 0,
     fileTabChrome: {},
   });
-  useExecutionStore.setState({ byId: {} });
   useConversationStore.setState({ currentConversationId: "conv-test" });
   useBrowserSessionsStore.setState({ pages: [], activePageId: null });
   listMock.mockReset();
@@ -118,7 +112,7 @@ describe("draft cannot reveal side panel", () => {
   });
 
   it("openTab with default reveal does not open the dock on draft", () => {
-    panel().openTab(runDetail("run-1"));
+    panel().openTab(detailTab("run-1"));
     expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-1")]);
     expect(panel().open).toBe(false);
   });
@@ -175,30 +169,30 @@ describe("cycleWidth（双击手柄在三档间循环）", () => {
 });
 
 describe("openTab", () => {
-  it("opens the panel, appends and activates the run tab", () => {
-    panel().openTab(runDetail("run-1"));
+  it("opens the panel, appends and activates the 内容 tab", () => {
+    panel().openTab(detailTab("run-1"));
     expect(panel().open).toBe(true);
     expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-1")]);
     expect(panel().activeTabId).toBe(tabId("run-1"));
   });
 
   it("dedups by id and updates the title in place", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab({ ...runDetail("run-1"), title: "研究员" });
+    panel().openTab(detailTab("run-1"));
+    panel().openTab({ ...detailTab("run-1"), title: "研究员" });
     expect(panel().tabs).toHaveLength(1);
     expect(panel().tabs[0].title).toBe("研究员");
   });
 
   it("activate:false keeps the current active tab", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"), { activate: false });
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"), { activate: false });
     expect(panel().tabs).toHaveLength(2);
     expect(panel().activeTabId).toBe(tabId("run-1"));
   });
 
   it("caps the strip at the maximum, dropping the oldest", () => {
     for (let i = 0; i < SIDE_PANEL_MAX_TABS + 2; i++) {
-      panel().openTab(runDetail(`run-${i}`));
+      panel().openTab(detailTab(`run-${i}`));
     }
     expect(panel().tabs).toHaveLength(SIDE_PANEL_MAX_TABS);
     // run-0 and run-1 were pushed out; run-2 is now the oldest.
@@ -207,10 +201,10 @@ describe("openTab", () => {
 });
 
 describe("closeTab", () => {
-  it("falls back to the neighbour run tab (next, else previous)", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
-    panel().openTab(runDetail("run-3"));
+  it("falls back to the neighbour 内容 tab (next, else previous)", () => {
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"));
+    panel().openTab(detailTab("run-3"));
     panel().setActiveTab(tabId("run-2"));
     panel().closeTab(tabId("run-2"));
     // Removing the active middle tab lands on its successor (run-3).
@@ -221,8 +215,8 @@ describe("closeTab", () => {
     expect(panel().activeTabId).toBe(tabId("run-3"));
   });
 
-  it("falls back to the 工作区 home when the last run tab is closed", () => {
-    panel().openTab(runDetail("run-1"));
+  it("falls back to the 工作区 home when the last 内容 tab is closed", () => {
+    panel().openTab(detailTab("run-1"));
     panel().closeTab(tabId("run-1"));
     expect(panel().tabs).toHaveLength(0);
     // The home tab is always there, so the panel stays open.
@@ -230,15 +224,15 @@ describe("closeTab", () => {
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
   });
 
-  it("falls back to the 工作区 home when the last run tab is closed", () => {
-    panel().openTab(runDetail("run-1"));
+  it("falls back to the 工作区 home when the last 内容 tab is closed", () => {
+    panel().openTab(detailTab("run-1"));
     panel().closeTab(tabId("run-1"));
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
   });
 
   it("keeps the active tab when a different tab is closed", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"));
     panel().setActiveTab(tabId("run-2"));
     panel().closeTab(tabId("run-1"));
     expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-2")]);
@@ -248,9 +242,9 @@ describe("closeTab", () => {
 
 describe("reorderContentTabs", () => {
   it("reorders matching tabs at their original index slots", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
-    panel().openTab(runDetail("run-3"));
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"));
+    panel().openTab(detailTab("run-3"));
     panel().reorderContentTabs([
       tabId("run-3"),
       tabId("run-1"),
@@ -264,10 +258,10 @@ describe("reorderContentTabs", () => {
   });
 
   it("reorders a contiguous subset while keeping outsiders fixed", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
-    panel().openTab(runDetail("run-3"));
-    panel().openTab(runDetail("run-4"));
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"));
+    panel().openTab(detailTab("run-3"));
+    panel().openTab(detailTab("run-4"));
     // Only reorder the middle pair: slots of run-2/run-3 become run-3/run-2.
     panel().reorderContentTabs([tabId("run-3"), tabId("run-2")]);
     expect(panel().tabs.map((t) => t.id)).toEqual([
@@ -279,23 +273,25 @@ describe("reorderContentTabs", () => {
   });
 
   it("keeps floating tabs' relative slots when reordering docked ids", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
-    panel().openTab(runDetail("run-3"));
-    panel().floatTab(tabId("run-2"));
-    // Reorder docked run-1 / run-3; floating run-2 stays in its index slot.
+    const floatingId = openFloatableFile("float");
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"));
+    panel().openTab(detailTab("run-3"));
+    panel().floatTab(floatingId);
+    // Reorder docked run-1 / run-3; the floating file tab stays in its index slot.
     panel().reorderContentTabs([tabId("run-3"), tabId("run-1")]);
     expect(panel().tabs.map((t) => t.id)).toEqual([
+      floatingId,
       tabId("run-3"),
       tabId("run-2"),
       tabId("run-1"),
     ]);
-    expect(panel().isFloating(tabId("run-2"))).toBe(true);
+    expect(panel().isFloating(floatingId)).toBe(true);
   });
 
   it("is a no-op for unknown / duplicate / length-mismatch ids", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
+    panel().openTab(detailTab("run-1"));
+    panel().openTab(detailTab("run-2"));
     const before = panel().tabs.map((t) => t.id);
 
     panel().reorderContentTabs([tabId("run-2"), "ghost"]);
@@ -316,7 +312,7 @@ describe("reorderContentTabs", () => {
 
 describe("togglePanel", () => {
   it("opens, then closes (keeping the active tab)", () => {
-    panel().showRunDetail(MID, "run-1");
+    panel().openTab(detailTab("run-1"));
     panel().togglePanel();
     expect(panel().open).toBe(false);
     expect(panel().activeTabId).toBe(tabId("run-1"));
@@ -330,7 +326,7 @@ describe("openPanel", () => {
   it("reveals the panel without changing the active tab", () => {
     // openPanel reveals the dock without yanking the user off a run-detail tab
     // they're reading.
-    panel().openTab(runDetail("run-1"));
+    panel().openTab(detailTab("run-1"));
     panel().togglePanel(); // close it, keeping run-1 active
     expect(panel().open).toBe(false);
     panel().openPanel();
@@ -346,98 +342,12 @@ describe("showWorkspace", () => {
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
   });
 
-  it("returns to the home tab from an active run tab without dropping it", () => {
-    panel().openTab(runDetail("run-1"));
+  it("returns to the home tab from an active 内容 tab without dropping it", () => {
+    panel().openTab(detailTab("run-1"));
     panel().showWorkspace();
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
-    // The run tab is preserved in the strip, just no longer active.
+    // The 内容 tab is preserved in the strip, just no longer active.
     expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-1")]);
-  });
-});
-
-describe("showRunDetail", () => {
-  it("pins a run, reveals it, and activates its tab", () => {
-    exec().startExecution(plan, MID);
-    panel().showWorkspace();
-    panel().showRunDetail(MID, "run-1", "研究员");
-    expect(panel().open).toBe(true);
-    expect(panel().activeTabId).toBe(tabId("run-1"));
-    expect(panel().tabs[0].title).toBe("研究员");
-  });
-
-  it("reuses one tab for a revision chain and switches runId in place", () => {
-    exec().startExecution(plan, MID);
-    exec().recordFrames(
-      [
-        {
-          t: 1,
-          kind: "run_started",
-          agentId: "agent-1",
-          runId: "run-1",
-          parentRunId: null,
-          runKind: "agent",
-          continuesRunId: null,
-        },
-        {
-          t: 2,
-          kind: "run_completed",
-          runId: "run-1",
-          agentId: "agent-1",
-          outputSummary: "done",
-          durationMs: 1,
-        },
-        {
-          t: 3,
-          kind: "run_started",
-          agentId: "run-1_rev1",
-          runId: "run-1_rev1",
-          parentRunId: null,
-          runKind: "agent",
-          continuesRunId: "run-1",
-        },
-        {
-          t: 4,
-          kind: "run_started",
-          agentId: "run-1_rev2",
-          runId: "run-1_rev2",
-          parentRunId: null,
-          runKind: "agent",
-          continuesRunId: "run-1",
-        },
-      ],
-      MID,
-    );
-
-    panel().showRunDetail(MID, "run-1", "研究员");
-    panel().showRunDetail(MID, "run-1_rev1", "研究员");
-    panel().showRunDetail(MID, "run-1_rev2", "研究员");
-
-    expect(panel().tabs).toHaveLength(1);
-    expect(panel().tabs[0].id).toBe(tabId("run-1"));
-    expect(panel().activeTabId).toBe(tabId("run-1"));
-    const tab = panel().tabs[0];
-    expect(tab.kind).toBe("run");
-    if (tab.kind === "run") {
-      expect(tab.runId).toBe("run-1_rev2");
-    }
-  });
-
-  it("keeps separate tabs for unrelated (non-revision) runs", () => {
-    const multi: ExecutionPlan = {
-      ...plan,
-      agents: [...plan.agents, { id: "agent-2", role: "评论员" }],
-      runs: [
-        ...plan.runs,
-        { id: "run-2", agentId: "agent-2", task: "评论", dependsOn: [] },
-      ],
-    };
-    exec().startExecution(multi, MID);
-    panel().showRunDetail(MID, "run-1", "研究员");
-    panel().showRunDetail(MID, "run-2", "评论员");
-    expect(panel().tabs.map((t) => t.id)).toEqual([
-      tabId("run-1"),
-      tabId("run-2"),
-    ]);
   });
 });
 
@@ -458,13 +368,16 @@ describe("showContentDetail", () => {
     }
   });
 
-  it("coexists with run tabs and dedups by its own id", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+  it("coexists with 内容 tabs and dedups by its own id", () => {
+    panel().openTab(detailTab("run-1"));
     panel().showContentDetail(MID, "answer-msg", "最终回答", "answer");
     panel().showContentDetail(MID, "answer-msg", "最终回答", "answer");
-    // One run tab + one content tab; the re-open dedups rather than appends.
+    // One generic detail tab + one content tab; the re-open dedups, not appends.
     expect(panel().tabs).toHaveLength(2);
-    expect(panel().tabs.map((t) => t.kind)).toEqual(["run", "content"]);
+    expect(panel().tabs.map((t) => t.id)).toEqual([
+      tabId("run-1"),
+      contentDetailTabId(MID, "answer-msg"),
+    ]);
   });
 });
 
@@ -491,29 +404,29 @@ describe("showSimpleTurnDetail", () => {
     expect(panel().tabs[0].id).toBe(simpleTurnDetailTabId(MID));
   });
 
-  it("coexists with run tabs", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+  it("coexists with 内容 tabs", () => {
+    panel().openTerminalTab();
     panel().showSimpleTurnDetail(MID, "user-1", "asst-1");
-    expect(panel().tabs.map((t) => t.kind)).toEqual(["run", "simple-turn"]);
+    expect(panel().tabs.map((t) => t.kind)).toEqual(["terminal", "simple-turn"]);
   });
 });
 
 describe("closeContentTabs", () => {
-  it("drops content tabs but keeps run tabs, re-activating a survivor", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+  it("drops content tabs but keeps 内容 tabs, re-activating a survivor", () => {
+    panel().openTerminalTab();
     panel().showContentDetail(MID, "answer-msg", "最终回答", "answer");
-    // The content tab is active; closing content tabs falls back to the run tab.
+    // The content tab is active; closing content tabs falls back to the 内容 tab.
     panel().closeContentTabs();
-    expect(panel().tabs.map((t) => t.kind)).toEqual(["run"]);
-    expect(panel().activeTabId).toBe(tabId("run-1"));
+    expect(panel().tabs.map((t) => t.kind)).toEqual(["terminal"]);
+    expect(panel().activeTabId).toBe(TEAM_TERMINAL_TAB_ID);
   });
 
   it("also drops simple-turn Q&A tabs (same reading-context cleanup)", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+    panel().openTerminalTab();
     panel().showSimpleTurnDetail(MID, "user-1", "asst-1");
     panel().closeContentTabs();
-    expect(panel().tabs.map((t) => t.kind)).toEqual(["run"]);
-    expect(panel().activeTabId).toBe(tabId("run-1"));
+    expect(panel().tabs.map((t) => t.kind)).toEqual(["terminal"]);
+    expect(panel().activeTabId).toBe(TEAM_TERMINAL_TAB_ID);
   });
 
   it("falls back to the 工作区 home when no detail tab survives", () => {
@@ -524,16 +437,16 @@ describe("closeContentTabs", () => {
   });
 
   it("is a no-op when there are no content tabs", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+    panel().openTerminalTab();
     panel().closeContentTabs();
-    expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-1")]);
-    expect(panel().activeTabId).toBe(tabId("run-1"));
+    expect(panel().tabs.map((t) => t.id)).toEqual([TEAM_TERMINAL_TAB_ID]);
+    expect(panel().activeTabId).toBe(TEAM_TERMINAL_TAB_ID);
   });
 });
 
 describe("closeConversationScopedTabs（切对话卸作用域内容 tab）", () => {
   it("unloads run / file / content / simple-turn; keeps terminal / browser shells", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+    panel().openTab(detailTab("run-1"));
     panel().showFile("src/a.ts", "a.ts");
     panel().showContentDetail(MID, "answer-msg", "最终回答", "answer");
     panel().showSimpleTurnDetail(MID, "user-1", "asst-1");
@@ -561,7 +474,7 @@ describe("closeConversationScopedTabs（切对话卸作用域内容 tab）", () 
   });
 
   it("falls back to a surviving shell when the active scoped tab is dropped", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+    panel().openTab(detailTab("run-1"));
     panel().openTerminalTab();
     expect(panel().activeTabId).toBe(TEAM_TERMINAL_TAB_ID);
     panel().setActiveTab(tabId("run-1"));
@@ -571,7 +484,7 @@ describe("closeConversationScopedTabs（切对话卸作用域内容 tab）", () 
   });
 
   it("falls back to the 工作区 home when no shell survives", () => {
-    panel().showRunDetail(MID, "run-1", "研究员");
+    panel().openTab(detailTab("run-1"));
     panel().showFile("src/a.ts", "a.ts");
     panel().closeConversationScopedTabs();
     expect(panel().tabs).toHaveLength(0);
@@ -579,7 +492,7 @@ describe("closeConversationScopedTabs（切对话卸作用域内容 tab）", () 
   });
 
   it("strips float entries for unloaded tabs without touching clearFloats semantics", () => {
-    panel().openTab(runDetail("run-1"));
+    panel().openTab(detailTab("run-1"));
     panel().showFile("src/a.ts", "a.ts");
     panel().floatTab(tabId("run-1"));
     panel().floatTab(fileTabId("src/a.ts"));
@@ -846,9 +759,9 @@ describe("showBrowser（浏览器壳 · 可关内容 tab）", () => {
     expect(panel().activeTabId).toBe(TEAM_BROWSER_TAB_ID);
   });
 
-  it("leaves the browser tab in the background when a run tab is drilled after it", () => {
+  it("leaves the browser tab in the background when a 内容 tab is drilled after it", () => {
     panel().showBrowser();
-    panel().showRunDetail(MID, "run-1", "研究员");
+    panel().openTab(detailTab("run-1"));
     expect(panel().activeTabId).toBe(tabId("run-1"));
     expect(panel().tabs.some((t) => t.id === TEAM_BROWSER_TAB_ID)).toBe(true);
   });
@@ -983,30 +896,27 @@ describe("应用内浮窗（§十 · Move / float·dock / 上限 8）", () => {
     ).toBe(WORKSPACE_TAB_ID);
   });
 
-  it("floatTab Moves a run out of the dock and focuses the float", () => {
-    panel().openTab(runDetail("run-1"));
-    expect(panel().floatTab(tabId("run-1"))).toBe(true);
-    expect(panel().isFloating(tabId("run-1"))).toBe(true);
+  it("floatTab Moves a file tab out of the dock and focuses the float", () => {
+    const id = openFloatableFile("a");
+    expect(panel().floatTab(id)).toBe(true);
+    expect(panel().isFloating(id)).toBe(true);
     expect(panel().floats).toHaveLength(1);
-    expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-1")]);
-    expect(panel().focusSurface).toEqual({
-      type: "float",
-      tabId: tabId("run-1"),
-    });
-    expect(sidePanelFocusTabId(panel())).toBe(tabId("run-1"));
+    expect(panel().tabs.map((t) => t.id)).toEqual([id]);
+    expect(panel().focusSurface).toEqual({ type: "float", tabId: id });
+    expect(sidePanelFocusTabId(panel())).toBe(id);
     // Dock active leaves the floated tab (Move). 工作区仍停靠 → 回工作区，不优先改动。
     expect(panel().activeTabId).toBe(WORKSPACE_TAB_ID);
   });
 
   it("dockTab pins a float back and activates it in the dock", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().floatTab(tabId("run-1"));
+    const id = openFloatableFile("a");
+    panel().floatTab(id);
     panel().closePanel();
-    panel().dockTab(tabId("run-1"));
-    expect(panel().isFloating(tabId("run-1"))).toBe(false);
+    panel().dockTab(id);
+    expect(panel().isFloating(id)).toBe(false);
     expect(panel().floats).toHaveLength(0);
     expect(panel().open).toBe(true);
-    expect(panel().activeTabId).toBe(tabId("run-1"));
+    expect(panel().activeTabId).toBe(id);
     expect(panel().focusSurface).toEqual({ type: "dock" });
   });
 
@@ -1032,45 +942,40 @@ describe("应用内浮窗（§十 · Move / float·dock / 上限 8）", () => {
     expect(panel().floatTab(CHANGES_TAB_ID)).toBe(true);
   });
 
-  it("allows float for run / workspace / file / changes", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().showFile("src/a.ts", "a.ts");
+  it("allows float for workspace / file / changes", () => {
+    const fileA = openFloatableFile("a");
+    const fileB = openFloatableFile("b");
     panel().showChanges();
-    expect(panel().floatTab(tabId("run-1"))).toBe(true);
-    expect(panel().floatTab(fileTabId("src/a.ts"))).toBe(true);
+    expect(panel().floatTab(fileA)).toBe(true);
+    expect(panel().floatTab(fileB)).toBe(true);
     expect(panel().floatTab(WORKSPACE_TAB_ID)).toBe(true);
     expect(panel().floatTab(CHANGES_TAB_ID)).toBe(true);
     expect(
       panel()
         .floats.map((f) => f.tabId)
         .sort(),
-    ).toEqual(
-      [
-        CHANGES_TAB_ID,
-        WORKSPACE_TAB_ID,
-        fileTabId("src/a.ts"),
-        tabId("run-1"),
-      ].sort(),
-    );
+    ).toEqual([CHANGES_TAB_ID, WORKSPACE_TAB_ID, fileA, fileB].sort());
   });
 
   it("rejects a 9th float until one is docked or destroyed", () => {
+    const ids: string[] = [];
     for (let i = 0; i < SIDE_PANEL_MAX_FLOATS; i++) {
-      panel().openTab(runDetail(`run-${i}`));
-      expect(panel().floatTab(tabId(`run-${i}`))).toBe(true);
+      const id = openFloatableFile(`f${i}`);
+      ids.push(id);
+      expect(panel().floatTab(id)).toBe(true);
     }
-    panel().openTab(runDetail("run-extra"));
-    expect(panel().floatTab(tabId("run-extra"))).toBe(false);
+    const extra = openFloatableFile("extra");
+    expect(panel().floatTab(extra)).toBe(false);
     expect(panel().floats).toHaveLength(SIDE_PANEL_MAX_FLOATS);
 
-    panel().dockTab(tabId("run-0"));
-    expect(panel().floatTab(tabId("run-extra"))).toBe(true);
+    panel().dockTab(ids[0]);
+    expect(panel().floatTab(extra)).toBe(true);
     expect(panel().floats).toHaveLength(SIDE_PANEL_MAX_FLOATS);
   });
 
   it("closePanel / togglePanel keep floats and do not destroy them", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().floatTab(tabId("run-1"));
+    const id = openFloatableFile("a");
+    panel().floatTab(id);
     panel().floatTab(WORKSPACE_TAB_ID);
     panel().closePanel();
     expect(panel().open).toBe(false);
@@ -1078,24 +983,24 @@ describe("应用内浮窗（§十 · Move / float·dock / 上限 8）", () => {
       panel()
         .floats.map((f) => f.tabId)
         .sort(),
-    ).toEqual([WORKSPACE_TAB_ID, tabId("run-1")].sort());
-    expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-1")]);
+    ).toEqual([WORKSPACE_TAB_ID, id].sort());
+    expect(panel().tabs.map((t) => t.id)).toEqual([id]);
 
     panel().openPanel();
     panel().togglePanel(); // close
     expect(panel().floats).toHaveLength(2);
-    expect(panel().isFloating(tabId("run-1"))).toBe(true);
+    expect(panel().isFloating(id)).toBe(true);
   });
 
   it("floating tabs are not evicted by the closable 12-cap", () => {
-    panel().openTab(runDetail("run-float"));
-    panel().floatTab(tabId("run-float"));
+    const floatId = openFloatableFile("float");
+    panel().floatTab(floatId);
     for (let i = 0; i < SIDE_PANEL_MAX_TABS; i++) {
-      panel().openTab(runDetail(`run-${i}`));
+      panel().openTab(detailTab(`run-${i}`));
     }
     expect(panel().tabs).toHaveLength(SIDE_PANEL_MAX_TABS);
-    expect(panel().isFloating(tabId("run-float"))).toBe(true);
-    expect(panel().tabs.some((t) => t.id === tabId("run-float"))).toBe(true);
+    expect(panel().isFloating(floatId)).toBe(true);
+    expect(panel().tabs.some((t) => t.id === floatId)).toBe(true);
     // Oldest docked (run-0) was dropped to make room; float survives.
     expect(panel().tabs.some((t) => t.id === tabId("run-0"))).toBe(false);
   });
@@ -1117,20 +1022,20 @@ describe("应用内浮窗（§十 · Move / float·dock / 上限 8）", () => {
   });
 
   it("destroyFloat removes a closable float tab entirely", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().floatTab(tabId("run-1"));
-    expect(panel().destroyFloat(tabId("run-1"))).toBe(true);
+    const id = openFloatableFile("a");
+    panel().floatTab(id);
+    expect(panel().destroyFloat(id)).toBe(true);
     expect(panel().floats).toHaveLength(0);
     expect(panel().tabs).toHaveLength(0);
   });
 
-  it("clearFloats wipes floats and floating content tabs (切对话 API)", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().showFile("src/a.ts", "a.ts");
-    panel().floatTab(tabId("run-1"));
-    panel().floatTab(fileTabId("src/a.ts"));
+  it("clearFloats wipes floats and floating file tabs (切对话 API)", () => {
+    const fileA = openFloatableFile("a");
+    const fileB = openFloatableFile("b");
+    panel().floatTab(fileA);
+    panel().floatTab(fileB);
     panel().floatTab(WORKSPACE_TAB_ID);
-    panel().openTab(runDetail("run-docked"));
+    panel().openTab(detailTab("run-docked"));
     panel().clearFloats();
     expect(panel().floats).toHaveLength(0);
     expect(panel().tabs.map((t) => t.id)).toEqual([tabId("run-docked")]);
@@ -1138,50 +1043,47 @@ describe("应用内浮窗（§十 · Move / float·dock / 上限 8）", () => {
   });
 
   it("openTab on a floating tab focuses the float without opening a dock copy", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().floatTab(tabId("run-1"));
+    const id = openFloatableFile("a");
+    panel().floatTab(id);
     panel().closePanel();
-    panel().openTab({ ...runDetail("run-1"), title: "研究员" });
+    panel().showFile("src/a.ts", "a.ts 改名");
     expect(panel().open).toBe(false);
     expect(panel().tabs).toHaveLength(1);
-    expect(panel().tabs[0].title).toBe("研究员");
-    expect(panel().focusSurface).toEqual({
-      type: "float",
-      tabId: tabId("run-1"),
-    });
+    expect(panel().tabs[0]?.title).toBe("a.ts 改名");
+    expect(panel().focusSurface).toEqual({ type: "float", tabId: id });
   });
 
   it("focusFloat / focusDock express the highlight focus surface", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
-    panel().floatTab(tabId("run-1"));
-    // Dock active stayed on run-2 (it was already active when run-1 floated).
-    expect(panel().activeTabId).toBe(tabId("run-2"));
+    const fileA = openFloatableFile("a");
+    const fileB = openFloatableFile("b");
+    panel().floatTab(fileA);
+    // Dock active stayed on fileB (it was already active when fileA floated).
+    expect(panel().activeTabId).toBe(fileB);
     panel().focusDock();
-    expect(sidePanelFocusTabId(panel())).toBe(tabId("run-2"));
-    panel().focusFloat(tabId("run-1"));
-    expect(sidePanelFocusTabId(panel())).toBe(tabId("run-1"));
+    expect(sidePanelFocusTabId(panel())).toBe(fileB);
+    panel().focusFloat(fileA);
+    expect(sidePanelFocusTabId(panel())).toBe(fileA);
     expect(panel().floats[0]?.layout.zIndex).toBeGreaterThan(0);
   });
 
   it("focusFloat is a no-op when that float is already the focus surface", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().openTab(runDetail("run-2"));
-    panel().floatTab(tabId("run-1"));
-    panel().floatTab(tabId("run-2"));
+    const fileA = openFloatableFile("a");
+    const fileB = openFloatableFile("b");
+    panel().floatTab(fileA);
+    panel().floatTab(fileB);
     const before = panel().floats;
     const zBefore = before.map((f) => f.layout.zIndex);
-    panel().focusFloat(tabId("run-2"));
+    panel().focusFloat(fileB);
     expect(panel().floats).toBe(before);
     expect(panel().floats.map((f) => f.layout.zIndex)).toEqual(zBefore);
   });
 
   it("dismissFocusedFloat docks the focused float (Esc / Ctrl+J)", () => {
-    panel().openTab(runDetail("run-1"));
-    panel().floatTab(tabId("run-1"));
+    const id = openFloatableFile("a");
+    panel().floatTab(id);
     expect(dismissFocusedFloat()).toBe(true);
     expect(panel().floats).toHaveLength(0);
-    expect(panel().activeTabId).toBe(tabId("run-1"));
+    expect(panel().activeTabId).toBe(id);
     expect(dismissFocusedFloat()).toBe(false);
   });
 });

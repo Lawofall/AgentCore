@@ -60,10 +60,7 @@ def build_request_window(
     rewrite mid-history every round and forfeit the prefix cache. Compaction is
     the only rewrite, applied from the stored ``window_compact`` fact.
     """
-    del investigation_tools  # B1 latch still needs the full transcript.
-    from agentcore.runtime.closing_posture import note_browser_tool_success_from_messages
-
-    note_browser_tool_success_from_messages(messages)
+    del investigation_tools
     window = messages
     if run_id:
         from .window_compact import apply_stored_window_compact
@@ -171,65 +168,55 @@ async def run_llm_round(
         tools=tool_defs,
         tool_choice="auto" if tool_defs else "none",
     )
-    from agentcore.runtime.runs.timeout_hard import mark_llm_inflight
-
-    mark_llm_inflight(run_id, True)
     try:
-        try:
-            streamed = await stream_llm_round(
-                llm,
-                request,
-                emit_content,
-                emit_reasoning,
-                on_tool_progress,
-                on_reset=on_reset,
-            )
-        except Exception as e:
-            # ``llm.call_failed`` is emitted by the leaf ``observe_provider`` fence
-            # (or stream_closed on consumer cancel). Avoid a second emit here.
-            if raise_on_error:
-                raise
-            code, message, context = error_fields_for(
-                e,
-                fallback_code=ErrorCode.LLM_ERROR,
-                fallback_message="出了点问题，请稍后重试。",
-            )
-            error_type = type(e).__name__
-            classified = isinstance(e, AgentCoreError)
-            preview = _clip_error(str(e))
-            # Unclassified: need the stack (fence did not see this). Classified
-            # leaf failures already have ``llm.call_failed``; skip traceback noise.
-            if classified:
-                logger.warning(
-                    "engine.llm_round_exception",
-                    error_type=error_type,
-                    error_code=code,
-                    classified=classified,
-                    origin=ORIGIN_STREAM_ROUND,
-                    error=preview,
-                )
-            else:
-                logger.error(
-                    "engine.llm_round_exception",
-                    error_type=error_type,
-                    error_code=code,
-                    classified=classified,
-                    origin=ORIGIN_STREAM_ROUND,
-                    error=preview,
-                    exc_info=True,
-                )
-            return LlmRoundFailure(
-                error_code=code,
-                error_message=message,
-                error_context=context,
-                upstream_error=isinstance(e, LLMUpstreamError),
+        streamed = await stream_llm_round(
+            llm,
+            request,
+            emit_content,
+            emit_reasoning,
+            on_tool_progress,
+            on_reset=on_reset,
+        )
+    except Exception as e:
+        if raise_on_error:
+            raise
+        code, message, context = error_fields_for(
+            e,
+            fallback_code=ErrorCode.LLM_ERROR,
+            fallback_message="出了点问题，请稍后重试。",
+        )
+        error_type = type(e).__name__
+        classified = isinstance(e, AgentCoreError)
+        preview = _clip_error(str(e))
+        if classified:
+            logger.warning(
+                "engine.llm_round_exception",
                 error_type=error_type,
-                origin=ORIGIN_STREAM_ROUND,
+                error_code=code,
                 classified=classified,
-                error_preview=preview or None,
+                origin=ORIGIN_STREAM_ROUND,
+                error=preview,
             )
-    finally:
-        mark_llm_inflight(run_id, False)
+        else:
+            logger.error(
+                "engine.llm_round_exception",
+                error_type=error_type,
+                error_code=code,
+                classified=classified,
+                origin=ORIGIN_STREAM_ROUND,
+                error=preview,
+                exc_info=True,
+            )
+        return LlmRoundFailure(
+            error_code=code,
+            error_message=message,
+            error_context=context,
+            upstream_error=isinstance(e, LLMUpstreamError),
+            error_type=error_type,
+            origin=ORIGIN_STREAM_ROUND,
+            classified=classified,
+            error_preview=preview or None,
+        )
 
     round_content = streamed.content
     round_reasoning = streamed.reasoning
@@ -348,41 +335,12 @@ def decide_no_tool_round(
     对话气泡不因围栏、``#rN`` / 悬空 ``[n]`` / 书目回炉。交付诚实只打影子。
     ``Rework`` 仅当 ``finish_guard`` 返回非空（当前无命中项）。
     """
-    # Empty-response streak used to live on the controller. Completed empties
-    # now finish here; the parameter stays so callers do not change shape.
-    _ = controller
-    from agentcore.runtime.coordination.session import (
-        active_coordination,
-        live_team_holds_captain_turn,
-    )
-
-    length_empty = (
-        not (outcome.content or "").strip() and outcome.finish_reason == "length"
-    )
-    if live_team_holds_captain_turn(role) and not length_empty:
-        session = active_coordination()
-        logger.info(
-            "engine.coordination_hold_end",
-            execution_id=session.execution_id if session is not None else "",
-            has_content=bool(outcome.content),
-        )
-        return Continue()
+    _ = (controller, role, promotion_ledger)
     if outcome.content:
-        from agentcore.runtime.closing_posture import (
-            downgrade_verdict_for_unresolved_write_ownership,
-        )
-        from agentcore.runtime.delegate.delivery_status import read_delivery_verdict
-
-        # P0-B: latch from write collisions may exist without a delivery card.
-        downgrade_verdict_for_unresolved_write_ownership(
-            promotion_ledger=promotion_ledger,
-        )
-        verdict = read_delivery_verdict(promotion_ledger=promotion_ledger)
         reworks = finish_guard(
             final_content,
             citation_count=len(citation_sink or []),
             check_citations=annotate_citations,
-            delivery_verdict=verdict,
         )
         max_reworks = finish_guard_max_reworks(
             annotate_citations=annotate_citations,
@@ -427,19 +385,11 @@ def apply_finish_guard_rework(
     rewrite presents as a clean「违规版 → 修正版」replacement, not an append (统一底线).
     All ``reason`` values (including ``finish_guard``) only clear the body; they do not
     fold a process trace."""
-    from agentcore.runtime.closing_posture import (
-        downgrade_verdict_for_unresolved_write_ownership,
-    )
-    from agentcore.runtime.delegate.delivery_status import read_delivery_verdict
-
-    downgrade_verdict_for_unresolved_write_ownership(
-        promotion_ledger=promotion_ledger,
-    )
+    _ = promotion_ledger
     reworks = finish_guard(
         final_content,
         citation_count=len(citation_sink or []),
         check_citations=annotate_citations,
-        delivery_verdict=read_delivery_verdict(promotion_ledger=promotion_ledger),
     )
     steer = format_guard_steer(reworks)
     logger.info(

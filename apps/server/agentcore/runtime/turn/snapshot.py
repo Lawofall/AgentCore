@@ -42,7 +42,6 @@ class ConversationSnapshot:
     """
 
     permission_axes: WorkspaceBoundary
-    prefer_delegate: bool
     folder_id: str | None
     folder_binding_injected: bool = False
     folder_local_root_id: str | None = None
@@ -55,7 +54,6 @@ class ConversationSnapshot:
         cls,
         *,
         permission_axes: WorkspaceBoundary | None = None,
-        prefer_delegate: bool = False,
         folder_id: str | None = None,
         folder_binding_injected: bool = False,
         folder_local_root_id: str | None = None,
@@ -68,7 +66,6 @@ class ConversationSnapshot:
             permission_axes=permission_axes
             if permission_axes is not None
             else DEFAULT_PERMISSION_AXES,
-            prefer_delegate=prefer_delegate,
             folder_id=folder_id,
             folder_binding_injected=folder_binding_injected,
             folder_local_root_id=folder_local_root_id,
@@ -95,7 +92,6 @@ class ConversationSnapshot:
             axes = DEFAULT_PERMISSION_AXES
         return cls(
             permission_axes=axes,
-            prefer_delegate=bool(getattr(conv, "delegate_mode", False)),
             folder_id=getattr(conv, "folder_id", None),
             folder_binding_injected=folder_binding_injected,
             folder_local_root_id=folder_local_root_id,
@@ -106,7 +102,6 @@ class ConversationSnapshot:
 
 SESSION_REQUIRED_KEYS = (
     "permissionAxes",
-    "delegateMode",
     "folderId",
     "localRootId",
     "localSubpath",
@@ -213,12 +208,8 @@ def parse_sidecar_session(params: dict[str, Any]) -> ConversationSnapshot:
         axes = WorkspaceBoundary.from_mapping(raw.get("permissionAxes"))
     except ValueError as exc:
         raise SessionRequiredError(ClientTooOldError().message) from exc
-    delegate = raw.get("delegateMode")
-    if not isinstance(delegate, bool):
-        raise SessionRequiredError(ClientTooOldError().message)
     return ConversationSnapshot(
         permission_axes=axes,
-        prefer_delegate=delegate,
         folder_id=_normalize_folder_id(raw.get("folderId")),
         folder_binding_injected=True,
         folder_local_root_id=_normalize_folder_id(raw.get("localRootId")),

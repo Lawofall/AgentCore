@@ -1,6 +1,6 @@
 import { SettingsStack } from "@/components/settings";
 import { PageHeader } from "@/components/ui";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
+import { APP_PATHS } from "@/lib/appPaths";
 import { Navigate, useParams } from "react-router-dom";
 import { LegalDocBody } from "./LegalDocBody";
 import { getLegalDoc } from "./content";

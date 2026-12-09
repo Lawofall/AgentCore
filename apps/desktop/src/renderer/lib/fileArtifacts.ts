@@ -23,8 +23,7 @@
 // 纯函数、只读已有运行时状态，不碰协议 fold（故不触发 conformance、零持久化）。
 // 真相仍以工作区文件树为准。
 
-import type { Execution } from "@/stores/execution";
-import type { DeliveryStatusPayload, ProcessStep } from "@/types/events";
+import type { ProcessStep } from "@/types/events";
 import { toWorkspaceRelPath } from "@shared/workspace-path";
 
 /** 文件变更类型 —— 决定图标 / 文案 / 是否可预览（删除态无文件可看）。 */
@@ -212,41 +211,6 @@ export function hasChangePreviews(artifacts: FileArtifact[]): boolean {
 }
 
 /**
- * 主清单：有 ``deliveryStatus.artifacts`` 字段时用之（含空数组）；
- * 缺字段 → null（调用方应视为空，勿再扫工具列表）。
- *
- * 路径以验收行为准（后端已按归位台账改写）。旧搬家名单 leftover skip。
- */
-export function fileArtifactsFromDeliveryStatus(
-  deliveryStatus: DeliveryStatusPayload | null | undefined,
-): FileArtifact[] | null {
-  if (!deliveryStatus || !Array.isArray(deliveryStatus.artifacts)) return null;
-  const out: FileArtifact[] = [];
-  for (const row of deliveryStatus.artifacts) {
-    const path = toWorkspaceRelPath(asStr(row.path));
-    if (!path) continue;
-    const status = row.status;
-    if (status !== "accepted" && status !== "rejected") continue;
-    const workspaceId =
-      typeof row.workspace_id === "string" && row.workspace_id.trim()
-        ? row.workspace_id.trim()
-        : undefined;
-    const derivedFrom = toWorkspaceRelPath(asStr(row.derived_from));
-    out.push({
-      path,
-      name: basename(path),
-      acceptance: status,
-      acceptanceReason: row.reason,
-      acceptanceDetail: row.detail,
-      ...(workspaceId ? { workspaceId } : {}),
-      ...(row.kind ? { kind: row.kind } : {}),
-      ...(derivedFrom ? { derivedFrom } : {}),
-    });
-  }
-  return dedupe(out);
-}
-
-/**
  * 拆出「主推件 / 被折叠的中间稿」——口径与后端 `fold_exported_sources` 一致。
  *
  * 一件**已验收**产物的 `derivedFrom` 指向另一件**已验收**产物时，后者是它的源：用户要的是
@@ -305,37 +269,3 @@ export function fileArtifactsFromProcess(
   return dedupe(out);
 }
 
-/** 多 Agent：从团队执行快照各 agent（含 CEO captain run）的 toolCalls 跨 worker 汇总。 */
-export function fileArtifactsFromExecution(
-  execution: Execution | null,
-): FileArtifact[] {
-  if (!execution) return [];
-  const out: FileArtifact[] = [];
-  for (const agent of execution.agents) {
-    for (const tc of agent.toolCalls) {
-      if (tc.toolName === "file_batch") {
-        out.push(...artifactsFromBatch(tc.arguments, tc.status === "success"));
-        continue;
-      }
-      const a = artifactFromTool(
-        tc.toolName,
-        tc.arguments,
-        tc.status === "success",
-      );
-      if (a) out.push(a);
-    }
-  }
-  return dedupe(out);
-}
-
-/** 合并多个来源（如多 Agent 回合的 CEO process + 团队 execution）后统一去重。 */
-export function mergeArtifacts(...lists: FileArtifact[][]): FileArtifact[] {
-  return dedupe(lists.flat());
-}
-
-/** 主清单解析：只认验收 artifacts；缺字段 / 空 → []（不降级工具列表）。 */
-export function resolveFileArtifactsForCard(
-  deliveryStatus: DeliveryStatusPayload | null | undefined,
-): FileArtifact[] {
-  return fileArtifactsFromDeliveryStatus(deliveryStatus) ?? [];
-}

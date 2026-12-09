@@ -126,7 +126,6 @@ beforeEach(() => {
     dispatched.push(event.type);
   });
   vi.spyOn(dispatchMod, "flushPendingContent").mockImplementation(() => {});
-  vi.spyOn(dispatchMod, "flushPendingFrames").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -251,7 +250,6 @@ describe("syncConversationFollow (对话级订阅)", () => {
       role: "user",
       content: "问题",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     conv.addMessage({
@@ -260,7 +258,6 @@ describe("syncConversationFollow (对话级订阅)", () => {
       role: "assistant",
       content: "你",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     expect(getRuntime(CID).isGenerating).toBe(false);
@@ -305,7 +302,6 @@ describe("syncConversationFollow (对话级订阅)", () => {
       role: "user",
       content: "问题",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     conv.addMessage({
@@ -314,7 +310,6 @@ describe("syncConversationFollow (对话级订阅)", () => {
       role: "assistant",
       content: "你",
       createdAt: "",
-      executionId: null,
       isStreaming: false,
     });
     conv.addMessage({
@@ -322,7 +317,6 @@ describe("syncConversationFollow (对话级订阅)", () => {
       role: "assistant",
       content: "",
       createdAt: "",
-      executionId: null,
       isStreaming: true,
     });
 

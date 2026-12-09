@@ -1,14 +1,10 @@
-"""Multi-agent run SSE event factories."""
+"""Turn-control and context SSE event factories."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from agentcore.core.types import new_id
 from agentcore.runtime.events.types import EventType, SSEEvent
-
-if TYPE_CHECKING:
-    from agentcore.runtime.events.payloads.chat import ResetReason
 
 
 def _wire_cost(cost: dict[str, Any] | None) -> dict[str, Any]:
@@ -40,7 +36,7 @@ def _wire_cost(cost: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _wire_usage(usage: dict[str, Any] | None) -> dict[str, Any] | None:
-    """Short-key usage, or None when this run has not spent tokens yet."""
+    """Short-key usage, or None when nothing was spent yet."""
     if not usage:
         return None
     wired = {
@@ -58,101 +54,6 @@ def _wire_usage(usage: dict[str, Any] | None) -> dict[str, Any] | None:
     return None
 
 
-def _attach_spend(
-    payload: dict[str, Any],
-    usage: dict[str, Any] | None,
-    cost: dict[str, Any] | None,
-) -> None:
-    """Add usage/cost only when tokens were actually spent. Keeps old fixtures byte-identical."""
-    wired_usage = _wire_usage(usage)
-    if wired_usage:
-        payload["usage"] = wired_usage
-    if not cost:
-        return
-    wired_cost = _wire_cost(cost)
-    if int(wired_cost.get("total") or 0) > 0 or int(wired_cost.get("estimated_total") or 0) > 0:
-        payload["cost"] = wired_cost
-
-
-def run_plan(
-    *,
-    execution_id: str,
-    plan_type: str,
-    task_summary: str,
-    agents: list[dict[str, Any]],
-    runs: list[dict[str, Any]],
-    host_message_id: str | None = None,
-    prev_execution_id: str | None = None,
-    act: dict[str, Any] | None = None,
-) -> SSEEvent:
-    payload: dict[str, Any] = {
-        "execution_id": execution_id,
-        "plan_type": plan_type,
-        "task_summary": task_summary,
-        "agents": agents,
-        "runs": runs,
-    }
-    # host_message_id：仅兼容旧 journal / 测试回放；生产新路径不写。
-    if host_message_id:
-        payload["host_message_id"] = host_message_id
-    if prev_execution_id:
-        payload["prev_execution_id"] = prev_execution_id
-    if act:
-        payload["act"] = act
-    return SSEEvent(
-        type=EventType.RUN_PLAN,
-        payload=payload,
-    )
-
-
-def plan_revised(
-    *,
-    execution_id: str,
-    revisions: list[dict[str, Any]],
-) -> SSEEvent:
-    """The CEO autonomously adjusted a paused plan via ``replan`` (受监督的波循环). Carries
-    the affected run_ids + per-node ``kind`` (``bind`` = a late-bound placeholder finalised
-    from upstream evidence; ``steer`` = a not-yet-run node re-steered after a scope deviation)
-    so every end folds a non-interrupting「计划已调整」trace onto those graph nodes (设计 §7.2
-    「计划已调整」轻痕迹). Emitted only when something actually changed (a no-op resume sends
-    nothing); journaled, so the trace replays on reload."""
-    return SSEEvent(
-        type=EventType.PLAN_REVISED,
-        payload={
-            "execution_id": execution_id,
-            "revisions": revisions,
-        },
-    )
-
-
-def run_started(
-    run_id: str,
-    agent_id: str,
-    *,
-    parent_run_id: str | None = None,
-    kind: str = "agent",
-    continues_run_id: str | None = None,
-    replaces_run_id: str | None = None,
-) -> SSEEvent:
-    """A run began. A 续写 (CEO 续派 / redirect 热修续派) carries
-    ``continues_run_id`` pointing at the session root (星型), while ``parent_run_id``
-    stays the true delegation parent. Optional fields ride the payload ONLY when set.
-
-    ``replaces_run_id`` (冷回落接手): a mid-flight ``_redir`` spawn that takes over a
-    redirected worker — orthogonal to continuation."""
-    payload: dict[str, Any] = {
-        "run_id": run_id,
-        "agent_id": agent_id,
-        "parent_run_id": parent_run_id,
-        "kind": kind,
-    }
-    if continues_run_id:
-        payload["continues_run_id"] = continues_run_id
-    if replaces_run_id:
-        payload["replaces_run_id"] = replaces_run_id
-    return SSEEvent(type=EventType.RUN_STARTED, payload=payload)
-
-
 def run_context(run_id: str, agent_id: str, blocks: list[dict[str, Any]]) -> SSEEvent:
     return SSEEvent(
         type=EventType.RUN_CONTEXT,
@@ -160,371 +61,8 @@ def run_context(run_id: str, agent_id: str, blocks: list[dict[str, Any]]) -> SSE
     )
 
 
-def run_output_delta(
-    run_id: str, agent_id: str, delta: str, *, replace: bool = False
-) -> SSEEvent:
-    """Grow this worker's 正文 by ``delta``.
-
-    ``replace`` is set ONLY by the attach replay builders (see
-    :mod:`agentcore.runtime.events.attach_replay`): ``delta`` is then the whole current
-    text of this run's last still-open output block, not an increment.
-    """
-    payload: dict[str, Any] = {"run_id": run_id, "agent_id": agent_id, "delta": delta}
-    if replace:
-        payload["replace"] = True
-    return SSEEvent(type=EventType.RUN_OUTPUT_DELTA, payload=payload)
-
-
-def run_output_reset(run_id: str, agent_id: str, reason: ResetReason) -> SSEEvent:
-    """清掉这个 worker 卡片已流式累积的草稿正文（``content_reset`` 的 worker 对偶）。
-
-    done 轮正文已逐 token 经 ``run_output_delta`` emit 到 run 节点，无法「收回」，故引擎
-    丢弃草稿时发本事件——前端清该 agent 的 ``outputChunks``，重写版重新流式，呈现为一次
-    干净替换而非追加。``reason`` 必填（见 payloads.chat.ResetReason）：所有 reason
-    都只清正文、不折过程痕迹。transport-only、不进 journal（重载时 worker 产出由
-    ``message_final`` fact 重建）。"""
-    return SSEEvent(
-        type=EventType.RUN_OUTPUT_RESET,
-        payload={"run_id": run_id, "agent_id": agent_id, "reason": reason},
-    )
-
-
-def run_reasoning_delta(
-    run_id: str, agent_id: str, delta: str, *, replace: bool = False
-) -> SSEEvent:
-    """Grow this worker's 思考 by ``delta`` (``replace`` — see :func:`run_output_delta`)."""
-    payload: dict[str, Any] = {"run_id": run_id, "agent_id": agent_id, "delta": delta}
-    if replace:
-        payload["replace"] = True
-    return SSEEvent(type=EventType.RUN_REASONING_DELTA, payload=payload)
-
-
-def run_phase(
-    run_id: str,
-    agent_id: str,
-    phase: str,
-    *,
-    tool_name: str | None = None,
-) -> SSEEvent:
-    """Emit a worker mid-flight activity phase (thinking / tool / waiting_children / winding_down).
-
-    Orthogonal to lifecycle ``RunStatus`` (pending/running/skipped/…). EPHEMERAL —
-    fold keeps the latest per ``run_id``; reload falls back to status. ``tool_name``
-    is only meaningful when ``phase=="tool"``.
-    """
-    payload: dict[str, Any] = {
-        "run_id": run_id,
-        "agent_id": agent_id,
-        "phase": phase,
-    }
-    if phase == "tool" and tool_name:
-        payload["tool_name"] = tool_name
-    return SSEEvent(type=EventType.RUN_PHASE, payload=payload)
-
-
-def run_tool_progress(run_id: str, agent_id: str, tool_name: str, chars: int) -> SSEEvent:
-    return SSEEvent(
-        type=EventType.RUN_TOOL_PROGRESS,
-        payload={
-            "run_id": run_id,
-            "agent_id": agent_id,
-            "tool_name": tool_name,
-            "chars": chars,
-        },
-    )
-
-
-def escalation_raised(
-    run_id: str,
-    agent_id: str,
-    *,
-    question: str,
-    assumption: str,
-    kind: str | None = None,
-    escalation_id: str | None = None,
-    source: str | None = None,
-) -> SSEEvent:
-    """Raised 升级（DURABLE）：adjust 协作图标记，或引擎早停。
-
-    ``escalation_id`` 键给 raised 轻行；生产缺省自动生成，conformance 向量传固定值。
-
-    ``source`` 仅早停 / 打转收口（``validation_thrash`` / ``ceiling_backstop``）。
-    工具请示写 ``kind`` = adjust。wait 不走本事件。
-    """
-    payload: dict[str, Any] = {
-        "escalation_id": escalation_id or new_id(),
-        "run_id": run_id,
-        "agent_id": agent_id,
-        "question": question,
-        "assumption": assumption,
-    }
-    if kind in ("wait", "adjust"):
-        payload["kind"] = kind
-    if source:
-        payload["source"] = source
-    return SSEEvent(
-        type=EventType.RUN_ESCALATION,
-        payload=payload,
-    )
-
-
-def run_escalation_gate(
-    run_id: str,
-    agent_id: str,
-    *,
-    layer: str,
-    action: str,
-    signals: list[dict[str, Any]],
-) -> SSEEvent:
-    """Escalation Gate 判定结果（方案层 → action=escalate）。
-
-    Live diagnostic twin of a gate trip; durable substance still lands in
-    ``RunState.escalations`` / ``escalation_raised`` when the executor surfaces it.
-    """
-    return SSEEvent(
-        type=EventType.RUN_ESCALATION_GATE,
-        payload={
-            "run_id": run_id,
-            "agent_id": agent_id,
-            "layer": layer,
-            "action": action,
-            "signals": signals,
-        },
-    )
-
-
-def run_completed(
-    run_id: str,
-    agent_id: str,
-    *,
-    output_summary: str,
-    duration_ms: int,
-    role: str = "member",
-    model: str = "",
-    usage: dict[str, int] | None = None,
-    cost: dict[str, Any] | None = None,
-    reasoning_effort: str | None = None,
-    debrief: dict[str, Any] | None = None,
-    output_files: list[str] | None = None,
-    gaps: list[dict[str, Any]] | None = None,
-    execution_id: str = "",
-) -> SSEEvent:
-    payload: dict[str, Any] = {
-        "run_id": run_id,
-        "agent_id": agent_id,
-        "output_summary": output_summary,
-        "duration_ms": duration_ms,
-        "role": role,
-        "model": model,
-        "usage": usage
-        if usage is not None
-        else {"input": 0, "output": 0, "reasoning": 0, "cache_hit": 0, "cache_miss": 0},
-        "cost": _wire_cost(cost),
-    }
-    # Combination-level vendor token actually sent. Absent keeps old fixtures
-    # byte-identical; clients fall back to the thinking on/off chip.
-    if reasoning_effort:
-        payload["reasoning_effort"] = reasoning_effort
-    # 完工交接简报 (surfacing): the worker's authored 交接简报 — {summary(结论) / key_points /
-    # assumptions / next_steps}, each present only when non-empty — carried VERBATIM so the
-    # run-detail 摘要 becomes the author's own wrap-up, not a machine truncation of raw prose.
-    # Added ONLY when present (a 辩手 / trivial worker / the CEO writes none), so no-debrief
-    # fixtures stay byte-identical and the client folds default it to null.
-    if debrief:
-        payload["debrief"] = debrief
-    # Workspace file deliverables (files_touched at run finish) — clients surface
-    # completed-run file paths (chat / 工作区), not a board-native product card.
-    if output_files:
-        payload["output_files"] = list(output_files)
-    # First-class delivery gaps (缺章软放行 / 超时缩水) — additive; absent on clean completes
-    # so old fixtures stay byte-identical. Clients badge known ``reason`` codes.
-    if gaps:
-        payload["gaps"] = list(gaps)
-    # Host-journal routing after turn teardown (pillar A): non-empty only — keeps old
-    # fixtures byte-identical when callers omit it.
-    if execution_id:
-        payload["execution_id"] = execution_id
-    return SSEEvent(type=EventType.RUN_COMPLETED, payload=payload)
-
-
-def run_failed(
-    run_id: str,
-    agent_id: str,
-    error: str,
-    *,
-    failure_kind: str | None = None,
-    debrief: dict[str, Any] | None = None,
-    execution_id: str = "",
-    product_landed: bool | None = None,
-    error_code: str | None = None,
-    retryable: bool | None = None,
-    retry_after: float | None = None,
-    usage: dict[str, Any] | None = None,
-    cost: dict[str, Any] | None = None,
-) -> SSEEvent:
-    payload: dict[str, Any] = {"run_id": run_id, "agent_id": agent_id, "error": error}
-    # Additive machine-readable face class (model/call). Omit when unknown so
-    # clients fall back to「失败」/空 error「调用失败」。
-    if failure_kind:
-        payload["failure_kind"] = failure_kind
-    # 完工交接简报 on a FAILED run: a worker that produced a product + authored a 交接简报 but
-    # missed its contract still has a useful wrap-up (结论/关键假设/建议下一步) — carried so the
-    # run-detail shows the author's own conclusion next to the failure. Added ONLY when present
-    # (infra-failure paths and the captain carry none), so no-debrief fixtures stay byte-identical
-    # and the client folds default it to null.
-    if debrief:
-        payload["debrief"] = debrief
-    if execution_id:
-        payload["execution_id"] = execution_id
-    # True when product files already landed before the terminal failure (e.g. write ok,
-    # then upstream 503). Turn strip →「部分完成」.
-    if product_landed:
-        payload["product_landed"] = True
-    # Additive transient/terminal signals (AgentCoreError.code / retryable / retry_after).
-    # Omit when unknown so old fixtures stay byte-identical.
-    if error_code:
-        payload["error_code"] = error_code
-    if retryable is not None:
-        payload["retryable"] = bool(retryable)
-    if retry_after is not None:
-        payload["retry_after"] = float(retry_after)
-    _attach_spend(payload, usage, cost)
-    return SSEEvent(type=EventType.RUN_FAILED, payload=payload)
-
-
-def run_cancelled(
-    run_id: str,
-    agent_id: str,
-    *,
-    reason: str = "stop",
-    execution_id: str = "",
-    usage: dict[str, Any] | None = None,
-    cost: dict[str, Any] | None = None,
-) -> SSEEvent:
-    """A run was interrupted mid-flight (跑一半改方向 / 整轮停止 / 只停这项工作).
-
-    ``reason``:
-    - ``redirect`` — user「立即改此人」hard-stopped this worker only; salvage may follow
-      with a hot ``continue_run`` or cold ``_redir`` handoff.
-    - ``stop`` — whole-turn abort (停止整轮); no per-worker redirect follow-up.
-    - ``user_stop`` — user「只停这项工作」; wave absorbs like redirect but **no** hot/cold
-      follow-up — drive converges so the CEO keeps the turn.
-    - ``worker_timeout`` — 硬超时强杀: the run blew past its wall-clock ceiling and was
-      killed after the grace round (nobody re-tasked it). Absorbed + salvaged exactly
-      like ``redirect`` — the CEO may 续派 the partial 现场 — but the cause is the
-      timeout, so the face must not read「已改方向」.
-
-    Orthogonal to ``run_failed`` (error terminal). Durable so reload doesn't leave the
-    node stuck ``running`` / agent ``working``.
-    """
-    payload: dict[str, Any] = {
-        "run_id": run_id,
-        "agent_id": agent_id,
-        "reason": reason,
-    }
-    if execution_id:
-        payload["execution_id"] = execution_id
-    _attach_spend(payload, usage, cost)
-    return SSEEvent(
-        type=EventType.RUN_CANCELLED,
-        payload=payload,
-    )
-
-
-def run_spend(
-    run_id: str,
-    agent_id: str,
-    *,
-    role: str,
-    model: str,
-    usage: dict[str, Any],
-    cost: dict[str, Any],
-) -> SSEEvent:
-    """Cumulative spend for one run after a model call returns. Not journaled."""
-    return SSEEvent(
-        type=EventType.RUN_SPEND,
-        payload={
-            "run_id": run_id,
-            "agent_id": agent_id,
-            "role": role,
-            "model": model,
-            "usage": _wire_usage(usage)
-            or {
-                "input": 0,
-                "output": 0,
-                "reasoning": 0,
-                "cache_hit": 0,
-                "cache_miss": 0,
-            },
-            "cost": _wire_cost(cost),
-        },
-    )
-
-
-def run_skipped(
-    run_id: str,
-    agent_id: str,
-    *,
-    reason: str = "cascade",
-) -> SSEEvent:
-    """A plan node never ran and was materialised as SKIPPED (级联跳过 / graceful abort).
-
-    ``reason``:
-    - ``cascade`` — a dependency failed with ``on_failure=skip``; this node (and further
-      dependents) were never dispatched.
-    - ``abort`` — scheduling ended via graceful abort (``on_failure=abort``, plan_review
-      stop, supervised ``replan(stop=true)``, or terminal cancel of the wave — parent
-      force_cancel / nested drive abort / user_stop); the un-run tail was materialised
-      SKIPPED so the graph shows「未执行」instead of a forever-pending queue.
-
-    Orthogonal to ``run_cancelled`` (mid-flight interrupt). Durable so reload doesn't leave
-    the node stuck ``pending`` / 「排队中」after the turn has closed.
-    """
-    return SSEEvent(
-        type=EventType.RUN_SKIPPED,
-        payload={"run_id": run_id, "agent_id": agent_id, "reason": reason},
-    )
-
-
-def run_progress(completed: int, total: int) -> SSEEvent:
-    return SSEEvent(
-        type=EventType.RUN_PROGRESS,
-        payload={"completed": completed, "total": total},
-    )
-
-
-def coordination_wait(
-    *,
-    execution_id: str,
-    waiting: bool,
-    completed: int,
-    total: int,
-) -> SSEEvent:
-    """CEO 协调等待：captain 空等团队事件时的前端 UX 信号。
-
-    Emitted from ``await_coordination_injection`` when a real ``wait_events`` blocks
-    (enter ``waiting=true``; exit ``waiting=false``; long waits may refresh ≤15s).
-    EPHEMERAL — transport-only; must NOT ride ``content_delta`` / journal.
-    """
-    return SSEEvent(
-        type=EventType.COORDINATION_WAIT,
-        payload={
-            "execution_id": execution_id,
-            "waiting": waiting,
-            "completed": completed,
-            "total": total,
-        },
-    )
-
-
 def workspace_lock_wait(*, conversation_id: str, waiting: bool) -> SSEEvent:
-    """同 folder 写锁短等：争锁前 ``waiting=true``，acquire 后 ``waiting=false``。
-
-    Emitted via ``ServerWorkspace`` mutation-lock ``on_waiting`` (bound in
-    ``build_turn_backend``) when a write contends. Pause does not hold the
-    folder lock. EPHEMERAL — no journal; clients must not render empty 「Thinking…」
-    while this is true（不得静默等锁）.
-    """
+    """Same-folder write-lock wait heartbeat."""
     return SSEEvent(
         type=EventType.WORKSPACE_LOCK_WAIT,
         payload={"conversation_id": conversation_id, "waiting": waiting},
@@ -532,52 +70,11 @@ def workspace_lock_wait(*, conversation_id: str, waiting: bool) -> SSEEvent:
 
 
 def desk_provision_wait(*, conversation_id: str, waiting: bool) -> SSEEvent:
-    """云桌开通短等：ensure 前 ``waiting=true``，结束后 ``waiting=false``。
-
-    Emitted from ``provision_server_desk`` (current server root bind). EPHEMERAL — no
-    journal; clients must not render empty 「Thinking…」 while the cloud desk boots.
-    """
+    """Cloud desk provisioning wait heartbeat."""
     return SSEEvent(
         type=EventType.DESK_PROVISION_WAIT,
         payload={"conversation_id": conversation_id, "waiting": waiting},
     )
-
-
-def delivery_status(
-    *,
-    execution_id: str,
-    state: str,
-    summary: str,
-    delivered_files: list[str],
-    gaps: list[dict[str, Any]],
-    actions: list[dict[str, Any]],
-    artifacts: list[dict[str, Any]] | None = None,
-) -> SSEEvent:
-    """交付状态（能力闸门与交付诚实性）：delegate 批次收尾的结构化交付对账。
-
-    Deterministic (template-only, no LLM), built from the wrap-up signals the engine
-    already has — path-level ``file_acceptance`` / ``artifacts``, contract /
-    handoff gaps (含 degraded 交接、artifacts 对账缺口、soft overlay notes),
-    and derived user actions (如云端无执行环境 → ``bind_local_folder``). ``state`` ∈
-    delivered / partial / blocked / notes（软自注 unverified_note 不单独 → notes；
-    path_mismatch 为声明未落盘的 warning，不挡 delivered；声明未命中时实际落盘进 artifacts）.
-    ``artifacts`` = path acceptance rows；``delivered_files`` = accepted only.
-    ``gaps`` items are ``{role, description}`` plus optional ``reason`` /
-    ``severity`` / ``paths``；``actions`` 已知 kind 含 ``bind_local_folder`` /
-    ``export_to_local`` / ``continue_skipped_runs``.
-    DURABLE：落 journal；folds 同 ``execution_id`` 保最新。
-    Must NOT ride ``content_delta``（终稿正文与交付对账分离）。
-    """
-    payload = {
-        "execution_id": execution_id,
-        "state": state,
-        "summary": summary,
-        "delivered_files": delivered_files,
-        "gaps": gaps,
-        "actions": actions,
-        "artifacts": list(artifacts or []),
-    }
-    return SSEEvent(type=EventType.DELIVERY_STATUS, payload=payload)
 
 
 def user_interjection(
@@ -591,14 +88,7 @@ def user_interjection(
     agent_mentions: list[dict[str, Any]] | None = None,
     user_message_id: str | None = None,
 ) -> SSEEvent:
-    """运行中用户插话（经典 steer + 协调插话共用契约）。
-
-    ``status=received`` 入队确认；真正写入模型上下文 → ``injected``（协调终态）；
-    经典赶不上下一步 / 收口回落 → ``queued``；真失败 → ``failed``
-    （同 ``interjection_id`` 保最新）。``addressed`` 新回合不发，旧日记回放仍合法。
-    DURABLE——落 journal，刷新可回看。``attachments`` 为名字 + 路径 + 二进制标记。
-    ``agent_mentions`` 为软点名芯片（``{agent_id, role}``）；空则不上 wire。
-    """
+    """Mid-flight user interjection into a live turn (classic steer)."""
     from agentcore.core.mentions import wire_agent_mentions
 
     payload: dict[str, Any] = {
@@ -628,12 +118,7 @@ def turn_queued(
     conversation_id: str,
     degraded_from: str | None = None,
 ) -> SSEEvent:
-    """同对话 FIFO 排队 ack（D9 · 发送即有流）——取代退役的 HTTP 202 queued JSON。
-
-    ``degraded_from="steer"`` when an accepted classic steer missed the next
-    tool step and was promoted at turn close. A steer that never entered the
-    accepting window is a normal queue and does not carry this field.
-    """
+    """FIFO queue ack on the send SSE while another turn is in-flight."""
     payload: dict[str, Any] = {
         "queue_id": queue_id,
         "position": position,
@@ -655,11 +140,7 @@ def turn_queue_started(
     attachments: list[dict[str, Any]] | None = None,
     agent_mentions: list[dict[str, Any]] | None = None,
 ) -> SSEEvent:
-    """同对话 FIFO 出队开跑——新回合 sink 首帧（先于 ``message_start``）。
-
-    已经拿到这一帧的连接用它提前插入同一用户行。入场权威是段首 ``message_start``
-    上的同名点名；本帧不进 journal。``attachments`` / ``agent_mentions`` 空则不上 wire。
-    """
+    """FIFO dequeue start frame (precedes ``message_start``)."""
     from agentcore.core.mentions import wire_agent_mentions
 
     payload: dict[str, Any] = {
@@ -680,77 +161,8 @@ def turn_queue_started(
 
 
 def turn_queue_cancelled(*, queue_id: str, conversation_id: str) -> SSEEvent:
-    """同对话排队项取消 ack（多端清 UI）。"""
+    """Per-item queue cancel ack (multi-client UI clear)."""
     return SSEEvent(
         type=EventType.TURN_QUEUE_CANCELLED,
         payload={"queue_id": queue_id, "conversation_id": conversation_id},
-    )
-
-
-def execution_detached(
-    *,
-    execution_id: str,
-    conversation_id: str,
-    completed: int,
-    total: int,
-    reason: str | None = None,
-    host_turn_id: str | None = None,
-) -> SSEEvent:
-    """执行转后台：附着回合已收口，团队继续跑（批次 1 · 异步团队产出投递）。"""
-    payload: dict[str, Any] = {
-        "execution_id": execution_id,
-        "conversation_id": conversation_id,
-        "completed": completed,
-        "total": total,
-    }
-    if reason and reason.strip():
-        payload["reason"] = reason.strip()
-    if host_turn_id and host_turn_id.strip():
-        payload["host_turn_id"] = host_turn_id.strip()
-    return SSEEvent(type=EventType.EXECUTION_DETACHED, payload=payload)
-
-
-def execution_completed(
-    *,
-    execution_id: str,
-    conversation_id: str,
-    completed: int,
-    total: int,
-    status: str = "completed",
-    host_turn_id: str | None = None,
-    error: str | None = None,
-) -> SSEEvent:
-    """后台执行终态：drive 到齐，图与状态条收成完成/失败/取消。
-
-    ``status`` mirrors ``execution_terminal_kind`` (success→completed / failure→failed /
-    cancelled→cancelled) so clients fold UI to cancelled/failed instead of
-    「团队完成」when the batch was stopped or failed.
-    """
-    st = (status or "completed").strip().lower()
-    if st not in ("completed", "failed", "cancelled"):
-        st = "completed"
-    payload: dict[str, Any] = {
-        "execution_id": execution_id,
-        "conversation_id": conversation_id,
-        "completed": completed,
-        "total": total,
-        "status": st,
-    }
-    if host_turn_id and host_turn_id.strip():
-        payload["host_turn_id"] = host_turn_id.strip()
-    if error and error.strip():
-        payload["error"] = error.strip()
-    return SSEEvent(type=EventType.EXECUTION_COMPLETED, payload=payload)
-
-
-def batch_metrics(*, execution_id: str, metrics: dict[str, Any]) -> SSEEvent:
-    """WaveScheduler 观测快照（调度埋点量化）。采集仍在、产品不展示。
-
-    ``metrics`` 是 :class:`~agentcore.runtime.runs.types.BatchMetrics` 的 asdict
-    （nodes / width / wall_ms / busy_ms / slot_starved / 受监督波循环 + escalate）。
-    每段调度一条，fold 累成 ``Execution.batches``；journaled，手机 fold 空操作。
-    """
-    return SSEEvent(
-        type=EventType.BATCH_METRICS,
-        payload={"execution_id": execution_id, **metrics},
     )

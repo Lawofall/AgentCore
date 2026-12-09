@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   WINDOW_FILL_WARN_RATIO,
-  captainCompletedModel,
   catalogContextLength,
   positiveTokens,
   sessionWindowPrompt,
@@ -33,16 +32,6 @@ describe("windowFill", () => {
     const over = windowFill(1_100_000, 1_000_000);
     expect(over?.percent).toBe(110);
     expect(over && over.ratio >= WINDOW_FILL_WARN_RATIO).toBe(true);
-  });
-});
-
-describe("captainCompletedModel", () => {
-  it("reads the captain model id from the latest completed frame", () => {
-    expect(
-      captainCompletedModel([
-        { kind: "run_completed", role: "captain", model: "deepseek-v4-flash" },
-      ]),
-    ).toBe("deepseek-v4-flash");
   });
 });
 

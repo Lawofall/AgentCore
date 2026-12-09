@@ -48,7 +48,6 @@ class LlmModelProfileView(BaseModel):
         ),
     )
     main: ModelProfileSlot | None = None
-    worker: ModelProfileSlot | None = None
     reasoning_effort: str | None = None
     context_budget: int | None = Field(
         default=None,
@@ -129,7 +128,6 @@ class UpdateLlmModelProfileRequest(BaseModel):
 
     name: str | None = Field(default=None, max_length=200)
     main: ModelProfileSlot | None = None
-    worker: ModelProfileSlot | None = None
     reasoning_effort: str | None = Field(default=None, max_length=32)
     context_budget: int | None = Field(
         default=None,

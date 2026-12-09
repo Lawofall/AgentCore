@@ -39,7 +39,7 @@ interface NavGroup {
 // Opening /more 宽屏落点见 MoreIndexRedirect；窄屏 /more 是设置列表，不重定向。
 // 设定（画像 / 偏好 / 规则）在「文件」页，不设设置子页。
 // 新会话边界：权限徽章里人选的那档（无设置子页；不标「默认」）。
-// 产品公告 inbox 在「通知」页（侧栏）；顶栏 Banner 仍走 notices/active。
+// 产品公告走顶栏 Banner 与登录弹窗（notices/active），不设公告收件箱页。
 const NAV_GROUPS: NavGroup[] = [
   {
     label: "账户",

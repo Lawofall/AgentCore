@@ -14,7 +14,6 @@ import {
   NoticesPage,
   PlatformQuotaPage,
   RedemptionCodesPage,
-  ReplayPage,
   UsersPage,
 } from "@/pages/lazyPages";
 import { setUnauthorizedHandler } from "@/services/api";
@@ -130,7 +129,6 @@ export function App() {
             path="conversations/turns"
             element={<RedirectTurnsToConversations />}
           />
-          <Route path="replay/:conversationId" element={<ReplayPage />} />
           {PreviewPage ? (
             <Route path="preview" element={<PreviewPage />} />
           ) : null}

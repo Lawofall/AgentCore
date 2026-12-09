@@ -31,10 +31,8 @@ DEEPSEEK_V4_PRO = PLATFORM_MODEL_PRO
 # OpenCode Zen free SKU (upstream ¥0); product still meters at official Flash CNY.
 DEEPSEEK_V4_FLASH_FREE = "deepseek-v4-flash-free"
 
-# Router / ``agent_provider_id`` sentinel when a worker override runs on platform credentials
-# (main turn may be BYOK). ``route_model_for("agent")`` prefixes ``platform/{model}``;
-# ``build_turn_router`` / debate extras register :func:`build_platform_provider` under
-# this key (per-model credentials via ``platform_llm_credentials(model=…)``).
+# Router prefix for a model that runs on platform credentials. Model identity /
+# pricing / the inference proxy parse it off a ``platform/{model}`` route key.
 PLATFORM_PROVIDER_SENTINEL = "platform"
 
 
@@ -110,11 +108,6 @@ class TurnProfiles:
 
     model: str
     model_overrides: dict[str, str] = field(default_factory=dict)
-    # BYOK provider id or ``PLATFORM_PROVIDER_SENTINEL`` for platform-credential worker
-    # overrides; None = follow turn creds. Cross-origin / cross-provider worker defaults
-    # register on the turn ProviderRouter so ``route_model_for("agent")`` can dispatch
-    # with a ``provider_id/model`` (or ``platform/model``) prefix.
-    agent_provider_id: str | None = None
     # Combination-level vendor thinking-effort token. None = that model's default.
     reasoning_effort: str | None = None
     # Shorter context ceiling from the assembly. None = each role's catalog window.
@@ -122,19 +115,6 @@ class TurnProfiles:
 
     def model_for(self, profile_name: str) -> str:
         return self.model_overrides.get(profile_name, self.model)
-
-    def route_model_for(
-        self, profile_name: str, *, turn_provider_id: str | None = None
-    ) -> str:
-        """Model id for an LLMRequest — may include a router prefix for cross-provider agent."""
-        model = self.model_for(profile_name)
-        if (
-            profile_name == "agent"
-            and self.agent_provider_id
-            and self.agent_provider_id != turn_provider_id
-        ):
-            return f"{self.agent_provider_id}/{model}"
-        return model
 
     def get(self, name: str) -> ProfileParams:
         resolved = get_profile(name)

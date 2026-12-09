@@ -19,7 +19,6 @@ from agentcore.llm.provider.protocol import LLMMessage, ToolCall
 from agentcore.runtime.approvals import ApprovalGate
 from agentcore.runtime.events import (
     EventSink,
-    run_phase,
     tool_use_end,
     tool_use_progress,
     tool_use_start,
@@ -224,15 +223,6 @@ async def run_one_tool(
                 tc.function.arguments = json.dumps(args, ensure_ascii=False)
 
     sink.emit(tool_use_start(tc.id, name, args, run_id=event_run_id))
-    if event_run_id:
-        sink.emit(
-            run_phase(
-                event_run_id,
-                getattr(context, "agent_id", "") or event_run_id,
-                "tool",
-                tool_name=name or raw_name or None,
-            )
-        )
 
     # Legacy write-args projection bait: reject before allowlist/not_found.
     landed_name_err = landed_status_name_rejection(name or raw_name)
@@ -448,64 +438,6 @@ async def run_one_tool(
         context=context,
     )
 
-    # 检索预算 (提案 A1): reserve a per-run slot immediately before execute so
-    # approval / breaker denials never consume budget. Orthogonal to
-    # LoopController.investigation_calls.
-    from agentcore.runtime.runs.retrieval_budget import (
-        RETRIEVAL_TOOL_NAMES,
-        budget_exhausted_output,
-        charges_retrieval_budget,
-    )
-
-    budget_state = context.retrieval_budget
-    budget_reserved = False
-    if name in RETRIEVAL_TOOL_NAMES and budget_state is not None:
-        if not await budget_state.try_reserve(name):
-            exhausted = budget_exhausted_output()
-            sink.emit(
-                tool_use_end(
-                    tc.id,
-                    name,
-                    success=False,
-                    output=exhausted,
-                    failure=tool_failure_fields(code="retrieval_budget_exhausted"),
-                    run_id=event_run_id,
-                )
-            )
-            logger.info(
-                "tool.execute_end",
-                tool=name,
-                status="retrieval_budget_exhausted",
-                duration_ms=0,
-                retrieval_budget_limit=budget_state.limit,
-                retrieval_budget_used=budget_state.used,
-            )
-            return (
-                _failed_tool_message(tc.id, exhausted, status="permanent"),
-                None,
-                ToolAttempt(
-                    fingerprint,
-                    name,
-                    success=False,
-                    error_summary=exhausted,
-                    meta=_attempt_meta_with_landing_path(
-                        name,
-                        args,
-                        {
-                            "error_class": ERROR_CLASS_PERMANENT,
-                            "code": "retrieval_budget_exhausted",
-                            "retire_tools": sorted(RETRIEVAL_TOOL_NAMES),
-                            "retire_message": (
-                                "检索预算已尽：web_search / web_fetch 本回合已停用——"
-                                "请基于已有材料交付，禁止再调用检索工具。"
-                            ),
-                        },
-                    ),
-                ),
-                [],
-            )
-        budget_reserved = True
-
     # 工具执行阶段进度 (联网搜索前端展示优化): inject a per-call phase callback so a
     # long-running tool (web_search) can report a coarse EXECUTION phase mid-flight. The
     # executor owns event shape (引擎纯化) — the tool passes only a phase token; we close
@@ -557,8 +489,6 @@ async def run_one_tool(
         # error so the loop adapts instead of hanging, and count it as a failed
         # attempt so a tool that keeps timing out trips convergence governance.
         # Liveness (hang) ≠ capacity contract — steer forbids identical retry.
-        if budget_reserved and budget_state is not None:
-            await budget_state.refund(name)
         duration_ms = int((time.monotonic() - started) * 1000)
         ceiling = timeout if timeout is not None else 0.0
         hang_msg = (
@@ -619,8 +549,6 @@ async def run_one_tool(
         # Leaked child cancel (httpx timeout wrap): isolate like a crash.
         if task_is_cancelling():
             raise
-        if budget_reserved and budget_state is not None:
-            await budget_state.refund(name)
         return _leaked_cancel_quad(
             tool_call_id=tc.id,
             name=name,
@@ -638,8 +566,6 @@ async def run_one_tool(
         # must not cancel its siblings via asyncio.gather. Convert to a failed tool
         # result so the loop can adapt; SUSPEND terminals are unaffected (they return
         # normally, never raise).
-        if budget_reserved and budget_state is not None:
-            await budget_state.refund(name)
         duration_ms = int((time.monotonic() - started) * 1000)
         if _is_missing_file_exc(e):
             error_msg = f"工具 '{name}' {_MISSING_FILE_MODEL_MSG}"
@@ -723,10 +649,6 @@ async def run_one_tool(
         reset_tool_deadline(deadline_token)
     result.tool_call_id = tc.id
 
-    # 缓存命中 / A3 拒绝等不计预算：reserved slot refunded when not charged.
-    if budget_reserved and budget_state is not None and not charges_retrieval_budget(result):
-        await budget_state.refund(name)
-
     if result.success:
         output = result.output
     else:
@@ -744,27 +666,6 @@ async def run_one_tool(
             output = err_part
         else:
             output = "\n".join(p for p in (err_part, out_part) if p) or "Unknown error"
-    if budget_reserved and budget_state is not None and charges_retrieval_budget(result):
-        from agentcore.runtime.runs.retrieval_budget import (
-            format_retrieval_budget_receipt,
-            is_retrieval_budget_critical,
-        )
-
-        receipt = format_retrieval_budget_receipt(budget_state)
-        output = f"{output}\n{receipt}" if (output or "").strip() else receipt
-        logger.info(
-            "engine.retrieval_budget_awareness",
-            run_id=event_run_id,
-            limit=budget_state.limit,
-            used=budget_state.used,
-            searches=budget_state.searches_used,
-            reads=budget_state.reads_used,
-            remaining=budget_state.remaining,
-            critical=is_retrieval_budget_critical(
-                budget_state.remaining, limit=budget_state.limit
-            ),
-            final=False,
-        )
     # 挂起即收口: a SUSPEND terminal already persisted its *_required card in the
     # pause snapshot. Emitting a durable tool_use_end here would append a fact that
     # diverges snapshot vs DB (and the call stays PENDING — no tool_call fact either).

@@ -14,32 +14,8 @@ import {
 export type MessageDelivery = "steer" | "queue";
 
 /**
- * 协调活跃 ≈ 当前回合已有团队 plan（run_plan）。
- * 发送路径 snapshot 即可；按钮布局须走 {@link useCoordinationActive}。
- */
-export function isCoordinationActive(
-  conversationId: string | null | undefined,
-): boolean {
-  if (!conversationId) return false;
-  const key = lastAssistantProjectionId(getRuntime(conversationId).messages);
-  if (!key) return false;
-  return Boolean(useExecutionStore.getState().byId[key]?.plan);
-}
-
-/** 订阅最新助手泡是否已有 plan；ingestPlan 后按钮布局要跟着换，不能只 getState。 */
-export function useCoordinationActive(): boolean {
-  const paneKey = useChatPaneSliceKey();
-  const lastKey = useConversationStore((s) =>
-    lastAssistantProjectionId(runtimeOf(s, paneKey).messages),
-  );
-  return useExecutionStore((s) =>
-    lastKey ? Boolean(s.byId[lastKey]?.plan) : false,
-  );
-}
-
-/**
- * 这桌还有活队：协作图仍在转（含主管已写出一段但仍在听团）。
- * 发送门跟队走，不跟「助手泡看起来写完了」。
+ * 这桌还在转：回合的 execution 仍是 running（含已写出一段但仍在跑工具）。
+ * 发送门跟执行态走，不跟「助手泡看起来写完了」。
  */
 export function isLiveCoordinatingTurn(
   conversationId: string | null | undefined,
@@ -51,7 +27,7 @@ export function isLiveCoordinatingTurn(
   return rt ? isConversationExecutionLive(rt) : false;
 }
 
-/** 订阅最新助手泡的协作图是否还在转。 */
+/** 订阅最新助手泡的回合是否还在转。 */
 export function useLiveCoordinatingTurn(): boolean {
   const paneKey = useChatPaneSliceKey();
   const lastKey = useConversationStore((s) =>
@@ -96,7 +72,7 @@ export function useClassicToolStepOpen(): boolean {
 
 /**
  * 生成中 Ctrl/Cmd+Enter：
- * - 队还在，或经典回合有正在执行的工具步 → steer
+ * - 回合还在跑，或经典回合有正在执行的工具步 → steer
  * - 其余（含经典散文）→ queue，与 Enter 相同
  */
 export function resolveOccupiedShortcutDelivery(
@@ -110,7 +86,7 @@ export function resolveOccupiedShortcutDelivery(
 /**
  * 默认 delivery：
  * - 空闲 → steer（开新回合）
- * - 生成中（含团队还在听）→ queue（Enter / 发送钮；挂在输入框上方）
+ * - 生成中 → queue（Enter / 发送钮；挂在输入框上方）
  */
 export function resolveDefaultDelivery(
   isGenerating: boolean,

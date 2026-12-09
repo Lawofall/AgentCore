@@ -62,7 +62,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ChevronDown,
   Copy,
   Loader2,
   Pencil,
@@ -133,9 +132,8 @@ function NoAvailableModelsGuide({ className }: { className?: string }) {
 /**
  * 模型组合 (/more/model) — 账号默认组合 + 组合 CRUD。
  *
- * 组合 = `{ main, worker? }`；账号默认组合与会话引用见
+ * 组合 = `{ main, reasoning_effort?, context_budget? }`；账号默认组合与会话引用见
  * `/v1/users/me/assemblies`。凭据与测连见 `/more/providers`。
- * 图走当前主模型。
  */
 
 /** 宽屏能力在工具箱。窄屏没有工具箱路由，设置里是同一页货架。 */
@@ -361,7 +359,6 @@ function ModelProfilesSection({
         ? await updateLlmModelProfile(created.id, {
             name: `${profile.name} 副本`,
             main: profile.main,
-            worker: profile.worker ?? null,
             reasoning_effort: profile.reasoning_effort ?? null,
             context_budget: profile.context_budget ?? null,
           })
@@ -398,7 +395,6 @@ function ModelProfilesSection({
       const updated = await updateLlmModelProfile(created.id, {
         name: draft.name.trim() || "未命名组合",
         main: draft.main,
-        worker: draft.worker,
         reasoning_effort: draft.reasoning_effort,
         context_budget: draft.context_budget,
       });
@@ -424,7 +420,6 @@ function ModelProfilesSection({
       const updated = await updateLlmModelProfile(profile.id, {
         name,
         main: draft.main,
-        worker: draft.worker,
         reasoning_effort: draft.reasoning_effort,
         context_budget: draft.context_budget,
       });
@@ -472,7 +467,6 @@ function ModelProfilesSection({
               initial={{
                 name: "未命名组合",
                 main: seedMain(),
-                worker: null,
                 reasoning_effort: null,
                 context_budget: null,
               }}
@@ -493,7 +487,6 @@ function ModelProfilesSection({
                 initial={{
                   name: profile.name,
                   main: profile.main ?? null,
-                  worker: profile.worker ?? null,
                   reasoning_effort: profile.reasoning_effort ?? null,
                   context_budget: profile.context_budget ?? null,
                 }}
@@ -557,7 +550,6 @@ function ModelProfilesSection({
 export type ProfileDraft = {
   name: string;
   main: ModelProfileSlot | null;
-  worker: ModelProfileSlot | null;
   reasoning_effort: string | null;
   context_budget: number | null;
 };
@@ -592,18 +584,6 @@ function ProfileChoiceControl({
       ))}
     </Select>
   );
-}
-
-function hasAdvancedSlotOverrides(
-  draft: Pick<ProfileDraft, "worker">,
-): boolean {
-  return Boolean(draft.worker);
-}
-
-/** 高级区收起时的一行摘要。 */
-function advancedSlotsSummary(worker: ModelProfileSlot | null): string {
-  if (!worker) return "组队队员：跟随主模型";
-  return `组队队员：${worker.model}`;
 }
 
 function ProfileSaveWarnings({
@@ -784,14 +764,10 @@ export function ProfileEditor({
 }) {
   const [name, setName] = useState(initial.name);
   const [main, setMain] = useState(initial.main);
-  const [worker, setWorker] = useState(initial.worker);
   const [reasoningEffort, setReasoningEffort] = useState(
     initial.reasoning_effort,
   );
   const [contextBudget, setContextBudget] = useState(initial.context_budget);
-  const [advancedOpen, setAdvancedOpen] = useState(() =>
-    hasAdvancedSlotOverrides(initial),
-  );
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const shelf = surface === "shelf";
@@ -803,8 +779,8 @@ export function ProfileEditor({
 
   // 只 fold-in 当前编辑组合的槽位，避免跨组合污染建议。
   const groups = useMemo(
-    () => buildDefaultProviderGroups(providers, catalog, main, worker),
-    [providers, catalog, main, worker],
+    () => buildDefaultProviderGroups(providers, catalog, main),
+    [providers, catalog, main],
   );
 
   const canChoose = canChooseFromGroups(groups);
@@ -818,7 +794,6 @@ export function ProfileEditor({
   type EditorSnap = {
     name: string;
     main: ModelProfileSlot | null;
-    worker: ModelProfileSlot | null;
     reasoningEffort: string | null;
     contextBudget: number | null;
   };
@@ -837,7 +812,6 @@ export function ProfileEditor({
     return {
       name: state.name,
       main: state.main,
-      worker: state.worker,
       reasoning_effort: spec ? selectedEffort : null,
       context_budget:
         steps &&
@@ -852,7 +826,6 @@ export function ProfileEditor({
     draftFrom({
       name: initial.name,
       main: initial.main,
-      worker: initial.worker,
       reasoningEffort: initial.reasoning_effort,
       contextBudget: initial.context_budget,
     }),
@@ -876,7 +849,6 @@ export function ProfileEditor({
     if (lastQueued.current !== lastOk.current) return;
     setName(initial.name);
     setMain(initial.main);
-    setWorker(initial.worker);
     setReasoningEffort(initial.reasoning_effort);
     setContextBudget(initial.context_budget);
     lastQueued.current = incomingSignature;
@@ -935,7 +907,6 @@ export function ProfileEditor({
       persistShelf({
         name,
         main: next,
-        worker,
         reasoningEffort: nextEffort,
         contextBudget: nextBudget,
       });
@@ -950,7 +921,6 @@ export function ProfileEditor({
         draftFrom({
           name,
           main,
-          worker,
           reasoningEffort,
           contextBudget,
         }),
@@ -1032,7 +1002,6 @@ export function ProfileEditor({
     const next: EditorSnap = {
       name,
       main,
-      worker,
       reasoningEffort,
       contextBudget,
       ...patch,
@@ -1042,7 +1011,6 @@ export function ProfileEditor({
     }
     if (patch.contextBudget !== undefined)
       setContextBudget(patch.contextBudget);
-    if (patch.worker !== undefined) setWorker(patch.worker);
     persistShelf(next);
   };
 
@@ -1089,7 +1057,6 @@ export function ProfileEditor({
     persistShelf({
       name,
       main: slot,
-      worker,
       reasoningEffort: nextEffort,
       contextBudget: nextBudget,
     });
@@ -1152,10 +1119,7 @@ export function ProfileEditor({
         }
         catalogModels={catalogModels}
         modelKnobs={catalogComposerKnobs(catalog)}
-        worker={worker}
-        followLabel="跟随主模型"
         onPickMain={applyMain}
-        onPickWorker={(next) => commitShelf({ worker: next })}
         onTune={tunePreview}
         messages={messages}
         empty={showEmptyGuide ? <NoAvailableModelsGuide /> : null}
@@ -1247,45 +1211,6 @@ export function ProfileEditor({
             />
           </SettingField>
         ) : null}
-      </div>
-
-      <div className="border-t border-border pt-3">
-        <button
-          type="button"
-          aria-expanded={advancedOpen}
-          disabled={busy}
-          onClick={() => setAdvancedOpen((open) => !open)}
-          className="flex w-full max-w-md items-center gap-2 py-1 pr-2.5 text-left disabled:opacity-60"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-foreground">
-              高级 · 其他模型
-            </span>
-            {!advancedOpen && (
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                {advancedSlotsSummary(worker)}
-              </span>
-            )}
-          </span>
-          <ChevronDown
-            size={14}
-            className={cn(
-              "shrink-0 text-muted-foreground transition-transform",
-              !advancedOpen && "-rotate-90",
-            )}
-          />
-        </button>
-        {advancedOpen && (
-          <div className="mt-3 max-w-md space-y-4">
-            {renderSlot(
-              "profile-worker",
-              "组队队员",
-              "协作时队员使用",
-              worker,
-              setWorker,
-            )}
-          </div>
-        )}
       </div>
 
       {messages}

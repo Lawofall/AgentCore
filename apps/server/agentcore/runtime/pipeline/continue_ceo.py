@@ -33,9 +33,7 @@ from agentcore.runtime.pipeline.settle import (
     salvage_pipeline_exception,
 )
 from agentcore.runtime.resolve.prompt.rebuild import rebuild_fresh_worker_base_prompt
-from agentcore.runtime.runs import RunKind, RunPhase, RunSpec, build_captain_resumer
-from agentcore.runtime.session_persistence import SessionRosterWriter, wire_roster_for_turn
-from agentcore.runtime.sessions import SessionLoader, SessionSaver
+from agentcore.runtime.captain import RunKind, RunPhase, RunSpec, build_captain_resumer
 from agentcore.runtime.suspension import (
     SuspensionDeleter,
     SuspensionSaver,
@@ -111,17 +109,13 @@ async def continue_ceo_pipeline(
     """
     if conversation is not None:
         permission_axes = conversation.permission_axes
-        prefer_delegate = conversation.prefer_delegate
     else:
         if permission_axes is None:
             permission_axes = DEFAULT_PERMISSION_AXES
-        prefer_delegate = False
     profiles = turn_profiles_for_turn(profile_set, llm_credentials)
     captain_run_id = captain_run_id or new_id()
     bind_credential_pricing_context(llm_credentials)
-    llm = await pipeline_pkg.build_turn_router(
-        llm_credentials, user_id=user_id, profiles=profiles
-    )
+    llm = await pipeline_pkg.build_router(llm_credentials)
     history_token = turn_history.set(history or [])
     memory_cache_token = None
     from agentcore.core.log_context import get_log_value
@@ -178,11 +172,8 @@ async def continue_ceo_pipeline(
         conversation_id=conversation_id,
         turn_id=message_id,
     )
-    roster_writer = SessionRosterWriter.wrap(session_saver)
-    session_saver = roster_writer.save if roster_writer is not None else None
-    wire_roster_for_turn(
-        conversation_id, roster_writer=roster_writer, session_loader=session_loader
-    )
+    roster_writer = None
+    _ = (session_saver, session_loader)
     fact_log = TurnFactLog(inherited_entries=list(journal_entries))
     fact_log_token = current_fact_log.set(fact_log)
     from agentcore.llm.turn_auth_dead import bind_turn_auth_dead, reset_turn_auth_dead
@@ -224,7 +215,6 @@ async def continue_ceo_pipeline(
             journal_entries=journal_entries,
             profiles=profiles,
             permission_axes=permission_axes,
-            prefer_delegate=prefer_delegate,
             session_saver=session_saver,
             session_loader=session_loader,
             suspension_saver=suspension_saver,
@@ -301,7 +291,7 @@ async def continue_ceo_pipeline(
         captain_state = await run_captain(captain_spec, messages)
 
         if captain_state.phase is RunPhase.FAILED:
-            from agentcore.runtime.closing_posture import reconcile_resume_closing
+            from agentcore.runtime.pipeline.resume.finish import reconcile_resume_closing
 
             result = await salvage_failed_captain(
                 message_id=message_id,
@@ -331,7 +321,7 @@ async def continue_ceo_pipeline(
         )
 
     except Exception as e:
-        from agentcore.runtime.closing_posture import reconcile_resume_closing
+        from agentcore.runtime.pipeline.resume.finish import reconcile_resume_closing
 
         result = await salvage_pipeline_exception(
             e=e,
@@ -375,15 +365,5 @@ async def continue_ceo_pipeline(
             turn_evidence_ledger.reset(ledger_token)
         reset_turn_token_meter(turn_token_meter_token)
         reset_turn_auth_dead(turn_auth_dead_token)
-        if execution_id_token is not None:
-            from agentcore.runtime.coordination.session import (
-                current_execution_id,
-                release_turn_coordination,
-            )
-
-            eid = current_execution_id.get() or bound_execution_id
-            if eid:
-                with contextlib.suppress(Exception):
-                    release_turn_coordination(eid, conversation_id=conversation_id)
-            current_execution_id.reset(execution_id_token)
+        _ = (execution_id_token, bound_execution_id)
         await teardown_step(llm.close(), step="llm_close")

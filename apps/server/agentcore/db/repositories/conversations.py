@@ -90,7 +90,6 @@ class ConversationRepository:
         deep_research_auto: bool | None = None,
         assembly_id: str | None = None,
         model_override: dict | None = None,
-        delegate_mode: bool | None = None,
         client_request_id: str | None = None,
         commit: bool = True,
     ) -> Conversation:
@@ -136,8 +135,6 @@ class ConversationRepository:
             conv.assembly_id = assembly_id
         if model_override is not None:
             conv.model_override = model_override
-        if delegate_mode is not None:
-            conv.delegate_mode = bool(delegate_mode)
         if client_request_id is not None:
             conv.client_request_id = client_request_id
         self._session.add(conv)
@@ -174,7 +171,6 @@ class ConversationRepository:
         permission_axes: dict | None = None,
         assembly_id: str | None = None,
         model_override: dict | None = None,
-        delegate_mode: bool | None = None,
     ) -> tuple[Conversation, bool]:
         """Create a conversation once per ``client_request_id``; returns ``(conv, created)``.
 
@@ -206,7 +202,6 @@ class ConversationRepository:
                     permission_axes=permission_axes,
                     assembly_id=assembly_id,
                     model_override=model_override,
-                    delegate_mode=delegate_mode,
                     client_request_id=client_request_id,
                     commit=False,
                 )
@@ -399,18 +394,6 @@ class ConversationRepository:
         if not conv:
             return None
         conv.deep_research_auto = bool(enabled)
-        await self._session.commit()
-        await self._session.refresh(conv)
-        return conv
-
-    async def set_delegate_mode(
-        self, conversation_id: str, enabled: bool, *, user_id: str
-    ) -> Conversation | None:
-        """Owner-scoped toggle of 输入区「统筹」。Returns None if missing."""
-        conv = await self.get_by_id(conversation_id, user_id=user_id)
-        if not conv:
-            return None
-        conv.delegate_mode = bool(enabled)
         await self._session.commit()
         await self._session.refresh(conv)
         return conv
@@ -940,10 +923,6 @@ class ConversationRepository:
             )
             if folder is None or folder.user_id != user_id:
                 return False
-        # 现场跟随对话：软删也清 run_sessions，避免唤回已删对话的现场。
-        from agentcore.db.repositories.runs import RunSessionRepository
-
-        await RunSessionRepository(self._session).delete_for_conversation(conversation_id)
         await self._session.execute(
             delete(TurnQueueItem).where(TurnQueueItem.conversation_id == conversation_id)
         )
@@ -965,7 +944,7 @@ class ConversationRepository:
         retention sweeper later reclaims their workspaces just like any soft delete —
         which is why the stamp is UTC-aware here too (see :meth:`soft_delete`).
         """
-        # Collect ids first so we can cascade-clear run_sessions for those chats.
+        # Collect ids first so we can cascade-clear child rows for those chats.
         ids_result = await self._session.execute(
             select(Conversation.id).where(
                 Conversation.user_id == user_id,
@@ -975,11 +954,6 @@ class ConversationRepository:
         conv_ids = list(ids_result.scalars().all())
         if not conv_ids:
             return 0
-        from agentcore.db.models import RunSessionRow
-
-        await self._session.execute(
-            delete(RunSessionRow).where(RunSessionRow.conversation_id.in_(conv_ids))
-        )
         await self._session.execute(
             delete(TurnQueueItem).where(TurnQueueItem.conversation_id.in_(conv_ids))
         )

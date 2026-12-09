@@ -89,7 +89,6 @@ function settledMessage(overrides: Partial<Message> = {}): Message {
     role: "assistant",
     content: "",
     createdAt: "2026-08-05T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     // 有交互卡必有时间线标记——否则会踩空取消气泡 omit。
     process: [{ kind: "checkpoint", checkpoint_id: "cp-1" }],

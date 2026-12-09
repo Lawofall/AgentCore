@@ -12,7 +12,6 @@ import {
   type AdminConversationListItem,
   type AdminConversationListResponse,
   listConversations,
-  listTurns,
 } from "@/services/adminConversations";
 import {
   act,
@@ -27,7 +26,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/adminConversations", () => ({
   listConversations: vi.fn(),
-  listTurns: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -101,7 +99,6 @@ describe("ConversationsPage", () => {
 
     expect(await screen.findByText("首个会话")).toBeTruthy();
     expect(screen.getByTestId("loc").textContent).toBe("/conversations");
-    expect(listTurns).not.toHaveBeenCalled();
   });
 
   it("会话段：后到的旧响应不覆盖新筛选结果", async () => {

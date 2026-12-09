@@ -1279,10 +1279,7 @@ async def test_admin_conversation_replay_merges_timeline(client, make_admin, ses
     assert spans[1]["success"] is True
     assert "a.py" in spans[1]["args_preview"]
     assert spans[1]["result_preview"] == "file body"
-    # Plain tool journal (no team surface) → empty runs list.
-    assert assistant_msg["runs"] == []
-    assert assistant_msg["runs_payload"] is None
-    assert assistant_msg["projected"] is None
+    # Plain tool journal → no final-state pair on the list row.
     assert assistant_msg["has_final_state"] is False
 
 
@@ -1389,148 +1386,6 @@ async def test_admin_conversation_replay_surfaces_user_attachments_and_mentions(
     assert user_msg["agent_mentions"] == [{"agent_id": "researcher", "role": "研究员"}]
     assert assistant_msg["attachments"] == []
     assert assistant_msg["agent_mentions"] == []
-
-
-async def test_admin_conversation_replay_projects_multi_agent_runs(
-    client, make_admin, session_factory
-):
-    """Multi-agent turn_journal projects lightweight ReplayRun (tree + full content)."""
-    username, password = await make_admin()
-    await login_admin(client, username, password)
-    alice = await _seed_user(session_factory, "alice")
-    trace_id = uuid4().hex
-    async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="多Agent复盘"
-        )
-        conv_id = conv.id
-        await MessageRepository(session).create(
-            conversation_id=conv_id, role="user", content="组队"
-        )
-        assistant = await MessageRepository(session).create(
-            conversation_id=conv_id,
-            role="assistant",
-            content="已安排",
-            trace_id=trace_id,
-        )
-        await TurnMetricsRepository(session).record(
-            turn_id=new_id(),
-            conversation_id=conv_id,
-            user_id=alice,
-            trace_id=trace_id,
-            agent_id="CEO",
-            kind="turn",
-            status="ok",
-            finish_reason="end_turn",
-            error=None,
-            rounds=2,
-            duration_ms=900,
-            delegated=True,
-            workers=1,
-            input_tokens=50,
-            output_tokens=40,
-        )
-        await TurnJournalRepository(session).record(
-            turn_id=assistant.id,
-            conversation_id=conv_id,
-            trace_id=trace_id,
-            entries=[
-                {
-                    "kind": "run_plan",
-                    "payload": {
-                        "execution_id": "e1",
-                        "plan_type": "multi_agent",
-                        "agents": [{"id": "w1", "role": "研究员", "thinking": True}],
-                        "runs": [
-                            {
-                                "id": "r1",
-                                "agent_id": "w1",
-                                "task": "调研",
-                                "depends_on": [],
-                            }
-                        ],
-                    },
-                    "ts": "t0",
-                },
-                {
-                    "kind": "run_started",
-                    "payload": {
-                        "run_id": "r1",
-                        "agent_id": "w1",
-                        "kind": "agent",
-                        "parent_run_id": "cap",
-                    },
-                    "ts": "t1",
-                },
-                {
-                    "kind": "message_final",
-                    "payload": {
-                        "run_id": "r1",
-                        "phase": "completed",
-                        "content": "队员交付全文",
-                        "reasoning": "",
-                    },
-                    "ts": None,
-                },
-                {
-                    "kind": "run_completed",
-                    "payload": {
-                        "run_id": "r1",
-                        "agent_id": "w1",
-                        "output_summary": "调研完成",
-                        "role": "member",
-                        "debrief": {"summary": "调研完成", "key_points": ["A"]},
-                    },
-                    "ts": "t2",
-                },
-                {
-                    "kind": "tool_call",
-                    "payload": {
-                        "run_id": "r1",
-                        "tool_call_id": "tc1",
-                        "name": "web_search",
-                        "arguments": "{}",
-                        "result": "hit",
-                        "success": True,
-                    },
-                    "ts": None,
-                },
-                {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": None},
-            ],
-        )
-
-    r = await client.get(f"/v1/admin/observability/conversations/{conv_id}")
-    assert r.status_code == 200, r.text
-    assistant_msg = next(m for m in r.json()["messages"] if m["role"] == "assistant")
-    runs = assistant_msg["runs"]
-    assert len(runs) == 1
-    assert runs[0]["run_id"] == "r1"
-    assert runs[0]["agent_id"] == "w1"
-    assert runs[0]["task"] == "调研"
-    assert runs[0]["content"] == "队员交付全文"
-    assert runs[0]["output_summary"] == "调研完成"
-    assert runs[0]["parent_run_id"] == "cap"
-    assert runs[0]["status"] == "completed"
-    assert any(s["run_id"] == "r1" and s["kind"] == "tool" for s in assistant_msg["spans"])
-    # List stays summary-sized: heavy pair is on-demand, not inlined.
-    assert assistant_msg["runs_payload"] is None
-    assert assistant_msg["projected"] is None
-    assert assistant_msg["has_final_state"] is True
-
-    final = await client.get(
-        f"/v1/admin/observability/conversations/{conv_id}/messages/{assistant_msg['id']}/final-state"
-    )
-    assert final.status_code == 200, final.text
-    body = final.json()
-    assert body["message_id"] == assistant_msg["id"]
-    # User-end / conformance homology: projected is project_turn(events).
-    # turn_end → runs_payload.finish_reason (not a message_end event), so
-    # projected.status stays the fold-of-events value — do not splice a fake end.
-    assert body["projected"] is not None
-    assert body["projected"]["runs"][0]["id"] == "r1"
-    assert body["runs_payload"] is not None
-    assert body["runs_payload"]["finish_reason"] == "end_turn"
-    assert any(e["type"] == "run_plan" for e in body["runs_payload"]["events"])
 
 
 async def test_admin_conversation_replay_surfaces_textless_error_turn(
@@ -1704,8 +1559,6 @@ async def test_admin_conversation_replay_surfaces_reasoning_content(
     assert journal_asst["reasoning_content"] == journal_reasoning
     assert journal_asst["spans"]
     assert journal_asst["has_final_state"] is False
-    assert journal_asst["runs_payload"] is None
-    assert journal_asst["projected"] is None
 
 
 async def test_admin_conversation_replay_unknown_404(client, make_admin):

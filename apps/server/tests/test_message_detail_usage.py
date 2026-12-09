@@ -231,26 +231,6 @@ def test_recovered_badge_projects_on_message_detail():
     assert plain.recovered is None
 
 
-def test_inflight_fixture_validates_against_message_detail():
-    """Committed rest fixture stays aligned with MessageDetail (contracts gate)."""
-    import json
-    from pathlib import Path
-
-    fixture_path = (
-        Path(__file__).resolve().parents[3]
-        / "packages"
-        / "protocol-conformance"
-        / "fixtures"
-        / "rest"
-        / "message-detail-inflight-partial.json"
-    )
-    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
-    d = MessageDetail.model_validate(payload["response"])
-    assert d.status == "running"
-    assert d.content
-    assert d.reasoning_content
-
-
 def test_usage_breakdown_omitted_cache_split_fills_miss():
     from agentcore.api.cost_view import usage_breakdown
 

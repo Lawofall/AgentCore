@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 /**
  * In-stream Thinking… tail: `shouldShowThinkingTail` is the exported gate.
- * Live chrome (running tool, streaming reasoning/content,
- * composing tool, visible graph at tail, pending user gate) suppresses the tail.
- * The team marker is not live by itself.
+ * Live chrome (running tool, streaming reasoning/content, composing tool,
+ * pending user gate) suppresses the tail.
  */
 import {
   ProcessTimeline,
-  graphSlotExecutionId,
   shouldShowThinkingTail,
 } from "@/components/chat/message-bubble/ProcessTimeline";
 import type { ProcessStep } from "@/types/events";
@@ -35,7 +33,6 @@ const toolDone: ProcessStep = {
 };
 const toolRunning: ProcessStep = { ...toolDone, status: "running" };
 const toolError: ProcessStep = { ...toolDone, status: "error" };
-const team: ProcessStep = { kind: "team", execution_id: "e1" };
 const leftoverPlanReview = {
   kind: "plan_review",
   checkpoint_id: "pr1",
@@ -44,62 +41,37 @@ const leftoverPlanReview = {
 const live = {
   isStreaming: true,
   composingTool: false,
-  graphVisibleAtTail: false,
   pendingUserGate: false,
 };
 
-describe("graphSlotExecutionId", () => {
-  it("resolves the team marker as the graph slot", () => {
-    expect(graphSlotExecutionId(team)).toBe("e1");
-  });
-
-  it("resolves nothing for non-slot tails", () => {
-    expect(graphSlotExecutionId(undefined)).toBeNull();
-    expect(graphSlotExecutionId(toolDone)).toBeNull();
-    expect(graphSlotExecutionId(leftoverPlanReview)).toBeNull();
-  });
-});
-
 describe("shouldShowThinkingTail", () => {
-  it("suppresses when not streaming, composing a tool, a user gate is pending, or the graph is live at the tail", () => {
+  it("suppresses when not streaming, composing a tool, or a user gate is pending", () => {
     expect(
-      shouldShowThinkingTail({ ...live, last: team, isStreaming: false }),
+      shouldShowThinkingTail({ ...live, last: toolDone, isStreaming: false }),
     ).toBe(false);
     expect(
       shouldShowThinkingTail({ ...live, last: toolDone, composingTool: true }),
     ).toBe(false);
     expect(
-      shouldShowThinkingTail({ ...live, last: team, pendingUserGate: true }),
-    ).toBe(false);
-    expect(
-      shouldShowThinkingTail({
-        ...live,
-        last: team,
-        graphVisibleAtTail: true,
-      }),
+      shouldShowThinkingTail({ ...live, last: toolDone, pendingUserGate: true }),
     ).toBe(false);
   });
 
-  it("shows for team tails when the graph is not visible", () => {
-    expect(shouldShowThinkingTail({ ...live, last: team })).toBe(true);
+  it("shows on a settled tail and hides when the stream ends or a gate waits", () => {
+    expect(shouldShowThinkingTail({ ...live, last: leftoverPlanReview })).toBe(
+      true,
+    );
     expect(
       shouldShowThinkingTail({
         ...live,
-        last: team,
-        graphVisibleAtTail: true,
-      }),
-    ).toBe(false);
-    expect(
-      shouldShowThinkingTail({
-        ...live,
-        last: team,
+        last: leftoverPlanReview,
         pendingUserGate: true,
       }),
     ).toBe(false);
     expect(
       shouldShowThinkingTail({
         ...live,
-        last: team,
+        last: leftoverPlanReview,
         isStreaming: false,
       }),
     ).toBe(false);
@@ -132,10 +104,10 @@ describe("shouldShowThinkingTail", () => {
 });
 
 describe("ProcessTimeline · thinking tail", () => {
-  it("paints Thinking… after a team marker when no graph is mounted", () => {
+  it("paints Thinking… after a settled tool when no step is live", () => {
     render(
       <ProcessTimeline
-        process={[team]}
+        process={[toolDone]}
         isStreaming
         citations={[]}
         composingTool={null}

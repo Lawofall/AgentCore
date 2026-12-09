@@ -285,7 +285,6 @@ function CopySupportPackButton({ message }: { message: Message }) {
       message.id,
     ),
     traceId: message.traceId,
-    executionId: message.executionId,
     ...supportDiagnosticExtrasFromError(message.error),
   };
   if (!formatSupportDiagnosticText(diagnosticIds)) return null;

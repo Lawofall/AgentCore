@@ -26,7 +26,6 @@ from agentcore.runtime.resolve.prompt.envelope import (
     render_ceo_turn_envelope,
     resolve_emitted_envelope,
 )
-from agentcore.runtime.sessions import SessionLoader, SessionSaver, default_session_registry
 from agentcore.runtime.suspension import SuspensionDeleter, SuspensionSaver
 from agentcore.tools.builtin import (
     approval_class_tool_names,
@@ -67,12 +66,11 @@ async def assemble_ceo_turn(
     folder_id: str | None,
     approvals_enabled: bool,
     permission_axes: WorkspaceBoundary | None,
-    prefer_delegate: bool | None = None,
     profiles: TurnProfiles,
     captain_run_id: str,
     message_id: str,
-    session_saver: SessionSaver | None,
-    session_loader: SessionLoader | None,
+    session_saver: Any = None,
+    session_loader: Any = None,
     suspension_saver: SuspensionSaver | None,
     suspension_deleter: SuspensionDeleter | None,
     x_client_platform: str | None,
@@ -109,7 +107,6 @@ async def assemble_ceo_turn(
             folder_id=folder_id,
             approvals_enabled=approvals_enabled,
             permission_axes=permission_axes,
-            prefer_delegate=prefer_delegate,
             profiles=profiles,
             captain_run_id=captain_run_id,
             message_id=message_id,
@@ -139,12 +136,11 @@ async def _assemble_ceo_wired(
     folder_id: str | None,
     approvals_enabled: bool,
     permission_axes: WorkspaceBoundary | None,
-    prefer_delegate: bool | None,
     profiles: TurnProfiles,
     captain_run_id: str,
     message_id: str,
-    session_saver: SessionSaver | None,
-    session_loader: SessionLoader | None,
+    session_saver: Any = None,
+    session_loader: Any = None,
     suspension_saver: SuspensionSaver | None,
     suspension_deleter: SuspensionDeleter | None,
     x_client_platform: str | None,
@@ -193,15 +189,7 @@ async def _assemble_ceo_wired(
         if (settings.approval_gate_enabled and approvals_enabled)
         else None
     )
-    # The conversation's live roster (留人, 乙 热修): delegate registers each
-    # COMPLETED worker here as a recoverable RunSession, and revise recalls one to
-    # continue on its own draft. Conversation-scoped (P2) — fetched from the
-    # process-wide registry so it SURVIVES across turns ("改下刚才那个" works next
-    # turn); bounded by TTL + count + byte caps, idle conversations reaped. An
-    # expiry / miss falls back to 甲 (re-delegate). Cross-process persistence: P3.
-    session_store = default_session_registry().get_or_create(conversation_id)
-    # Structured DAG checkpoints retired; leftover extra keys ignored.
-    # Same live-user gate as ask_user: an autonomous handoff job has no client.
+    session_store = None
     checkpoint_enabled = settings.checkpoint_gate_enabled and approvals_enabled
     # The delegate tool gets the worker base prompt — the CLEAN base (no CEO chat
     # hints, reused verbatim by workers in runs/executor/ — they must not be told
@@ -213,7 +201,6 @@ async def _assemble_ceo_wired(
 
     # ChannelProfile is orthogonal to workspace location (no local lift).
     channel = resolve_channel_profile(x_client_platform).for_turn(member_turn=prepared.member_turn)
-    prefer_delegate = bool(prefer_delegate)
     delegate_tool, chat_tools = run_mod._assemble_ceo_toolset(
         llm=prepared.llm,
         sink=sink,
@@ -241,7 +228,6 @@ async def _assemble_ceo_wired(
         advertise_bind_local_folder=checkpoint_enabled and channel.can_bind_folder,
         desktop_online=channel.desktop_online,
         worker_envelope=prepared.worker_envelope,
-        prefer_delegate=prefer_delegate,
         materials_body=prepared.materials_body,
     )
     from agentcore.runtime.resolve.prepare import _wire_conversation_log_tools
@@ -288,18 +274,6 @@ async def _assemble_ceo_wired(
     chat_system_prompt = node0
     live_tool_defs = resolve_openai_tool_defs(chat_tools, None, set()) or []
     chat_tool_defs = pin_chat_tools(conversation_id, live_tool_defs)
-    # 可用性诚实性 · 甲：偏窄短问 → 复用最近 delivery_status 发卡到本回合答复面。
-    from agentcore.runtime.delegate.delivery_status import (
-        maybe_reinject_recent_delivery_for_availability_ask,
-    )
-
-    await maybe_reinject_recent_delivery_for_availability_ask(
-        sink,
-        conversation_id=conversation_id,
-        user_message=user_message,
-        exclude_turn_id=message_id,
-        promotion_ledger=prepared.base_tool_context.promotion_ledger,
-    )
     from agentcore.workspace.desk_map import render_desk_map_with_marks
 
     map_text, leftover = render_desk_map_with_marks(

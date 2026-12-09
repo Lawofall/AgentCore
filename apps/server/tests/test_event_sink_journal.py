@@ -1,8 +1,7 @@
 """Tests for the EventSink execution journal (Phase 2 history persistence).
 
-The sink taps every emitted run/tool event into an ordered journal so the turn's
-multi-agent team graph can be persisted on the assistant message and replayed on
-reload. A turn that never delegated (no ``run_plan``) persists nothing.
+The sink taps every DURABLE event into an ordered journal so a turn's interactions
+survive reload. A turn with no DURABLE event (pure prose) persists nothing.
 """
 
 from agentcore.runtime.events import (
@@ -13,60 +12,28 @@ from agentcore.runtime.events import (
     message_end,
     message_start,
     reasoning_delta,
-    run_completed,
-    run_plan,
-    run_started,
     tool_use_end,
     tool_use_progress,
     tool_use_start,
 )
 
 
-def _plan() -> object:
-    return run_plan(
-        execution_id="exec-1",
-        plan_type="multi_agent",
-        task_summary="2 个 worker",
-        agents=[{"id": "a1", "role": "研究员"}],
-        runs=[{"id": "s1", "agent_id": "a1", "task": "调研", "depends_on": []}],
-    )
-
-
-def test_journal_accumulates_run_and_tool_events_in_order():
-    sink = EventSink()
-    sink.emit(_plan())
-    sink.emit(run_started("s1", "a1"))
-    sink.emit(tool_use_start("t1", "web_search", {"q": "x"}))
-    sink.emit(tool_use_end("t1", "web_search", success=True, output="ok"))
-    sink.emit(run_completed("s1", "a1", output_summary="done", duration_ms=12))
-
-    journal = sink.execution_journal()
-    assert journal is not None
-    types = [e["type"] for e in journal]
-    assert types == [
-        EventType.RUN_PLAN.value,
-        EventType.RUN_STARTED.value,
-        EventType.TOOL_USE_START.value,
-        EventType.TOOL_USE_END.value,
-        EventType.RUN_COMPLETED.value,
-    ]
-    # Each entry carries the replayable shape: type + payload + timestamp.
-    assert all(set(e) == {"type", "payload", "timestamp"} for e in journal)
-    assert journal[1]["payload"]["run_id"] == "s1"
-
-
 def test_non_execution_events_are_not_journalled():
+    from agentcore.runtime.events import checkpoint_required
+
     sink = EventSink()
     sink.emit(message_start("m1", conversation_id="c1"))
-    sink.emit(_plan())
+    sink.emit(
+        checkpoint_required(checkpoint_id="cp1", conversation_id="c1", question="继续?")
+    )
     sink.emit(content_delta("hello"))
     sink.emit(message_end(FinishReason.END_TURN))
 
     journal = sink.execution_journal()
     assert journal is not None
-    # Only the run_plan is journalled — message_start / content_delta / message_end
-    # are conversation-stream events, not part of the team graph.
-    assert [e["type"] for e in journal] == [EventType.RUN_PLAN.value]
+    # Only the durable interaction is journalled — message_start / content_delta /
+    # message_end are conversation-stream events, not journal facts.
+    assert [e["type"] for e in journal] == [EventType.CHECKPOINT_REQUIRED.value]
 
 
 def test_no_plan_means_no_runs_payload():
@@ -104,28 +71,6 @@ def test_approval_alone_is_a_journal_surface():
     assert {"kind": "approval", "approval_id": "appr-1"} in process
 
 
-def test_durable_events_after_close_still_journal_display():
-    """Pillar A: after sink.close, DURABLE display facts still update the in-memory
-    journal (host/execution persist); SSE / history stay closed."""
-    sink = EventSink()
-    sink.emit(_plan())
-    sink.close()
-    sink.emit(run_started("s1", "a1"))  # no SSE / history, but journal keeps the fact
-
-    journal = sink.execution_journal()
-    assert journal is not None
-    assert [e["type"] for e in journal] == [
-        EventType.RUN_PLAN.value,
-        EventType.RUN_STARTED.value,
-    ]
-    # Post-close emit must not grow history / enqueue (only journal + host persist).
-    assert all(e.type != EventType.RUN_STARTED for e in sink._history)
-    queued_types = [
-        e.type for e in list(sink._queue._queue) if e is not None  # noqa: SLF001
-    ]
-    assert EventType.RUN_STARTED not in queued_types
-
-
 def test_tool_use_end_carries_capped_display():
     # 工具结果富渲染: a tool's structured display rides the event when present and is
     # size-capped (it is journaled / persisted); an absent display omits the key.
@@ -159,25 +104,6 @@ def test_tool_use_progress_factory_shape():
 
     worker = tool_use_progress("t1", "web_search", "fallback", run_id="run-9")
     assert worker.payload["run_id"] == "run-9"
-
-
-def test_tool_use_progress_is_not_journalled():
-    # Transport-only liveliness: the phase ping rides the LIVE stream only — the team-graph
-    # journal keeps the start/end pair but never the progress ping (a reloaded turn's tool is
-    # already resolved).
-    sink = EventSink()
-    sink.emit(_plan())
-    sink.emit(run_started("s1", "a1"))
-    sink.emit(tool_use_start("t1", "web_search", {"query": "x"}))
-    sink.emit(tool_use_progress("t1", "web_search", "querying"))
-    sink.emit(tool_use_end("t1", "web_search", success=True, output="ok"))
-
-    journal = sink.execution_journal()
-    assert journal is not None
-    types = [e["type"] for e in journal]
-    assert EventType.TOOL_USE_PROGRESS.value not in types
-    assert EventType.TOOL_USE_START.value in types
-    assert EventType.TOOL_USE_END.value in types
 
 
 def test_tool_use_progress_absent_from_process_timeline():
@@ -307,59 +233,6 @@ def test_user_interjection_drops_positional_marker_once():
     assert timeline[2]["text"] == "这就让他停下。"
 
 
-def test_run_process_timelines_interleave_worker_steps():
-    # Worker per-run process (对称 CEO): reasoning → tool → content stays ordered so
-    # run-detail reload matches live (not message_final splice).
-    from agentcore.runtime.events import (
-        run_output_delta,
-        run_reasoning_delta,
-        run_started,
-        tool_use_end,
-        tool_use_start,
-    )
-
-    sink = EventSink()
-    sink.emit(run_started("r1", "w1"))
-    sink.emit(run_reasoning_delta("r1", "w1", "think"))
-    sink.emit(tool_use_start("t1", "web_search", {"query": "x"}, run_id="r1"))
-    sink.emit(tool_use_end("t1", "web_search", success=True, output="ok", run_id="r1"))
-    sink.emit(run_output_delta("r1", "w1", "answer"))
-
-    timelines = sink.run_process_timelines()
-    assert timelines is not None
-    assert list(timelines) == ["r1"]
-    assert [s["kind"] for s in timelines["r1"]] == ["reasoning", "tool", "content"]
-    # Worker tools must NOT land on the captain process timeline.
-    assert sink.process_timeline() is None
-
-
-def test_run_process_round_trips_via_journal_entries():
-    from agentcore.runtime.events import (
-        run_output_delta,
-        run_reasoning_delta,
-        run_started,
-        tool_use_end,
-        tool_use_start,
-    )
-    from agentcore.runtime.journal.entries import entries_from_runs
-    from agentcore.runtime.journal.fold import runs_from_entries
-
-    sink = EventSink()
-    sink.emit(run_started("r1", "w1"))
-    sink.emit(run_reasoning_delta("r1", "w1", "t"))
-    sink.emit(tool_use_start("t1", "grep", {"pattern": "x"}, run_id="r1"))
-    sink.emit(tool_use_end("t1", "grep", success=True, output="hit", run_id="r1"))
-    sink.emit(run_output_delta("r1", "w1", "out"))
-    payload = {
-        "events": sink.execution_journal() or [],
-        "finish_reason": "end_turn",
-        "run_processes": sink.run_process_timelines(),
-    }
-    restored = runs_from_entries(entries_from_runs(payload))
-    assert restored is not None
-    assert restored["run_processes"]["r1"] == sink.run_process_timelines()["r1"]
-
-
 async def test_emit_updates_in_memory_journal_when_writer_sealed(monkeypatch) -> None:
     """Post-pause emit must still update EventSink display journal; sealed writer no-ops DB."""
     from agentcore.runtime.events import checkpoint_required
@@ -394,10 +267,7 @@ async def test_emit_updates_in_memory_journal_when_writer_sealed(monkeypatch) ->
     token = current_journal_writer.set(writer)
     try:
         sink = EventSink()
-        sink.emit(_plan())
         await writer.flush()
-        # run_plan DURABLE + progressive process_team (both before seal).
-        assert len(written) >= 1
         sealed_at = len(written)
 
         await writer.seal()
@@ -419,60 +289,8 @@ async def test_emit_updates_in_memory_journal_when_writer_sealed(monkeypatch) ->
         current_journal_writer.reset(token)
 
 
-async def test_emit_run_completed_after_seal_persists_via_overflow(monkeypatch) -> None:
-    """Pause seal must not drop a later worker terminal; overflow writer still appends."""
-    from agentcore.runtime.facts import TurnFactLog, current_fact_log
-    from agentcore.runtime.journal.writer import TurnJournalWriter, current_journal_writer
-
-    written: list[dict] = []
-
-    class Repo:
-        def __init__(self, session: object) -> None:
-            pass
-
-        async def append(self, *, turn_id, seq, conversation_id, trace_id, entry, overflow=False) -> int | None:
-            written.append(dict(entry))
-            return len(written) - 1
-
-    class _Sess:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(
-        "agentcore.conversation.store.cloud.telemetry_session_factory", lambda: _Sess()
-    )
-    monkeypatch.setattr("agentcore.conversation.store.cloud.TurnJournalRepository", Repo)
-    monkeypatch.setattr(
-        "agentcore.runtime.audit.hooks.on_journal_fact_appended", lambda entry: None
-    )
-
-    writer = TurnJournalWriter(turn_id="m1", conversation_id="c1", trace_id="t1")
-    fact_log = TurnFactLog()
-    token = current_journal_writer.set(writer)
-    fl = current_fact_log.set(fact_log)
-    try:
-        sink = EventSink()
-        sink.emit(_plan())
-        await writer.flush()
-        await writer.seal()
-        sealed_kinds = [e.get("kind") for e in written]
-
-        sink.emit(run_completed("s1", "a1", output_summary="done", duration_ms=12))
-        await writer.flush()
-
-        kinds = [e.get("kind") for e in written]
-        assert "run_completed" in kinds
-        assert kinds[: len(sealed_kinds)] == sealed_kinds
-        assert "run_completed" in [e.get("kind") for e in fact_log.entries()]
-    finally:
-        current_fact_log.reset(fl)
-        current_journal_writer.reset(token)
-
-
 def test_journal_persist_caps_tool_use_end_live_payload_stays_full():
+    from agentcore.runtime.events import checkpoint_required
     from agentcore.runtime.events.journal_config import cap_process_result
     from agentcore.runtime.facts import TurnFactLog, current_fact_log
 
@@ -481,7 +299,10 @@ def test_journal_persist_caps_tool_use_end_live_payload_stays_full():
     sink = EventSink()
     try:
         big = "x" * 9000
-        sink.emit(_plan())
+        # A durable surface opens the journal (a tool round alone is not one).
+        sink.emit(
+            checkpoint_required(checkpoint_id="cp1", conversation_id="c1", question="继续?")
+        )
         sink.emit(tool_use_start("t1", "web_fetch", {"url": "https://example.com"}))
         ev = tool_use_end("t1", "web_fetch", success=True, output=big)
         sink.emit(ev)
@@ -510,7 +331,6 @@ def test_journal_persist_safety_caps_checkpoint_resolved_note():
     sink = EventSink()
     try:
         huge = "注" * (_JOURNAL_PAYLOAD_SAFETY_CAP + 25)
-        sink.emit(_plan())
         ev = checkpoint_resolved(checkpoint_id="cp1", decision="continue", note=huge)
         sink.emit(ev)
         assert ev.payload["note"] == huge

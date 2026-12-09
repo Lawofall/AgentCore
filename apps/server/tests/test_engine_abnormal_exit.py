@@ -22,11 +22,6 @@ from agentcore.core.types import ToolEffect, ToolFace
 from agentcore.llm.provider.protocol import LLMChunk, LLMMessage, ToolCallDelta
 from agentcore.runtime.engine import ReactLoopOut, react_loop
 from agentcore.runtime.events import EventSink
-from agentcore.runtime.runs.timeout_hard import (
-    HardTimeoutPhase,
-    arm_hard_timeout,
-    disarm_hard_timeout,
-)
 from agentcore.tools.protocol import ToolContext, ToolResult, ToolSchema
 from agentcore.tools.registry import ToolRegistry
 from agentcore.tools.sandbox.subprocess import SubprocessSandbox
@@ -122,45 +117,3 @@ async def test_tool_failures_exported_when_round_raises():
     assert out.controller_seed_out and isinstance(out.controller_seed_out[0], dict)
 
 
-async def _post_grace_guard(run_id: str):
-    """Arm a real guard and walk it to「宽限轮已用尽」without touching private state."""
-    guard = arm_hard_timeout(run_id, timeout_s=0.01, warn_ratio=0.0, grace_wall_s=600)
-    assert guard is not None
-    for _ in range(200):
-        if guard.phase is HardTimeoutPhase.TIMED_OUT:
-            break
-        await asyncio.sleep(0.01)
-    assert guard.phase is HardTimeoutPhase.TIMED_OUT
-    assert guard.begin_grace_round() is True
-    guard.end_grace_round()
-    assert guard.blocks_new_work() is True
-    return guard
-
-
-async def test_post_grace_hard_timeout_cancels_with_worker_timeout_reason():
-    provider = _ToolThenBoom()
-    out = ReactLoopOut(controller_seed_out=[])
-    guard = await _post_grace_guard("w-hard-timeout")
-    try:
-        with pytest.raises(asyncio.CancelledError) as excinfo:
-            await react_loop(
-                messages=[LLMMessage(role="user", content="go")],
-                llm=provider,
-                tools=_registry(_FailingTool()),
-                sink=EventSink(),
-                tool_context=_context(),
-                profile=make_profile_params(max_rounds=4),
-                turn_model="primary",
-                out=out,
-                role="worker",
-                run_id="w-hard-timeout",
-                approval_gate=None,
-            )
-    finally:
-        disarm_hard_timeout("w-hard-timeout")
-
-    # The cancel arg IS the wire reason — it must name the timeout, not「改派」.
-    assert excinfo.value.args[0] == "worker_timeout"
-    assert guard.force_cancel_requested is True
-    assert provider.calls == 0  # post-grace bans new LLM work
-    assert out.controller_seed_out  # terminal sinks published on the kill path too

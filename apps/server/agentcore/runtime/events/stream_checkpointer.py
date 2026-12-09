@@ -81,49 +81,20 @@ class StreamCheckpointer:
         t = event.type
         payload = event.payload
 
-        if t == EventType.RUN_STARTED:
-            run_id = payload.get("run_id")
-            if not run_id:
-                return
-            if payload.get("kind") == "captain":
-                self._captain_run_id = run_id
-            else:
-                self._run_agent_ids[run_id] = payload.get("agent_id") or ""
-            return
-
         if t == EventType.CONTENT_DELTA:
             self._append(CHANNEL_CAPTAIN_CONTENT, payload.get("delta") or "")
             return
         if t == EventType.REASONING_DELTA:
             self._append(CHANNEL_CAPTAIN_REASONING, payload.get("delta") or "")
             return
-        if t == EventType.RUN_OUTPUT_DELTA:
-            run_id = payload.get("run_id")
-            if run_id:
-                self._append(run_output_channel(run_id), payload.get("delta") or "")
-            return
-        if t == EventType.RUN_REASONING_DELTA:
-            run_id = payload.get("run_id")
-            if run_id:
-                self._append(run_reasoning_channel(run_id), payload.get("delta") or "")
-            return
 
         if t == EventType.CONTENT_RESET:
             self._reset(CHANNEL_CAPTAIN_CONTENT)
             self.flush_now()
             return
-        if t == EventType.RUN_OUTPUT_RESET:
-            run_id = payload.get("run_id")
-            if run_id:
-                self._reset(run_output_channel(run_id))
-                self.flush_now()
-            return
 
         # Semantic boundaries — flush before / at terminal edges.
         if t == EventType.TOOL_USE_START:
-            self.flush_now()
-            return
-        if t in RUN_STREAM_FLUSH_EVENT_TYPES:
             self.flush_now()
             return
 

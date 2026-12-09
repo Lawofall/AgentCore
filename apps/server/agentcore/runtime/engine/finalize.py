@@ -103,11 +103,6 @@ async def run_finalize_round(
             ceiling_reason=ceiling_reason,
         )
 
-    from agentcore.runtime.resolve.ceo_surface import (
-        ensure_coordination_surface_before_llm,
-    )
-
-    ensure_coordination_surface_before_llm(tools)
     tool_defs = resolve_openai_tool_defs(tools, allowed_tool_names, disabled_tools)
     tool_choice = "none" if hard_tool_free or not tool_defs else "auto"
 
@@ -117,29 +112,23 @@ async def run_finalize_round(
         tools=tool_defs,
         tool_choice=tool_choice,
     )
-    from agentcore.runtime.runs.timeout_hard import mark_llm_inflight
-
     wall_s = float(settings.engine_force_finalize_wall_seconds or 0.0)
-    mark_llm_inflight(run_id, True)
     try:
-        try:
-            async with asyncio.timeout(wall_s if wall_s > 0 else None):
-                streamed = await stream_llm_round(
-                    llm, request, emit_content, emit_reasoning, on_reset=on_reset
-                )
-        except TimeoutError as e:
-            # Absolute wall (not idle): salvage via caller's except → prior deliverable.
-            logger.warning(
-                "engine.force_finalize_wall_timeout",
-                run_id=run_id,
-                wall_s=wall_s,
-                hard_tool_free=hard_tool_free,
+        async with asyncio.timeout(wall_s if wall_s > 0 else None):
+            streamed = await stream_llm_round(
+                llm, request, emit_content, emit_reasoning, on_reset=on_reset
             )
-            raise FinalizeWallTimeoutError(
-                f"force_finalize wall clock exceeded ({wall_s}s)"
-            ) from e
-    finally:
-        mark_llm_inflight(run_id, False)
+    except TimeoutError as e:
+        # Absolute wall (not idle): salvage via caller's except → prior deliverable.
+        logger.warning(
+            "engine.force_finalize_wall_timeout",
+            run_id=run_id,
+            wall_s=wall_s,
+            hard_tool_free=hard_tool_free,
+        )
+        raise FinalizeWallTimeoutError(
+            f"force_finalize wall clock exceeded ({wall_s}s)"
+        ) from e
     content = streamed.content
     reasoning = streamed.reasoning
     tool_calls = streamed.tool_calls
@@ -220,26 +209,22 @@ async def force_finalize(
     LLM salvage — wall-clock semantics stay absolute; callers hard-fail the empty
     product. Non-empty tool results count as salvage inventory (one soft/hard round).
     """
-    from agentcore.runtime.runs.contract import (
-        debrief_meets_minimum,
-        should_attempt_force_finalize_salvage,
-    )
-    from agentcore.runtime.runs.serialize import (
-        debrief_from_transcript,
-        files_touched_from_transcript,
-    )
+    from agentcore.runtime.engine.tool_exec_args import TOOL_FAILED_MARKER
 
-    prior_brief = debrief_from_transcript(messages)
-    prior_files = files_touched_from_transcript(messages)
-    if not should_attempt_force_finalize_salvage(
-        final_content, prior_files, prior_brief, messages=messages
-    ):
-        # No half-product or tool inventory — skip soft/hard LLM rounds.
+    # A failed tool's body is an error string, not material to synthesise from — it must
+    # not count as inventory, or every all-tools-failed turn burns a soft + hard round
+    # on a transcript that has nothing to say.
+    has_tool_inventory = any(
+        getattr(m, "role", None) == "tool"
+        and bool(getattr(m, "content", ""))
+        and TOOL_FAILED_MARKER not in (m.content or "")
+        for m in messages
+    )
+    if not (final_content or "").strip() and not has_tool_inventory:
         logger.info(
             "engine.force_finalize_skipped_empty",
             reason=reason,
             run_id=run_id,
-            had_author_brief=debrief_meets_minimum(prior_brief),
         )
         body = (final_content or "").strip()
         if not body:

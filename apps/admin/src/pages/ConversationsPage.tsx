@@ -34,7 +34,6 @@ import {
   type ConversationSort,
   type SortOrder,
   listConversations,
-  listTurns,
 } from "@/services/adminConversations";
 import { errorMessage } from "@/services/api";
 import {
@@ -47,14 +46,13 @@ import {
   Users,
 } from "lucide-react";
 import {
-  type FormEvent,
   type ReactNode,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 const PAGE_SIZE = 20;
 
@@ -99,17 +97,10 @@ function dateToUntil(isoDate: string): string {
 
 /**
  * Header slots owned by the page; each segment panel supplies its own filter row.
- *
- * `jump` is a header control but rides in the filter row rather than `actions`:
- * `PageHeader` marks its action cluster `shrink-0`, so a row that can't fit is laid
- * out at max-content and overflows the viewport instead of wrapping — the ID box +
- * 复盘 button pushed the whole 对话 page into horizontal scroll at 375 and left the
- * button off-screen. The filter row wraps.
  */
 interface PanelShell {
   description?: string;
   note?: ReactNode;
-  jump: ReactNode;
 }
 
 /** Checkbox filter dressed as a field so it lines up with the selects beside it. */
@@ -175,56 +166,14 @@ function SortHeader({
 }
 
 /**
- * 对话: platform-wide AI conversation index. Rows drill into 会话复盘.
- * Paste conversation_id or trace_id to jump; turns API is only used to resolve traces.
+ * 对话: platform-wide AI conversation index — filters + cost/usage columns.
+ * Drill-in to the per-turn replay console was removed; 排查 goes through the
+ * conversation-logs CLI / 排查包 instead.
  */
 export function ConversationsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [jumpInput, setJumpInput] = useState("");
-  const [jumpBusy, setJumpBusy] = useState(false);
 
   const userIdFilter = searchParams.get("user_id") ?? undefined;
-
-  const openReplay = (conversationId: string, opts?: { trace?: string }) => {
-    const qs = opts?.trace
-      ? `?trace=${encodeURIComponent(opts.trace)}`
-      : "";
-    navigate(`/replay/${conversationId}${qs}`, {
-      state: { from: `${location.pathname}${location.search}` },
-    });
-  };
-
-  const submitJump = async (e: FormEvent) => {
-    e.preventDefault();
-    const raw = jumpInput.trim();
-    if (!raw) return;
-    setJumpBusy(true);
-    try {
-      // Prefer trace_id resolution (32-hex) → conversation + highlight; else treat as
-      // conversation_id (same shape as many ids — operator paste either works).
-      if (/^[0-9a-f]{32}$/i.test(raw)) {
-        const byTrace = await listTurns({
-          page: 1,
-          pageSize: 1,
-          traceId: raw,
-        });
-        const hit = byTrace.data[0];
-        if (hit) {
-          openReplay(hit.conversation_id, { trace: raw });
-          return;
-        }
-      }
-      openReplay(raw);
-    } catch (err) {
-      // Fall through to conversation_id open; replay page surfaces 404.
-      void err;
-      openReplay(raw);
-    } finally {
-      setJumpBusy(false);
-    }
-  };
 
   const clearUserFilter = () => {
     const next = new URLSearchParams(searchParams);
@@ -248,37 +197,11 @@ export function ConversationsPage() {
         </button>
       </>
     ) : undefined,
-    jump: (
-      <form
-        onSubmit={(e) => void submitJump(e)}
-        className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto"
-      >
-        <Input
-          value={jumpInput}
-          onChange={(e) => setJumpInput(e.target.value)}
-          placeholder="conversation_id / trace_id…"
-          aria-label="按 ID 打开复盘"
-          className="min-w-0 flex-1 font-mono text-xs sm:w-56 sm:flex-none"
-        />
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          disabled={!jumpInput.trim() || jumpBusy}
-        >
-          复盘
-        </Button>
-      </form>
-    ),
   };
 
   return (
     <Page>
-      <ConversationsPanel
-        shell={shell}
-        userId={userIdFilter}
-        onOpenReplay={openReplay}
-      />
+      <ConversationsPanel shell={shell} userId={userIdFilter} />
     </Page>
   );
 }
@@ -286,11 +209,9 @@ export function ConversationsPage() {
 function ConversationsPanel({
   shell,
   userId,
-  onOpenReplay,
 }: {
   shell: PanelShell;
   userId?: string;
-  onOpenReplay: (id: string, opts?: { trace?: string }) => void;
 }) {
   const [rows, setRows] = useState<AdminConversationListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -470,7 +391,6 @@ function ConversationsPanel({
             >
               <RefreshCw size={14} className={cn(loading && "animate-spin")} />
             </Button>
-            {shell.jump}
           </>
         }
       />
@@ -541,12 +461,7 @@ function ConversationsPanel({
                 </TableMessageRow>
               ) : (
                 rows.map((c) => (
-                  <TableRow
-                    key={c.id}
-                    className="align-top"
-                    label={`打开复盘：${c.title || "未命名会话"}`}
-                    onActivate={() => onOpenReplay(c.id)}
-                  >
+                  <TableRow key={c.id} className="align-top">
                     <Td className="max-w-xs text-foreground">
                       <div className="line-clamp-2 break-words">
                         {c.title || (

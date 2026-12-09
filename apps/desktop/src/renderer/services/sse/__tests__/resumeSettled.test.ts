@@ -65,7 +65,6 @@ function seedSubmittedCard(): void {
     role: "user",
     content: "go",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   conv.createAssistantMessage(CID);

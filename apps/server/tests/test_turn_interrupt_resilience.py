@@ -13,12 +13,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agentcore.runtime.coordination.inject import format_coordination_events
-from agentcore.runtime.coordination.session import (
-    CoordinationEvent,
-    CoordinationEventKind,
-    CoordinationSession,
-)
 from agentcore.runtime.events import FinishReason
 from agentcore.runtime.turn.interrupt import (
     HARVEST_YIELD_EMPTY_USER_VISIBLE,
@@ -644,75 +638,6 @@ async def test_salvage_failure_keeps_orphaned_lease(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_recover_salvage_failure_does_not_release(monkeypatch):
-    from agentcore.runtime.recover import recover_expired_lease
-    from agentcore.runtime.recover_hooks import set_crash_delegate_factory
-    from agentcore.runtime.turn.state import TurnState
-
-    message_id = "m-recover-fail"
-    lease = SimpleNamespace(
-        message_id=message_id,
-        conversation_id="c1",
-        user_id="u1",
-        meta={"trace_id": "tr"},
-        trace_id=None,
-    )
-    state = TurnState.from_journal([])
-    released: list[str] = []
-    orphaned: list[str] = []
-
-    async def _fake_orphan_hot(**kwargs):
-        return None
-
-    async def _fake_salvage(**kwargs):
-        return False
-
-    async def _fake_release(mid, *, owner_id=None):
-        released.append(mid)
-
-    async def _fake_orphan_lease(mid, *, owner_id=None):
-        orphaned.append(mid)
-
-    set_crash_delegate_factory(None)
-    monkeypatch.setattr(
-        "agentcore.runtime.interaction_orphan.orphan_turn_before_recover",
-        _fake_orphan_hot,
-    )
-    monkeypatch.setattr(
-        "agentcore.runtime.leases.sweeper.salvage_interrupted_turn",
-        _fake_salvage,
-    )
-    monkeypatch.setattr(
-        "agentcore.runtime.leases.service.release_turn_lease",
-        _fake_release,
-    )
-    monkeypatch.setattr(
-        "agentcore.runtime.leases.service.orphan_turn_lease",
-        _fake_orphan_lease,
-    )
-
-    async def _fake_hb(message_id, *, owner_id=None, phase=None):
-        return True
-
-    async def _fake_hb_loop(message_id, *, owner_id, interval_seconds, stop, phase="running"):
-        await stop.wait()
-
-    monkeypatch.setattr(
-        "agentcore.runtime.leases.service.heartbeat_turn_lease",
-        _fake_hb,
-    )
-    monkeypatch.setattr(
-        "agentcore.runtime.leases.service.lease_heartbeat_loop",
-        _fake_hb_loop,
-    )
-    lease.meta = {"trace_id": "tr", "recover_attempts": 1}
-
-    await recover_expired_lease(lease, state)
-    assert not released
-    assert orphaned == [message_id]
-
-
-@pytest.mark.asyncio
 async def test_repeated_salvage_skips_body_upsert(monkeypatch):
     """Already incomplete+terminal → skip content rewrite (no stacked suffix)."""
     upserts: list[dict] = []
@@ -1023,39 +948,6 @@ async def test_close_turn_interrupted_orphans_hot_after_persist(monkeypatch):
     orphan.assert_awaited_once()
     assert orphan.await_args.kwargs["turn_id"] == "m1"
     assert orphan.await_args.kwargs["conversation_id"] == "c1"
-
-
-def test_inject_cancelled_all_completed_copy():
-    session = CoordinationSession(execution_id="e1", total_workers=2)
-    text = format_coordination_events(
-        session,
-        [
-            CoordinationEvent(
-                kind=CoordinationEventKind.ALL_COMPLETED,
-                payload={"completed": 1, "total": 2, "cancelled": True, "error": "x"},
-            )
-        ],
-    )
-    assert "任务已取消，基于已完成部分收口" in text
-    assert "调度中断" not in text
-    assert "团队已全部结束" not in text
-
-
-def test_inject_drive_cancelled_copy():
-    session = CoordinationSession(execution_id="e1", total_workers=2)
-    text = format_coordination_events(
-        session,
-        [
-            CoordinationEvent(
-                kind=CoordinationEventKind.DRIVE_CANCELLED,
-                payload={"completed": 0, "total": 2},
-            )
-        ],
-    )
-    assert "drive_cancelled" in text
-    assert "协调被打断，基于已完成部分收口" in text
-    assert "调度中断" not in text
-    assert "已开工队员禁止说成「没启动 / 没跑起来 / 一直未被启动」" in text
 
 
 @pytest.mark.parametrize(

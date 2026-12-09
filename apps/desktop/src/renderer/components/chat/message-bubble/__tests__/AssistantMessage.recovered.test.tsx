@@ -78,7 +78,6 @@ function settledMessage(overrides: Partial<Message> = {}): Message {
     role: "assistant",
     content: "崩溃前后拼起来的完整成果",
     createdAt: "2026-08-13T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     finishReason: "end_turn",
     ...overrides,

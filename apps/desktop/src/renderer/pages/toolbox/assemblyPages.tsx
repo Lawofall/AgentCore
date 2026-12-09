@@ -1,9 +1,9 @@
+import { APP_PATHS } from "@/lib/appPaths";
 import {
   type ToolboxTab,
   assemblyHomeFromPath,
   assemblyShelfPath,
 } from "@/pages/toolbox/assemblyTabs";
-import { APP_PATHS } from "@/pages/toolbox/manual/paths";
 import { Navigate, useLocation } from "react-router-dom";
 
 /** Old official shelf. `?tool=` / `?skill=` open the read dialog on this page. */

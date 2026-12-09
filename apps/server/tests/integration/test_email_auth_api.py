@@ -223,4 +223,4 @@ async def test_patch_username_claim_and_search(client, mailer):
     assert r.json()["data"][0]["username"] == "searchable"
     r = await client.get("/v1/users/search", params={"q": user_id})
     assert r.json()["total"] == 1
-    assert r.json()["data"][0]["id"] == user_id
+    assert r.json()["data"][0]["user_id"] == user_id

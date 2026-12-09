@@ -11,6 +11,7 @@ from agentcore.core.errors import ErrorCode
 from agentcore.runtime.events import (
     FinishReason,
     SSEEvent,
+    auto_folder_created,
     checkpoint_required,
     citations_event,
     content_delta,
@@ -19,9 +20,7 @@ from agentcore.runtime.events import (
     message_end,
     message_start,
     reasoning_delta,
-    run_completed,
     run_context,
-    run_started,
     title_generated,
     tool_use_end,
     tool_use_progress,
@@ -513,43 +512,28 @@ def _single_agent_retry_reset() -> list[SSEEvent]:
 
 
 def _single_agent_captain_context() -> list[SSEEvent]:
-    """单聊：CEO 收到的上下文 (上下文传递可视化, CEO 侧 通道①)。纯聊天回合无 run_plan，但 captain
-    仍 emit ``run_started(kind=captain)`` + ``run_context``（system/history/request 三通道）。三端
-    fold + oracle 必须把它路由到 TURN 级 ``captainContext``（CEO 是图上方的气泡，不是节点）——故
-    ``runs`` 恒空、``process`` 照常累积，``captainContext`` 承载这三块。这正是方案 3 的关键：最高频的
-    纯聊天回合也能看见 CEO 吃进了什么（决策②: system 默认隐藏是前端门控，不影响投影）。"""
+    """单聊：主 Agent 收到的上下文 (上下文传递可视化)。"""
     return [
         message_start("m1", conversation_id=_CONV),
-        run_started("c1", "c1", kind="captain"),
         run_context(
             "c1",
             "c1",
             [
                 _ctx_block(
                     "system",
-                    "CEO 系统提示（本回合实际遵循的系统指令）",
-                    "你是 CEO，统筹团队完成用户目标。",
+                    "系统提示（本回合实际遵循的系统指令）",
+                    "你是智能工作台助手，直接协助用户完成目标。",
                 ),
                 _ctx_block(
                     "history",
                     "对话历史（本回合之前的往来）",
-                    "用户：你好\n\nCEO：你好，有什么可以帮你？",
+                    "用户：你好\n\n助手：你好，有什么可以帮你？",
                 ),
                 _ctx_block("request", "原始用户请求", "帮我把这段话润色一下。"),
             ],
         ),
         reasoning_delta("先理解用户的润色诉求。"),
         content_delta("润色后的版本如下：……"),
-        run_completed(
-            "c1",
-            "c1",
-            output_summary="完成润色",
-            duration_ms=800,
-            role="captain",
-            model="deepseek-v4-flash",
-            usage=_USAGE,
-            cost=_COST,
-        ),
         message_end(FinishReason.END_TURN, input_tokens=1200, output_tokens=300, cost=_COST),
     ]
 
@@ -752,8 +736,22 @@ def _empty_face_empty_response() -> list[SSEEvent]:
     )
 
 
+def _single_agent_auto_folder_created() -> list[SSEEvent]:
+    """单聊：裸聊落盘自动建云桌（auto_folder_created DURABLE）。"""
+    return [
+        message_start("m1", conversation_id=_CONV),
+        auto_folder_created(folder_id="f1", name="调研文档"),
+        content_delta("已写入文件。"),
+        message_end(FinishReason.END_TURN, input_tokens=500, output_tokens=60, cost=_COST),
+    ]
+
+
 VECTORS: dict[str, tuple[str, Callable[[], list[SSEEvent]]]] = {
     "single_agent_text": ("单聊：思考+正文+总账，end_turn 完成", _single_agent_text),
+    "single_agent_auto_folder_created": (
+        "单聊：裸聊自动建云桌 auto_folder_created",
+        _single_agent_auto_folder_created,
+    ),
     "single_agent_queued_then_run": (
         "发送即有流：turn_queued → turn_queue_started → message_start…（FIFO 闭环）",
         _single_agent_queued_then_run,
@@ -767,6 +765,10 @@ VECTORS: dict[str, tuple[str, Callable[[], list[SSEEvent]]]] = {
         _single_agent_cancelled,
     ),
     "single_agent_citations": ("单聊：思考→工具→正文 + citations 来源卡", _single_agent_citations),
+    "single_agent_captain_context": (
+        "单聊：主 Agent 收到的上下文 (run_context → captainContext)",
+        _single_agent_captain_context,
+    ),
     "reload_turn_warning": (
         "刷新重建（P2）：turn_warning DURABLE → ProjectedTurn.turnWarning 横幅",
         _reload_turn_warning,

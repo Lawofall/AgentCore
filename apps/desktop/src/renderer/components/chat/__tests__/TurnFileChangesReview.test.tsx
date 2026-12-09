@@ -9,7 +9,7 @@ const {
   getTurnFilesDiff,
   getLocalTurnFilesDiff,
   restoreLocalTurnBaseline,
-  restoreSnapshot,
+  restoreCloudTurnBaseline,
   downloadWorkspaceFile,
   notifySuccess,
   useConversationWorkspace,
@@ -17,7 +17,7 @@ const {
   getTurnFilesDiff: vi.fn(),
   getLocalTurnFilesDiff: vi.fn(),
   restoreLocalTurnBaseline: vi.fn(),
-  restoreSnapshot: vi.fn(),
+  restoreCloudTurnBaseline: vi.fn(),
   downloadWorkspaceFile: vi.fn(),
   notifySuccess: vi.fn(),
   useConversationWorkspace: vi.fn((): WorkspaceInfo | null => null) as Mock<
@@ -29,9 +29,9 @@ vi.mock("@/services/turnFilesDiff", () => ({
   getTurnFilesDiff,
   getLocalTurnFilesDiff,
   restoreLocalTurnBaseline,
+  restoreCloudTurnBaseline,
 }));
 vi.mock("@/services/workspace", () => ({
-  restoreSnapshot,
   downloadWorkspaceFile,
 }));
 vi.mock("@/lib/toast", () => ({
@@ -210,7 +210,7 @@ describe("TurnFileChangesReview A2′ rollback", () => {
       modified: 1,
       deleted: 0,
     });
-    restoreSnapshot.mockResolvedValue(undefined);
+    restoreCloudTurnBaseline.mockResolvedValue(undefined);
 
     render(
       <TooltipProvider>
@@ -235,7 +235,8 @@ describe("TurnFileChangesReview A2′ rollback", () => {
 
     fireEvent.click(screen.getByLabelText("恢复到本回合开始"));
     await waitFor(() => {
-      expect(restoreSnapshot).toHaveBeenCalledWith("c1", "snap-1");
+      // 云基线是按回合恢复：服务端自己拿这条消息的基线快照。
+      expect(restoreCloudTurnBaseline).toHaveBeenCalledWith("c1", "m1");
     });
     expect(notifySuccess).not.toHaveBeenCalled();
     expect(getLocalTurnFilesDiff).not.toHaveBeenCalled();
@@ -417,7 +418,7 @@ describe("TurnFileChangesReview A2′ rollback", () => {
         "m1",
       );
     });
-    expect(restoreSnapshot).not.toHaveBeenCalled();
+    expect(restoreCloudTurnBaseline).not.toHaveBeenCalled();
   });
 
   it("panel chrome is one row: heading, counts, restore, time; no file-count", async () => {

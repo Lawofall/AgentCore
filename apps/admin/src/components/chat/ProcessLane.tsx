@@ -49,9 +49,7 @@ const PAINTED_STEP_KINDS = new Set([
   "reasoning",
   "content",
   "tool",
-  "team",
   "checkpoint",
-  "escalation",
   "approval",
   "user_interjection",
 ]);
@@ -122,9 +120,7 @@ function buildRows(
       kind !== "reasoning" &&
       kind !== "content" &&
       kind !== "tool" &&
-      kind !== "team" &&
       kind !== "checkpoint" &&
-      kind !== "escalation" &&
       kind !== "approval" &&
       kind !== "user_interjection"
     ) {
@@ -174,7 +170,6 @@ export function ProcessLane({
   collapse = true,
   interactions = [],
   fallbackContent = null,
-  team = null,
   className,
 }: {
   steps: ProcessStep[];
@@ -183,9 +178,8 @@ export function ProcessLane({
   /** CEO bubble folds thought/tools; worker dock keeps the timeline open. */
   collapse?: boolean;
   interactions?: NormalizedInteraction[];
-  /** CEO body, injected before the first `team` marker (desktop fallback-before-team). */
+  /** CEO body, painted after the process rows. */
   fallbackContent?: ReactNode;
-  team?: ReactNode;
   className?: string;
 }) {
   const rows = buildRows(steps, fallbackReasoning, hideContentSteps);
@@ -197,13 +191,7 @@ export function ProcessLane({
     !(reasoningCount === 1 && toolCount === 0);
   const [expanded, setExpanded] = useState(false);
   const reasoningDefaultExpanded = !collapse;
-  const hasTeamSlot = rows.some(
-    (r) => r.kind === "slot" && r.step.kind === "team",
-  );
-  let consumedFallback = false;
-  let consumedTeam = false;
-
-  if (rows.length === 0 && !fallbackContent && !team) return null;
+  if (rows.length === 0 && !fallbackContent) return null;
 
   const summary = formatLaneSummary(reasoningCount, toolCount);
   const summaryButton = shouldCollapse ? (
@@ -234,22 +222,10 @@ export function ProcessLane({
       )}
     >
       {rows.map((row, i) => {
-        const isFirstTeam =
-          row.kind === "slot" &&
-          row.step.kind === "team" &&
-          !rows
-            .slice(0, i)
-            .some((r) => r.kind === "slot" && r.step.kind === "team");
-        if (isFirstTeam) {
-          if (fallbackContent) consumedFallback = true;
-          if (team) consumedTeam = true;
-        }
         const view = (
           <LaneRowView
             row={row}
             interactions={interactions}
-            fallbackContent={isFirstTeam ? fallbackContent : null}
-            team={isFirstTeam ? team : null}
             reasoningDefaultExpanded={reasoningDefaultExpanded}
           />
         );
@@ -270,8 +246,7 @@ export function ProcessLane({
         }
         return <Fragment key={row.key}>{view}</Fragment>;
       })}
-      {!hasTeamSlot && !consumedFallback && fallbackContent}
-      {!hasTeamSlot && !consumedTeam && team}
+      {fallbackContent}
     </div>
   );
 }
@@ -279,14 +254,10 @@ export function ProcessLane({
 function LaneRowView({
   row,
   interactions,
-  fallbackContent,
-  team,
   reasoningDefaultExpanded,
 }: {
   row: LaneRow;
   interactions?: NormalizedInteraction[];
-  fallbackContent?: ReactNode;
-  team?: ReactNode;
   reasoningDefaultExpanded: boolean;
 }) {
   if (row.kind === "reasoning") {
@@ -310,36 +281,16 @@ function LaneRowView({
       </div>
     );
   }
-  return (
-    <SlotRow
-      step={row.step}
-      interactions={interactions ?? []}
-      fallbackContent={fallbackContent}
-      team={team}
-    />
-  );
+  return <SlotRow step={row.step} interactions={interactions ?? []} />;
 }
 
 function SlotRow({
   step,
   interactions,
-  fallbackContent,
-  team,
 }: {
   step: ProcessStep;
   interactions: NormalizedInteraction[];
-  fallbackContent?: ReactNode;
-  team?: ReactNode;
 }) {
-  if (step.kind === "team") {
-    if (!fallbackContent && !team) return null;
-    return (
-      <>
-        {fallbackContent}
-        {team}
-      </>
-    );
-  }
   if (step.kind === "checkpoint") {
     const ask = resolvedAskForStep(step, interactions);
     if (!ask) return null;

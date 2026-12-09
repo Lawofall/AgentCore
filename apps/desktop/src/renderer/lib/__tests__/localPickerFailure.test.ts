@@ -58,10 +58,6 @@ vi.mock("@/hooks/useWorkspaces", () => ({
   patchConversationScratch: vi.fn(),
 }));
 
-vi.mock("@/stores/backgroundTasks", () => ({
-  useBackgroundTasksStore: { setState: vi.fn() },
-}));
-
 describe("localPickerFailureCopy", () => {
   it("exposes fixed titles for dialog / auth / unavailable", () => {
     expect(localPickerFailureCopy("dialog_failed").title).toContain(

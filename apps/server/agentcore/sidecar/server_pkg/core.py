@@ -23,7 +23,6 @@ from agentcore.runtime.turn.snapshot import ConversationSnapshot
 from agentcore.sidecar import protocol
 from agentcore.sidecar.fulfill_bridge import SidecarFulfillBridge
 from agentcore.sidecar.paused_store import LocalPausedTurnStore
-from agentcore.sidecar.run_session_store import LocalRunSessionStore
 from agentcore.sidecar.server_pkg.delivery import DeliveryMixin
 from agentcore.sidecar.server_pkg.handlers import HandlerMixin
 from agentcore.sidecar.server_pkg.turns import TurnExecutionMixin
@@ -92,9 +91,6 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
         # The local durable-pause store (§8.6 paused-turn port, local impl), set from
         # ``initialize``'s ``dataDir``. ``None`` ⇒ no data dir ⇒ pauses stay in-memory.
         self._paused_store: LocalPausedTurnStore | None = None
-        # Local durable 留人 roster (cloud ``run_sessions`` counterpart). ``None`` ⇒
-        # memory-only; continuation must not claim「落盘未命中」.
-        self._run_session_store: LocalRunSessionStore | None = None
         # Progressive outbox (as-built: 双模式工作区 §10.3): sibling of paused under dataDir.
         # ``None`` ⇒ no data dir ⇒ no local outbox (dev without durable write-back).
         self._outbox_store: OutboxStore | None = None
@@ -247,13 +243,6 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
             local_root_id=local_root_id,
             local_subpath=local_subpath or "",
         )
-        from agentcore.runtime.coordination.session import (
-            active_coordination_for_conversation,
-        )
-
-        session = active_coordination_for_conversation(cid)
-        if session is not None:
-            self.apply_folder_scope(session)
         return previous
 
     def restore_folder_scope(
@@ -267,13 +256,6 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
             self._folder_scope.pop(cid, None)
             return
         self._folder_scope[cid] = previous
-        from agentcore.runtime.coordination.session import (
-            active_coordination_for_conversation,
-        )
-
-        session = active_coordination_for_conversation(cid)
-        if session is not None:
-            self.apply_folder_scope(session)
 
     def stamp_turn_history(self, conversation_id: str, history: Any) -> None:
         """Remember startTurn / resume history for harvest (same lifetime as folder)."""
@@ -473,24 +455,14 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
             await self._on_list_queued_turns(request_id, params)
         elif method == "reorderQueuedTurns":
             await self._on_reorder_queued_turns(request_id, params)
-        elif method == "deliverQueuedTurnToCaptain":
-            await self._on_deliver_queued_turn_to_captain(request_id, params)
         elif method == "editQueuedTurn":
             await self._on_edit_queued_turn(request_id, params)
-        elif method == "runRedirect":
-            await self._on_run_redirect(request_id, params)
-        elif method == "runStop":
-            await self._on_run_stop(request_id, params)
         elif method == "turnFilesDiff":
             await self._on_turn_files_diff(request_id, params)
         elif method == "listBrowserSessions":
             await self._on_list_browser_sessions(request_id, params)
         elif method == "restoreTurnBaseline":
             await self._on_restore_turn_baseline(request_id, params)
-        elif method == "createWorkspaceVersion":
-            await self._on_create_workspace_version(request_id, params)
-        elif method == "restoreWorkspaceVersion":
-            await self._on_restore_workspace_version(request_id, params)
         elif method == "warmMcpDiscover":
             await self._on_warm_mcp_discover(request_id, params)
         elif method == "warmAccountRulesMemory":
@@ -668,20 +640,9 @@ class SidecarServer(HandlerMixin, DeliveryMixin, TurnExecutionMixin):
         Callable[[Any], Awaitable[None]] | None,
         Callable[[str], Awaitable[Any]] | None,
     ]:
-        """The (saver, loader) closures the pipeline wires into delegate continuation.
-
-        Backed by the local run-session store so a memory-roster miss can rehydrate
-        across byte-cap eviction (parity with cloud ``session_callbacks``).
-        ``(None, None)`` when no store ⇒ memory-only.
-        """
-        store = self._run_session_store
-        if store is None:
-            return None, None
-
-        async def _persist(session: Any) -> None:
-            await store.save(conversation_id, session)
-
-        return _persist, store.load
+        """Single-agent mode has no run_session roster persistence."""
+        del conversation_id
+        return None, None
 
     def _creds_for(
         self, conversation_id: str, trace_id: str = "", message_id: str = ""

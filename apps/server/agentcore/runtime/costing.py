@@ -41,7 +41,7 @@ from agentcore.costing import (
 from agentcore.llm.pricing import CURRENCY_CNY, CredentialSource, calculate_cost
 from agentcore.llm.provider.protocol import TokenUsage
 from agentcore.runtime.citations import merge_citations
-from agentcore.runtime.runs.types import RunPhase, RunSpec, RunState
+from agentcore.runtime.captain import RunPhase, RunSpec, RunState
 
 logger = get_logger(__name__)
 
@@ -175,8 +175,7 @@ def resolve_run_models(
     if spec_model:
         return _priced_model_from_route(spec_model), spec_model
     priced = profiles.model_for("agent")
-    request = profiles.route_model_for("agent")
-    return priced, request
+    return priced, priced
 
 
 def captain_run_cost_from_state(run_id: str, state: RunState) -> RunCost:

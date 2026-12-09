@@ -20,7 +20,6 @@ from agentcore.runtime.events import (
     reasoning_delta,
     tool_use_start,
 )
-from agentcore.runtime.events.run import run_output_delta, run_reasoning_delta, run_started
 from agentcore.runtime.events.stream_checkpointer import (
     CHANNEL_CAPTAIN_CONTENT,
     CHANNEL_CAPTAIN_REASONING,
@@ -103,24 +102,6 @@ async def test_checkpointer_generation_bump_on_content_reset(monkeypatch):
     assert ck._channels[CHANNEL_CAPTAIN_CONTENT].generation == 1
 
 
-async def test_checkpointer_worker_per_run_accumulators(monkeypatch):
-    class _Store:
-        async def upsert_stream_segments(self, *, turn_id, segments):
-            pass
-
-    monkeypatch.setattr(
-        "agentcore.runtime.conversation_store.get_conversation_store",
-        lambda: _Store(),
-    )
-    ck = StreamCheckpointer(turn_id="t1")
-    ck.observe(run_started("w1", "researcher", kind="agent"))
-    ck.observe(run_reasoning_delta(run_id="w1", agent_id="researcher", delta="think "))
-    ck.observe(run_output_delta(run_id="w1", agent_id="researcher", delta="out"))
-    snap = ck.memory_snapshot()
-    assert snap[run_reasoning_channel("w1")] == "think "
-    assert snap[run_output_channel("w1")] == "out"
-
-
 # --- ② overlay ---
 
 
@@ -167,48 +148,6 @@ def test_overlay_complete_skips_segments():
     )
     assert content == "final"
     assert reasoning == "done"
-
-
-def test_overlay_runs_synthesizes_partial_worker_output():
-    usage = {"status": "running"}
-    runs = {
-        "events": [
-            {
-                "type": EventType.RUN_STARTED.value,
-                "payload": {
-                    "run_id": "w1",
-                    "kind": "agent",
-                    "agent_id": "researcher",
-                },
-                "timestamp": "t0",
-            }
-        ]
-    }
-    segments = [
-        {
-            "channel": run_output_channel("w1"),
-            "text": "worker partial",
-            "generation": 0,
-        },
-        {
-            "channel": run_reasoning_channel("w1"),
-            "text": "worker think",
-            "generation": 0,
-        },
-    ]
-    out = overlay_runs_with_segments(runs, segments, usage=usage)
-    assert out is not None
-    types = [e["type"] for e in out["events"]]
-    assert EventType.RUN_REASONING_DELTA.value in types
-    assert EventType.RUN_OUTPUT_DELTA.value in types
-    deltas = {
-        e["type"]: e["payload"]["delta"]
-        for e in out["events"]
-        if e["type"]
-        in (EventType.RUN_OUTPUT_DELTA.value, EventType.RUN_REASONING_DELTA.value)
-    }
-    assert deltas[EventType.RUN_OUTPUT_DELTA.value] == "worker partial"
-    assert deltas[EventType.RUN_REASONING_DELTA.value] == "worker think"
 
 
 # --- ③ sweeper salvage no-DAG ---

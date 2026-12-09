@@ -1,8 +1,4 @@
-import {
-  countUnaskedSinceGrant,
-  observedCallSpine,
-  turnGrantScope,
-} from "@/lib/turnGrantSkips";
+import { countUnaskedSinceGrant, turnGrantScope } from "@/lib/turnGrantSkips";
 import { describe, expect, it } from "vitest";
 
 function call(toolCallId: string, toolName: string) {
@@ -108,38 +104,5 @@ describe("countUnaskedSinceGrant", () => {
       askedToolCallIds: new Set(["t1"]),
     });
     expect(n).toBe(0);
-  });
-});
-
-describe("observedCallSpine", () => {
-  it("授权那次在 frame 流里 → frame 流是唯一权威（含队员调用）", () => {
-    const spine = observedCallSpine({
-      processCalls: [call("t1", "terminal")],
-      frameCalls: [
-        call("t1", "terminal"),
-        call("w1", "terminal"),
-        call("t2", "terminal"),
-      ],
-      grantToolCallId: "t1",
-    });
-    expect(spine.map((c) => c.toolCallId)).toEqual(["t1", "w1", "t2"]);
-  });
-
-  it("授权发生在派团之前 → 队员调用接在过程线尾部，且不重复计入", () => {
-    const spine = observedCallSpine({
-      processCalls: [call("t1", "terminal"), call("t2", "terminal")],
-      frameCalls: [call("t2", "terminal"), call("w1", "terminal")],
-      grantToolCallId: "t1",
-    });
-    expect(spine.map((c) => c.toolCallId)).toEqual(["t1", "t2", "w1"]);
-  });
-
-  it("单聊回合没有 frame 流：过程线即全部", () => {
-    const spine = observedCallSpine({
-      processCalls: [call("t1", "terminal"), call("t2", "terminal")],
-      frameCalls: [],
-      grantToolCallId: "t1",
-    });
-    expect(spine.map((c) => c.toolCallId)).toEqual(["t1", "t2"]);
   });
 });

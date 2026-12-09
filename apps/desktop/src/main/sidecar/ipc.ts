@@ -4,9 +4,7 @@ import {
   type SidecarAttachResponse,
   type SidecarCancelQueuedTurnRequest,
   type SidecarCancelRequest,
-  type SidecarCreateWorkspaceVersionRequest,
   type SidecarDeliverMessageRequest,
-  type SidecarDeliverQueuedToCaptainRequest,
   type SidecarEditQueuedTurnRequest,
   type SidecarExecOutputRequest,
   type SidecarListBrowserSessionsRequest,
@@ -22,7 +20,6 @@ import {
   type SidecarReorderQueuedTurnsRequest,
   type SidecarRespondRequest,
   type SidecarRestoreTurnBaselineRequest,
-  type SidecarRestoreWorkspaceVersionRequest,
   type SidecarResumeRequest,
   type SidecarRunRedirectRequest,
   type SidecarRunStopRequest,
@@ -33,7 +30,6 @@ import {
   type SidecarWarmAccountRulesMemoryRequest,
   type SidecarWarmLlmHttpRequest,
   type SidecarWarmMcpDiscoverRequest,
-  type SidecarWorkspaceVersionResult,
 } from "@shared/sidecar-contract";
 import { app, ipcMain } from "electron";
 import { getStoredRoot } from "../fs-service";
@@ -246,19 +242,6 @@ export function registerSidecarIpc(): void {
   );
 
   ipcMain.handle(
-    SIDECAR_CHANNELS.deliverQueuedTurnToCaptain,
-    (_e, req: SidecarDeliverQueuedToCaptainRequest) => {
-      assertSidecarShape(
-        SIDECAR_CHANNELS.deliverQueuedTurnToCaptain,
-        req,
-        ["rootId", "conversationId", "queueId"],
-        ["subpath"],
-      );
-      return manager.deliverQueuedTurnToCaptain(req);
-    },
-  );
-
-  ipcMain.handle(
     SIDECAR_CHANNELS.editQueuedTurn,
     (_e, req: SidecarEditQueuedTurnRequest) => {
       assertSidecarShape(
@@ -433,40 +416,6 @@ export function registerSidecarIpc(): void {
       );
       const workspaceRoot = await liveWorkspaceRoot(req.rootId, req.subpath);
       await manager.restoreTurnBaseline(req, workspaceRoot);
-    },
-  );
-
-  ipcMain.handle(
-    SIDECAR_CHANNELS.createWorkspaceVersion,
-    async (
-      _e,
-      req: SidecarCreateWorkspaceVersionRequest,
-    ): Promise<SidecarWorkspaceVersionResult> => {
-      assertSidecarShape(
-        SIDECAR_CHANNELS.createWorkspaceVersion,
-        req,
-        ["rootId", "name"],
-        ["subpath"],
-      );
-      const workspaceRoot = await liveWorkspaceRoot(req.rootId, req.subpath);
-      return manager.createWorkspaceVersion(req, workspaceRoot);
-    },
-  );
-
-  ipcMain.handle(
-    SIDECAR_CHANNELS.restoreWorkspaceVersion,
-    async (
-      _e,
-      req: SidecarRestoreWorkspaceVersionRequest,
-    ): Promise<SidecarWorkspaceVersionResult> => {
-      assertSidecarShape(
-        SIDECAR_CHANNELS.restoreWorkspaceVersion,
-        req,
-        ["rootId", "versionId"],
-        ["subpath"],
-      );
-      const workspaceRoot = await liveWorkspaceRoot(req.rootId, req.subpath);
-      return manager.restoreWorkspaceVersion(req, workspaceRoot);
     },
   );
 

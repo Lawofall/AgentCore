@@ -12,39 +12,28 @@ from agentcore.runtime.journal.pending_interactions import (
 
 
 def test_fold_pending_opens_on_required_closes_on_resolved() -> None:
-    entries = [
-        {
-            "kind": "approval_required",
-            "payload": {
-                "approval_id": "a1",
-                "conversation_id": "c",
-                "tool_call_id": "a1",
-                "tool_name": "write",
-                "arguments": {},
-            },
+    required = {
+        "kind": "approval_required",
+        "payload": {
+            "approval_id": "a1",
+            "conversation_id": "c",
+            "tool_call_id": "a1",
+            "tool_name": "write",
+            "arguments": {},
         },
-        {
-            "kind": "escalation_required",
-            "payload": {
-                "escalation_id": "e1",
-                "run_id": "r1",
-                "agent_id": "a",
-                "question": "q",
-                "assumption": "x",
-                "awaiting": "user",
-            },
-        },
-        {
-            "kind": "approval_resolved",
-            "payload": {"approval_id": "a1", "tool_call_id": "a1", "decision": "approve"},
-        },
-    ]
-    pending = fold_pending_interactions(entries, message_id="msg-1")
+    }
+    pending = fold_pending_interactions([required], message_id="msg-1")
     assert len(pending) == 1
-    assert pending[0].kind == "escalation"
-    assert pending[0].id == "e1"
+    assert pending[0].kind == "approval"
+    assert pending[0].id == "a1"
     assert pending[0].message_id == "msg-1"
-    assert pending[0].payload["question"] == "q"
+    assert pending[0].payload["tool_name"] == "write"
+
+    resolved = {
+        "kind": "approval_resolved",
+        "payload": {"approval_id": "a1", "tool_call_id": "a1", "decision": "approve"},
+    }
+    assert fold_pending_interactions([required, resolved], message_id="msg-1") == []
 
 
 def test_fold_pending_orphaned_closes() -> None:

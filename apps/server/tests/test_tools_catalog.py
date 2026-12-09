@@ -61,24 +61,13 @@ def test_registry_excludes_ceo_only_delegate():
     assert "delegate" not in names
 
 
-# Worker-surface extras auto-registered on the worker roster (not builtin catalog).
-# escalate / handoff stay CEO-absent forever.
-_WORKER_SURFACE_NAMES = {
-    "escalate",
-    "handoff",
-}
-
-
-def test_worker_registry_adds_worker_surface_tools_without_leaking_them():
+def test_worker_registry_is_exactly_the_builtin_surface():
+    """No worker-only primitive survives: worker and builtin rosters are the same set."""
     worker = {s.name for s in build_worker_registry().list_all()}
     builtin = {s.name for s in build_builtin_registry().list_all()}
     ceo = {s.name for s in build_ceo_tool_registry().list_all()}
-    assert worker >= _WORKER_SURFACE_NAMES
-    # builtins + the worker-surface primitives, nothing else.
-    assert worker == _EXPECTED_NAMES | _WORKER_SURFACE_NAMES
-    assert builtin.isdisjoint(_WORKER_SURFACE_NAMES)
-    # Default CEO registry omits worker-surface names (escalate/handoff never join CEO).
-    assert ceo.isdisjoint(_WORKER_SURFACE_NAMES)
+    assert worker == builtin == _EXPECTED_NAMES
+    assert ceo == _EXPECTED_NAMES
 
 
 def test_write_and_exec_tools_are_grantable():
@@ -292,7 +281,6 @@ def test_worker_registry_omits_execution_class_on_cloud_server():
     backend = ServerWorkspace(root=Path("."), sandbox=SubprocessSandbox(), location="server")
     names = {s.name for s in build_worker_registry(backend=backend).list_all()}
     assert "run" not in names
-    assert "escalate" in names
 
 
 def test_worker_registry_keeps_execution_class_on_local_server_workspace():

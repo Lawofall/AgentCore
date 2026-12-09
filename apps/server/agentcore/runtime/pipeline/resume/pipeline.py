@@ -23,6 +23,7 @@ from agentcore.runtime.pipeline.resume.finish import (
     finish_paused_resume,
     finish_resume_turn,
     finish_terminal_resume,
+    reconcile_resume_closing,
 )
 from agentcore.runtime.pipeline.resume.recover_path import recover_and_rebuild_window
 from agentcore.runtime.pipeline.resume.rehydrate import (
@@ -39,9 +40,7 @@ from agentcore.runtime.pipeline.settle import (
     salvage_failed_captain,
     salvage_pipeline_exception,
 )
-from agentcore.runtime.runs import RunKind, RunPhase, RunSpec, build_captain_resumer
-from agentcore.runtime.session_persistence import SessionRosterWriter, wire_roster_for_turn
-from agentcore.runtime.sessions import SessionLoader, SessionSaver
+from agentcore.runtime.captain import RunKind, RunPhase, RunSpec, build_captain_resumer
 from agentcore.runtime.settlement import seed_settlement_dedupe_from_entries
 from agentcore.runtime.suspension import (
     SuspensionDeleter,
@@ -106,7 +105,6 @@ async def resume_chat_pipeline(
     not frozen into the pause frame.
     """
     permission_axes = conversation.permission_axes
-    prefer_delegate = conversation.prefer_delegate
     # Card already answered this resume — join uses this bit, not extra confirm-word regex.
     ask_settled = suspension.kind == SuspensionKind.ASK_USER
     profiles = turn_profiles_for_turn(profile_set, llm_credentials)
@@ -118,11 +116,8 @@ async def resume_chat_pipeline(
     from agentcore.llm.credentials import bind_credential_pricing_context
 
     bind_credential_pricing_context(llm_credentials)
-    # 真·多模型辩手：同 run.py，回合 llm = DeepSeek 默认外包一层 ProviderRouter（resume 也可能
-    # 续跑含多模型辩手的辩论）。Cross-provider Worker 默认经 build_turn_router 注入。
-    llm = await pipeline_pkg.build_turn_router(
-        llm_credentials, user_id=suspension.user_id, profiles=profiles
-    )
+    # 回合一个模型：路由只包当前凭据，不再有跨 provider 的 worker 注入。
+    llm = await pipeline_pkg.build_router(llm_credentials)
     # Republish history so a re-pause DURING the settle (a downstream checkpoint while
     # resume_plan runs) captures it into the fresh frame — symmetric with the live turn
     # (Phase 2 ⑤). Reset in finally.
@@ -192,12 +187,8 @@ async def resume_chat_pipeline(
         conversation_id=conversation_id,
         turn_id=message_id,
     )
-    # Session roster write-through (as-built: 成本配额 §三): fire-and-forget + turn-end flush (parity with run).
-    roster_writer = SessionRosterWriter.wrap(session_saver)
-    session_saver = roster_writer.save if roster_writer is not None else None
-    wire_roster_for_turn(
-        conversation_id, roster_writer=roster_writer, session_loader=session_loader
-    )
+    roster_writer = None
+    _ = (session_saver, session_loader)
     fact_log = TurnFactLog(inherited_entries=list(suspension.journal_entries))
     fact_log_token = current_fact_log.set(fact_log)
     from agentcore.llm.context_budget import (
@@ -235,7 +226,6 @@ async def resume_chat_pipeline(
             captain_run_id=captain_run_id,
             profiles=profiles,
             permission_axes=permission_axes,
-            prefer_delegate=prefer_delegate,
             session_saver=session_saver,
             session_loader=session_loader,
             suspension_saver=suspension_saver,
@@ -261,26 +251,6 @@ async def resume_chat_pipeline(
         if hydrated.evidence_ledger:
             resume_ledger.load_entries(hydrated.evidence_ledger)
         ledger_token = turn_evidence_ledger.set(resume_ledger)
-        # 演讲/PPT 交付形态确认从 turn_paused / journal 再水化。
-        from agentcore.runtime.runs.presentation_format import (
-            rehydrate_format_confirmation,
-        )
-
-        rehydrate_format_confirmation(
-            conversation_id,
-            entries=list(suspension.journal_entries or []),
-            turn_paused_format=hydrated.presentation_format,
-        )
-        # Agent/自动化开工形态确认从 turn_paused / journal 再水化。
-        from agentcore.runtime.runs.automation_delivery import (
-            rehydrate_delivery_confirmation,
-        )
-
-        rehydrate_delivery_confirmation(
-            conversation_id,
-            entries=list(suspension.journal_entries or []),
-            turn_paused_delivery=hydrated.automation_delivery,
-        )
         controller_seed = hydrated.controller_seed
 
         recovered = await recover_and_rebuild_window(
@@ -403,9 +373,6 @@ async def resume_chat_pipeline(
         captain_state = await run_captain(captain_spec, messages)
 
         if captain_state.phase is RunPhase.FAILED:
-            # Same salvage kernel as fresh turn; resume then joins pre_pause into body.
-            from agentcore.runtime.closing_posture import reconcile_resume_closing
-
             result = await salvage_failed_captain(
                 message_id=message_id,
                 captain_run_id=captain_run_id,
@@ -419,8 +386,6 @@ async def resume_chat_pipeline(
             )
             return result
 
-        # settle_successful_turn (via finish_resume_turn) already flushes journal /
-        # audit / roster / stream and stamps soft-fail last_turn_error.
         return await finish_resume_turn(
             message_id=message_id,
             captain_run_id=captain_run_id,
@@ -439,10 +404,6 @@ async def resume_chat_pipeline(
         )
 
     except Exception as e:
-        # Same exception salvage as fresh turn (incl. journal_entries); resume joins
-        # pre_pause into salvaged body. pre_pause defaults to "" if crash was early.
-        from agentcore.runtime.closing_posture import reconcile_resume_closing
-
         result = await salvage_pipeline_exception(
             e=e,
             message_id=message_id,
@@ -459,21 +420,15 @@ async def resume_chat_pipeline(
         )
         return result
     finally:
-        # Cancel-safe teardown (see ``teardown_step``): a second Stop lands on the
-        # first ``await`` here and would otherwise skip every later flush/release.
         from agentcore.runtime.interaction_orphan import orphan_registry_pending
         from agentcore.runtime.pipeline.teardown import teardown_step
 
-        # 触发点①：resume turn 结束防御性 orphan
         await teardown_step(
             orphan_registry_pending(conversation_id, turn_id=message_id),
             step="orphan_registry_pending",
         )
         reset_context_budget(context_budget_token)
         current_fact_log.reset(fact_log_token)
-        # Drain the append-on-emit journal BEFORE dropping the writer: an abandoned in-flight
-        # write leaves a checked-out DB connection for the GC to terminate (asyncpg
-        # connection_lost noise). Best-effort — a drain failure must never break turn teardown.
         await teardown_step(journal_writer.flush(), step="journal_flush")
         current_journal_writer.reset(journal_writer_token)
         from agentcore.runtime.audit.recorder import current_audit_recorder
@@ -494,22 +449,5 @@ async def resume_chat_pipeline(
             turn_evidence_ledger.reset(ledger_token)
         reset_turn_token_meter(turn_token_meter_token)
         reset_turn_auth_dead(turn_auth_dead_token)
-        if execution_id_token is not None:
-            from agentcore.runtime.coordination.session import (
-                current_execution_id,
-                release_turn_coordination,
-            )
-
-            # Settle may realign to the pause-turn id; release that registry key
-            # (preserve live background drives — async team model).
-            # Pass conversation_id for mint-never-registered host follow.
-            eid = current_execution_id.get() or bound_execution_id
-            if eid:
-                with contextlib.suppress(Exception):
-                    release_turn_coordination(
-                        eid, conversation_id=conversation_id
-                    )
-            current_execution_id.reset(execution_id_token)
-        # Do NOT close the sink here (see run_chat_pipeline): its owner closes it, so the
-        # resumed turn's persist_turn_result tail (title mint) still reaches the client.
+        _ = (execution_id_token, bound_execution_id)
         await teardown_step(llm.close(), step="llm_close")

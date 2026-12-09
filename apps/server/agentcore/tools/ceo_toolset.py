@@ -11,11 +11,6 @@ from agentcore.llm.profiles import TurnProfiles as ProfileSet
 from agentcore.runtime.approvals import ApprovalGate
 from agentcore.runtime.context.consult_sources import build_merged_consult_source_for_user
 from agentcore.runtime.events import EventSink
-from agentcore.runtime.interaction import default_interaction_registry
-from agentcore.runtime.sessions import (
-    SessionLoader,
-    SessionSaver,
-)
 from agentcore.runtime.skills import (
     SkillRegistry,
 )
@@ -29,7 +24,6 @@ from agentcore.tools.builtin import (
 )
 from agentcore.tools.builtin.ask_user import AskUserTool
 from agentcore.tools.builtin.consult import ConsultTool
-from agentcore.tools.builtin.delegate import DelegateTool
 from agentcore.tools.protocol import ToolContext
 from agentcore.tools.registration import register_always_ceo_tools
 from agentcore.tools.registry import ToolRegistry
@@ -80,9 +74,9 @@ def _assemble_ceo_toolset(
     base_tool_context: ToolContext,
     profiles: ProfileSet,
     approval_gate: ApprovalGate | None,
-    session_store,
-    session_saver: SessionSaver | None,
-    session_loader: SessionLoader | None,
+    session_store=None,
+    session_saver=None,
+    session_loader=None,
     conversation_id: str,
     captain_run_id: str,
     checkpoint_enabled: bool,
@@ -96,41 +90,19 @@ def _assemble_ceo_toolset(
     advertise_bind_local_folder: bool = False,
     desktop_online: bool = False,
     worker_envelope: str = "",
-    prefer_delegate: bool = False,
     materials_body: str = "",
-) -> tuple[DelegateTool, ToolRegistry]:
-    """Wire the CEO coordinator's toolset (delegate + read/retrieval + consult + …).
-
-    ``consult`` is registered asynchronously by the caller via
-    :func:`wire_ceo_consult` after this sync assemble (needs ``user_id`` + await
-    the merged source). Returns ``(delegate_tool, chat_tools)``.
-    """
-    delegate_tool = DelegateTool(
-        llm=llm,
-        sink=sink,
-        system_prompt=base_system_prompt,
-        user_message=user_message,
-        history=history,
-        tools=worker_tools,
-        base_tool_context=base_tool_context,
-        captain_run_id=captain_run_id,
-        approval_gate=approval_gate,
-        profile_set=profiles,
-        session_store=session_store,
-        session_saver=session_saver,
-        session_loader=session_loader,
-        conversation_id=conversation_id,
-        registry=default_interaction_registry(),
-        checkpoint_timeout_seconds=settings.checkpoint_timeout_seconds,
-        checkpoint_enabled=checkpoint_enabled,
-        message_id=message_id,
-        suspension_saver=suspension_saver,
-        suspension_deleter=suspension_deleter,
-        folder_id=folder_id,
-        permission_axes=permission_axes,
-        worker_envelope=worker_envelope,
-        prefer_delegate=prefer_delegate,
-        materials_body=materials_body,
+) -> tuple[None, ToolRegistry]:
+    """Wire the main agent's toolset (single-agent; delegate/coordination retired)."""
+    _ = (
+        llm,
+        base_tool_context,
+        profiles,
+        approval_gate,
+        session_store,
+        session_saver,
+        session_loader,
+        worker_envelope,
+        materials_body,
     )
     chat_tools = build_ceo_tool_registry(
         desktop_online=desktop_online,
@@ -141,17 +113,6 @@ def _assemble_ceo_toolset(
     )
     from agentcore.tools.switchboard import switch_blocks
 
-    mount_delegate = not switch_blocks("delegate")
-    if mount_delegate:
-        chat_tools.register(delegate_tool)
-    from agentcore.runtime.resolve.ceo_surface import register_coordination_surface
-
-    if mount_delegate:
-        register_coordination_surface(
-            chat_tools,
-            delegate_tool=delegate_tool,
-            include=True,
-        )
     register_always_ceo_tools(
         chat_tools,
         skill_registry=skill_registry,
@@ -174,7 +135,7 @@ def _assemble_ceo_toolset(
                 workspace_location=backend_location,
             )
         )
-    return delegate_tool, chat_tools
+    return None, chat_tools
 
 
 async def wire_ceo_consult(

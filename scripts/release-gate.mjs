@@ -343,6 +343,9 @@ async function runContractsSection(baseline) {
   run("doc section pointers", "node", [
     "scripts/check-doc-section-pointers.mjs",
   ]);
+  // Dead-file scan (knip, files-level only). Exports-level stays off the gate:
+  // its 538 hits are redundant `export` keywords, not dead code — see knip.json.
+  run("dead code scan", "pnpm", ["check:deadcode"]);
   run("agentcore rules mirror", "pnpm", ["sync:rules:check"]);
   await assertContractsInSync(baseline);
 }
@@ -389,7 +392,6 @@ async function runParallel(jobs) {
 
 async function runDesktopSection({ lite = false } = {}) {
   section("desktop");
-  run("manual corpus check", "pnpm", ["sync:manual-corpus:check"]);
   // Lint first so biome output is not interleaved; it is ~1s. On non-Windows,
   // tsc / vitest / conformance overlap; Win serializes to avoid tinypool IPC death.
   run("desktop lint", "pnpm", ["--filter", "agentcore-desktop", "lint"]);

@@ -52,23 +52,18 @@ def _resolve_root(
         conversation_id=conversation_id,
     )
 
-# Open handoff jobs still need Diff (§7.6): not applied / not discarded.
-# Includes ``succeeded`` — Diff window must keep ``base_snapshot_id`` (do not unpin on succeed).
-_OPEN_HANDOFF_STATUSES = ("pending", "running", "succeeded", "failed")
-
-
 async def collect_pinned_system_snapshot_ids(
     *, user_id: str, folder_id: str | None, conversation_id: str
 ) -> set[str]:
     """Snapshot ids that must survive D+C and the byte cap for this storage key.
 
     Folder conversations share one key — collect across all members of the folder.
-    Pins: open ``handoff_jobs.base_snapshot_id``, plus each conversation's newest
-    baselines that are still inside the system TTL (count cap ∧ age). Older
-    ``messages.baseline_snapshot_id`` values are not pins.
+    Pins: each conversation's newest turn baselines that are still inside the
+    system TTL (count cap ∧ age). Older ``messages.baseline_snapshot_id`` values
+    are not pins.
     """
     from agentcore.db.base import async_session_factory
-    from agentcore.db.models import Conversation, HandoffJob, Message
+    from agentcore.db.models import Conversation, Message
 
     async with async_session_factory() as session:
         if folder_id:
@@ -85,15 +80,6 @@ async def collect_pinned_system_snapshot_ids(
             return set()
 
         pinned: set[str] = set()
-        handoff_rows = await session.execute(
-            select(HandoffJob.base_snapshot_id).where(
-                HandoffJob.user_id == user_id,
-                HandoffJob.source_conversation_id.in_(conv_ids),
-                HandoffJob.status.in_(_OPEN_HANDOFF_STATUSES),
-            )
-        )
-        pinned.update(handoff_rows.scalars().all())
-
         baseline_rows = await session.execute(
             select(
                 Message.conversation_id,
@@ -116,21 +102,6 @@ async def collect_pinned_system_snapshot_ids(
             )
         )
         return pinned
-
-
-async def _enforce_auto_cap(provider: StorageProvider, key: str, keep: int) -> None:
-    """Prune the oldest automatic (unlabeled) snapshots beyond ``keep`` (决策⑥).
-
-    Only auto backups are capped here; system labels use :func:`_enforce_system_caps`,
-    and user-named kept versions are never pruned by either path.
-    ``list_snapshots`` returns newest-first, so the autos past ``keep`` are the
-    tail. Best-effort: a prune failure must never fail the snapshot it follows.
-    """
-    if keep <= 0:
-        return
-    autos = [s for s in await provider.list_snapshots(key) if not s.label]
-    for stale in autos[keep:]:
-        await provider.delete_snapshot(key, stale.snapshot_id)
 
 
 async def _enforce_system_caps(
@@ -233,8 +204,6 @@ async def create_snapshot(
     provider = build_storage_provider()
     async with workspace_lock(key):
         ref = await provider.snapshot(root, key, label=label)
-        if label is None:
-            await _enforce_auto_cap(provider, key, settings.workspace_auto_snapshot_max)
         await _enforce_system_caps(
             provider,
             key,
@@ -287,7 +256,6 @@ async def sweep_snapshot_retention() -> int:
         try:
             async with workspace_lock(key):
                 before = {ref.snapshot_id for ref in await provider.list_snapshots(key)}
-                await _enforce_auto_cap(provider, key, settings.workspace_auto_snapshot_max)
                 await _enforce_system_caps(
                     provider,
                     key,
@@ -373,44 +341,3 @@ async def read_snapshot(
         user_id=user_id, folder_id=folder_id, conversation_id=conversation_id
     )
     return await build_storage_provider().read_snapshot(key, snapshot_id)
-
-
-async def restore_into_workspace(
-    *,
-    source_user_id: str,
-    source_folder_id: str | None,
-    source_conversation_id: str,
-    snapshot_id: str,
-    dest_user_id: str,
-    dest_folder_id: str | None,
-    dest_folder_rel_path: str | None,
-    dest_conversation_id: str,
-) -> None:
-    """Restore one conversation's snapshot into *another* conversation's workspace.
-
-    The seeding step of a local→云 handoff (双模式工作区 P2e / e2): the source
-    (local) conversation's base snapshot is extracted into the destination (hidden
-    cloud job) conversation's freshly-resolved workspace root, so the cloud team
-    runs on the user's real files. Distinct from :func:`restore_snapshot`, which
-    restores a conversation over its *own* root. Raises ``SnapshotNotFound`` if the
-    snapshot id is missing under the source key.
-
-    Holds ``workspace_lock`` on the **destination** key (A′ sink).
-    """
-    source_key = workspace_storage_key(
-        user_id=source_user_id,
-        folder_id=source_folder_id,
-        conversation_id=source_conversation_id,
-    )
-    dest_key = workspace_storage_key(
-        user_id=dest_user_id,
-        folder_id=dest_folder_id,
-        conversation_id=dest_conversation_id,
-    )
-    dest_root = _resolve_root(
-        user_id=dest_user_id,
-        folder_rel_path=dest_folder_rel_path,
-        conversation_id=dest_conversation_id,
-    )
-    async with workspace_lock(dest_key):
-        await build_storage_provider().restore(source_key, snapshot_id, dest_root)

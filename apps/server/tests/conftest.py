@@ -102,25 +102,6 @@ async def _reset_llm_http_pool():
 
 
 @pytest.fixture(autouse=True)
-def _isolate_coordination_registry():
-    """Clear the module-global coordination session registry around every test.
-
-    Delegate tests share ``execution_id="e"`` — a leaked active session makes later
-    delegates silently MERGE into the stale team (「队员已追加」) instead of starting
-    fresh. Lives in the ROOT conftest (not tests/delegate/conftest.py) deliberately:
-    a directory-level autouse fixture silently drops when that directory's files are
-    passed on the CLI non-contiguously (delegate file → tests-root file → delegate
-    file — pytest collects the directory as two Package nodes and the second loses
-    the directory conftest's autouse binding). Root autouse survives any order.
-    """
-    from agentcore.runtime.coordination.session import clear_active_coordination
-
-    clear_active_coordination()
-    yield
-    clear_active_coordination()
-
-
-@pytest.fixture(autouse=True)
 def _isolate_llm_cooldown_gate():
     """Drop the process-wide 429 cooldown so a leaked day-reset cannot starve later tests.
 
@@ -157,23 +138,6 @@ def _isolate_platform_pool_state():
     reset_pool_state_store()
     yield
     reset_pool_state_store()
-
-
-@pytest.fixture(autouse=True)
-def _isolate_turn_scoped_closing_state():
-    """Give every test the turn-entry reset that prepare / resume wire perform.
-
-    Storm latches and ``current_delivery_verdict`` are ContextVars set as side effects
-    of delivery_status emission. Tests that drive the engine loop directly skip
-    ``prepare``, so without this they inherit the previous test's latches and
-    ``finish_guard`` injects spurious 缺口承认影子（或旧超席回炉）depending on
-    collection order. Calls the same owner as production so the two cannot drift.
-    """
-    from agentcore.runtime.closing_posture import reset_turn_scoped_closing_state
-
-    reset_turn_scoped_closing_state()
-    yield
-    reset_turn_scoped_closing_state()
 
 
 @pytest.fixture(autouse=True)

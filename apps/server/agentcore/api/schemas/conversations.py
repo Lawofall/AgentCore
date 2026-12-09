@@ -60,7 +60,6 @@ class ConversationModelOverride(BaseModel):
     """
 
     main: ModelProfileSlot
-    worker: ModelProfileSlot | None = None
     reasoning_effort: str | None = None
     context_budget: int | None = Field(
         default=None,
@@ -86,8 +85,6 @@ class CreateConversationRequest(BaseModel):
     assembly_id: str | None = None
     # 这场的模型。省略 = 跟装配；写出则只影响这场。
     model_override: ConversationModelOverride | None = None
-    # 输入区「统筹」。省略 = 关（注意力尺）。
-    delegate_mode: bool = False
     # 幂等键：客户端为「这一次发送」自铸一个 id（重试 / 重按都复用同一个）。同一用户
     # 同一个键只会建出一条会话，第二次起原样返回首次那条（201，body 同形）。省略 =
     # 保持旧行为，一次请求建一条——老客户端不受影响。
@@ -123,8 +120,6 @@ class ConversationSummary(BaseModel):
     assembly_id: str | None = None
     # 这场自己的模型。null = 跟装配走。
     model_override: ConversationModelOverride | None = None
-    # 输入区「统筹」：True = 优先派；False = 现行注意力尺。
-    delegate_mode: bool = False
     # True iff ORM has both compaction_summary and compacted_through.
     # Flag only — never expose rolling-summary text to clients.
     context_compacted: bool = False
@@ -285,8 +280,6 @@ class UpdateConversationRequest(BaseModel):
     assembly_id: str | None = None
     # 这场的模型：省略 = 不变；显式对象 = 覆盖装配；显式 null = 再跟装配。
     model_override: ConversationModelOverride | None = None
-    # 输入区「统筹」：省略 = 不变；显式 true/false 切换。
-    delegate_mode: bool | None = None
 
 
 class PermissionAxesUpdate(BaseModel):

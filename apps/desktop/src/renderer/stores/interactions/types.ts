@@ -105,7 +105,6 @@ export interface InteractionEntry {
  *
  * - 热阻塞 kind（`INTERACTION_KIND_WIRE.hot`）pending 或 submitting 时为真——
  *   live turn 挂在卡上等答复。
- * - escalation 例外：`awaiting === "ceo"` 由 CEO 仲裁，用户无需行动 → 不算。
  * - 冷 kind（`pausesTurn && !hot`）恒为假：可操作权威是 InteractionStore cold
  *   pending（ResumePrompt）；侧栏灯由调用方另订 pausedTurns recovery 壳或 cold
  *   pending，不经本函数。
@@ -113,9 +112,6 @@ export interface InteractionEntry {
 export function isAwaitingUserEntry(entry: InteractionEntry): boolean {
   if (entry.status !== "pending" && entry.status !== "submitting") return false;
   if (!isHotInteractionKind(entry.kind)) return false;
-  if (entry.kind === "escalation" && entry.payload.awaiting === "ceo") {
-    return false;
-  }
   return true;
 }
 

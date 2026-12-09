@@ -22,11 +22,7 @@ import type { ErrorAction } from "@/lib/errors";
 import { withRecoveryMoment } from "@/lib/recoveryMoment";
 import { assistantProjectionId } from "@/stores/conversation";
 import type { Message } from "@/stores/conversation";
-import type {
-  ExecutionRuntime,
-  ExecutionStatus,
-  RunFrame,
-} from "@/stores/execution";
+import type { ExecutionRuntime, ExecutionStatus } from "@/stores/execution";
 import type { SSEEvent } from "@/types/events";
 import {
   isRateLimitFamilyCode,
@@ -36,7 +32,6 @@ import type { ProjectedTurn } from "@agentcore/protocol-conformance/projectedTur
 import {
   type ProjectedTurnVerdict,
   projectedHasDedicatedPauseUi,
-  projectedHasTeamGraph,
 } from "@agentcore/protocol-conformance/turnVerdict";
 
 /** Server-attested / client-derived turn conclusion.
@@ -75,17 +70,6 @@ export type StructuredErr = {
 /** Where「复制排查包」hangs. The failure banner never hosts it. */
 export type TurnSupportPackHost = "none" | "more";
 
-export type TurnFailedRun = {
-  id: string;
-  kind?: string | null;
-  status: string;
-  error?: string | null;
-  errorCode?: string | null;
-  retryable?: boolean | null;
-  retryAfter?: number | null;
-  productLanded?: boolean | null;
-};
-
 export type TurnOutcomeInput = {
   isStreaming?: boolean;
   content?: string | null;
@@ -98,9 +82,6 @@ export type TurnOutcomeInput = {
   runsError?: StructuredErr;
   usageError?: StructuredErr;
   executionStatus?: ExecutionStatus | string | null;
-  runs?: readonly TurnFailedRun[];
-  deliveryState?: string | null;
-  deliverySummary?: string | null;
   conversationError?: string | null;
   conversationErrorAction?: ErrorAction | null;
   /**
@@ -111,14 +92,6 @@ export type TurnOutcomeInput = {
   hasPendingDecision?: boolean;
   /** Server-attested kind (`message_end.outcome` / REST). Gate pause leaves this null. */
   attestedKind?: TurnOutcomeKind | null;
-  /**
-   * Collaboration-graph StatusStrip exists for this turn. Callers that own a
-   * strip (StatusStrip always; AssistantMessage when `slot.plan` / process
-   * `team` marker) must pass this — the arbitrator does not infer it, so a
-   * half-landed consumer wave cannot blank the bubble card while the strip
-   * still follows `execution.status`.
-   */
-  hasTeamStrip?: boolean;
   /** BYOK vs platform — `errorActionForCode` CTA split. */
   credentialSource?: string | null;
 };
@@ -158,24 +131,8 @@ export type TurnOutcome = {
   /**
    * Omit the assistant bubble: empty user-stop, an empty shell with no verdict,
    * or an empty failure whose sentence lives on the composer banner.
-   * A team strip keeps the bubble (the graph is the product).
    */
   hideEmptyBubble: boolean;
-  /**
-   * StatusStrip FailureStrip. Follow this, not `execution.status==="failed"`.
-   * Off for empty interrupt (`send_next` stays on composer) and user-stop.
-   */
-  showStripFailure: boolean;
-  /**
-   * StatusStrip「已停止」. kind stays `ok` (stop is not an error). Follow this,
-   * not `execution.status==="cancelled"` — rate-limit/partial must not paint 已停止.
-   */
-  showStripStopped: boolean;
-  /**
-   * StatusStrip idle chrome (n/m only). Empty interrupt (`send_next`) — verdict
-   * stays on the composer; do not spin「进行中」or paint 已停止 / 失败.
-   */
-  showStripIdle: boolean;
   /**
    * Preflight `turn_warning` banner. Off for user-stop — strip / half-finished
    * body is the verdict; do not restyle Stop as a warning. Streaming may still
@@ -275,19 +232,13 @@ function emptyShell(input: TurnOutcomeInput): boolean {
 function supportPackHostFor(args: {
   input: TurnOutcomeInput;
   hideEmptyBubble: boolean;
-  hasTeamStrip: boolean;
   kind: TurnOutcomeKind;
   showComposerHint: boolean;
-  showStripFailure: boolean;
   showSessionBanner: boolean;
 }): TurnSupportPackHost {
-  const replyOnScreen =
-    !args.hideEmptyBubble && (args.hasTeamStrip || !emptyShell(args.input));
+  const replyOnScreen = !args.hideEmptyBubble && !emptyShell(args.input);
   const owesPack =
-    args.showComposerHint ||
-    args.showStripFailure ||
-    args.showSessionBanner ||
-    (args.kind === "partial" && args.hasTeamStrip);
+    args.showComposerHint || args.showSessionBanner || args.kind === "partial";
   return replyOnScreen && owesPack ? "more" : "none";
 }
 
@@ -301,33 +252,19 @@ function pauseSignal(input: TurnOutcomeInput): boolean {
 }
 
 function isPartial(input: TurnOutcomeInput): boolean {
-  if (input.attestedKind === "partial") return true;
-  if (input.deliveryState === "partial") return true;
-  return (input.runs ?? []).some(
-    (r) => r.status === "failed" && r.productLanded === true,
-  );
+  return input.attestedKind === "partial";
 }
 
 function winningRetryable(
   input: TurnOutcomeInput,
   code: string | null,
 ): { retryable: boolean; retryAfterSec: number | null } {
-  let retryAfterSec: number | null = retryAfterNumber(
+  const retryAfterSec: number | null = retryAfterNumber(
     input.messageError?.context?.retry_after,
   );
-  let sawTrue = false;
-  let sawFalse = false;
-  for (const run of input.runs ?? []) {
-    const after = retryAfterNumber(run.retryAfter);
-    if (after != null && retryAfterSec == null) retryAfterSec = after;
-    if (run.retryable === true) sawTrue = true;
-    if (run.retryable === false) sawFalse = true;
-  }
   if (isRateLimitFamilyCode(code) && rateLimitRetrySuppressed(retryAfterSec)) {
     return { retryable: false, retryAfterSec };
   }
-  if (sawTrue) return { retryable: true, retryAfterSec };
-  if (sawFalse) return { retryable: false, retryAfterSec };
   if (code && TRANSIENT_CODES.has(code)) {
     return { retryable: true, retryAfterSec };
   }
@@ -364,10 +301,10 @@ function deriveKind(
     !isCancelCode(face.code) &&
     face.code !== "TURN_INTERRUPTED";
   if (pauseSignal(input) && !structuredFailure && !userStopped) return "paused";
-  // User-stop face wins over leftover delivery.partial / productLanded.
+  // User-stop face wins over leftover productLanded.
   // Rate-limit (or any non-cancel face) on a cancelled *status* still follows
   // the winning face — do not let execution.status paint「已停止」over kind.
-  // Team graph `completed` must not hide delivery.partial (quota / tests still red).
+  // A settled `completed` must not hide a partial (quota / tests still red).
   if (isPartial(input) && !isCancelCode(face?.code)) {
     return "partial";
   }
@@ -377,8 +314,7 @@ function deriveKind(
   if (
     face ||
     input.executionStatus === "failed" ||
-    (input.conversationError ?? "").trim() ||
-    (input.runs ?? []).some((r) => r.status === "failed")
+    (input.conversationError ?? "").trim()
   ) {
     return "error";
   }
@@ -452,9 +388,6 @@ function quietFlags(): Pick<
   | "showFooter"
   | "showRegenerate"
   | "hideEmptyBubble"
-  | "showStripFailure"
-  | "showStripStopped"
-  | "showStripIdle"
   | "showTurnWarning"
   | "supportPackHost"
 > {
@@ -464,9 +397,6 @@ function quietFlags(): Pick<
     showFooter: false,
     showRegenerate: false,
     hideEmptyBubble: false,
-    showStripFailure: false,
-    showStripStopped: false,
-    showStripIdle: false,
     showTurnWarning: false,
     supportPackHost: "none",
   };
@@ -545,7 +475,6 @@ export function arbitrateTurnOutcome(input: TurnOutcomeInput): TurnOutcome {
   const attestedContinue = isAttestedPauseContinue({ kind, recovery });
 
   const sessionCopy = (input.conversationError ?? "").trim();
-  const hasTeamStrip = Boolean(input.hasTeamStrip);
   const decisionOwns =
     Boolean(input.hasPendingDecision) ||
     Boolean(input.hasDedicatedPauseOrAskUi);
@@ -556,7 +485,6 @@ export function arbitrateTurnOutcome(input: TurnOutcomeInput): TurnOutcome {
     kind === "error";
   const hideEmptyBubble =
     emptyShell(input) &&
-    !hasTeamStrip &&
     (isCancelCode(face?.code) ||
       (kind === "ok" && face == null) ||
       composerFailure ||
@@ -605,23 +533,18 @@ export function arbitrateTurnOutcome(input: TurnOutcomeInput): TurnOutcome {
       showFooter,
       showRegenerate,
       hideEmptyBubble,
-      showStripFailure: false,
-      showStripStopped: false,
-      showStripIdle: false,
       showTurnWarning: Boolean(input.turnWarning),
       supportPackHost: supportPackHostFor({
         input,
         hideEmptyBubble,
-        hasTeamStrip,
         kind,
         showComposerHint,
-        showStripFailure: false,
         showSessionBanner,
       }),
     };
   }
 
-  // Partial + upstream 429: why hangs on the banner; the strip stays a scoreboard.
+  // Partial + upstream 429: why hangs on the banner.
   // Do not require wait_then_retry — retryable=false still owes the same sentence.
   const composerOwnsRateLimitWhy =
     kind === "partial" && face?.code === "LLM_RATE_LIMIT";
@@ -630,16 +553,9 @@ export function arbitrateTurnOutcome(input: TurnOutcomeInput): TurnOutcome {
     (recovery.kind === "send_next" ||
       composerOwnsRateLimitWhy ||
       composerFailure);
-  const showStripStopped =
-    hasTeamStrip && kind === "ok" && isCancelCode(face?.code);
-  const showStripFailure =
-    hasTeamStrip && kind === "error" && recovery.kind !== "send_next";
-  const showStripIdle = hasTeamStrip && recovery.kind === "send_next";
   const showSessionBanner = Boolean(
     sessionCopy &&
       !showComposerHint &&
-      !showStripFailure &&
-      !showStripStopped &&
       !hideEmptyBubble &&
       kind !== "partial" &&
       !isCancelCode(face?.code) &&
@@ -656,33 +572,25 @@ export function arbitrateTurnOutcome(input: TurnOutcomeInput): TurnOutcome {
     hideEmptyBubble,
     input,
     recoveryKind: recovery.kind,
-    errorFaceCopyable:
-      Boolean(showStripFailure && face) && !isCancelCode(face?.code),
+    errorFaceCopyable: false,
   });
 
   const supportPackHost = supportPackHostFor({
     input,
     hideEmptyBubble,
-    hasTeamStrip,
     kind,
     showComposerHint,
-    showStripFailure,
     showSessionBanner,
   });
 
   let message: string | null = null;
   if (kind === "partial") {
-    message =
-      partialCardReason(face, recovery.retryAfterSec) ??
-      input.deliverySummary?.trim() ??
-      null;
+    message = partialCardReason(face, recovery.retryAfterSec) ?? null;
   } else if (showComposerHint) {
     message =
       withOutcomeMoment(input, face?.message ?? null) ??
       recovery.label ??
       TURN_INTERRUPTED_EMPTY_MESSAGE;
-  } else if (showStripFailure) {
-    message = withOutcomeMoment(input, face?.message ?? null);
   } else if (showSessionBanner) {
     message = withOutcomeMoment(input, sessionCopy);
   } else if (kind === "error") {
@@ -700,33 +608,9 @@ export function arbitrateTurnOutcome(input: TurnOutcomeInput): TurnOutcome {
     showFooter,
     showRegenerate,
     hideEmptyBubble,
-    showStripFailure,
-    showStripStopped,
-    showStripIdle,
     showTurnWarning,
     supportPackHost,
   };
-}
-
-/** Map journal / live `run_failed` frames into arbitrator run rows. */
-export function failedRunsFromFrames(
-  frames: readonly RunFrame[] | null | undefined,
-): TurnFailedRun[] {
-  if (!frames) return [];
-  const out: TurnFailedRun[] = [];
-  for (const f of frames) {
-    if (f.kind !== "run_failed") continue;
-    out.push({
-      id: f.runId,
-      status: "failed",
-      error: f.error,
-      errorCode: f.errorCode ?? null,
-      retryable: f.retryable ?? null,
-      retryAfter: f.retryAfter ?? null,
-      productLanded: f.productLanded ?? null,
-    });
-  }
-  return out;
 }
 
 export function turnOutcomeInputFromMessage(
@@ -773,28 +657,15 @@ export function turnOutcomeInputFromMessage(
 /** Fill execution-slot pipes for a live / reloaded assistant bubble. */
 export function executionPipesFromSlot(
   slot: ExecutionRuntime | null | undefined,
-): Pick<
-  TurnOutcomeInput,
-  | "executionStatus"
-  | "runs"
-  | "deliveryState"
-  | "deliverySummary"
-  | "attestedKind"
-> {
+): Pick<TurnOutcomeInput, "executionStatus" | "attestedKind"> {
   if (!slot) {
     return {
       executionStatus: null,
-      runs: [],
-      deliveryState: null,
-      deliverySummary: null,
       attestedKind: null,
     };
   }
   return {
     executionStatus: slot.status,
-    runs: failedRunsFromFrames(slot.frames),
-    deliveryState: slot.deliveryStatus?.state ?? null,
-    deliverySummary: slot.deliveryStatus?.summary ?? null,
     attestedKind: parseTurnOutcomeKind(slot.attestedOutcome),
   };
 }
@@ -812,31 +683,18 @@ export function turnOutcomeForAssistant(
   );
 }
 
-/** Collaboration-graph StatusStrip exists for this assistant turn. */
-export function assistantHasTeamStrip(
-  message: Pick<Message, "process">,
-  slot?: Pick<ExecutionRuntime, "plan"> | null,
-): boolean {
-  return (
-    Boolean(slot?.plan) ||
-    (message.process ?? []).some((s) => s.kind === "team")
-  );
-}
-
 export function projectionSlotKey(message: Message): string {
   return assistantProjectionId(message);
 }
 
-/** Conformance envelope — judge encoding is ``hasTeamStrip`` + ``supportPackHost``. */
+/** Conformance envelope — judge encoding is ``supportPackHost``. */
 export function toConformanceTurnVerdict(args: {
   outcome: TurnOutcome;
-  hasTeamStrip: boolean | null;
 }): ProjectedTurnVerdict {
   return {
     kind: args.outcome.kind,
     hideEmptyBubble: args.outcome.hideEmptyBubble,
     notice: args.outcome.message,
-    hasTeamStrip: args.hasTeamStrip,
     supportPackHost: args.outcome.supportPackHost,
   };
 }
@@ -846,7 +704,6 @@ export function turnVerdictFromProjected(
   _events: readonly SSEEvent[],
   projected: ProjectedTurn,
 ): ProjectedTurnVerdict {
-  const hasTeamStrip = projectedHasTeamGraph(projected);
   const outcome = arbitrateTurnOutcome({
     content: projected.content,
     reasoning: projected.reasoning,
@@ -856,22 +713,8 @@ export function turnVerdictFromProjected(
     finishReason: projected.finishReason,
     messageError: projected.error,
     attestedKind: projected.outcome,
-    deliveryState: projected.deliveryStatus?.state ?? null,
-    deliverySummary: projected.deliveryStatus?.summary ?? null,
-    hasTeamStrip,
     hasDedicatedPauseOrAskUi: projectedHasDedicatedPauseUi(projected),
     executionStatus: projected.status,
-    runs: projected.runs
-      .filter((r) => r.status === "failed")
-      .map((r) => ({
-        id: r.id,
-        status: r.status,
-        error: r.error,
-        productLanded: r.productLanded,
-      })),
   });
-  return toConformanceTurnVerdict({
-    outcome,
-    hasTeamStrip,
-  });
+  return toConformanceTurnVerdict({ outcome });
 }

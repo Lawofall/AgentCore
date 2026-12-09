@@ -48,7 +48,6 @@ function seedSlice(conversationId: string, userPrompt?: string): void {
         role: "user",
         content: userPrompt,
         createdAt: new Date().toISOString(),
-        executionId: null,
         isStreaming: false,
       },
       conversationId,

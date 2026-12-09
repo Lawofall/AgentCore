@@ -15,7 +15,6 @@ describe("formatSupportDiagnosticText", () => {
         conversationId: "conv-1",
         messageId: "msg-1",
         traceId: trace,
-        executionId: "exec-1",
       }),
     ).toBe(
       [
@@ -23,7 +22,6 @@ describe("formatSupportDiagnosticText", () => {
         "conversation_id: conv-1",
         "message_id: msg-1",
         `trace_id: ${trace}`,
-        "execution_id: exec-1",
         `uv run python scripts/log_timeline.py --trace ${trace}`,
         "只执行上面这一条。",
       ].join("\n"),
@@ -35,14 +33,12 @@ describe("formatSupportDiagnosticText", () => {
       formatSupportDiagnosticText({
         conversationId: "conv-1",
         messageId: "msg-1",
-        executionId: "exec-1",
       }),
     ).toBe(
       [
         "阅读这段产品AI日志：",
         "conversation_id: conv-1",
         "message_id: msg-1",
-        "execution_id: exec-1",
         "uv run python scripts/log_timeline.py conv-1",
         "只执行上面这一条。",
       ].join("\n"),
@@ -54,7 +50,6 @@ describe("formatSupportDiagnosticText", () => {
       formatSupportDiagnosticText({
         messageId: "msg-1",
         traceId: null,
-        executionId: "  ",
       }),
     ).toBe(["阅读这段产品AI日志：", "message_id: msg-1"].join("\n"));
   });

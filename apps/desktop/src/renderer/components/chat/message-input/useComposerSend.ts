@@ -5,10 +5,6 @@ import {
 } from "@/hooks/useConversations";
 import { useChatPaneId } from "@/lib/chatPane";
 import {
-  clearComposerDraftDelegateMode,
-  getComposerDraftDelegateMode,
-} from "@/lib/composerDelegateMode";
-import {
   type MessageDelivery,
   isLiveCoordinatingTurn,
   resolveDefaultDelivery,
@@ -94,7 +90,6 @@ import {
   COMPOSER_FOLDER_READ_ONLY_HINT,
   isCurrentComposerFolderWriteBlocked,
 } from "./composerFolderWrite";
-import { dispatchBackgroundTask } from "./dispatchBackgroundTask";
 import { settleAttachments } from "./settleAttachments";
 
 export type ComposerSendOpts = {
@@ -224,7 +219,6 @@ export function useComposerSend({
   agentMentions,
   setAgentMentions,
   isGenerating,
-  backgroundMode,
   isLocal,
   closeMenu,
 }: {
@@ -235,7 +229,6 @@ export function useComposerSend({
   agentMentions: PendingAgentMention[];
   setAgentMentions: Dispatch<SetStateAction<PendingAgentMention[]>>;
   isGenerating: boolean;
-  backgroundMode: boolean;
   isLocal: boolean;
   closeMenu: () => void;
 }) {
@@ -386,15 +379,6 @@ export function useComposerSend({
 
       if (isGenerating && !isLocal) return;
 
-      if (backgroundMode && isLocal && activeConvId) {
-        clearComposerSendError(draftKey);
-        dispatchBackgroundTask(activeConvId, content);
-        // 后台任务只带正文；随草稿一起丢掉的附件也要注销，别让在途上传攥着 File。
-        for (const a of attachments) forgetAttachmentUpload(a.id);
-        clearComposer();
-        return;
-      }
-
       // 草稿首发先闩「建会话中」：这段等待里输入框已经清空，进行中态见发送键 in-flight。
       const initialPhase = activeConvId ? "sending" : "creating";
       if (!acquireComposerSendLatch(draftKey, initialPhase)) return;
@@ -420,7 +404,6 @@ export function useComposerSend({
               role: "user",
               content,
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: false,
               attachments: pending.length
                 ? pending.map((a) => ({
@@ -490,13 +473,11 @@ export function useComposerSend({
           useComposerDraftStore.getState().armDockFlip();
           try {
             const permissionAxes = await resolveDefaultPermissionAxes();
-            const draftDelegate = getComposerDraftDelegateMode();
             const conv = await api.post<{
               id: string;
               permission_axes?: PermissionAxes;
               assembly_id?: string | null;
               model_override?: ConversationModelOverride | null;
-              delegate_mode?: boolean;
             }>("/v1/conversations", {
               title: null,
               folder_id: targetFolderId,
@@ -507,11 +488,9 @@ export function useComposerSend({
                 ? { assembly_id: inheritedProfileId }
                 : {}),
               ...(inheritedModel ? { model_override: inheritedModel } : {}),
-              delegate_mode: draftDelegate,
             });
             conversationId = conv.id;
             setComposerDraftAxes(null);
-            clearComposerDraftDelegateMode();
             upsertConversationFront({
               id: conv.id,
               title: provisionalConversationTitle(preview),
@@ -523,7 +502,6 @@ export function useComposerSend({
               permissionAxes: conv.permission_axes ?? permissionAxes,
               assemblyId: conv.assembly_id ?? inheritedProfileId ?? null,
               modelOverride: conv.model_override ?? inheritedModel ?? null,
-              delegateMode: Boolean(conv.delegate_mode ?? draftDelegate),
             });
             // 把草稿上的乐观气泡接到新 id（同一 write，避免空窗一帧）。
             // 不得用 switchConversation——从首页点开已有对话不能倒进草稿残留。
@@ -659,7 +637,6 @@ export function useComposerSend({
       addMessage,
       navigate,
       closeMenu,
-      backgroundMode,
       isLocal,
       setValue,
       setAttachments,

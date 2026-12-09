@@ -14,10 +14,7 @@ reattach module).
 
 from __future__ import annotations
 
-from agentcore.runtime.events.interaction import (
-    approval_required,
-    escalation_required,
-)
+from agentcore.runtime.events.interaction import approval_required
 from agentcore.runtime.events.types import SSEEvent
 from agentcore.runtime.interaction import InteractionKind, InteractionRequest
 from agentcore.runtime.journal.pending_interactions import PendingInteraction
@@ -25,7 +22,6 @@ from agentcore.runtime.journal.pending_interactions import PendingInteraction
 _HOT_REATTACH_KINDS = frozenset(
     {
         InteractionKind.APPROVAL,
-        InteractionKind.ESCALATION,
     }
 )
 
@@ -38,44 +34,14 @@ def build_hot_interaction_required(req: InteractionRequest) -> SSEEvent | None:
         return None
 
     payload = dict(req.payload or {})
-
-    if req.kind is InteractionKind.APPROVAL:
-        tool_call_id = str(payload.get("tool_call_id") or req.id)
-        arguments = payload.get("arguments")
-        return approval_required(
-            approval_id=req.id,
-            conversation_id=req.conversation_id,
-            tool_call_id=tool_call_id,
-            tool_name=str(payload.get("tool_name") or ""),
-            arguments=dict(arguments) if isinstance(arguments, dict) else {},
-        )
-
-    # ESCALATION — skip CEO-arbitration cards (not user-answerable).
-    awaiting = payload.get("awaiting")
-    if awaiting == "ceo":
-        return None
-    who = awaiting if awaiting in ("user", "ceo") else "user"
-    questions = payload.get("questions")
-    ownership = payload.get("ownership_paths")
-    ceiling = payload.get("timeout_seconds")
-    return escalation_required(
-        str(payload.get("run_id") or ""),
-        str(payload.get("agent_id") or ""),
-        escalation_id=req.id,
-        question=str(payload.get("question") or ""),
-        assumption=str(payload.get("assumption") or ""),
-        questions=list(questions) if isinstance(questions, list) else None,
-        kind=str(payload.get("kind") or "wait"),
-        awaiting=who,
-        ownership_paths=list(ownership) if isinstance(ownership, list) else None,
-        lock_owner_run_id=(
-            str(payload["lock_owner_run_id"])
-            if isinstance(payload.get("lock_owner_run_id"), str)
-            else None
-        ),
-        timeout_seconds=(
-            float(ceiling) if isinstance(ceiling, (int, float)) and ceiling > 0 else None
-        ),
+    tool_call_id = str(payload.get("tool_call_id") or req.id)
+    arguments = payload.get("arguments")
+    return approval_required(
+        approval_id=req.id,
+        conversation_id=req.conversation_id,
+        tool_call_id=tool_call_id,
+        tool_name=str(payload.get("tool_name") or ""),
+        arguments=dict(arguments) if isinstance(arguments, dict) else {},
     )
 
 

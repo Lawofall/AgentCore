@@ -114,7 +114,6 @@ function ensureUserRow(
       role: "user",
       content: userMessage,
       createdAt: new Date().toISOString(),
-      executionId: null,
       isStreaming: false,
       ...(traceId ? { traceId } : {}),
     },

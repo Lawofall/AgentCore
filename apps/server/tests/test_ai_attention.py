@@ -89,7 +89,6 @@ def test_waiting_kinds_map_to_an_attention_kind():
     """Progress surfaces must not signal; pending questions now wait on the user."""
     for waiting in (
         "approval",
-        "escalation",
         "ask_user",
     ):
         assert attention_kind_of(waiting) is AttentionKind(waiting)
@@ -112,7 +111,6 @@ def test_attention_kinds_stay_aligned_with_the_interaction_wire():
 
 def test_title_is_the_kind_headline_not_the_card():
     assert attention_title(AttentionKind.APPROVAL) == "AI 需要你的授权"
-    assert attention_title(AttentionKind.ESCALATION) == "AI 需要你的决定"
     assert attention_title(AttentionKind.ASK_USER) == "AI 需要你的回应"
     headline, body = attention_push_copy(AttentionKind.APPROVAL)
     assert headline == "AI 需要你的授权"
@@ -505,51 +503,6 @@ async def test_client_tool_suspend_signals_nothing(hub: EventHub, pushes, scope)
 
     assert _drain(sub) == []
     assert pushes == []
-
-
-async def test_ceo_arbitrated_escalation_signals_nothing(hub: EventHub, pushes, scope):
-    """``awaiting=ceo`` is the team talking to itself — the user is not blocked."""
-    sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
-    registry = InteractionRegistry()
-
-    suspended = asyncio.create_task(
-        registry.suspend(
-            "esc-ceo",
-            "conv-1",
-            kind=InteractionKind.ESCALATION,
-            payload={"question": "选 A 还是 B", "awaiting": "ceo"},
-            timeout=5.0,
-        )
-    )
-    await _settle(registry, "esc-ceo", "conv-1")
-    await suspended
-    await _flush_signals()
-
-    assert _drain(sub) == []
-    assert pushes == []
-
-
-async def test_user_facing_escalation_signals_kind_headline(hub: EventHub, pushes, scope):
-    sub = hub.subscribe("u1", device_id="desk-1", platform="desktop")
-    registry = InteractionRegistry()
-
-    suspended = asyncio.create_task(
-        registry.suspend(
-            "esc-user",
-            "conv-1",
-            kind=InteractionKind.ESCALATION,
-            payload={"question": "线上库要不要直接改？", "awaiting": "user"},
-            timeout=5.0,
-        )
-    )
-    await _settle(registry, "esc-user", "conv-1")
-    await suspended
-    await _flush_signals()
-
-    required, resolved = _drain(sub)
-    assert required["kind"] == "escalation"
-    assert required["title"] == "AI 需要你的决定"
-    assert resolved["state"] == "resolved"
 
 
 async def test_hot_card_outside_a_turn_signals_nothing(hub: EventHub, pushes):

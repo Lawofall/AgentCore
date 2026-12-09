@@ -15,7 +15,6 @@ const um = (id: string, at: string): Message =>
     role: "user",
     content: "",
     createdAt: at,
-    executionId: null,
     isStreaming: false,
   }) as Message;
 
@@ -25,7 +24,6 @@ const am = (id: string, at: string): Message =>
     role: "assistant",
     content: "",
     createdAt: at,
-    executionId: null,
     isStreaming: false,
   }) as Message;
 
@@ -56,26 +54,22 @@ describe("mergeTimeline", () => {
       um("u1", "2026-01-01T00:00:00Z"),
       am("a1", "2026-01-01T01:00:00Z"),
     ];
-    const items = mergeTimeline(
-      messages,
-      [],
-      [
-        {
-          id: "s1",
-          createdAt: "2026-01-01T01:30:00Z",
-          kind: "semantic",
-          items: [],
-        },
-      ],
-    );
+    const items = mergeTimeline(messages, [
+      {
+        id: "s1",
+        createdAt: "2026-01-01T01:30:00Z",
+        kind: "semantic",
+        items: [],
+      },
+    ]);
     expect(items.map((i) => i.kind)).toEqual(["message", "message"]);
   });
 
-  it("returns a pure message list when there are no tasks or memory cards", () => {
-    const items = mergeTimeline(
-      [um("u1", "2026-01-01T00:00:00Z"), am("a1", "2026-01-01T01:00:00Z")],
-      [],
-    );
+  it("returns a pure message list when there are no memory cards", () => {
+    const items = mergeTimeline([
+      um("u1", "2026-01-01T00:00:00Z"),
+      am("a1", "2026-01-01T01:00:00Z"),
+    ]);
     expect(items.map((i) => i.kind)).toEqual(["message", "message"]);
     expect(items.map((i) => i.key)).toEqual(["m:u1", "m:a1"]);
   });
@@ -89,7 +83,7 @@ describe("mergeTimeline", () => {
       am("a1", "2026-01-01T02:00:00Z"),
     ];
     const memory = [mem("mem1", "2026-01-01T01:00:00Z")];
-    const items = mergeTimeline(messages, [], memory);
+    const items = mergeTimeline(messages, memory);
     expect(items.map((i) => i.key)).toEqual(["m:u1", "m:a1", "mem:mem1"]);
   });
 
@@ -105,7 +99,7 @@ describe("mergeTimeline", () => {
       mem("mem2", "2026-01-01T06:00:00Z"),
       mem("mem1", "2026-01-01T01:30:00Z"),
     ];
-    const items = mergeTimeline(messages, [], memory);
+    const items = mergeTimeline(messages, memory);
     expect(items.map((i) => i.key)).toEqual([
       "m:u1",
       "m:a1",
@@ -126,7 +120,7 @@ describe("mergeTimeline", () => {
       am("a2", "2026-01-01T05:00:00Z"),
     ];
     const memory = [mem("memX", "2026-01-01T03:00:00Z")];
-    const items = mergeTimeline(messages, [], memory);
+    const items = mergeTimeline(messages, memory);
     expect(items.map((i) => i.key)).toEqual([
       "m:u1",
       "m:a1",
@@ -145,11 +139,9 @@ describe("mergeTimeline", () => {
       am("a1", "2026-01-01T10:01:30Z"),
       um("u2", "2026-01-01T10:03:00Z"),
     ];
-    const items = mergeTimeline(
-      messages,
-      [],
-      [mem("mem1", "2026-01-01T10:03:01Z", "2026-01-01T10:01:30Z")],
-    );
+    const items = mergeTimeline(messages, [
+      mem("mem1", "2026-01-01T10:03:01Z", "2026-01-01T10:01:30Z"),
+    ]);
     expect(items.map((i) => i.key)).toEqual([
       "m:u1",
       "m:a1",
@@ -158,11 +150,9 @@ describe("mergeTimeline", () => {
     ]);
 
     // 同一张卡没有 anchor_at 时（老数据）仍按落库时刻走。
-    const fallback = mergeTimeline(
-      messages,
-      [],
-      [mem("mem1", "2026-01-01T10:03:01Z")],
-    );
+    const fallback = mergeTimeline(messages, [
+      mem("mem1", "2026-01-01T10:03:01Z"),
+    ]);
     expect(fallback.map((i) => i.key)).toEqual([
       "m:u1",
       "m:a1",
@@ -179,7 +169,7 @@ describe("mergeTimeline", () => {
       am("a2", "2026-01-01T03:00:00Z"),
     ];
     const memory = [mem("memT", "2026-01-01T02:00:00Z")];
-    const items = mergeTimeline(messages, [], memory);
+    const items = mergeTimeline(messages, memory);
     expect(items.map((i) => i.key)).toEqual([
       "m:u1",
       "m:a1",
@@ -201,7 +191,6 @@ describe("mergeTimeline", () => {
     const items = mergeTimeline(
       messages,
       [],
-      [],
       [pc("pc1", "2026-01-01T01:30:00Z")],
     );
     expect(items.map((i) => i.key)).toEqual([
@@ -220,7 +209,7 @@ describe("mergeTimeline", () => {
       um("u2", "2026-01-01T02:00:00Z"),
       am("a2", "2026-01-01T03:00:00Z"),
     ];
-    const items = mergeTimeline(messages, [], [], [], "2026-01-01T01:00:00Z");
+    const items = mergeTimeline(messages, [], [], "2026-01-01T01:00:00Z");
     expect(items.map((i) => i.key)).toEqual([
       "m:u1",
       "m:a1",
@@ -235,15 +224,15 @@ describe("mergeTimeline", () => {
       um("u2", "2026-01-01T02:00:00Z"),
       am("a2", "2026-01-01T03:00:00Z"),
     ];
-    const items = mergeTimeline(messages, [], [], [], "2026-01-01T01:00:00Z");
+    const items = mergeTimeline(messages, [], [], "2026-01-01T01:00:00Z");
     expect(items.map((i) => i.key)).toEqual(["m:u2", "m:a2"]);
   });
 
   it("keeps the compaction divider off the composer when the chat is not folded", () => {
-    const items = mergeTimeline(
-      [um("u1", "2026-01-01T00:00:00Z"), am("a1", "2026-01-01T01:00:00Z")],
-      [],
-    );
+    const items = mergeTimeline([
+      um("u1", "2026-01-01T00:00:00Z"),
+      am("a1", "2026-01-01T01:00:00Z"),
+    ]);
     expect(items.some((i) => i.kind === "compaction")).toBe(false);
   });
 });

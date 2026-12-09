@@ -286,9 +286,6 @@ export function formatProcessExport(
       case "tool":
         lines.push(formatToolLine(step));
         break;
-      case "team":
-        lines.push(MESSAGE_EXPORT_STEP_CHROME.team);
-        break;
       case "checkpoint":
         lines.push(MESSAGE_EXPORT_STEP_CHROME.checkpoint);
         break;

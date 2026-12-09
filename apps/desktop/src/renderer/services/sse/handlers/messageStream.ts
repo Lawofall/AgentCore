@@ -22,11 +22,7 @@ import {
   lastAssistantProjectionId,
   useConversationStore,
 } from "@/stores/conversation";
-import {
-  execRuntime,
-  hasUnsettledRuns,
-  useExecutionStore,
-} from "@/stores/execution";
+import { execRuntime, useExecutionStore } from "@/stores/execution";
 import { clearInteractionPrompts } from "@/stores/interactionPrompts";
 import { useInteractionStore } from "@/stores/interactions";
 import { usePausedTurnStore } from "@/stores/pausedTurns";
@@ -57,7 +53,6 @@ import {
   queueContentDelta,
   queueReasoningDelta,
 } from "../contentBuffer";
-import { flushPendingFrames } from "../execFrameBuffer";
 import type { DispatchContext } from "../types";
 
 function finalizeTurnTrace(conversationId: string): void {
@@ -281,9 +276,6 @@ export function handleMessageStreamEvent(
     }
     case "message_end": {
       flushPendingContent(conversationId);
-      // Land any rAF-buffered worker frames before the turn finalizes so the graph's
-      // last deltas aren't dropped on a fast end (流式性能合批的收尾兜底).
-      flushPendingFrames(conversationId);
       const payload = event.payload as MessageEndPayload;
       const conv = useConversationStore.getState();
       if (payload.cost) {
@@ -319,9 +311,7 @@ export function handleMessageStreamEvent(
           ttftMs:
             typeof payload.ttft_ms === "number" ? payload.ttft_ms : undefined,
           finishReason: payload.finish_reason,
-          collab: payload.collab,
           outcome: payload.outcome ?? null,
-          teamBatch: payload.team_batch,
         },
         conversationId,
       );
@@ -342,35 +332,21 @@ export function handleMessageStreamEvent(
       );
       if (mid) {
         const attested = parseTurnOutcomeKind(payload.outcome);
-        if (attested && useExecutionStore.getState().byId[mid]) {
-          useExecutionStore.getState().setAttestedOutcome(attested, mid);
-        }
-        const rt = execRuntime(useExecutionStore.getState(), mid);
-        if (rt.plan) {
-          // 后台托管继续跑 (coordination.turn_detached): CEO 回合结束时图内仍有
-          // running/pending **worker** —— 不塌成 completed（否则状态条冻在残缺计数、
-          // finalizeFold 把未跑节点标「未执行」，而其余节点还显示「执行中」）。保持
-          // running，交由 recordFrame 的 run 终态 reconcile 在最后一个托管 worker
-          // 终态帧落时收口（经重连回放 / 跨回合追加送达）。paused 收口与「工人已终态」
-          // 两条路径不变。Captain 假 pending（pre-plan run_started 被丢）不参与 hold，
-          // 否则 end_turn 后汇点会一直转。
-          // cancelled/interrupted：后端终态权威，立刻定格（finalizeFold 冻残留 running）。
-          // attested/finish paused wins over a preceding error event's failed stamp
-          // so CEO 汇总 stays pending, not a second red failure.
-          const cancelled =
-            payload.finish_reason === "cancelled" ||
-            payload.finish_reason === "interrupted";
-          if (paused || attested === "paused") {
-            useExecutionStore.getState().setStatus("paused", mid);
-          } else if (rt.status === "cancelled") {
-            // Stop 已本地定格：迟到非 cancelled 收口不得把图打回 completed。
-          } else if (rt.status !== "failed") {
-            if (cancelled) {
-              useExecutionStore.getState().setStatus("cancelled", mid);
-            } else if (!hasUnsettledRuns(rt)) {
-              useExecutionStore.getState().setStatus("completed", mid);
-            }
-          }
+        const execution = useExecutionStore.getState();
+        if (attested) execution.setAttestedOutcome(attested, mid);
+        const cur = execution.byId[mid];
+        // cancelled/interrupted：后端终态权威，立刻定格。
+        // attested/finish paused wins over a preceding error event's failed stamp
+        // so the turn stays paused, not a second red failure.
+        const cancelled =
+          payload.finish_reason === "cancelled" ||
+          payload.finish_reason === "interrupted";
+        if (paused || attested === "paused") {
+          execution.setStatus("paused", mid);
+        } else if (cur?.status === "cancelled") {
+          // Stop 已本地定格：迟到非 cancelled 收口不得把它打回 completed。
+        } else if (cur?.status !== "failed") {
+          execution.setStatus(cancelled ? "cancelled" : "completed", mid);
         }
       }
       // Idle slice eviction is LRU-only on switchConversation — do not drop the
@@ -403,14 +379,13 @@ export function handleMessageStreamEvent(
       return true;
     }
     case "error": {
-      // terminal 后迟到 error：turnPhase 本就因守卫不改；消息/协作图侧效也须
-      // no-op，否则会出现「phase=completed 但气泡挂 error、图被打 failed」的自相矛盾。
-      // stopping/streaming 仍正常收口。allowsSseEvent 放行的 run_*/execution_* 不经此分支。
+      // terminal 后迟到 error：turnPhase 本就因守卫不改；消息/执行态侧效也须
+      // no-op，否则会出现「phase=completed 但气泡挂 error、执行态被打 failed」的自相矛盾。
+      // stopping/streaming 仍正常收口。
       if (isTerminalPhase(getTurnPhase(conversationId))) {
         return true;
       }
       flushPendingContent(conversationId);
-      flushPendingFrames(conversationId);
       ensureStreamingAssistant(conversationId);
       const store = useConversationStore.getState();
       const payload = event.payload as ErrorPayload;
@@ -433,7 +408,7 @@ export function handleMessageStreamEvent(
       }
       store.finalizeLastMessage(conversationId);
       clearInteractionPrompts(conversationId);
-      if (mid && execRt?.plan && !frozenStop) {
+      if (mid && !frozenStop) {
         useExecutionStore.getState().setStatus("failed", mid);
       }
       // Same as message_end: keep the complete window; idle prune is LRU-only.

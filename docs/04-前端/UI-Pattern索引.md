@@ -2,8 +2,8 @@
 status: reference
 code: apps/desktop/src/renderer/components/ui/
 related:
-  - rules/color-tokens.md
-  - rules/desktop-layout.md
+  - docs/06-工程规则/配色与排版.md
+  - docs/06-工程规则/布局与页头.md
   - docs/04-前端/前端UX设计.md
 skip_if:
   - 只改业务逻辑不涉及组件层
@@ -11,7 +11,7 @@ skip_if:
 
 # UI Pattern 索引
 
-> 配色/布局硬规则 → `color-tokens.md`、`desktop-layout.md`；IA → [前端 UX](/docs/04-前端/前端UX设计.md)。
+> 配色/排版硬规则 → `docs/06-工程规则/配色与排版.md`；宽度 / 窄屏 / 页头 → `docs/06-工程规则/布局与页头.md`；IA → [前端 UX](/docs/04-前端/前端UX设计.md)。
 
 ## 三层结构
 
@@ -78,7 +78,7 @@ node scripts/check-ui-tokens.mjs --src apps/desktop/src/renderer
 
 禁：`rounded-md/sm/2xl`、自定义 px 字号、调色板类、hex；桌面另拦动作菜单调用方手写 `min-w-*` / `w-*`（宽只走 L2）。桌面另拦 CSS 旁路；`check-no-localstorage` → `uiStorage`（前端技术 §9.11）。
 
-**触达即收编**：不专项清扫裸 button。token 变更：改 `packages/design-tokens` → 桌面 check → 必要时更新 `color-tokens.md`。
+**触达即收编**：不专项清扫裸 button。token 变更：改 `packages/design-tokens` → 桌面 check → 必要时更新 `docs/06-工程规则/配色与排版.md`。
 
 ### 登记例外
 
@@ -138,7 +138,7 @@ node scripts/check-ui-tokens.mjs --src apps/desktop/src/renderer
 
 **不适用**：登录页品牌锁、官网/下载页（系统要求如「Windows 10+」是选项说明，不是页头 lede）。管理后台同一文案检验：禁口号；`PageHeader.description` / `note` 只准条数、时间窗、筛选摘要、UTC 口径，不准职务说明书。图表「UTC 日切」算口径，保留。
 
-**否决**：页头当产品说明书；窄屏顶栏与页内双标题；种类页 / 面板标题下常驻 lede。页头组件已经合成 `PageHeader`（壳的左右栏仍分家）。How → `desktop-layout.md`。
+**否决**：页头当产品说明书；窄屏顶栏与页内双标题；种类页 / 面板标题下常驻 lede。页头组件已经合成 `PageHeader`（壳的左右栏仍分家）。How → `docs/06-工程规则/布局与页头.md`。
 
 ## 运动要点（细节权威 = design-tokens）
 
@@ -146,13 +146,13 @@ node scripts/check-ui-tokens.mjs --src apps/desktop/src/renderer
 
 活过程三层，禁止再给单个工具发明心跳：**叙事活表面**（当前正在跑的工具行 / 折叠组头 / 空思考 / 组装参数）走 `data-live-flow` 标题字形流光；**内容在长**（思考或答案正文）只靠文字变长，答案尾光标走 `data-stream-caret`；**铬条状态**（协作图状态条 / 节点小圆标 / 侧栏灯）仍走转圈或灯，不铺流光。过程行不出秒表（记分牌在气泡脚 / 状态条 / 节点 face → [前端 UX · ProcessTimeline](/docs/04-前端/前端UX设计.md)）。折叠组只亮组头标题，展开后亮当前行标题。等你拍板保持静。减少动效时流光停、退回 `ThinkingDots`。**否决**逐字打字机；**否决**整行扫光带；**否决**已完成行继续闪。触达即用 token，不专项改已有 `transition-*`。
 
-## 配色要点（细节权威 = color-tokens）
+## 配色要点（细节权威 = 配色与排版）
 
-只用语义 token；禁止硬编码。用户面 / 执行态 / 分类三层与禁令 → `color-tokens.md`。tone 预设 → `ui/tone-presets.ts`。暗色：近中性表面 + 亮度层叠，品牌蓝只在 primary；数字 → `packages/design-tokens` `.dark`。
+只用语义 token；禁止硬编码。用户面 / 执行态 / 分类三层与禁令、字号 4 级 / 圆角 3 级 → `docs/06-工程规则/配色与排版.md`。tone 预设 → `ui/tone-presets.ts`。暗色：近中性表面 + 亮度层叠，品牌蓝只在 primary；数字 → `packages/design-tokens` `.dark`。
 
-## 布局规格（细节权威 = desktop-layout）
+## 布局规格（细节权威 = 布局与页头）
 
-宽度梯度、字号 4 级、圆角 3 级与禁令 → `desktop-layout.md`。豁免：对话/文件/设置/消息两栏壳、真全屏手册。用户可调阅读字号（`--font-scale` 乘四级 token，间距不动）与宽屏整窗缩放；入口在设置 · 通用。
+宽度梯度与禁令、壳 / 窄屏收法；豁免：对话/文件/设置/消息两栏壳、真全屏手册 → `docs/06-工程规则/布局与页头.md`。用户可调阅读字号（`--font-scale` 乘四级 token，间距不动）与宽屏整窗缩放；入口在设置 · 通用。
 
 ### 窄屏热区
 
@@ -160,7 +160,7 @@ node scripts/check-ui-tokens.mjs --src apps/desktop/src/renderer
 
 ### 间距档
 
-与字号 4 级、圆角 3 级并列。竖向块距只认下表四档。实现走 Tailwind 4px 网格（不另造 `--space-*`；间距不随主题变）。How → `desktop-layout.md`。
+与字号 4 级、圆角 3 级并列。竖向块距只认下表四档。实现走 Tailwind 4px 网格（不另造 `--space-*`；间距不随主题变）。How → `docs/06-工程规则/配色与排版.md`。
 
 **竖向**（一列里的块，先定档再写类）：
 
@@ -187,7 +187,7 @@ node scripts/check-ui-tokens.mjs --src apps/desktop/src/renderer
 | 下限 | `min-w-36` | 144 | 短中文（重命名）不缩成邮票；高于 Material 112dp、贴近 shadcn 128px |
 | 上限 | `max-w-64` | 256 | 过长截断；低于 Material 280dp 帽 |
 
-只写在 L2 `dropdown-menu` / `context-menu`。业务 `className` 只留定位（`align` / `side`）与事件。高可写 `max-h-*`。How → `desktop-layout.md`；lint → `scripts/check-ui-tokens.mjs`。
+只写在 L2 `dropdown-menu` / `context-menu`。业务 `className` 只留定位（`align` / `side`）与事件。高可写 `max-h-*`。How → `docs/06-工程规则/布局与页头.md`；lint → `scripts/check-ui-tokens.mjs`。
 
 名单 / 筛选 / 模型 picker / 工作区 chip 走 `Popover`，自己定宽，不走本档。
 

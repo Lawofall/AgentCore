@@ -1,10 +1,5 @@
 import { useBrowserSessionsStore } from "../browserSessions";
 import { useConversationStore } from "../conversation";
-import {
-  continuationRootId,
-  projectRuntime,
-  useExecutionStore,
-} from "../execution";
 import { canRevealSidePanel, persistOpen } from "./chrome";
 import { floatingIdSet } from "./helpers";
 import {
@@ -19,7 +14,6 @@ import {
   browserDismissKey,
   contentDetailTabId,
   fileTabId,
-  runDetailTabId,
   simpleTurnDetailTabId,
   terminalDismissKey,
   turnTraceTabId,
@@ -33,7 +27,6 @@ function nextUntitledFileId(): string {
 
 type FacadeActions = Pick<
   SidePanelState,
-  | "showRunDetail"
   | "showContentDetail"
   | "showSimpleTurnDetail"
   | "showTurnTrace"
@@ -55,24 +48,6 @@ export function createFacadeActions(
   get: SidePanelGet,
 ): FacadeActions {
   return {
-    showRunDetail: (messageId, runId, title) => {
-      // Same revision chain → one tab keyed by the chain root; `runId` tracks the
-      // beat currently shown (graph node / 轮次 chip). Non-revision runs keep a
-      // 1:1 tab. If the turn isn't projected yet, fall back to the clicked id.
-      const rt = useExecutionStore.getState().byId[messageId];
-      const projected = rt ? projectRuntime(rt) : null;
-      const tabKeyRunId = projected
-        ? continuationRootId(runId, projected.runs)
-        : runId;
-      get().openTab({
-        kind: "run",
-        id: runDetailTabId(messageId, tabKeyRunId),
-        title: title ?? "详情",
-        messageId,
-        runId,
-      });
-    },
-
     showContentDetail: (messageId, contentMessageId, title, endpoint) => {
       get().openTab({
         kind: "content",

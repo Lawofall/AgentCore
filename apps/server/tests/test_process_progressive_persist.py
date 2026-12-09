@@ -13,8 +13,6 @@ from agentcore.runtime.events import (
     FinishReason,
     content_delta,
     reasoning_delta,
-    run_output_delta,
-    run_reasoning_delta,
     tool_use_end,
     tool_use_start,
 )
@@ -48,29 +46,6 @@ def test_sink_persists_closed_content_before_tool():
         assert tools[0]["payload"]["status"] == "running"
         assert tools[-1]["payload"]["status"] == "success"
         assert tools[-1]["payload"]["result"] == "ok"
-    finally:
-        current_fact_log.reset(token)
-
-
-def test_sink_persists_run_process_symmetrically():
-    log = TurnFactLog()
-    token = current_fact_log.set(log)
-    sink = EventSink()
-    try:
-        sink.emit(run_reasoning_delta("r1", "w1", "先想。"))
-        sink.emit(tool_use_start("tc1", "web_search", {"query": "q"}, run_id="r1"))
-        kinds = [e["kind"] for e in log.entries()]
-        assert "run_process_reasoning" in kinds
-        running = next(e for e in log.entries() if e["kind"] == "run_process_tool")
-        assert running["payload"]["status"] == "running"
-        sink.emit(
-            tool_use_end("tc1", "web_search", success=True, output="hit", run_id="r1")
-        )
-        sink.emit(run_output_delta("r1", "w1", "结论。"))
-        sink.flush_process_to_journal()
-        kinds2 = [e["kind"] for e in log.entries()]
-        assert "run_process_tool" in kinds2
-        assert "run_process_content" in kinds2
     finally:
         current_fact_log.reset(token)
 
@@ -163,50 +138,6 @@ def test_journal_rows_to_sse_interleaves_process_with_tools():
     assert events[0].payload["delta"] == "旁白"
     assert events[0].seq == 1
     assert events[3].payload["delta"] == "交付"
-
-
-def test_journal_rows_to_sse_run_process_interleave():
-    rows = [
-        {
-            "seq": 1,
-            "kind": "run_started",
-            "payload": {"run_id": "r1", "agent_id": "w1", "kind": "agent"},
-            "ts": "t0",
-        },
-        {
-            "seq": 2,
-            "kind": "run_process_reasoning",
-            "payload": {"run_id": "r1", "kind": "reasoning", "text": "想"},
-            "ts": "t1",
-        },
-        {
-            "seq": 3,
-            "kind": "tool_use_start",
-            "payload": {
-                "tool_call_id": "t1",
-                "tool_name": "web_search",
-                "arguments": {},
-                "run_id": "r1",
-            },
-            "ts": "t2",
-        },
-        {
-            "seq": 4,
-            "kind": "run_process_content",
-            "payload": {"run_id": "r1", "kind": "content", "text": "结论"},
-            "ts": "t3",
-        },
-    ]
-    events = journal_rows_to_sse(rows)
-    types = [e.type for e in events]
-    assert types == [
-        EventType.RUN_STARTED,
-        EventType.RUN_REASONING_DELTA,
-        EventType.TOOL_USE_START,
-        EventType.RUN_OUTPUT_DELTA,
-    ]
-    assert events[1].payload["delta"] == "想"
-    assert events[1].payload["agent_id"] == "w1"
 
 
 def test_synthesize_skips_captain_when_journal_has_process():
@@ -451,164 +382,6 @@ def test_tool_end_compensates_stale_running_process_tool():
         current_fact_log.reset(token)
 
 
-def test_flush_while_run_tool_running_then_end_journals_terminal_display():
-    """Worker-run lane: same open-tool hold + terminal persist as captain."""
-    from agentcore.runtime.journal.fold import runs_from_entries
-
-    log = TurnFactLog()
-    token = current_fact_log.set(log)
-    sink = EventSink()
-    try:
-        sink.emit(run_reasoning_delta("r1", "w1", "先想。"))
-        sink.emit(
-            tool_use_start(
-                "tc1", "web_search", {"query": "q"}, run_id="r1"
-            )
-        )
-        sink.flush_process_to_journal()
-        running = [e for e in log.entries() if e["kind"] == "run_process_tool"]
-        assert len(running) == 1
-        assert running[0]["payload"]["status"] == "running"
-
-        sink.emit(
-            tool_use_end(
-                "tc1",
-                "web_search",
-                success=True,
-                output="hit",
-                display=_WEB_SEARCH_DISPLAY,
-                run_id="r1",
-            )
-        )
-        tool_facts = [e for e in log.entries() if e["kind"] == "run_process_tool"]
-        assert tool_facts[-1]["payload"]["status"] == "success"
-        assert tool_facts[-1]["payload"]["display"] == _WEB_SEARCH_DISPLAY
-
-        runs = runs_from_entries(log.entries())
-        assert runs is not None
-        lane = (runs.get("run_processes") or {}).get("r1") or []
-        tools = [s for s in lane if s.get("kind") == "tool"]
-        assert len(tools) == 1
-        assert tools[0]["status"] == "success"
-        assert tools[0]["display"] == _WEB_SEARCH_DISPLAY
-    finally:
-        current_fact_log.reset(token)
-
-
-def test_run_plan_persists_process_team_immediately():
-    """First displayable run_plan journals ``process_team`` at emit time (mid-run reload)."""
-    from agentcore.runtime.events import run_plan
-    from agentcore.runtime.journal.fold import runs_from_entries
-
-    log = TurnFactLog()
-    token = current_fact_log.set(log)
-    sink = EventSink()
-    try:
-        sink.emit(content_delta("开场旁白"))
-        sink.emit(
-            run_plan(
-                execution_id="e1",
-                plan_type="multi_agent",
-                task_summary="t",
-                agents=[],
-                runs=[],
-            )
-        )
-        # No flush — workers may still be running; journal must already carry team.
-        assert "process_team" in [e["kind"] for e in log.entries()]
-        team_facts = [e for e in log.entries() if e["kind"] == "process_team"]
-        assert len(team_facts) == 1
-        assert team_facts[0]["payload"] == {"kind": "team", "execution_id": "e1"}
-
-        sink.emit(content_delta("收束"))
-        sink.flush_process_to_journal()
-        runs = runs_from_entries(log.entries())
-        assert runs is not None
-        assert [s["kind"] for s in (runs.get("process") or [])] == [
-            "content",
-            "team",
-            "content",
-        ]
-        # Same execution again — dedupe, no second process_team.
-        sink.emit(
-            run_plan(
-                execution_id="e1",
-                plan_type="multi_agent",
-                task_summary="t2",
-                agents=[],
-                runs=[],
-            )
-        )
-        assert len([e for e in log.entries() if e["kind"] == "process_team"]) == 1
-    finally:
-        current_fact_log.reset(token)
-
-
-def test_run_plan_growth_frame_skips_process_team():
-    """Cross-turn growth run_plan (host_message_id) must not insert/journal a new team."""
-    from agentcore.runtime.events import run_plan
-
-    log = TurnFactLog()
-    token = current_fact_log.set(log)
-    sink = EventSink()
-    try:
-        sink.emit(
-            run_plan(
-                execution_id="e1",
-                plan_type="multi_agent",
-                task_summary="t",
-                agents=[],
-                runs=[],
-                host_message_id="host-msg-1",
-            )
-        )
-        assert not any(s.get("kind") == "team" for s in sink.raw_process())
-        assert "process_team" not in [e["kind"] for e in log.entries()]
-    finally:
-        current_fact_log.reset(token)
-
-
-def test_persist_required_marker_skips_retired_team_preview():
-    """Leftover team_preview_required is a no-op — no team_preview marker inserted."""
-    from agentcore.runtime.events import run_plan
-    from agentcore.runtime.journal.fold import runs_from_entries
-
-    log = TurnFactLog()
-    token = current_fact_log.set(log)
-    sink = EventSink()
-    try:
-        sink.emit(content_delta("开场"))
-        sink.emit(
-            run_plan(
-                execution_id="e1",
-                plan_type="team",
-                task_summary="t",
-                agents=[],
-                runs=[],
-            )
-        )
-        sink.persist_required_marker(
-            "team_preview_required", {"checkpoint_id": "tp1"}
-        )
-        sink.flush_process_to_journal()
-
-        assert [s["kind"] for s in sink.raw_process()] == [
-            "content",
-            "team",
-        ]
-        assert not any(s.get("kind") == "team_preview" for s in sink.raw_process())
-        runs = runs_from_entries(log.entries())
-        assert runs is not None
-        assert [s["kind"] for s in (runs.get("process") or [])] == [
-            "content",
-            "team",
-        ]
-        assert len([e for e in log.entries() if e["kind"] == "process_team"]) == 1
-        assert not any(e["kind"] == "process_team_preview" for e in log.entries())
-    finally:
-        current_fact_log.reset(token)
-
-
 def test_persist_required_marker_after_open_tool_still_journals_checkpoint():
     """SUSPEND ask_user leaves a running tool; pause marker must still land in process_*."""
     from agentcore.runtime.events.types import EventType
@@ -632,66 +405,6 @@ def test_persist_required_marker_after_open_tool_still_journals_checkpoint():
         assert "process_checkpoint" in [e["kind"] for e in log.entries()]
     finally:
         current_fact_log.reset(token)
-
-
-def test_runs_from_entries_synthesizes_team_when_process_team_missing():
-    """Legacy journals: run_plan + later process_content, no process_team → team before 终稿."""
-    from agentcore.runtime.journal.fold import runs_from_entries
-
-    entries = [
-        {
-            "kind": "run_plan",
-            "payload": {
-                "execution_id": "e-legacy",
-                "plan_type": "multi_agent",
-                "task_summary": "t",
-                "agents": [],
-                "runs": [],
-            },
-            "ts": "2026-01-01T00:00:00Z",
-        },
-        {
-            "kind": "process_content",
-            "payload": {"kind": "content", "text": "进展。"},
-            "ts": "2026-01-01T00:00:01Z",
-        },
-        {
-            "kind": "process_content",
-            "payload": {"kind": "content", "text": "终稿。"},
-            "ts": "2026-01-01T00:00:02Z",
-        },
-    ]
-    runs = runs_from_entries(entries)
-    assert runs is not None
-    assert [s["kind"] for s in (runs.get("process") or [])] == [
-        "team",
-        "content",
-        "content",
-    ]
-    assert (runs["process"][0].get("execution_id")) == "e-legacy"
-    # Growth frame must not invent a team on the appending turn.
-    growth = [
-        {
-            "kind": "run_plan",
-            "payload": {
-                "execution_id": "e-legacy",
-                "host_message_id": "m-host",
-                "plan_type": "multi_agent",
-                "task_summary": "t",
-                "agents": [],
-                "runs": [],
-            },
-            "ts": "2026-01-01T00:00:00Z",
-        },
-        {
-            "kind": "process_content",
-            "payload": {"kind": "content", "text": "追加旁白。"},
-            "ts": "2026-01-01T00:00:01Z",
-        },
-    ]
-    growth_runs = runs_from_entries(growth)
-    assert growth_runs is not None
-    assert [s["kind"] for s in (growth_runs.get("process") or [])] == ["content"]
 
 
 def test_settlement_fact_log_phantom_no_longer_duplicates_trailing_process_content():

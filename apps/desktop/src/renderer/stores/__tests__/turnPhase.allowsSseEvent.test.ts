@@ -131,13 +131,6 @@ describe("allowsSseEvent — interaction *_required on stopping/terminal", () =>
     }
   });
 
-  it("allows post-turn auto-snapshot signals on terminal", () => {
-    for (const phase of ["completed", "failed", "stopped"] as const) {
-      expect(allowsSseEvent(phase, "workspace_snapshot_done")).toBe(true);
-      expect(allowsSseEvent(phase, "workspace_snapshot_failed")).toBe(true);
-    }
-  });
-
   it.each(TERMINAL_OR_STOPPING)(
     "does not special-case unknown event types in phase %s",
     (phase) => {

@@ -49,10 +49,6 @@ class LlmModelProfile(Base):
             "main_origin in ('platform', 'byok')",
             name="ck_llm_model_profiles_main_origin",
         ),
-        CheckConstraint(
-            "worker_origin is null or worker_origin in ('platform', 'byok')",
-            name="ck_llm_model_profiles_worker_origin",
-        ),
         Index("ix_llm_model_profiles_user", "user_id"),
     )
 
@@ -99,10 +95,6 @@ class LlmModelProfile(Base):
     main_origin: Mapped[str] = mapped_column(String(20), nullable=False)
     main_provider_id: Mapped[str | None] = mapped_column(PG_UUID(as_uuid=False), nullable=True)
     main_model: Mapped[str] = mapped_column(String(200), nullable=False)
-
-    worker_origin: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    worker_provider_id: Mapped[str | None] = mapped_column(PG_UUID(as_uuid=False), nullable=True)
-    worker_model: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     reasoning_effort: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # NULL = this main model's catalog window. A positive step is a shorter ceiling.

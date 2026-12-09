@@ -6,7 +6,6 @@ import {
   foldContentReset,
   foldInteractionTimelineMarker,
   foldReasoningDelta,
-  foldTeamMarker,
   foldToolUseEnd,
   foldToolUsePhase,
   foldToolUseStart,
@@ -54,7 +53,6 @@ type StreamProjectionActions = Pick<
   | "stampTimelineMarker"
   | "createAssistantMessage"
   | "finalizeLastMessage"
-  | "setLastAssistantExecutionId"
   | "setCaptainContext"
 >;
 
@@ -462,11 +460,7 @@ export function createStreamProjectionActions(
             ...(meta.finishReason !== undefined
               ? { finishReason: meta.finishReason }
               : {}),
-            ...(meta.collab !== undefined ? { collab: meta.collab } : {}),
             ...(meta.outcome !== undefined ? { outcome: meta.outcome } : {}),
-            ...(meta.teamBatch !== undefined
-              ? { teamBatch: meta.teamBatch }
-              : {}),
           };
         }
         return { messages };
@@ -542,7 +536,6 @@ export function createStreamProjectionActions(
               role: "assistant",
               content: "",
               createdAt: new Date().toISOString(),
-              executionId: null,
               isStreaming: true,
               ...(pending ? { traceId: pending } : {}),
             },
@@ -581,27 +574,6 @@ export function createStreamProjectionActions(
       const id = conversationId ?? get().currentConversationId;
       if (id) syncConversationListPreview(id);
     },
-
-    setLastAssistantExecutionId: (executionId, conversationId) =>
-      patchConversation(conversationId, (rt) => {
-        const messages = [...rt.messages];
-        const idx = lastAssistantIndex(messages);
-        if (idx === -1) return null;
-        const msg = messages[idx];
-        // 协作图时间线落点: stamp the executionId AND drop a `team` marker fixing the
-        // collaboration graph's slot in the CEO timeline (dedup by execution_id, so a
-        // debate's two run_plans / a repeat batch only anchor once).
-        const lane = foldTeamMarker(messageLaneFromMessage(msg), executionId);
-        const idChanged = msg.executionId !== executionId;
-        const procChanged = lane.process !== msg.process;
-        if (!idChanged && !procChanged) return null;
-        messages[idx] = {
-          ...msg,
-          ...(idChanged ? { executionId } : {}),
-          ...(procChanged ? { process: lane.process } : {}),
-        };
-        return { messages };
-      }),
 
     setCaptainContext: (blocks, conversationId) =>
       patchConversation(conversationId, (rt) => {

@@ -50,7 +50,6 @@ function seedQueuedWithBubble() {
       role: "user",
       content: "queued",
       createdAt: new Date().toISOString(),
-      executionId: null,
       isStreaming: false,
     },
     CID,

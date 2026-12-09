@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
-from agentcore.runtime.closing_posture import reconcile_resume_closing
 from agentcore.runtime.engine import join_segments
 from agentcore.runtime.events import EventSink, FinishReason, message_end
 from agentcore.runtime.facts import current_fact_log
 from agentcore.runtime.pipeline.finalize import _journal_entries_for_turn
 from agentcore.runtime.pipeline.settle import settle_successful_turn
 from agentcore.runtime.turn.latency import stamp_turn_wall, turn_wall_ms
+
+
+def reconcile_resume_closing(
+    pre_pause: str,
+    post: str,
+    *,
+    ask_settled: bool = False,
+) -> str:
+    """Combine pre-pause and post-resume prose for a single-agent resumed turn."""
+    if ask_settled:
+        return post if (post or "").strip() else (pre_pause or "")
+    return join_segments(pre_pause or "", post or "")
 
 
 async def finish_resume_turn(

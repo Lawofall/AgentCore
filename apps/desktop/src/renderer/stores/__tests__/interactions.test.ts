@@ -156,10 +156,10 @@ describe("InteractionStore", () => {
 
   it("beginSubmit / reopen / markOrphaned lifecycle", () => {
     store().upsertRequired({
-      kind: "escalation",
+      kind: "approval",
       conversationId: "c1",
       messageId: "m1",
-      payload: { escalation_id: "e1", question: "q", assumption: "a" },
+      payload: { approval_id: "e1", tool_name: "x", arguments: {} },
     });
     expect(store().beginSubmit("e1")).toBe(true);
     expect(store().get("e1")?.status).toBe("submitting");
@@ -238,17 +238,11 @@ describe("InteractionStore", () => {
       "c1",
       [
         {
-          kind: "escalation",
+          kind: "approval",
           id: "d1",
           messageId: "m9",
           origin: "server",
-          payload: {
-            escalation_id: "d1",
-            run_id: "r1",
-            agent_id: "a1",
-            question: "q?",
-            assumption: "assume",
-          },
+          payload: { approval_id: "d1", tool_name: "write", arguments: {} },
         },
       ],
       { confirmed: ["server"] },
@@ -256,7 +250,7 @@ describe("InteractionStore", () => {
     expect(store().get("old")?.status).toBe("resolved");
     expect(store().get("old")?.settledElsewhere).toBe(true);
     expect(store().get("d1")?.status).toBe("pending");
-    expect(store().get("d1")?.kind).toBe("escalation");
+    expect(store().get("d1")?.kind).toBe("approval");
   });
 
   it("empty hydratePending does not dispose sidecar / missing origin", () => {
@@ -387,15 +381,8 @@ describe("InteractionStore", () => {
       origin: "server",
       payload: { approval_id: "a1", tool_name: "x", arguments: {} },
     });
-    store().upsertRequired({
-      kind: "escalation",
-      conversationId: "c1",
-      messageId: "m1",
-      origin: "server",
-      payload: { escalation_id: "e1", question: "q", assumption: "a" },
-    });
     store().hydratePending("c1", [], { confirmed: ["server"] });
-    for (const id of ["a1", "e1"] as const) {
+    for (const id of ["a1"] as const) {
       const entry = store().get(id);
       expect(entry?.status).toBe("resolved");
       expect(entry?.settledElsewhere).toBe(true);
@@ -499,18 +486,24 @@ describe("InteractionStore", () => {
     expect(store().get("a1")?.status).toBe("resolved");
 
     applyInteractionWireEvent(
-      "escalation_required",
-      { escalation_id: "e1", question: "q", assumption: "a" },
+      "approval_required",
+      {
+        approval_id: "a2",
+        conversation_id: "c1",
+        tool_call_id: "t2",
+        tool_name: "write",
+        arguments: {},
+      },
       "c1",
       "m1",
     );
     applyInteractionWireEvent(
       "interaction_orphaned",
-      { interaction_id: "e1", kind: "escalation" },
+      { interaction_id: "a2", kind: "approval" },
       "c1",
       "m1",
     );
-    expect(store().get("e1")?.status).toBe("orphaned");
+    expect(store().get("a2")?.status).toBe("orphaned");
   });
 });
 
@@ -530,21 +523,6 @@ describe("isAwaitingUserEntry (侧栏「等你」灯判定)", () => {
     expect(
       isAwaitingUserEntry(entry({ kind: "approval", status: "submitting" })),
     ).toBe(true);
-    expect(isAwaitingUserEntry(entry({ kind: "escalation" }))).toBe(true);
-    expect(
-      isAwaitingUserEntry(
-        entry({ kind: "escalation", payload: { awaiting: "user" } }),
-      ),
-    ).toBe(true);
-    expect(isAwaitingUserEntry(entry({ kind: "escalation" }))).toBe(true);
-  });
-
-  it("excludes CEO-arbitrated escalations (user has nothing to do)", () => {
-    expect(
-      isAwaitingUserEntry(
-        entry({ kind: "escalation", payload: { awaiting: "ceo" } }),
-      ),
-    ).toBe(false);
   });
 
   it("excludes settled entries", () => {
@@ -554,32 +532,6 @@ describe("isAwaitingUserEntry (侧栏「等你」灯判定)", () => {
 
   it("excludes cold kinds (pausedTurns 帧是权威)", () => {
     expect(isAwaitingUserEntry(entry({ kind: "ask_user" }))).toBe(false);
-  });
-});
-
-describe("escalation_resolved id matching (project frame)", () => {
-  it("is covered by InteractionStore markResolved by escalation_id", () => {
-    // The project.ts fix matches by f.escalationId; store path uses the same id field.
-    applyInteractionWireEvent(
-      "escalation_required",
-      { escalation_id: "esc-b", question: "B?", assumption: "b" },
-      "c1",
-      "m1",
-    );
-    applyInteractionWireEvent(
-      "escalation_required",
-      { escalation_id: "esc-a", question: "A?", assumption: "a" },
-      "c1",
-      "m1",
-    );
-    applyInteractionWireEvent(
-      "escalation_resolved",
-      { escalation_id: "esc-a", status: "resolved", answer: "yes" },
-      "c1",
-      "m1",
-    );
-    expect(store().get("esc-a")?.status).toBe("resolved");
-    expect(store().get("esc-b")?.status).toBe("pending");
   });
 });
 

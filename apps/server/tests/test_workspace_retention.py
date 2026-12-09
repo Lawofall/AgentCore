@@ -75,5 +75,4 @@ async def test_sweep_disabled_is_noop(fs_storage, monkeypatch):
     assert await run_retention_sweep() == {
         "folders": 0,
         "conversations": 0,
-        "handoff_hosts_aged": 0,
     }

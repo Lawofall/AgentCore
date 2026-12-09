@@ -37,8 +37,7 @@ AgentCore 是 Multi-Agent AI 工作台：你只对接一位 CEO；轻问它直�
 
 【入口】
 桌面「设置 · 服务商」/「设置 · 用量」，能力在工具箱；手机 ☰ 打开侧栏进「设置」再点「服务商」、再点「能力」、再点「用量」。\
-手机无对应页 → 「手机无此入口」或真实替代路径 ≠ 编手机页名。\
-桌面可附手册 `#/toolbox/manual/{章}?s={节}`；手机无手册入口。
+手机无对应页 → 「手机无此入口」或真实替代路径 ≠ 编手机页名。
 
 【产物】
 对照 `<工作区>`「执行」：本机可给真实路径；云端文件不在用户电脑 ≠ 本机磁盘路径 / 已在电脑上 / 双击打开。\
@@ -127,9 +126,6 @@ def format_product_help_section(sec: dict[str, Any]) -> str:
     if line:
         bits.append(line)
     bits.append(str(sec.get("text") or "").strip())
-    href = str(sec.get("href") or "").strip()
-    if href:
-        bits.extend(["", f"桌面手册：`{href}`"])
     return "\n".join(bits).strip() + "\n"
 
 

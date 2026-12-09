@@ -97,16 +97,16 @@ def _patch_pipeline(monkeypatch, provider: _ScriptedProvider, registry: ToolRegi
     stays REAL.
 
     Patch each seam WHERE IT IS LOOKED UP (pytest convention): ``prepare_chat_turn``
-    (via ``run_chat_pipeline``) reads ``build_turn_router`` off the package facade
-    (``pipeline_pkg.build_turn_router``), but it imports ``_assemble_ceo_toolset``
+    (via ``run_chat_pipeline``) reads ``build_router`` off the package facade
+    (``pipeline_pkg.build_router``), but it imports ``_assemble_ceo_toolset``
     by name into the ``pipeline.run`` submodule and calls it as a local — so the
     toolset must be patched on ``run``, not on the package (patching the facade
     would silently miss the local call)."""
 
-    async def _fake_build_turn_router(*_a, **_k):
+    async def _fake_build_router(*_a, **_k):
         return provider
 
-    monkeypatch.setattr(pipeline, "build_turn_router", _fake_build_turn_router)
+    monkeypatch.setattr(pipeline, "build_router", _fake_build_router)
 
     # delegate / debate are unused on this single-agent path, but the pipeline
     # tail folds their usage/ledger/citations — give them empty doubles. The delegate

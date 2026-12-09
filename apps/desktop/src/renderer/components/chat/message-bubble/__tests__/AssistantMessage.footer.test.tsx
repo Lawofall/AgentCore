@@ -139,7 +139,6 @@ function settledMessage(overrides: Partial<Message> = {}): Message {
     role: "assistant",
     content: "已完成的旧回复",
     createdAt: "2026-08-05T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     ...overrides,
   };
@@ -543,21 +542,5 @@ describe("AssistantMessage trusts turnOutcome flags", () => {
     expect(screen.getByText("好，按确认的方案开工")).toBeTruthy();
     expect(screen.queryByText("已停止")).toBeNull();
     expect(screen.queryByTestId("turn-warning-banner")).toBeNull();
-  });
-
-  it("有团队图时条是主判决，气泡不重复红卡", () => {
-    execById.value = {
-      "asst-1": { deliveryStatus: null, plan: { agents: [] } },
-    };
-    renderBubble(
-      settledMessage({
-        content: "",
-        error: { code: "LLM_ERROR", message: "模型调用失败，请重试。" },
-      }),
-    );
-    expect(screen.queryByText("模型调用失败，请重试。")).toBeNull();
-    expect(screen.queryByRole("button", { name: "复制排查包" })).toBeNull();
-    // recovery.none on error: footer 重新生成 is the unique retry control.
-    expect(screen.getByTestId("assistant-footer")).toBeTruthy();
   });
 });

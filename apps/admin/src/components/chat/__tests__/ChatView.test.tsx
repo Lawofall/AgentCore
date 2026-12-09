@@ -21,38 +21,6 @@ function turn(partial: Partial<ProjectedTurn> = {}): ProjectedTurn {
     citations: [],
     evidenceLedger: [],
     citedIds: [],
-    agents: [],
-    runs: [
-      {
-        id: "r1",
-        agentId: "researcher",
-        task: "查资料",
-        status: "completed",
-        dependsOn: [],
-        outputSummary: "不该出现的产出",
-        debrief: { summary: "不该出现的复盘" },
-        durationMs: null,
-        error: "不该出现的节点错误",
-        failureKind: null,
-        productLanded: null,
-        parentRunId: null,
-        kind: "agent",
-        role: "调研员",
-        model: null,
-        usage: null,
-        cost: null,
-        continuesRunId: null,
-        revised: null,
-        replacesRunId: null,
-        actId: "act-1",
-        checkpoint: null,
-        receivedContext: [],
-        escalations: [],
-        process: [],
-      },
-    ],
-    acts: [],
-    progress: { completed: 1, total: 1 },
     interactions: [
       {
         kind: "approval",
@@ -64,7 +32,6 @@ function turn(partial: Partial<ProjectedTurn> = {}): ProjectedTurn {
       },
     ],
     cost: null,
-    deliveryStatus: null,
     turnWarning: null,
     autoFolder: null,
     userInterjections: [],
@@ -73,33 +40,13 @@ function turn(partial: Partial<ProjectedTurn> = {}): ProjectedTurn {
 }
 
 describe("ChatView", () => {
-  it("renders a multi-agent projected turn", () => {
-    render(<ChatView content="终态正文" projected={turn()} />);
-    expect(screen.getByLabelText("对话终态")).toBeTruthy();
-    expect(screen.getAllByText("终态正文").length).toBeGreaterThan(0);
-    expect(screen.queryByText("协作已完成")).toBeNull();
-    expect(screen.getByText("1/1")).toBeTruthy();
-    expect(screen.getByText("调研员")).toBeTruthy();
-    expect(screen.getByText("查资料")).toBeTruthy();
-    expect(screen.getByText("审批")).toBeTruthy();
-    expect(screen.getByText("pending")).toBeTruthy();
-    expect(screen.queryByText("过程正文")).toBeNull();
-    expect(screen.queryByText("助手")).toBeNull();
-    expect(screen.queryByText("outcome ok")).toBeNull();
-    expect(screen.queryByText("finish end_turn")).toBeNull();
-    expect(screen.queryByText("不该出现的产出")).toBeNull();
-    expect(screen.queryByText("不该出现的复盘")).toBeNull();
-    expect(screen.queryByText("不该出现的节点错误")).toBeNull();
-  });
-
-  it("keeps projected.process when runs_payload.process is []", () => {
+  it("renders projected.process as the timeline", () => {
     render(
       <ChatView
         content="x"
         projected={turn({
           process: [{ kind: "reasoning", text: "完整思考" }],
         })}
-        runsPayload={{ process: [] }}
       />,
     );
     expect(screen.queryByText("完整思考")).toBeNull();
@@ -220,7 +167,6 @@ describe("ChatView", () => {
             },
           ],
           interactions: [],
-          runs: [],
         })}
       />,
     );
@@ -232,26 +178,12 @@ describe("ChatView", () => {
     expect(screen.getByText("已截断")).toBeTruthy();
   });
 
-  it("stays non-blank when projected is null (process-only row)", () => {
-    render(
-      <ChatView
-        content="只靠正文"
-        projected={null}
-        runsPayload={{
-          finish_reason: "end_turn",
-          process: [{ kind: "tool", tool_name: "web_search", status: "success" }],
-        }}
-      />,
-    );
+  it("renders the body when projected is null", () => {
+    render(<ChatView content="只靠正文" projected={null} />);
     expect(screen.getByLabelText("对话终态")).toBeTruthy();
     expect(screen.getByText("只靠正文")).toBeTruthy();
-    expect(screen.getByText("使用 1 个工具")).toBeTruthy();
-    expect(screen.queryByText("web_search")).toBeNull();
-    expect(screen.queryByText("finish end_turn")).toBeNull();
+    expect(screen.queryByText("使用 1 个工具")).toBeNull();
     expect(screen.queryByLabelText("团队")).toBeNull();
-
-    fireEvent.click(screen.getByText("使用 1 个工具"));
-    expect(screen.getByText("web_search")).toBeTruthy();
   });
 
   it("keeps error and warning banners without outcome/finish chrome", () => {
@@ -271,7 +203,7 @@ describe("ChatView", () => {
     expect(screen.queryByText("助手")).toBeNull();
   });
 
-  it("slots the team tree and a resolved ask into process markers, body before team", () => {
+  it("slots a resolved ask into the process markers and keeps the body after it", () => {
     const question = "先做官网还是先做品牌？";
     const body = "按品牌站流程做完了。";
     render(
@@ -288,7 +220,6 @@ describe("ChatView", () => {
               status: "success",
             },
             { kind: "checkpoint", checkpoint_id: "cp1" },
-            { kind: "team", execution_id: "ex1" },
           ],
           interactions: [
             {
@@ -305,41 +236,13 @@ describe("ChatView", () => {
     expect(screen.queryByText("协作图")).toBeNull();
     expect(screen.getByLabelText("提问")).toBeTruthy();
     expect(screen.getByText(question)).toBeTruthy();
-    expect(screen.getByText("调研员")).toBeTruthy();
     expect(screen.getByText(body)).toBeTruthy();
     expect(screen.queryByText("ask_user")).toBeNull();
     const ask = screen.getByLabelText("提问");
-    const team = screen.getByLabelText("团队");
     const prose = screen.getByText(body);
     expect(ask.compareDocumentPosition(prose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(prose.compareDocumentPosition(team) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("使用 1 个工具")).toBeTruthy();
     expect(screen.queryByText("write")).toBeNull();
-  });
-
-  it("keeps body before team tree when runs exist without a team marker", () => {
-    const body = "正文先于协作树";
-    render(
-      <ChatView
-        content={body}
-        projected={turn({
-          process: [
-            {
-              kind: "tool",
-              id: "tc1",
-              tool_name: "write",
-              arguments: {},
-              result: null,
-              status: "success",
-            },
-          ],
-        })}
-      />,
-    );
-    const prose = screen.getByText(body);
-    const team = screen.getByLabelText("团队");
-    expect(prose.compareDocumentPosition(team) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("调研员")).toBeTruthy();
   });
 
   it("does not paint an empty 提问 label for a pending ask", () => {
@@ -356,7 +259,6 @@ describe("ChatView", () => {
               question: "还没答的问题",
             },
           ],
-          runs: [],
         })}
       />,
     );
@@ -366,14 +268,13 @@ describe("ChatView", () => {
     expect(screen.getByText("pending")).toBeTruthy();
   });
 
-  it("does not paint 无正文 when tools/team already occupy the lane", () => {
+  it("does not paint 无正文 when tools already occupy the lane", () => {
     render(
       <ChatView
         content=""
         projected={turn({
           content: "",
           process: [
-            { kind: "team", execution_id: "ex1" },
             {
               kind: "tool",
               id: "tc1",
@@ -386,25 +287,8 @@ describe("ChatView", () => {
         })}
       />,
     );
-    expect(screen.getAllByLabelText("团队")).toHaveLength(1);
     expect(screen.getByText("使用 1 个工具")).toBeTruthy();
     expect(screen.queryByText("（无正文）")).toBeNull();
   });
 
-  it("paints the team tree only once even with two team markers", () => {
-    render(
-      <ChatView
-        content=""
-        projected={turn({
-          content: "",
-          process: [
-            { kind: "team", execution_id: "ex1" },
-            { kind: "team", execution_id: "ex1" },
-          ],
-        })}
-      />,
-    );
-    expect(screen.getAllByLabelText("团队")).toHaveLength(1);
-    expect(screen.queryByText("（无正文）")).toBeNull();
-  });
 });

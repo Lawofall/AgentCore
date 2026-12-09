@@ -58,7 +58,6 @@ export function insertUserRowOnce(
       role: "user",
       content: row.content,
       createdAt: new Date().toISOString(),
-      executionId: null,
       isStreaming: false,
       attachments:
         attachments.length > 0
@@ -177,7 +176,6 @@ export function insertQueuedTurnUserBubble(
     role: "user" as const,
     content,
     createdAt: new Date().toISOString(),
-    executionId: null,
     isStreaming: false,
     attachments:
       attachments && attachments.length > 0

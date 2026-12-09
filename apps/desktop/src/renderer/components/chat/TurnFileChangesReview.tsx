@@ -9,9 +9,10 @@ import {
   type TurnFileChange,
   getLocalTurnFilesDiff,
   getTurnFilesDiff,
+  restoreCloudTurnBaseline,
   restoreLocalTurnBaseline,
 } from "@/services/turnFilesDiff";
-import { downloadWorkspaceFile, restoreSnapshot } from "@/services/workspace";
+import { downloadWorkspaceFile } from "@/services/workspace";
 import { saveBlob } from "@/services/workspaceHttp";
 import type { WorkspaceOpName } from "@shared/ipc-contract";
 import {
@@ -604,7 +605,9 @@ export function TurnFileChangesReview({
   ]);
 
   const onRollback = async () => {
-    if (!conversationId || !baselineSnapshotId || restoring) return;
+    if (!conversationId || !baselineSnapshotId || !messageId || restoring) {
+      return;
+    }
     const where = isLocal ? "本机工作区" : "工作区";
     const confirmMsg = `${BASELINE_RESTORE_HINT}。将覆盖当前${where}内基线所含文件，确定继续？`;
     if (!window.confirm(confirmMsg)) {
@@ -618,7 +621,7 @@ export function TurnFileChangesReview({
           baselineSnapshotId,
         );
       } else {
-        await restoreSnapshot(conversationId, baselineSnapshotId);
+        await restoreCloudTurnBaseline(conversationId, messageId);
       }
       setReloadToken((n) => n + 1);
     } catch (e) {

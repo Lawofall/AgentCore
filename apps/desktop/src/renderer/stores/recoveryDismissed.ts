@@ -3,8 +3,8 @@ import { create } from "zustand";
 /**
  * Session-only UI latch: boss implicitly ignored the 救火 hint for this
  * assistant projection (new turn started). Does **not** live on Execution —
- * projectExecution / conformance must stay protocol-clean. Not persisted;
- * server audit via acceptRunOutcome is a separate durable trail.
+ * the projection must stay protocol-clean. Not persisted: 忽略只是收起提示，
+ * 回合自己的状态不变。
  */
 interface RecoveryDismissedState {
   /** Assistant projection ids whose recoverable hint was dismissed. */

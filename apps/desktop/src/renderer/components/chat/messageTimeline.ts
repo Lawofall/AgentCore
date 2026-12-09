@@ -1,10 +1,8 @@
-import type { HandoffJob } from "@/services/handoff";
 import type { MemoryUpdate, Message } from "@/stores/conversation";
 import type { PermissionChange } from "@/stores/permissionChanges";
 
 export type TimelineItem =
   | { kind: "message"; at: number; key: string; msg: Message }
-  | { kind: "task"; at: number; key: string; job: HandoffJob }
   | { kind: "memory"; at: number; key: string; update: MemoryUpdate }
   | {
       kind: "preset-change";
@@ -14,16 +12,11 @@ export type TimelineItem =
     }
   | { kind: "compaction"; at: number; key: string };
 
-// Same-timestamp ordering. message/task form the base timeline (a turn's message first,
-// then any background task it spawned). memory + preset-change are NOT ordered
-// here — they snap to exchange boundaries below, not to a raw timestamp slot; the order
-// value only breaks ties among two anchored cards landing on the same boundary.
 const KIND_ORDER: Record<TimelineItem["kind"], number> = {
   message: 0,
-  task: 1,
-  memory: 2,
-  "preset-change": 3,
-  compaction: 4,
+  memory: 1,
+  "preset-change": 2,
+  compaction: 3,
 };
 
 /**
@@ -37,55 +30,29 @@ export const memoryAnchorTime = (update: MemoryUpdate): string =>
   update.anchorAt ?? update.createdAt;
 
 /**
- * 把消息、后台云端任务、常驻用户规则配额卡并成一条时间线。
- *
- * 消息 + 任务按 `created_at` 排成「基准时间线」；配额卡则**锚定到它所在那一回合的末尾**。
+ * 把消息与常驻用户规则配额卡 / 权限模式切换行并成一条时间线。
  * leftover 记忆已更新 / 已整理卡不进时间线。
  */
 export function mergeTimeline(
   messages: Message[],
-  tasks: HandoffJob[],
   memoryUpdates: MemoryUpdate[] = [],
   presetChanges: PermissionChange[] = [],
   compactedThrough?: string | null,
 ): TimelineItem[] {
   const quotaUpdates = memoryUpdates.filter((u) => u.kind === "quota");
   const anchoredCount = quotaUpdates.length + presetChanges.length;
-  if (tasks.length === 0 && anchoredCount === 0) {
-    return insertCompactionDivider(
-      messages.map((msg) => ({
-        kind: "message" as const,
-        at: Date.parse(msg.createdAt) || 0,
-        key: `m:${msg.id}`,
-        msg,
-      })),
-      compactedThrough,
-    );
-  }
-
-  const base: TimelineItem[] = [
-    ...messages.map(
-      (msg): TimelineItem => ({
-        kind: "message",
-        at: Date.parse(msg.createdAt) || 0,
-        key: `m:${msg.id}`,
-        msg,
-      }),
-    ),
-    ...tasks.map(
-      (job): TimelineItem => ({
-        kind: "task",
-        at: Date.parse(job.createdAt) || 0,
-        key: `t:${job.id}`,
-        job,
-      }),
-    ),
-  ];
-  base.sort((a, b) => a.at - b.at || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
-
+  const base: TimelineItem[] = messages.map(
+    (msg): TimelineItem => ({
+      kind: "message",
+      at: Date.parse(msg.createdAt) || 0,
+      key: `m:${msg.id}`,
+      msg,
+    }),
+  );
   if (anchoredCount === 0) {
     return insertCompactionDivider(base, compactedThrough);
   }
+  base.sort((a, b) => a.at - b.at || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 
   // Anchored cards (memory 记忆卡 + preset-change 权限模式切换系统行),
   // oldest-first, each dropped just before the NEXT user message that starts after it (= the

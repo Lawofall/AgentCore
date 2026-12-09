@@ -6,7 +6,6 @@ type ProfileRow = {
   kind: "system" | "user";
   is_default: boolean;
   main: { origin: "byok"; provider_id: string; model: string };
-  worker: null;
   reasoning_effort?: string | null;
   context_budget?: number | null;
 };
@@ -32,7 +31,6 @@ const textMain: ProfileRow = {
   kind: "system",
   is_default: true,
   main: { origin: "byok", provider_id: "p1", model: "deepseek-v4-flash" },
-  worker: null,
 };
 
 const visionMain: ProfileRow = {
@@ -236,7 +234,6 @@ describe("overlayProfileModel", () => {
       main: { origin: "byok", provider_id: "p1", model: "deepseek-v4-flash" },
     });
     expect(next?.reasoning_effort).toBeNull();
-    expect(next?.worker).toBeNull();
     expect(next?.context_budget).toBeNull();
   });
 });
@@ -300,7 +297,6 @@ describe("completeModelOverride", () => {
       }),
     ).toEqual({
       main: { origin: "platform", provider_id: null, model: "glm-5.2" },
-      worker: null,
       reasoning_effort: null,
       context_budget: null,
     });

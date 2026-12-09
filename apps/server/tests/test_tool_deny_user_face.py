@@ -27,7 +27,6 @@ from agentcore.runtime.approvals import ApprovalDecision
 from agentcore.runtime.engine.tool_exec import execute_tools
 from agentcore.runtime.engine.tool_failure_face import _CURATED_BY_CODE
 from agentcore.runtime.events import EventSink, EventType
-from agentcore.runtime.runs.retrieval_budget import BUDGET_EXHAUSTED_FEEDBACK
 from agentcore.runtime.safety_breaker import evaluate_tool_call
 from agentcore.tools.protocol import (
     RetrievalBudgetState,
@@ -335,26 +334,6 @@ async def test_web_fetch_retired_execute_deny_keeps_steer_off_the_user_face():
     assert model == WEB_FETCH_RETIRE_STEER
     assert_user_face_clean(user)
     assert user == _CURATED_BY_CODE["web_fetch_retired"]
-
-
-async def test_retrieval_budget_exhausted_keeps_ledger_talk_off_the_user_face():
-    """Budget out: the model is pointed at the 台账, the user just hears searching stopped."""
-    tool = _Stub("web_search")
-    sink = EventSink()
-    await execute_tools(
-        [_call("c1", "web_search", '{"query":"x"}')],
-        _registry(tool),
-        _ctx(retrieval_budget=RetrievalBudgetState(limit=0)),
-        sink,
-        approval_gate=None,
-        run_id="r1",
-    )
-
-    assert tool.executed is False
-    model, user = _faces(sink)
-    assert model == BUDGET_EXHAUSTED_FEEDBACK
-    assert_user_face_clean(user)
-    assert user == _CURATED_BY_CODE["retrieval_budget_exhausted"]
 
 
 async def test_unknown_tool_name_keeps_the_did_you_mean_steer_off_the_user_face():

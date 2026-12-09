@@ -9,12 +9,10 @@ from agentcore.runtime.journal.fold_cache import clear_runs_cache
 
 
 def _surfaced() -> list[dict]:
-    # A delegated turn (run_plan surfaces the team graph) → projects to a non-None runs.
+    # One process step is enough to project to a non-None runs payload.
     return [
-        {"kind": "run_plan", "payload": {"execution_id": "e1"}, "ts": "t0"},
-        {"kind": "run_started", "payload": {"run_id": "w1"}, "ts": "t1"},
-        {"kind": "run_completed", "payload": {"run_id": "w1"}, "ts": "t2"},
-        {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": "t3"},
+        {"kind": "process_content", "payload": {"kind": "content", "text": "hi"}, "ts": "t0"},
+        {"kind": "turn_end", "payload": {"finish_reason": "end_turn"}, "ts": "t1"},
     ]
 
 
@@ -50,7 +48,7 @@ def test_appended_journal_invalidates():
     first = runs_from_entries_cached("m1", entries)
     # A resume appends a fact before the closing turn_end → the version (count) changes.
     grown = entries[:-1] + [
-        {"kind": "run_started", "payload": {"run_id": "w2"}, "ts": "t4"},
+        {"kind": "process_reasoning", "payload": {"kind": "reasoning", "text": "想"}, "ts": "t4"},
         entries[-1],
     ]
     second = runs_from_entries_cached("m1", grown)

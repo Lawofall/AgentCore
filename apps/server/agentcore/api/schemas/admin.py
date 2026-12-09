@@ -614,32 +614,6 @@ class ReplaySpan(BaseModel):
     output_tokens: int | None = None
 
 
-class ReplayRun(BaseModel):
-    """One agent run in a turn's multi-agent tree (会话复盘 · 协作树节点).
-
-    Lightweight triage projection — NOT the full ``RunsPayload.events``. Sourced
-    from ``turn_journal`` via the existing display fold
-    (``runs_from_entries`` → ``project_turn``) plus ``message_final`` for full
-    worker text. ``spans`` stay on the parent ``ReplayMessage`` and are grouped
-    client-side by ``run_id``.
-    """
-
-    run_id: str
-    agent_id: str
-    role: str | None = None
-    kind: str = "agent"  # agent | captain | …
-    task: str = ""
-    status: str = "pending"
-    parent_run_id: str | None = None
-    depends_on: list[str] = []
-    # Worker deliverable body (message_final full text); None when absent.
-    content: str | None = None
-    # Structured handoff brief {summary/key_points/assumptions/next_steps}, or None.
-    debrief: dict | None = None
-    output_summary: str | None = None
-    error: str | None = None
-
-
 class ReplayMessage(BaseModel):
     """One message in a 会话复盘 timeline (the thread + per-turn overlays).
 
@@ -647,16 +621,13 @@ class ReplayMessage(BaseModel):
     trace_id), spend (``cost_total``, summed from cost_events by message_id), and the
     turn's execution spans (``spans``, projected from turn_journal); user messages
     have none. ``content`` is the raw message text (the prompt / reply) — the
-    substance of the post-mortem. Multi-agent turns also carry ``runs`` (lightweight
-    tree nodes for triage — not the desktop team canvas).
+    substance of the post-mortem.
 
     The conversation list is deliberately summary-sized: compressed ``spans`` /
-    lightweight ``runs`` / ``metrics`` / ``cost_total`` travel with every row.
-    The user-end final-state pair (``runs_payload`` + ``projected``) does **not** —
-    it is fetched per assistant turn via
-    ``GET .../messages/{id}/final-state`` when ``has_final_state`` is true.
-    Those two fields stay on this model so the admin client can merge the
-    on-demand pair onto the same row; on the list endpoint they are always null.
+    ``metrics`` / ``cost_total`` travel with every row. The user-end final-state
+    pair (``runs_payload`` + ``projected``) does **not** — it is fetched per
+    assistant turn via ``GET .../messages/{id}/final-state`` when
+    ``has_final_state`` is true.
 
     ``models`` / ``credential_source`` come from ``cost_calls`` (call authority):
     message rows join by ``message_id``; bare text-less turn markers join by
@@ -694,12 +665,6 @@ class ReplayMessage(BaseModel):
     # The turn's tool/LLM spans (turn_journal projection); empty for user prompts and
     # for turns that journaled nothing (a plain single-agent chat with no tools).
     spans: list[ReplaySpan] = []
-    # Multi-agent run tree (empty for plain chat / user prompts).
-    runs: list[ReplayRun] = []
-    # Always null on GET conversation. Hydrate via the per-turn final-state
-    # endpoint — the pair is the heavy DURABLE replay (full events / projected).
-    runs_payload: RunsPayload | None = None
-    projected: dict[str, Any] | None = None
     # True when ``runs_from_entries`` would return a payload (process-only
     # included). False for user rows and plain chat with nothing to replay.
     has_final_state: bool = False

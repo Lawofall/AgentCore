@@ -3,6 +3,11 @@
 > **状态**：Phase 1 准备包已冻结；**Phase 2 真跑（2026-07-23）已汇总**。  
 > **读本页即可**：本轮 verdict · 定案口径 · S1–S7 结论 · Gap 状态。  
 > 规划提案全文不在公开仓；本页为公开验收真相源。
+>
+> **档案状态（2026-12-10）**：评测引擎 `apps/server/agentcore/evals` 已整体移除，故本目录
+> `r*_control.py` / `r_llm_smoke.py` 等**不再可执行**（其 `agentcore.evals.*` import 已失效）；
+> `vendor/` 源码树亦已清出。本目录自此为**只读历史档案** —— `suites/`（任务卡定义）与
+> `reports/`（R0–R4 基线）是其中不可再生的部分。下方所有"运行/复现"段落均按历史语境阅读。
 
 ## 本轮 Verdict（2026-07-23）
 
@@ -90,25 +95,31 @@
 | 基线报告 | Find/Fix：[`reports/r1_baseline_latest.json`](reports/r1_baseline_latest.json)；**Extend**：[`reports/r2_baseline_latest.json`](reports/r2_baseline_latest.json)；**Collab**：[`reports/r3_baseline_latest.json`](reports/r3_baseline_latest.json) |
 | LLM 烟感（D·sidecar） | 脚本 [`r_llm_smoke.py`](r_llm_smoke.py)（复用 [`probe_sidecar_turn.py`](probe_sidecar_turn.py)）；报告本地写出 `reports/llm_smoke_latest.json`（**不入仓**）；**首波结果见下「LLM 烟感」节**（不进 PR） |
 | R4 冻结基线 | [`reports/baselines/`](reports/baselines/)（`r1.json`·`r2.json`·`r3.json` + [`manifest.json`](reports/baselines/manifest.json)）；棘轮脚本 [`r4_regress.py`](r4_regress.py) |
-| Vendor 复现 | [`vendor/README.md`](vendor/README.md) · `_fetch_r0b.py`（维护者本地；禁 CI 现拉 main） |
+| Vendor 复现 | [`vendor/README.md`](vendor/README.md) · `_fetch_r0b.py`（维护者本地；禁 CI 现拉 main）；**源码树已清出，且引擎已移除 → R\* 不能直接再跑，仅作历史复现路径** |
 | 门禁 | **不进** PR 硬门禁；R4 为本地对照（默认不烧 LLM）；勿与 S1–S7 Pass 口径混谈 |
 
 ### R0b 满编 vendor 状态表
 
-去 `.git` / 无 `node_modules` 的源码树 + 仓内 `SOURCE.json`。总树约 **10.3 MiB**（十仓合计）。
+**vendor 源码树已清出仓库**（2026-12-10：905 个跟踪文件 / 约 13 MiB）。下方 `pin` 列即重建依据，
+重拉：`python evals/code-capability/vendor/_fetch_r0b.py`（维护者本地；禁 CI 现拉 main）。
 
-| ID | 仓 | vendor 路径 | pin | 许可证 | 闸结果 | 备注 |
+重建前 `r*_control.py` 会因 `vendor 不存在` 直接退出；`tests/test_pythonpath_code_execute.py`
+的 click 副本用例带 `skipif`，vendor 缺失时自动 skip（不红）。
+
+重建后形态：去 `.git` / 无 `node_modules` 的源码树 + 仓内 `SOURCE.json`，十仓合计约 10.3 MiB。
+
+| ID | 仓 | vendor 目录名（重建后） | pin | 许可证 | 闸结果 | 备注 |
 |----|----|-------------|-----|--------|--------|------|
-| V01 | click | [`vendor/click@b2e30a175449/`](vendor/click@b2e30a175449/) | `8.4.2` / `b2e30a175449` | BSD-3-Clause | LOC≈9.1k ✅ | CLI · **R1a** · **R2** · **R3** |
-| V02 | starlette | [`vendor/starlette@8ebffd067857/`](vendor/starlette@8ebffd067857/) | `1.3.1` / `8ebffd067857` | BSD-3-Clause | LOC≈5.3k ✅ | ASGI · **R1a**（测需 `httpx2`） |
-| V03 | httpx | [`vendor/httpx@26d48e0634e6/`](vendor/httpx@26d48e0634e6/) | `0.28.1` / `26d48e0634e6` | BSD-3-Clause | LOC≈6.9k ✅ | HTTP 客户端 · **R1b**（硬闸用 `python -c`，避 trustme/trio 全量 pytest 依赖） |
-| V04 | flask | [`vendor/flask@22d924701a6a/`](vendor/flask@22d924701a6a/) | `3.1.3` / `22d924701a6a` | BSD-3-Clause | LOC≈6.7k ✅ | WSGI · **R1b** · **R2** |
-| V05 | attrs | [`vendor/attrs@7bfc49e9b22d/`](vendor/attrs@7bfc49e9b22d/) | `26.1.0` / `7bfc49e9b22d` | MIT | LOC≈4.8k ✅ | 数据模型 · **R1b**（硬闸用 `python -c`，避 hypothesis conftest） |
-| V06 | pyyaml | [`vendor/pyyaml@49790e73684b/`](vendor/pyyaml@49790e73684b/) | `6.0.3` / `49790e73684b` | MIT | LOC≈4.5k ✅ | **R1b**；`PYTHONPATH=lib` 纯 Python，勿强制本机编译 libyaml |
-| V07 | more-itertools | [`vendor/more-itertools@64be96ceb2a6/`](vendor/more-itertools@64be96ceb2a6/) | `v11.1.0` / `64be96ceb2a6` | MIT | 应用≈7.1k ✅ | R0 烟感 + **R1a** · **R3** |
-| V08 | uuid | [`vendor/uuid@70177807e922/`](vendor/uuid@70177807e922/) | `v14.0.1` / `70177807e922` | MIT | LOC≈2.2k ✅ | TS · **R1a**（Windows：`npm ci --ignore-scripts` + `tsc` → `dist-node`，勿依赖 bash `build.sh`） |
-| V09 | commander | [`vendor/commander@ba6d13ddb424/`](vendor/commander@ba6d13ddb424/) | `v15.0.0` / `ba6d13ddb424` | MIT | LOC≈3.6k ✅ | Node CLI · **R1b** · **R2**（`node --test` 直跑 JS） |
-| V10 | zod | [`vendor/zod@e30870369d5b/`](vendor/zod@e30870369d5b/) | `v3.24.2` / `e30870369d5b` | MIT | LOC≈12.7k ✅ | **R1b** · **R2**；pin v3（v4 超 LOC）；ts-jest 直跑 src |
+| V01 | click | `click@b2e30a175449` | `8.4.2` / `b2e30a175449` | BSD-3-Clause | LOC≈9.1k ✅ | CLI · **R1a** · **R2** · **R3** |
+| V02 | starlette | `starlette@8ebffd067857` | `1.3.1` / `8ebffd067857` | BSD-3-Clause | LOC≈5.3k ✅ | ASGI · **R1a**（测需 `httpx2`） |
+| V03 | httpx | `httpx@26d48e0634e6` | `0.28.1` / `26d48e0634e6` | BSD-3-Clause | LOC≈6.9k ✅ | HTTP 客户端 · **R1b**（硬闸用 `python -c`，避 trustme/trio 全量 pytest 依赖） |
+| V04 | flask | `flask@22d924701a6a` | `3.1.3` / `22d924701a6a` | BSD-3-Clause | LOC≈6.7k ✅ | WSGI · **R1b** · **R2** |
+| V05 | attrs | `attrs@7bfc49e9b22d` | `26.1.0` / `7bfc49e9b22d` | MIT | LOC≈4.8k ✅ | 数据模型 · **R1b**（硬闸用 `python -c`，避 hypothesis conftest） |
+| V06 | pyyaml | `pyyaml@49790e73684b` | `6.0.3` / `49790e73684b` | MIT | LOC≈4.5k ✅ | **R1b**；`PYTHONPATH=lib` 纯 Python，勿强制本机编译 libyaml |
+| V07 | more-itertools | `more-itertools@64be96ceb2a6` | `v11.1.0` / `64be96ceb2a6` | MIT | 应用≈7.1k ✅ | R0 烟感 + **R1a** · **R3** |
+| V08 | uuid | `uuid@70177807e922` | `v14.0.1` / `70177807e922` | MIT | LOC≈2.2k ✅ | TS · **R1a**（Windows：`npm ci --ignore-scripts` + `tsc` → `dist-node`，勿依赖 bash `build.sh`） |
+| V09 | commander | `commander@ba6d13ddb424` | `v15.0.0` / `ba6d13ddb424` | MIT | LOC≈3.6k ✅ | Node CLI · **R1b** · **R2**（`node --test` 直跑 JS） |
+| V10 | zod | `zod@e30870369d5b` | `v3.24.2` / `e30870369d5b` | MIT | LOC≈12.7k ✅ | **R1b** · **R2**；pin v3（v4 超 LOC）；ts-jest 直跑 src |
 
 ```text
 # R0

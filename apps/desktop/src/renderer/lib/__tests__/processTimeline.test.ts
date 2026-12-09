@@ -2,12 +2,12 @@ import {
   PROCESS_STEP_KIND,
   type TimelineNode,
   appendContentStep,
+  appendToolStep,
   appendUserInterjectionStep,
   completeProcessTranscript,
   dropTrailingContentSteps,
   groupToolRuns,
   hasClosedBlockWithText,
-  isOrchestrationTool,
   processFoldMask,
   processTurnLane,
   promoteScalarContentIntoProcess,
@@ -24,7 +24,7 @@ describe("hasClosedBlockWithText", () => {
     { kind: "content", text: "开场白。" },
     { kind: "content", text: block },
     { kind: "reasoning", text: "接着编排" },
-    { kind: "team", execution_id: "e1" },
+    { kind: "tool", id: "t1", tool_name: "read", arguments: {}, result: null, status: "success" },
   ];
 
   it("is true when a closed content block already matches", () => {
@@ -79,10 +79,6 @@ describe("appendUserInterjectionStep", () => {
 
 const reasoning = (text: string): ProcessStep => ({ kind: "reasoning", text });
 const content = (text: string): ProcessStep => ({ kind: "content", text });
-const team = (execution_id: string): ProcessStep => ({
-  kind: "team",
-  execution_id,
-});
 const leftoverTeamPreview = (checkpoint_id: string): ProcessStep =>
   ({ kind: "team_preview", checkpoint_id }) as unknown as ProcessStep;
 const tool = (
@@ -189,58 +185,49 @@ describe("groupToolRuns", () => {
     expect(process).toEqual(snapshot);
   });
 
-  it("keeps a `team` marker as its own boundary node (graph slots at its position)", () => {
-    // 统一团队时间线: an orchestration call no longer emits a tool step — a `team` marker
-    // stands in its place, and the collaboration graph renders AT this node's position.
-    const nodes = groupToolRuns([tool("a"), team("exec1"), tool("b")]);
-    expect(nodes.map((n) => n.kind)).toEqual(["tool", "team", "tool"]);
-    const mid = nodes[1];
-    if (mid.kind !== "team") throw new Error("expected team");
-    expect(mid.execution_id).toBe("exec1");
-  });
-
-  it("breaks tool runs around a `team` marker (does not absorb it into a group)", () => {
-    const nodes = groupToolRuns([
-      tool("a"),
-      tool("b"),
-      team("exec1"),
-      tool("c"),
-      tool("e"),
-    ]);
-    // a+b group · team lone boundary · c+e group
-    expect(nodes.map((n) => n.kind)).toEqual([
-      "tool-group",
-      "team",
-      "tool-group",
-    ]);
-  });
-
-  it("skips leftover retired ask / team_preview / stage_card / plan_review steps (not in the render union)", () => {
+  it("skips leftover retired ask / team / team_preview / stage_card / plan_review steps (not in the render union)", () => {
     const leftoverStageCard = (stage_card_id: string): ProcessStep =>
       ({ kind: "stage_card", stage_card_id }) as unknown as ProcessStep;
     const leftoverPlanReview = (checkpoint_id: string): ProcessStep =>
       ({ kind: "plan_review", checkpoint_id }) as unknown as ProcessStep;
+    const leftoverTeam = (execution_id: string): ProcessStep =>
+      ({ kind: "team", execution_id }) as unknown as ProcessStep;
     const nodes = groupToolRuns([
       content("导语"),
       leftoverTeamPreview("tp1"),
       leftoverPlanReview("pr1"),
       { kind: "ask", checkpoint_id: "old" } as unknown as ProcessStep,
       leftoverStageCard("sc1"),
-      team("exec1"),
+      leftoverTeam("exec1"),
     ]);
-    expect(nodes.map((n) => n.kind)).toEqual(["content", "team"]);
+    expect(nodes.map((n) => n.kind)).toEqual(["content"]);
   });
 });
 
-describe("isOrchestrationTool", () => {
-  it("flags delegate as a team-handoff tool", () => {
-    expect(isOrchestrationTool("delegate")).toBe(true);
+describe("appendToolStep · 什么进时间线", () => {
+  const start = (
+    tool_name: string,
+    extra: Partial<Parameters<typeof appendToolStep>[1]> = {},
+  ): Parameters<typeof appendToolStep>[1] => ({
+    tool_call_id: `call-${tool_name}`,
+    tool_name,
+    arguments: {},
+    ...extra,
   });
 
-  it("is false for ordinary read/write tools", () => {
-    expect(isOrchestrationTool("read")).toBe(false);
-    expect(isOrchestrationTool("web_search")).toBe(false);
-    expect(isOrchestrationTool("")).toBe(false);
+  it("keeps a delegate call as an ordinary tool step (the team marker is gone)", () => {
+    // delegate 曾由 `team` 标记顶替；标记删除后若还按 marker 吞掉，这一步就彻底不可见。
+    const steps = appendToolStep([], start("delegate"));
+    expect(steps.map((s) => s.kind)).toEqual(["tool"]);
+    expect(steps[0]).toMatchObject({ tool_name: "delegate", status: "running" });
+  });
+
+  it("still drops ask_user: its checkpoint marker stands in for it", () => {
+    expect(appendToolStep([], start("ask_user"))).toEqual([]);
+  });
+
+  it("drops a worker's run-scoped call", () => {
+    expect(appendToolStep([], start("read", { run_id: "run-1" }))).toEqual([]);
   });
 });
 
@@ -282,25 +269,21 @@ describe("dropTrailingContentSteps", () => {
 });
 
 describe("promoteScalarContentIntoProcess", () => {
-  it("inserts scalar CEO lead-in before the first team marker", () => {
+  it("inserts scalar lead-in after the last non-content step", () => {
     expect(
       promoteScalarContentIntoProcess(
-        [reasoning("想"), team("exec1")],
+        [reasoning("想"), tool("t1")],
         "这是个很有意思的方向",
       ),
-    ).toEqual([
-      reasoning("想"),
-      content("这是个很有意思的方向"),
-      team("exec1"),
-    ]);
+    ).toEqual([reasoning("想"), tool("t1"), content("这是个很有意思的方向")]);
   });
 
   it("no-ops when a content step already exists (same ref)", () => {
-    const process = [content("导语"), team("exec1")];
+    const process = [content("导语"), reasoning("想")];
     expect(promoteScalarContentIntoProcess(process, "导语")).toBe(process);
   });
 
-  it("appends when there is no team marker yet", () => {
+  it("appends when there is no prior step", () => {
     expect(promoteScalarContentIntoProcess([reasoning("想")], "导语")).toEqual([
       reasoning("想"),
       content("导语"),
@@ -366,7 +349,7 @@ describe("PROCESS_STEP_KIND", () => {
     expect(PROCESS_STEP_KIND.reasoning).toBe(true);
     expect(PROCESS_STEP_KIND.user_interjection).toBe(true);
     expect("plan_review" in PROCESS_STEP_KIND).toBe(false);
-    expect(Object.keys(PROCESS_STEP_KIND).length).toBe(8);
+    expect(Object.keys(PROCESS_STEP_KIND).length).toBe(6);
   });
 });
 
@@ -397,17 +380,14 @@ describe("processFoldMask · 正文不进过程折", () => {
     expect(maskOf([content("还在找"), tool("a")])).toEqual([false, true]);
   });
 
-  it("keeps CEO lead-in before the team graph", () => {
-    expect(maskOf([content("我派了设计师"), team("e1")])).toEqual([
-      false,
-      false,
-    ]);
+  it("keeps a lead-in that ends the timeline", () => {
+    expect(maskOf([content("我先查一下")])).toEqual([false]);
   });
 
-  it("keeps lead-in and the final answer after the graph", () => {
+  it("keeps both text steps when narration resumes after tools", () => {
     expect(
-      maskOf([content("先派出去"), team("e1"), content("结论：用方案 B")]),
-    ).toEqual([false, false, false]);
+      maskOf([content("先查日志"), tool("a"), content("结论：用方案 B")]),
+    ).toEqual([false, true, false]);
   });
 
   it("keeps content immediately before a pending checkpoint", () => {
@@ -446,14 +426,10 @@ describe("processFoldMask · 正文不进过程折", () => {
     ).toEqual([true, false]);
   });
 
-  it("does not fold team / interjection / escalation", () => {
+  it("does not fold an interjection marker", () => {
     expect(
-      maskOf([
-        team("e1"),
-        { kind: "user_interjection", interjection_id: "inj-1" },
-        { kind: "escalation", escalation_id: "esc-1" },
-      ]),
-    ).toEqual([false, false, false]);
+      maskOf([{ kind: "user_interjection", interjection_id: "inj-1" }]),
+    ).toEqual([false]);
   });
 
   it("folds reasoning, tool-groups, and weak decision traces", () => {
@@ -512,15 +488,13 @@ describe("processTurnLane · 收起摘要是答案 caption", () => {
     ]);
   });
 
-  it("keeps team / pending checkpoint / interjection on the slot lane", () => {
+  it("keeps pending checkpoint / interjection on the slot lane", () => {
     const nodes: TimelineNode[] = [
-      { kind: "team", execution_id: "e1" },
       { kind: "checkpoint", checkpoint_id: "cp1" },
       { kind: "user_interjection", interjection_id: "inj-1" },
     ];
     const mask = processFoldMask(nodes, new Set(["cp1"]));
     expect(nodes.map((n, i) => processTurnLane(n, mask[i] === true))).toEqual([
-      "slot",
       "slot",
       "slot",
     ]);

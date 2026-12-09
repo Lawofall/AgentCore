@@ -70,60 +70,6 @@ def test_journal_rows_to_sse_only_after_cursor_shape():
     assert events[0].payload["tool_call_id"] == "t1"
 
 
-def test_journal_rows_splices_message_final_before_terminal():
-    rows = [
-        {
-            "seq": 1,
-            "kind": "run_started",
-            "payload": {"run_id": "w1", "agent_id": "ag1", "kind": "agent"},
-            "ts": "t0",
-        },
-        {
-            "seq": 2,
-            "kind": "message_final",
-            "payload": {"run_id": "w1", "content": "DONE", "reasoning": "think"},
-            "ts": "t1",
-        },
-        {
-            "seq": 3,
-            "kind": "run_completed",
-            "payload": {"run_id": "w1", "agent_id": "ag1"},
-            "ts": "t2",
-        },
-    ]
-    events = journal_rows_to_sse(rows)
-    types = [e.type for e in events]
-    assert types == [
-        EventType.RUN_STARTED,
-        EventType.RUN_REASONING_DELTA,
-        EventType.RUN_OUTPUT_DELTA,
-        EventType.RUN_COMPLETED,
-    ]
-    assert events[1].seq is None and events[1].payload["delta"] == "think"
-    assert events[2].seq is None and events[2].payload["delta"] == "DONE"
-    assert events[3].seq == 3
-
-
-def test_synthesize_segment_deltas_captain_and_worker():
-    events = synthesize_segment_deltas(
-        by_channel={
-            CHANNEL_CAPTAIN_REASONING: "r",
-            CHANNEL_CAPTAIN_CONTENT: "hello",
-            run_output_channel("w1"): "partial",
-        },
-        agent_run_ids={"w1": "ag1"},
-        covered_run_ids=set(),
-    )
-    assert [e.type for e in events] == [
-        EventType.REASONING_DELTA,
-        EventType.CONTENT_DELTA,
-        EventType.RUN_OUTPUT_DELTA,
-    ]
-    assert all(e.seq is None for e in events)
-    assert events[1].payload["delta"] == "hello"
-    assert events[2].payload["run_id"] == "w1"
-
-
 def test_synthesize_skips_covered_runs():
     events = synthesize_segment_deltas(
         by_channel={run_output_channel("w1"): "x"},
@@ -299,10 +245,7 @@ def test_turn_end_close_event_finished_turn_emits_message_end():
     ev = _turn_end_close_event(rows)
     assert ev is not None
     assert ev.type == EventType.MESSAGE_END
-    assert ev.payload == {
-        "finish_reason": "end_turn",
-        "team_batch": {"kind": "no_batch"},
-    }
+    assert ev.payload == {"finish_reason": "end_turn"}
 
 
 def test_turn_end_close_event_copies_outcome():
@@ -310,11 +253,7 @@ def test_turn_end_close_event_copies_outcome():
         [{"kind": "turn_end", "payload": {"finish_reason": "degraded", "outcome": "partial"}}]
     )
     assert ev is not None
-    assert ev.payload == {
-        "finish_reason": "degraded",
-        "outcome": "partial",
-        "team_batch": {"kind": "no_batch"},
-    }
+    assert ev.payload == {"finish_reason": "degraded", "outcome": "partial"}
 
 
 def test_turn_end_close_event_paused_preserves_reason():
@@ -921,84 +860,6 @@ def _structured_multi_agent_rows() -> list[dict]:
     ]
 
 
-async def test_increment_ships_only_post_cursor_facts_but_judges_on_the_whole_turn(
-    monkeypatch,
-):
-    """四处全表判定在过滤之后仍然成立 —— 这条是最容易回归的一条。
-
-    游标停在 seq 3（``tool_use_start``）。段里只该有 seq>3 的事实，但：结构化判定、
-    已覆盖 run 集、``agent_id`` 回填、``message_final`` 拼 worker 全文，依据全在游标之前，
-    若改成只读增量就会分别退化成「拼扁平旁白 / 重复 worker 正文 / agent_id 空 / 正文整段丢」。
-    """
-    _patch_journal_repo(monkeypatch, _structured_multi_agent_rows())
-
-    events = await build_cursor_replay(
-        turn_id="m1",
-        conversation_id="c1",
-        after_seq=3,
-        cursor_turn_id="m1",
-        memory_channels={
-            CHANNEL_CAPTAIN_CONTENT: "FROM_SEGMENT",
-            run_output_channel("w1"): "FROM_SEGMENT_W1",
-        },
-        memory_agent_ids={},
-    )
-
-    assert [e.type for e in events] == [
-        EventType.MESSAGE_START,
-        EventType.TOOL_USE_END,
-        EventType.RUN_OUTPUT_DELTA,  # seq 5 的 run_process 步
-        EventType.RUN_REASONING_DELTA,  # message_final 拼的 worker 思考
-        EventType.RUN_OUTPUT_DELTA,  # message_final 拼的 worker 全文
-        EventType.RUN_COMPLETED,
-    ]
-    # 增量段：段首不下清空指令。
-    assert "full_replay" not in events[0].payload
-    # 游标前的结构不重发（工具起始 / CEO 旁白 / worker 前半段）。
-    bodies = [e.payload.get("delta") for e in events]
-    assert "CEO 旁白" not in bodies
-    assert "worker 旁白" not in bodies
-    assert not any(e.type == EventType.TOOL_USE_START for e in events)
-    # ① 结构化判定：扁平 captain 通道仍被跳过（判定源 process_content 在游标前）。
-    # ② 已覆盖 run 集：w1 的扁平通道仍被跳过（判定源 run_process_content 在游标前）。
-    assert not any((e.payload.get("delta") or "").startswith("FROM_SEGMENT") for e in events)
-    # ③ agent_id 回填：判定源 run_started 在游标前，仍要填上。
-    assert events[2].payload == {
-        "run_id": "w1",
-        "agent_id": "ag1",
-        "delta": "worker 续写",
-        # ④ 跨游标那步 process 行是整步全文 → 整块替换，不往客户端半截后面追加。
-        "replace": True,
-    }
-    # ⑤ message_final 拼出的 worker 全文照旧在终态帧之前落地。
-    assert events[3].payload["delta"] == "worker 思考"
-    assert events[4].payload["delta"] == "worker 全文"
-
-
-async def test_increment_marks_only_the_first_frame_of_each_channel(monkeypatch):
-    """一个通道只有段内第一帧是「整块换」；其后的文本步是真·新块，照常追加。"""
-    _patch_journal_repo(monkeypatch, _structured_multi_agent_rows())
-
-    events = await build_cursor_replay(
-        turn_id="m1",
-        conversation_id="c1",
-        after_seq=3,
-        cursor_turn_id="m1",
-        memory_channels={},
-        memory_agent_ids={},
-    )
-
-    w1_content = [
-        e
-        for e in events
-        if e.type == EventType.RUN_OUTPUT_DELTA and e.payload.get("run_id") == "w1"
-    ]
-    assert [e.payload.get("replace") for e in w1_content] == [True, None]
-    # 另一个通道（思考）独立计数：它自己的第一帧照样是整块换。
-    reasoning = [e for e in events if e.type == EventType.RUN_REASONING_DELTA]
-    assert [e.payload.get("replace") for e in reasoning] == [True]
-
-
 async def test_full_segment_journal_rows_carry_no_replace(monkeypatch):
     """全量段客户端刚被清空，每条 process 行都是新块——不带 replace（语义留给整块帧）。"""
     _patch_journal_repo(monkeypatch, _structured_multi_agent_rows())
@@ -1017,13 +878,12 @@ def test_synthesized_open_blocks_always_declare_themselves_whole():
         by_channel={
             CHANNEL_CAPTAIN_REASONING: "思考中",
             CHANNEL_CAPTAIN_CONTENT: "答一半",
-            run_output_channel("w1"): "worker 半截",
         },
-        agent_run_ids={"w1": "ag1"},
+        agent_run_ids={},
         covered_run_ids=set(),
     )
 
-    assert [e.payload.get("replace") for e in events] == [True, True, True]
+    assert [e.payload.get("replace") for e in events] == [True, True]
 
 
 # --- 保守条件：说不准就整段重发（全量那条路已被上一期证明正确）---------------------
@@ -1131,33 +991,6 @@ async def test_conservative_fallback_replays_the_whole_turn(monkeypatch):
 # --- 过滤本身：拼接帧跟着它引导的那条终态帧走 --------------------------------------
 
 
-def test_slice_keeps_message_final_splices_with_their_terminal():
-    """``message_final`` 拼出的全文帧没有 seq，位置就是它引导的终态帧的位置。"""
-    events = journal_rows_to_sse(
-        [
-            {
-                "seq": 1,
-                "kind": "run_started",
-                "payload": {"run_id": "w1", "agent_id": "ag1", "kind": "agent"},
-                "ts": "t0",
-            },
-            {
-                "seq": 2,
-                "kind": "message_final",
-                "payload": {"run_id": "w1", "content": "全文", "reasoning": ""},
-                "ts": "t0",
-            },
-            {"seq": 3, "kind": "run_completed", "payload": {"run_id": "w1"}, "ts": "t0"},
-        ]
-    )
-
-    # 终态帧在游标之后 → 拼接帧跟着一起发。
-    kept = _slice_after_cursor(events, after_seq=1)
-    assert [e.type for e in kept] == [EventType.RUN_OUTPUT_DELTA, EventType.RUN_COMPLETED]
-    # 终态帧在游标之前 → 拼接帧也不重发（客户端早已收过 worker 全文）。
-    assert _slice_after_cursor(events, after_seq=3) == []
-
-
 def test_replace_marking_restarts_after_a_channel_reset():
     """``*_reset`` 把通道清空了，之后那帧是干净的新块，不该再声称「整块换」。"""
     marked = _mark_block_replacements(
@@ -1204,7 +1037,12 @@ async def _attach_journal_catchup(sink: EventSink, monkeypatch, cursor: sse.Repl
     frames: list[str] = []
     try:
         for _ in range(6):
-            frames.append(await asyncio.wait_for(gen.__anext__(), timeout=2.0))
+            try:
+                frames.append(await asyncio.wait_for(gen.__anext__(), timeout=2.0))
+            except (StopAsyncIteration, TimeoutError):
+                # Replay exhausted (or the generator parked on the live tail) — either way
+                # every replayed frame is already collected.
+                break
     finally:
         await gen.aclose()
     return "".join(frames)
@@ -1347,72 +1185,6 @@ _CEO_PLAN_SEQ = 14
 _CEO_LAST_TOOL_END_SEQ = 11
 
 
-def test_ceo_lead_in_journal_skips_process_tool_mirrors():
-    """attach 重建工具只走 DURABLE start/end，不把 process_tool 再折一遍。"""
-    events = journal_rows_to_sse(_CEO_LEAD_IN_JOURNAL)
-    kinds = [e.type for e in events]
-    assert EventType.TOOL_USE_START in kinds
-    assert kinds.count(EventType.TOOL_USE_START) == 3
-    names = [e.payload.get("tool_name") for e in events if e.type == EventType.TOOL_USE_START]
-    assert names == ["consult", "list_folders", "write"]
-    start_seqs = [e.seq for e in events if e.type == EventType.TOOL_USE_START]
-    plan = next(e for e in events if e.type == EventType.RUN_PLAN)
-    assert plan.seq == _CEO_PLAN_SEQ
-    assert max(start_seqs) < plan.seq
-
-
-def test_incremental_after_run_plan_does_not_reship_ceo_tools():
-    """游标停在 run_plan（直播正常盖章）时，增量段不含图前那三件。"""
-    events = journal_rows_to_sse(_CEO_LEAD_IN_JOURNAL)
-    kept = _slice_after_cursor(events, after_seq=_CEO_PLAN_SEQ)
-    assert not any(e.type == EventType.TOOL_USE_START for e in kept)
-    kept_from_last_tool_end = _slice_after_cursor(
-        events, after_seq=_CEO_LAST_TOOL_END_SEQ
-    )
-    assert not any(e.type == EventType.TOOL_USE_START for e in kept_from_last_tool_end)
-    assert any(e.type == EventType.RUN_PLAN for e in kept_from_last_tool_end)
-
-
-def test_incremental_from_before_tools_reships_all_three_starts():
-    """游标停在第一件工具之前（GET 已水合出图、Last-Event-ID 还早）→ 增量会重发三件 start。"""
-    events = journal_rows_to_sse(_CEO_LEAD_IN_JOURNAL)
-    kept = _slice_after_cursor(events, after_seq=1)
-    names = [e.payload.get("tool_name") for e in kept if e.type == EventType.TOOL_USE_START]
-    assert names == ["consult", "list_folders", "write"]
-    assert any(e.type == EventType.RUN_PLAN for e in kept)
-
-
-def test_reasoning_cursor_is_a_legal_incremental_anchor():
-    """回放段会给 process_reasoning 打 id:，下次重连的游标可以停在「第一件工具之前」。"""
-    assert (
-        _incremental_verdict(
-            _CEO_LEAD_IN_JOURNAL, after_seq=1, turn_id="m1", cursor_turn_id="m1"
-        )
-        is None
-    )
-    assert (
-        _incremental_verdict(
-            _CEO_LEAD_IN_JOURNAL,
-            after_seq=_CEO_PLAN_SEQ,
-            turn_id="m1",
-            cursor_turn_id="m1",
-        )
-        is None
-    )
-
-
-def test_get_projection_keeps_ceo_tools_before_team():
-    """GET ``runs.process`` 按 journal 序投影：三件工具在 team 前，图后没有副本。"""
-    runs = runs_from_entries(_CEO_LEAD_IN_JOURNAL)
-    assert runs is not None
-    process = runs["process"]
-    team_at = next(i for i, s in enumerate(process) if s.get("kind") == "team")
-    before = [s.get("tool_name") for s in process[:team_at] if s.get("kind") == "tool"]
-    after = [s.get("tool_name") for s in process[team_at + 1 :] if s.get("kind") == "tool"]
-    assert before == ["consult", "list_folders", "write"]
-    assert after == []
-
-
 async def test_build_cursor_replay_from_reasoning_cursor_reships_starts(monkeypatch):
     """Last-Event-ID 停在 process_reasoning → 增量段（无 full_replay）带上三件 start。"""
     _patch_journal_repo(monkeypatch, _CEO_LEAD_IN_JOURNAL)
@@ -1430,17 +1202,3 @@ async def test_build_cursor_replay_from_reasoning_cursor_reships_starts(monkeypa
     assert names == ["consult", "list_folders", "write"]
 
 
-async def test_build_cursor_replay_from_run_plan_does_not_reship_starts(monkeypatch):
-    """直播正常把游标盖到 run_plan 之后，增量段不再带图前工具。"""
-    _patch_journal_repo(monkeypatch, _CEO_LEAD_IN_JOURNAL)
-    events = await build_cursor_replay(
-        turn_id="m1",
-        conversation_id="c1",
-        after_seq=_CEO_PLAN_SEQ,
-        cursor_turn_id="m1",
-        memory_channels={},
-        memory_agent_ids={},
-    )
-    assert events[0].type == EventType.MESSAGE_START
-    assert "full_replay" not in events[0].payload
-    assert not any(e.type == EventType.TOOL_USE_START for e in events)

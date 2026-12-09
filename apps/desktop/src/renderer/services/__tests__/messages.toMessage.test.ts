@@ -187,8 +187,8 @@ describe("toMessage (reload hydrate)", () => {
   });
 
   it("classic reload: keeps runs + hydrates interjections without run_plan", () => {
-    // 协作图文档五态：经典单聊刷新后插话仍在。REST 把 user_interjection 放在
-    // runs.events，但无 run_plan → executionId null；旧路径丢弃 runs 导致 store 空。
+    // 经典单聊刷新后插话仍在。REST 把 user_interjection 放在 runs.events，
+    // 旧路径丢弃 runs 会让 store 空。
     const msg = toMessage(
       row({
         id: "m-classic",
@@ -213,7 +213,6 @@ describe("toMessage (reload hydrate)", () => {
       }),
     );
 
-    expect(msg.executionId).toBeNull();
     expect(msg.runs?.events).toHaveLength(1);
     expect(msg.runs?.events[0]?.type).toBe("user_interjection");
     expect(
@@ -221,7 +220,6 @@ describe("toMessage (reload hydrate)", () => {
     ).toEqual([
       {
         interjectionId: "inj-classic",
-        executionId: "exec-classic",
         content: "改成用中文总结",
         status: "injected",
         note: null,
@@ -257,8 +255,7 @@ describe("toMessage (reload hydrate)", () => {
     expect(useExecutionStore.getState().byId["m-classic-slim"]).toBeUndefined();
   });
 
-  it("multi-agent reload: keeps runs but does not hydrate in toMessage", () => {
-    // 多 Agent 仍由 InlineTeamGraph mount 时 hydrate；toMessage 不得抢先 fold。
+  it("legacy reload: keeps runs and hydrates the slot from the journal", () => {
     const msg = toMessage(
       row({
         id: "m-team",
@@ -275,14 +272,6 @@ describe("toMessage (reload hydrate)", () => {
                 plan_type: "multi_agent",
                 task_summary: "调研",
                 agents: [{ id: "a1", role: "研究员" }],
-                runs: [
-                  {
-                    id: "r1",
-                    agent_id: "a1",
-                    task: "读文档",
-                    depends_on: [],
-                  },
-                ],
               },
             },
             {
@@ -301,9 +290,10 @@ describe("toMessage (reload hydrate)", () => {
       }),
     );
 
-    expect(msg.executionId).toBe("exec-team");
     expect(msg.runs?.events.length).toBe(2);
-    expect(useExecutionStore.getState().byId["m-team"]).toBeUndefined();
+    const slot = useExecutionStore.getState().byId["m-team"];
+    expect(slot?.status).toBe("completed");
+    expect(slot?.userInterjections).toHaveLength(1);
   });
 
   it("does not mint pausedTurns from journal hydrate (still-waiting is recovery)", () => {
@@ -344,7 +334,6 @@ describe("toMessage (reload hydrate)", () => {
         role: "user",
         content: "q",
         createdAt: "2026-01-01T00:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       "c1",
@@ -355,7 +344,6 @@ describe("toMessage (reload hydrate)", () => {
         role: "assistant",
         content: "partial",
         createdAt: "2026-01-01T00:00:01Z",
-        executionId: null,
         isStreaming: true,
         status: "running",
         serverMessageId: "m-paused",

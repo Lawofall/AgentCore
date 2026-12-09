@@ -25,7 +25,6 @@ from agentcore.runtime.leases import (
     release_turn_lease,
 )
 from agentcore.runtime.pipeline import run_chat_pipeline
-from agentcore.runtime.session_persistence import load_run_session, save_run_session
 from agentcore.runtime.suspension.persistence import delete_paused_turn, save_paused_turn
 from agentcore.runtime.turn.complete_log import log_chat_turn_complete
 from agentcore.runtime.turn.latency import bind_turn_latency, reset_turn_latency
@@ -37,19 +36,9 @@ logger = get_logger(__name__)
 
 
 def session_callbacks(conversation_id: str):
-    """The 留人 跨进程落盘 write-through saver + roster-miss loader, or ``(None, None)``.
-
-    The raw saver awaits DB I/O; ``run_chat_pipeline`` / ``resume_chat_pipeline`` wrap
-    it in :class:`~agentcore.runtime.session_persistence.SessionRosterWriter` so the
-    hot path only schedules, and turn-end flush drains pending writes (as-built: 成本配额 §三).
-    """
-    if not settings.session_roster_persist_enabled:
-        return None, None
-
-    async def _persist_session(session) -> None:
-        await save_run_session(conversation_id, session)
-
-    return _persist_session, load_run_session
+    """Single-agent mode has no run_session roster persistence."""
+    del conversation_id
+    return None, None
 
 
 def suspension_callbacks():

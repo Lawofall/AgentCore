@@ -31,9 +31,7 @@ from agentcore.runtime.pipeline.settle import (
     salvage_pipeline_exception,
     settle_successful_turn,
 )
-from agentcore.runtime.runs import RunKind, RunSpec, build_captain_executor
-from agentcore.runtime.session_persistence import SessionRosterWriter, wire_roster_for_turn
-from agentcore.runtime.sessions import SessionLoader, SessionSaver
+from agentcore.runtime.captain import RunKind, RunSpec, build_captain_executor
 from agentcore.runtime.suspension import (
     SuspensionDeleter,
     SuspensionSaver,
@@ -67,8 +65,8 @@ async def run_chat_pipeline(
     approvals_enabled: bool = True,
     profile_set: ProfileSet | None = None,
     llm_credentials: LLMCredentials | None = None,
-    session_saver: SessionSaver | None = None,
-    session_loader: SessionLoader | None = None,
+    session_saver: Any = None,
+    session_loader: Any = None,
     suspension_saver: SuspensionSaver | None = None,
     suspension_deleter: SuspensionDeleter | None = None,
     llm_supports_tools: bool | None = None,
@@ -122,7 +120,6 @@ async def run_chat_pipeline(
     """
     folder_id = conversation.folder_id
     permission_axes = conversation.permission_axes
-    prefer_delegate = conversation.prefer_delegate
     folder_binding_injected = conversation.folder_binding_injected
     folder_local_root_id = conversation.folder_local_root_id
     folder_local_subpath = conversation.folder_local_subpath
@@ -173,13 +170,8 @@ async def run_chat_pipeline(
         conversation_id=conversation_id,
         turn_id=message_id,
     )
-    # Session roster write-through (as-built: 成本配额 §三): fire-and-forget on the hot path,
-    # flush with audit at turn-end so cross-turn load-on-miss stays durable.
-    roster_writer = SessionRosterWriter.wrap(session_saver)
-    session_saver = roster_writer.save if roster_writer is not None else None
-    wire_roster_for_turn(
-        conversation_id, roster_writer=roster_writer, session_loader=session_loader
-    )
+    roster_writer = None
+    _ = (session_saver, session_loader)
     # 执行级事件溯源 Phase 2 ⑤: publish this turn's history so a suspending face captures it
     # into the durable frame — the resume window splices it ahead of the journal-folded
     # rounds (the journal stores only history's LENGTH). Reset in finally.
@@ -270,7 +262,6 @@ async def run_chat_pipeline(
                 folder_id=folder_id,
                 approvals_enabled=approvals_enabled,
                 permission_axes=permission_axes,
-                prefer_delegate=prefer_delegate,
                 profiles=profiles,
                 captain_run_id=captain_run_id,
                 message_id=message_id,
@@ -420,30 +411,7 @@ async def run_chat_pipeline(
         turn_evidence_ledger.reset(ledger_token)
         reset_turn_token_meter(turn_token_meter_token)
         reset_turn_auth_dead(turn_auth_dead_token)
-        if execution_id_token is not None:
-            from agentcore.runtime.coordination.session import (
-                current_execution_id,
-                release_turn_coordination,
-            )
-
-            # Prefer the live ContextVar (may have been switched to a host
-            # execution_id by跨回合同图追加); also release the mint-at-prepare id
-            # when it differs. Live background drives are preserved (async team
-            # model) — only idle sessions are cleared.
-            # Pass conversation_id so mint-never-registered still follows the
-            # conversation host (gather ContextVar miss on cross-turn append).
-            live_eid = current_execution_id.get() or bound_execution_id
-            if live_eid:
-                with contextlib.suppress(Exception):
-                    release_turn_coordination(
-                        live_eid, conversation_id=conversation_id
-                    )
-            if bound_execution_id and bound_execution_id != live_eid:
-                with contextlib.suppress(Exception):
-                    release_turn_coordination(
-                        bound_execution_id, conversation_id=conversation_id
-                    )
-            current_execution_id.reset(execution_id_token)
+        _ = (execution_id_token, bound_execution_id)
         # Do NOT close the sink here. The pipeline is a *producer* on a sink it did not
         # create; closing it would silently drop the post-turn tail (title_generated),
         # which persist_turn_result emits AFTER this returns — emit() is a no-op once

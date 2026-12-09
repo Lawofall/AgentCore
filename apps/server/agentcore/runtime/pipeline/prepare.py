@@ -275,7 +275,7 @@ async def prepare_fresh_turn(
     raise_if_local_workspace_fulfiller_absent(user_id=user_id, backend=backend)
     auto_desk_folder_id: str | None = None
     if folder_id is None:
-        from agentcore.runtime.delegate.target_desktop import adopt_persisted_auto_desk
+        from agentcore.workspace.target_desk import adopt_persisted_auto_desk
 
         adopted = await adopt_persisted_auto_desk(
             birth_folder_id=folder_id,
@@ -334,9 +334,7 @@ async def prepare_fresh_turn(
         ),
         _timed_phase(
             "llm",
-            pipeline_pkg.build_turn_router(
-                llm_credentials, user_id=user_id, profiles=profiles
-            ),
+            pipeline_pkg.build_router(llm_credentials),
         ),
         _timed_phase(
             "mcp",
@@ -474,13 +472,6 @@ async def prepare_fresh_turn(
         conversation_id=conversation_id,
     )
 
-    # The workspace backend is resolved per conversation by the caller
-    # (folder space vs. its own conversation space) and injected here. The
-    # engine and tools never see a Path — they only touch ``context.backend``.
-    from agentcore.runtime.coordination.session import (
-        invalidate_verify_cache_for_execution,
-    )
-
     base_tool_context = ToolContext.create(
         execution_id=new_id(),
         run_id=new_id(),
@@ -507,7 +498,6 @@ async def prepare_fresh_turn(
         folder_binding_injected=folder_binding_injected,
         folder_local_root_id=folder_local_root_id,
         folder_local_subpath=folder_local_subpath or None,
-        on_file_landed=invalidate_verify_cache_for_execution,
         path_rules=rule_view.path_rules,
     )
     if auto_desk_folder_id:
@@ -519,31 +509,8 @@ async def prepare_fresh_turn(
         attachments,
         sitting_folder_id=sitting_folder_id,
     )
-    from agentcore.runtime.closing_posture import reset_turn_scoped_closing_state
-    from agentcore.runtime.coordination.session import current_execution_id
-
     bound_execution_id = base_tool_context.execution_id
-    execution_id_token = current_execution_id.set(bound_execution_id)
-    # Fresh turn: nothing a prior batch latched may reach this turn's finish_guard.
-    reset_turn_scoped_closing_state(
-        promotion_ledger=base_tool_context.promotion_ledger,
-    )
-
-    # Pillar B: if a background execution is already live for this conversation,
-    # adopt it so the CEO wait path / interjection routing share one registry key.
-    # Do NOT overwrite this turn's minted ``base_tool_context.execution_id`` —
-    # dispatch lands on that mint (一回合一张协作图). Observation stays on the
-    # adopted live graph via ``current_execution_id`` (set inside adopt).
-    from agentcore.runtime.coordination.session import adopt_active_execution
-
-    adopted = adopt_active_execution(conversation_id, event_sink=sink)
-    if adopted is not None:
-        # Harvest / reattach: re-stamp write-ownership honesty from the live ledger.
-        from agentcore.runtime.closing_posture import (
-            apply_write_ownership_honesty_for_session,
-        )
-
-        apply_write_ownership_honesty_for_session(adopted)
+    execution_id_token = None
 
     return PreparedTurn(
         llm=llm,

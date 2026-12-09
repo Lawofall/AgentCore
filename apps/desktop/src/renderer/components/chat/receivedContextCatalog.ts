@@ -4,7 +4,7 @@ import type { ContextBlockWire, ProcessStep } from "@/types/events";
 
 /** Context channel → 中文 label + one-line hint. Shared by the briefing-reader TOC. */
 export const CONTEXT_CHANNEL_META: Record<
-  string,
+  ContextBlockWire["channel"],
   { label: string; hint: string }
 > = {
   system: { label: "系统提示", hint: "本回合实际遵循的系统指令" },
@@ -12,34 +12,8 @@ export const CONTEXT_CHANNEL_META: Record<
   history: { label: "对话历史", hint: "本回合之前的往来" },
   request: { label: "原始请求", hint: "用户写下的原话" },
   materials: { label: "材料", hint: "本条上传的附件事实" },
-  team_position: { label: "团队位置", hint: "队友与产出去向" },
-  dependency: { label: "前置", hint: "上游队友交付的产物" },
   workspace: { label: "工作区", hint: "共享工作区可读文件" },
-  task: { label: "你的任务", hint: "分派给本 Agent 的具体活" },
-  deliverable: { label: "交付物规格", hint: "本节点落点与结构约束" },
-  team_brief: { label: "团队共识", hint: "本回合主协调为全员设定的共识" },
-  gate_notes: {
-    label: "把关要点",
-    hint: "把关时写入的注意事项",
-  },
-  steer: { label: "中途指示", hint: "执行中追加的操舵" },
-  team_result: { label: "回传", hint: "委派的队员交回 CEO 的产物" },
-  round_focus: { label: "本轮焦点", hint: "这一轮聚焦的争议点" },
-  opponent: { label: "对方论点", hint: "对方上一轮的发言（供针对性回应）" },
-  challenge: { label: "被驳命门", hint: "上一轮记录你被反驳的点" },
-  interjection: { label: "用户追问", hint: "用户本轮要求正面回应的问题" },
-  cross_exam: { label: "质询", hint: "本轮定向质询：你被追问的问题" },
-  closing: { label: "收尾", hint: "收场陈述：归纳本方要点、不添新论据" },
-  continuation: {
-    label: "接续指令",
-    hint: "带着现场接着干的新指令（改稿或新任务）",
-  },
-  witness_exam: { label: "证人质询", hint: "本轮证人席作答" },
-  attack: { label: "进攻", hint: "本轮进攻陈词" },
-  defense: { label: "防守", hint: "本轮防守陈词" },
-  rebuttal: { label: "反驳", hint: "本轮反驳" },
-  thread: { label: "线索", hint: "本轮线索" },
-  crux: { label: "争点", hint: "本轮争点" },
+  interjection: { label: "用户追问", hint: "用户本轮追加的追问" },
 };
 
 export type CatalogGroupId =
@@ -104,39 +78,11 @@ const CONSULT_TOOLS = new Set([
   "consult_rule",
 ]);
 
-const TURN_CHANNELS = new Set([
-  "tools",
-  "request",
-  "task",
-  "continuation",
-  "steer",
-  "round_focus",
-  "challenge",
-  "interjection",
-  "cross_exam",
-  "closing",
-  "witness_exam",
-  "attack",
-  "defense",
-  "rebuttal",
-  "thread",
-  "crux",
-]);
+const TURN_CHANNELS = new Set(["tools", "request", "interjection"]);
 
-const MATERIAL_CHANNELS = new Set([
-  "materials",
-  "dependency",
-  "opponent",
-  "team_result",
-]);
+const MATERIAL_CHANNELS = new Set(["materials"]);
 
-const ENVIRONMENT_CHANNELS = new Set([
-  "workspace",
-  "team_position",
-  "team_brief",
-  "deliverable",
-  "gate_notes",
-]);
+const ENVIRONMENT_CHANNELS = new Set(["workspace"]);
 
 function groupForChannel(channel: string): CatalogGroupId {
   if (TURN_CHANNELS.has(channel)) return "turn";
@@ -148,7 +94,7 @@ function groupForChannel(channel: string): CatalogGroupId {
   return "other";
 }
 
-function channelLabel(channel: string): string {
+function channelLabel(channel: ContextBlockWire["channel"]): string {
   return CONTEXT_CHANNEL_META[channel]?.label ?? channel;
 }
 

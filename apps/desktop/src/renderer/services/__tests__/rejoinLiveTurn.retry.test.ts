@@ -63,7 +63,6 @@ function seedUser(): void {
     role: "user",
     content: "这一轮",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
 }
@@ -212,7 +211,6 @@ describe("rejoinLiveTurn · bounded GET attach, never resend", () => {
           role: "assistant",
           content: "写完了",
           createdAt: "",
-          executionId: null,
           isStreaming: false,
           status: "complete",
         },
@@ -241,7 +239,6 @@ describe("rejoinLiveTurn · bounded GET attach, never resend", () => {
           role: "assistant",
           content: "写完了",
           createdAt: "",
-          executionId: null,
           isStreaming: false,
           status: "complete",
         },

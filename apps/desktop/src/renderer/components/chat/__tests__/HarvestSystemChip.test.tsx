@@ -24,7 +24,6 @@ function userMsg(content: string, origin?: string | null): Message {
     role: "user",
     content,
     createdAt: "2026-01-01T00:00:00Z",
-    executionId: null,
     isStreaming: false,
     ...(origin != null ? { origin } : {}),
   };

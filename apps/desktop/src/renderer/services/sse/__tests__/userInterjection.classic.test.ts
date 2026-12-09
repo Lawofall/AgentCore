@@ -71,10 +71,10 @@ describe("user_interjection · 经典单聊（无 run_plan）", () => {
     expect(currentSlot()?.userInterjections).toEqual([
       {
         interjectionId: "inj-1",
-        executionId: "exec-classic-1",
         content: "改成用中文总结",
         status: "injected",
         note: null,
+        // 契约字段：桌面已不读它，后端 ProjectedTurn 仍带着（S3 一并删）。
       },
     ]);
     const assistant = getRuntime(CID).messages.find(
@@ -111,11 +111,10 @@ describe("user_interjection · 经典单聊（无 run_plan）", () => {
     expect(getRuntime(CID).messages.some((m) => m.role === "user")).toBe(false);
   });
 
-  it("经典单聊无 plan 也不丢插话", () => {
+  it("插话落进当前执行槽", () => {
     startTurn();
     emitInterjection("received");
 
-    expect(currentSlot()?.plan).toBeNull();
     expect(currentSlot()?.userInterjections).toHaveLength(1);
   });
 });

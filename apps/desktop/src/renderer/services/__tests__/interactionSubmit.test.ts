@@ -254,10 +254,10 @@ describe("submitInteraction path table", () => {
 
   it("410 interaction_orphaned → orphaned status (no reopen)", async () => {
     store().upsertRequired({
-      kind: "escalation",
+      kind: "approval",
       conversationId: "c1",
       messageId: "m1",
-      payload: { escalation_id: "e1", question: "q", assumption: "a" },
+      payload: { approval_id: "a1", tool_name: "write", arguments: {} },
     });
     resolveMock.mockRejectedValue(
       new ApiError(
@@ -266,18 +266,13 @@ describe("submitInteraction path table", () => {
       ),
     );
     const result = await submitInteraction({
-      id: "e1",
-      kind: "escalation",
+      id: "a1",
+      kind: "approval",
       conversationId: "c1",
-      hotBody: {
-        kind: "escalation",
-        answer: "",
-        use_assumption: true,
-        transfer_ownership: false,
-      },
+      hotBody: { kind: "approval", decision: "approve" },
     });
     expect(result).toBe("orphaned");
-    expect(store().get("e1")?.status).toBe("orphaned");
+    expect(store().get("a1")?.status).toBe("orphaned");
   });
 
   it("non-410 failure → reopen for retry", async () => {

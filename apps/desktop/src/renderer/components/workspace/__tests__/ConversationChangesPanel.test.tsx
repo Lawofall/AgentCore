@@ -2,7 +2,6 @@ import { ConversationChangesPanel } from "@/components/workspace/ConversationCha
 import { queryClient } from "@/lib/queryClient";
 import { workspaceKeys } from "@/lib/queryKeys";
 import type { WorkspaceInfo } from "@/services/workspaces";
-import { useAutoSnapshotStore } from "@/stores/autoSnapshot";
 import { useConversationStore } from "@/stores/conversation";
 import { EMPTY_RUNTIME } from "@/stores/conversation/runtime";
 import type { Message } from "@/stores/conversation/types";
@@ -10,7 +9,7 @@ import { useExecutionStore } from "@/stores/execution";
 import { useSidePanelStore } from "@/stores/sidePanel";
 import type { ProcessStep } from "@/types/events";
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { useLocalTurnBaselineIds } = vi.hoisted(() => ({
@@ -64,7 +63,6 @@ function assistant(id: string, at: string, content = "ok"): Message {
     role: "assistant",
     content,
     createdAt: at,
-    executionId: null,
     isStreaming: false,
   };
 }
@@ -82,7 +80,6 @@ describe("ConversationChangesPanel P0c entry", () => {
     useLocalTurnBaselineIds.mockReturnValue(new Set());
     useConversationWorkspace.mockReturnValue(null);
     hasLocalFiles.mockReturnValue(false);
-    useAutoSnapshotStore.setState({ failedByConversation: {} });
     useExecutionStore.setState({ byId: {} });
     useSidePanelStore.setState({ changesFocusMessageId: null });
     setMessages([
@@ -91,7 +88,6 @@ describe("ConversationChangesPanel P0c entry", () => {
         role: "user",
         content: "hi",
         createdAt: "2026-08-10T10:00:00Z",
-        executionId: null,
         isStreaming: false,
       },
       assistant(
@@ -152,58 +148,5 @@ describe("ConversationChangesPanel P0c entry", () => {
       expect.objectContaining({ queryKey: workspaceKeys.list }),
     );
     spy.mockRestore();
-  });
-});
-
-describe("ConversationChangesPanel auto-backup failure notice", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    useConversationWorkspace.mockReturnValue(null);
-    hasLocalFiles.mockReturnValue(false);
-    useLocalTurnBaselineIds.mockReturnValue(new Set(["a-turn-1"]));
-    useAutoSnapshotStore.setState({ failedByConversation: {} });
-    useExecutionStore.setState({ byId: {} });
-    useSidePanelStore.setState({ changesFocusMessageId: null });
-    setMessages([assistant("a-turn-1", "2026-08-10T10:00:00Z")]);
-  });
-
-  afterEach(cleanup);
-
-  const NOTICE =
-    "最近一次自动备份失败。回合已正常完成，下次改文件的回合会再试。";
-
-  it("stays quiet while auto-backup is healthy", async () => {
-    render(<ConversationChangesPanel />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("changes-timeline")).toBeTruthy();
-    });
-    expect(screen.queryByText(NOTICE)).toBeNull();
-  });
-
-  it("surfaces the SSE-marked failure above the timeline", async () => {
-    useAutoSnapshotStore.getState().markFailed("c1");
-
-    render(<ConversationChangesPanel />);
-
-    const notice = await screen.findByText(NOTICE);
-    const timeline = screen.getByTestId("changes-timeline");
-    expect(
-      notice.compareDocumentPosition(timeline) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("shows it on the empty state too, then clears when a backup succeeds", async () => {
-    useLocalTurnBaselineIds.mockReturnValue(new Set());
-    useAutoSnapshotStore.getState().markFailed("c1");
-
-    render(<ConversationChangesPanel />);
-
-    expect(await screen.findByText(NOTICE)).toBeTruthy();
-    expect(screen.getByText("暂无改动")).toBeTruthy();
-
-    act(() => useAutoSnapshotStore.getState().clearFailed("c1"));
-    expect(screen.queryByText(NOTICE)).toBeNull();
   });
 });

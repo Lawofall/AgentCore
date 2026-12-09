@@ -12,7 +12,7 @@
 
 它对每个 URL：① 用应用同路径 ``_getaddrinfo`` 解析、标出 fake-IP / 保留段；② 跑
 ``classify_url`` 的 SSRF 判定；③ 判定放行则调**真实 ``WebFetchTool``** 端到端读一次。末尾给
-PASS/FAIL 汇总。见 rules/conversation-logs.md、docs/02-架构/本地开发.md（fake-IP 排障）。
+PASS/FAIL 汇总。见 docs/06-工程规则/日志与凭据.md、docs/02-架构/本地开发.md（fake-IP 排障）。
 """
 
 import asyncio

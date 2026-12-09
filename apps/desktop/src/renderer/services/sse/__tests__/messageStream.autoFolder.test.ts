@@ -16,7 +16,6 @@ beforeEach(() => {
     role: "user",
     content: "写一份纪要",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   conv.createAssistantMessage(CID);

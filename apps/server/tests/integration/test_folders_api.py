@@ -595,8 +595,15 @@ async def test_permanent_delete_folder_wipes_conversations_and_cloud_space(
     assert (
         await client.put(f"/v1/workspaces/{ws}/files/docs/a.txt", content=b"payload")
     ).status_code == 200
-    snap = await client.post(f"/v1/workspaces/{ws}/snapshots", json={"label": "pre"})
-    assert snap.status_code == 201, snap.text
+    from agentcore.workspace.snapshots import create_snapshot
+
+    await create_snapshot(
+        user_id=user_id,
+        folder_id=folder_id,
+        folder_rel_path="Gone",
+        conversation_id=conv,
+        label="turn-baseline:pre",
+    )
 
     r = await client.delete(f"/v1/folders/{folder_id}/permanent")
     assert r.status_code == 200, r.text

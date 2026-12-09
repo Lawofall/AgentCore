@@ -50,7 +50,6 @@ function msg(
     role,
     content,
     createdAt: "",
-    executionId: null,
     isStreaming: false,
     ...extra,
   };
@@ -201,7 +200,6 @@ describe("loadLatestWindow write gates", () => {
       [
         msg("m1", "user", "调研"),
         msg("m2", "assistant", "结论", {
-          executionId: "exec-1",
           runs: completeRuns,
         }),
       ],
@@ -212,7 +210,6 @@ describe("loadLatestWindow write gates", () => {
     mockWindow([
       msg("m1", "user", "调研"),
       msg("m2", "assistant", "结论（更新）", {
-        executionId: "exec-1",
         runs: {
           events: [{ type: "run_plan" } as never],
           finishReason: "stop",
@@ -238,7 +235,6 @@ describe("loadLatestWindow write gates", () => {
     mockWindow([
       msg("m1", "user", "调研"),
       msg("m2", "assistant", "结论", {
-        executionId: "exec-1",
         runs: {
           events: [{ type: "run_plan" } as never],
           finishReason: "stop",

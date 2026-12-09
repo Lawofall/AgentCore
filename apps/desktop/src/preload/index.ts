@@ -185,14 +185,6 @@ const fsApi: FsApi = {
     ipcRenderer.invoke(FS_CHANNELS.listWorkspaceTrash, { rootId }),
   restoreWorkspaceTrash: (rootId, entryId) =>
     ipcRenderer.invoke(FS_CHANNELS.restoreWorkspaceTrash, { rootId, entryId }),
-  listWorkspaceVersions: (rootId, subpath) =>
-    ipcRenderer.invoke(FS_CHANNELS.listWorkspaceVersions, { rootId, subpath }),
-  deleteWorkspaceVersion: (rootId, subpath, versionId) =>
-    ipcRenderer.invoke(FS_CHANNELS.deleteWorkspaceVersion, {
-      rootId,
-      subpath,
-      versionId,
-    }),
   pickAndStageAttachment: (dest) =>
     ipcRenderer.invoke(FS_CHANNELS.pickAndStageAttachment, { dest }),
   stageFromRoot: (rootId, relPath, dest) =>
@@ -261,8 +253,6 @@ const sidecarApi: SidecarApi = {
     ipcRenderer.invoke(SIDECAR_CHANNELS.listQueuedTurns, req),
   reorderQueuedTurns: (req) =>
     ipcRenderer.invoke(SIDECAR_CHANNELS.reorderQueuedTurns, req),
-  deliverQueuedTurnToCaptain: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.deliverQueuedTurnToCaptain, req),
   editQueuedTurn: (req) =>
     ipcRenderer.invoke(SIDECAR_CHANNELS.editQueuedTurn, req),
   occupancy: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.occupancy, req),
@@ -281,10 +271,6 @@ const sidecarApi: SidecarApi = {
     ipcRenderer.invoke(SIDECAR_CHANNELS.turnFilesDiff, req),
   restoreTurnBaseline: (req) =>
     ipcRenderer.invoke(SIDECAR_CHANNELS.restoreTurnBaseline, req),
-  createWorkspaceVersion: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.createWorkspaceVersion, req),
-  restoreWorkspaceVersion: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.restoreWorkspaceVersion, req),
   listBrowserSessions: (req) =>
     ipcRenderer.invoke(SIDECAR_CHANNELS.listBrowserSessions, req),
   onEvent: (cb) => {

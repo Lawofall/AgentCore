@@ -33,9 +33,6 @@ describe("golden projected → ChatView", () => {
         <ChatView content={fx.projected.content} projected={fx.projected} />,
       );
       expect(screen.getByLabelText("对话终态")).toBeTruthy();
-      if (fx.projected.runs.length > 0) {
-        expect(screen.getByLabelText("团队")).toBeTruthy();
-      }
     },
   );
 });

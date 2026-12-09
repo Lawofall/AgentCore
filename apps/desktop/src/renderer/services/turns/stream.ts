@@ -454,7 +454,6 @@ export async function continueTurn(conversationId: string): Promise<void> {
       role: "user",
       content: "继续",
       createdAt: new Date().toISOString(),
-      executionId: null,
       isStreaming: false,
     },
     conversationId,

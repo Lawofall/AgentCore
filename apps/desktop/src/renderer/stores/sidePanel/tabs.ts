@@ -21,7 +21,6 @@ import {
 
 /** Kinds unloaded on conversation switch (定案 D); terminal / browser shells stay. */
 const CONVERSATION_SCOPED_KINDS = new Set<DetailTab["kind"]>([
-  "run",
   "content",
   "simple-turn",
   "file",

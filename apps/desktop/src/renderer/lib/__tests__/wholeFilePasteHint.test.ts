@@ -47,25 +47,6 @@ describe("collectSuccessfulFileWrites", () => {
     expect(collectSuccessfulFileWrites(undefined)).toEqual([]);
   });
 
-  it("merges journal.runProcesses writes (multi-agent)", () => {
-    const arts = collectSuccessfulFileWrites(
-      [toolStep("web_search", "success")],
-      {
-        events: [],
-        finishReason: "end_turn",
-        runProcesses: {
-          worker_a: [
-            toolStep("write", "success", {
-              file_path: "src/w.ts",
-              content: "ok",
-            }),
-          ],
-        },
-      },
-    );
-    expect(arts.map((a) => a.path)).toEqual(["src/w.ts"]);
-  });
-
   it("does not treat failed process write as success even if journal empty", () => {
     expect(
       collectSuccessfulFileWrites([

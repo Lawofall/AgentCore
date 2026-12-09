@@ -119,7 +119,6 @@ export function bareSidecarSession(
 ): SidecarConversationSnapshot {
   return {
     permissionAxes: { boundary: "folder" },
-    delegateMode: false,
     folderId: null,
     localRootId: null,
     localSubpath: null,
@@ -134,8 +133,6 @@ export function bareSidecarSession(
  */
 export interface SidecarConversationSnapshot {
   permissionAxes: SidecarPermissionAxes;
-  /** 本会话「统筹」。true = 优先派；false = 现行注意力尺。 */
-  delegateMode: boolean;
   /**
    * 当前对话所属项目 folderId。`null` = 裸聊。
    * 与列表 / grouped 的 `conversation.folderId` 同形。
@@ -163,7 +160,6 @@ export function buildSidecarConversationSnapshot(
 ): SidecarConversationSnapshot {
   return {
     permissionAxes: input.permissionAxes,
-    delegateMode: input.delegateMode,
     folderId: input.folderId ?? null,
     localRootId: input.localRootId ?? null,
     localSubpath: input.localSubpath ?? null,
@@ -495,34 +491,6 @@ export interface SidecarRestoreTurnBaselineRequest {
   rootId: string;
   subpath?: string;
   snapshotId: string;
-}
-
-/**
- * 本地「留版本」· 创建：zip 工作区落 `AgentCore/versions/<id>/`。
- *
- * 与回合基线分轨：基线是 best-effort（失败静默返空），命名版本是用户显式动作 ——
- * 失败以 reject 上抛，UI 必须如实报错。列举 / 删除不走 sidecar（`fsApi` 更轻）。
- */
-export interface SidecarCreateWorkspaceVersionRequest {
-  rootId: string;
-  subpath?: string;
-  /** 用户输入的版本名（非空、≤200 字）；空名由 Python 侧拒绝。 */
-  name: string;
-}
-
-/** Wire shape mirrors cloud ``SnapshotSummary`` (snake_case; `name` ↔ `label`)。 */
-export interface SidecarWorkspaceVersionResult {
-  version_id: string;
-  name: string;
-  created_at: string;
-  size_bytes: number;
-}
-
-/** 本地「留版本」· 恢复：overlay 解压回工作区（不清空，不经云 restoreSnapshot）。 */
-export interface SidecarRestoreWorkspaceVersionRequest {
-  rootId: string;
-  subpath?: string;
-  versionId: string;
 }
 
 /** Local hydrate: list live browser sessions from sidecar Registry (not cloud). */
@@ -933,20 +901,6 @@ export type SidecarEditQueuedTurnAck =
   | { status: "saved" }
   | { status: "not_found" };
 
-/** 把已排队的这句话送给在跑的主管，团队继续做。 */
-export interface SidecarDeliverQueuedToCaptainRequest {
-  rootId: string;
-  subpath?: string;
-  conversationId: string;
-  queueId: string;
-}
-
-/** ``no_captain`` = 团队已不在，条目仍在队里。``not_found`` = 已不在队。 */
-export type SidecarDeliverQueuedToCaptainAck =
-  | { status: "delivered" }
-  | { status: "no_captain" }
-  | { status: "not_found" };
-
 /** 本机 outbox 未同步回合的投影自足摘要（recovery → renderer D5，不透传 journal）。 */
 export interface SidecarUnsyncedTurnSummary {
   user_message_id: string;
@@ -1042,7 +996,6 @@ export const SIDECAR_CHANNELS = {
   cancelQueuedTurn: "sidecar:cancelQueuedTurn",
   listQueuedTurns: "sidecar:listQueuedTurns",
   reorderQueuedTurns: "sidecar:reorderQueuedTurns",
-  deliverQueuedTurnToCaptain: "sidecar:deliverQueuedTurnToCaptain",
   editQueuedTurn: "sidecar:editQueuedTurn",
   occupancy: "sidecar:occupancy",
   resume: "sidecar:resume",
@@ -1055,8 +1008,6 @@ export const SIDECAR_CHANNELS = {
   attach: "sidecar:attach",
   turnFilesDiff: "sidecar:turnFilesDiff",
   restoreTurnBaseline: "sidecar:restoreTurnBaseline",
-  createWorkspaceVersion: "sidecar:createWorkspaceVersion",
-  restoreWorkspaceVersion: "sidecar:restoreWorkspaceVersion",
   listBrowserSessions: "sidecar:listBrowserSessions",
   event: "sidecar:event",
   queueNeedStart: "sidecar:queueNeedStart",
@@ -1095,13 +1046,6 @@ export interface SidecarApi {
   ): Promise<SidecarListQueuedTurnsResult>;
   /** 本机 FIFO 改顺序。失败须 reject，调用方回滚本地顺序。 */
   reorderQueuedTurns(req: SidecarReorderQueuedTurnsRequest): Promise<void>;
-  /**
-   * 已排队的话送给在跑的主管。``no_captain`` 时条目仍在队里。
-   * ``not_found`` = 已不在队。无进程须 reject。
-   */
-  deliverQueuedTurnToCaptain(
-    req: SidecarDeliverQueuedToCaptainRequest,
-  ): Promise<SidecarDeliverQueuedToCaptainAck>;
   /** 就地改正文 / 附件 / @。``not_found`` = 已开跑。 */
   editQueuedTurn(
     req: SidecarEditQueuedTurnRequest,
@@ -1153,14 +1097,6 @@ export interface SidecarApi {
   ): Promise<SidecarTurnFilesDiffResult>;
   /** A2′ 本机回退到回合基线（unzip 覆盖，不经云）。 */
   restoreTurnBaseline(req: SidecarRestoreTurnBaselineRequest): Promise<void>;
-  /** 本地留版本：zip 工作区为一个命名版本；失败 reject（用户显式动作，不静默）。 */
-  createWorkspaceVersion(
-    req: SidecarCreateWorkspaceVersionRequest,
-  ): Promise<SidecarWorkspaceVersionResult>;
-  /** 本地恢复命名版本：overlay 解压（不清空，不经云 restoreSnapshot）。 */
-  restoreWorkspaceVersion(
-    req: SidecarRestoreWorkspaceVersionRequest,
-  ): Promise<SidecarWorkspaceVersionResult>;
   /** Local hydrate: list browser sessions from sidecar Registry. */
   listBrowserSessions(
     req: SidecarListBrowserSessionsRequest,

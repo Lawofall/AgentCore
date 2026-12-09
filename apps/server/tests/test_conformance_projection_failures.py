@@ -81,7 +81,6 @@ def test_empty_face_keeps_a_face(projected, name, code, message, finish, status)
     assert p["content"] == ""
     assert p["reasoning"] == ""
     assert p["process"] == []
-    assert p["runs"] == []
     # The wire error rides through the fold verbatim (no swallow, no rewrite).
     assert p["error"] == {"code": code, "message": message}
     assert p["finishReason"] == finish
@@ -112,35 +111,3 @@ def test_approval_orphaned_is_settled_not_pending(projected):
     assert p["content"] == "我需要运行代码。"
 
 
-def test_run_skipped_cascade_is_terminal_not_queued(projected):
-    """级联跳过: r1 fails → dependent r2 is never dispatched (`cascade`), and the
-    independent r3 dies with the wave (`abort`). Both must fold to the TERMINAL `skipped`
-    state — the bug this pins is a graph stuck on "排队中" forever. The failed upstream
-    counts as neither, so progress is 0/3 while the turn still closes end_turn."""
-    p = projected["multi_agent_run_skipped_cascade"]
-    assert p["status"] == "completed"
-    assert p["finishReason"] == "end_turn"
-    by_id = {r["id"]: r for r in p["runs"]}
-    assert by_id["r1"]["status"] == "failed"
-    assert by_id["r2"]["status"] == "skipped"
-    assert by_id["r3"]["status"] == "skipped"
-    assert by_id["r2"]["dependsOn"] == ["r1"]
-    assert p["progress"] == {"completed": 0, "total": 3}
-
-
-def test_run_redirect_hot_continues_the_cancelled_run(projected):
-    """跑一半改方向 · 热续写: a salvageable worker is cancelled (`redirect`) and its draft
-    continues in a synthesized revision child — linked by `continuesRunId`, NOT
-    `replacesRunId`. The two link fields drive different UI (续写 vs 接手), so swapping
-    them is a silent, correlated-looking bug."""
-    p = projected["multi_agent_run_redirect_hot"]
-    assert p["status"] == "completed"
-    by_id = {r["id"]: r for r in p["runs"]}
-    assert set(by_id) == {"r1", "r2", "r1_rev1"}
-    assert by_id["r1"]["status"] == "cancelled"
-    rev = by_id["r1_rev1"]
-    assert rev["status"] == "completed"
-    assert rev["continuesRunId"] == "r1"
-    assert rev["replacesRunId"] is None
-    assert rev["process"] == [{"kind": "content", "text": "修订稿：按功能差异横评 A/B/C……"}]
-    assert p["progress"] == {"completed": 2, "total": 3}

@@ -44,7 +44,6 @@ beforeEach(() => {
     role: "user",
     content: "推进计划",
     createdAt: "",
-    executionId: null,
     isStreaming: false,
   });
   useConversationStore.getState().addMessage({
@@ -52,7 +51,6 @@ beforeEach(() => {
     role: "assistant",
     content: "",
     createdAt: "",
-    executionId: null,
     isStreaming: true,
   });
   useConversationStore.getState().setServerMessageIdOnLastMessage(MID, CID);

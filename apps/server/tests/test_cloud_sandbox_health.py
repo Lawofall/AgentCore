@@ -23,9 +23,15 @@ from agentcore.tools.sandbox.cloud_health import (
     probe_cloud_sandbox_at_startup,
     set_cloud_sandbox_health_for_tests,
 )
+
+
+class LocalBackend:
+    """Minimal ``WorkspaceBackend`` stand-in: a local workspace, no gVisor guest."""
+
+    location = "local"
+    root_label = "ws"
 from agentcore.tools.sandbox.subprocess import SubprocessSandbox
 from agentcore.workspace.server import ServerWorkspace
-from tests.delegate.conftest import LocalBackend
 
 # Well past any healthy TTL / unhealthy backoff window — the exact durations are
 # tuning knobs, "an aged verdict gets re-probed" is the contract under test.

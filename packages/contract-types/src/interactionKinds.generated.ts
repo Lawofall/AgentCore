@@ -6,26 +6,22 @@
 export type InteractionKind =
   | "approval"
   | "ask_user"
-  | "client_tool"
-  | "escalation";
+  | "client_tool";
 
 export const INTERACTION_KIND_VALUES = [
   "approval",
   "ask_user",
   "client_tool",
-  "escalation",
 ] as const;
 
 /** User-facing decision / ask kinds (InteractionStore + journal fold). */
 export type UserInteractionKind =
   | "approval"
-  | "ask_user"
-  | "escalation";
+  | "ask_user";
 
 export const USER_INTERACTION_KIND_VALUES = [
   "approval",
   "ask_user",
-  "escalation",
 ] as const;
 
 export type InteractionKindWire = {
@@ -58,16 +54,6 @@ export const INTERACTION_KIND_WIRE: Readonly<Record<UserInteractionKind, Interac
     hot: false,
     pausesTurn: true,
     reconnectAnswerable: false,
-    journalSurface: true,
-    attention: true,
-  },
-  "escalation": {
-    requiredEvent: "escalation_required",
-    resolvedEvent: "escalation_resolved",
-    idField: "escalation_id",
-    hot: true,
-    pausesTurn: false,
-    reconnectAnswerable: true,
     journalSurface: true,
     attention: true,
   },

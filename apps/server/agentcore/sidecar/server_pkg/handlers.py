@@ -20,7 +20,6 @@ from agentcore.runtime.interaction import InteractionKind, default_interaction_r
 from agentcore.sidecar import protocol
 from agentcore.sidecar.identity import resolve_sidecar_user_id
 from agentcore.sidecar.paused_store import LocalPausedTurnStore
-from agentcore.sidecar.run_session_store import LocalRunSessionStore
 from agentcore.sidecar.server_pkg.result import parse_decision
 from agentcore.workspace.cloud_credentials import WorkspacesCredentials
 from agentcore.workspace.exec_output import feed_exec_output
@@ -69,7 +68,6 @@ class HandlerMixin:
         data_dir = str(params.get("dataDir") or "").strip()
         self._paused_store = self._build_paused_store(data_dir)
         self._outbox_store = self._build_outbox_store(data_dir)
-        self._run_session_store = self._build_run_session_store(data_dir)
         if self._outbox_store is not None:
             from agentcore.runtime.conversation_store import bind_conversation_store
 
@@ -89,7 +87,6 @@ class HandlerMixin:
             permission_axes=self._permission_axes.to_dict(),
             durable_pause=self._paused_store is not None,
             outbox=self._outbox_store is not None,
-            durable_roster=self._run_session_store is not None,
         )
         self._install_local_queue_starter()
         from agentcore.runtime.turn.durable import (
@@ -118,7 +115,6 @@ class HandlerMixin:
                     # gated on a usable local data dir.
                     "durablePause": self._paused_store is not None,
                     "outbox": self._outbox_store is not None,
-                    "durableRoster": self._run_session_store is not None,
                     # List+seed must run in Electron main (mcp-service); this flag
                     # only advertises the RPC. Desktop warmMcpDiscover does the work.
                     "warmMcpDiscover": True,
@@ -132,7 +128,6 @@ class HandlerMixin:
                     "cancelQueuedTurn": True,
                     "listQueuedTurns": True,
                     "reorderQueuedTurns": True,
-                    "deliverQueuedTurnToCaptain": True,
                     "editQueuedTurn": True,
                 },
             },
@@ -352,22 +347,6 @@ class HandlerMixin:
         if not data_dir:
             return None
         return OutboxStore(Path(data_dir) / "outbox")
-
-    @staticmethod
-    def _build_run_session_store(data_dir: str) -> LocalRunSessionStore | None:
-        """Build the local durable 留人 roster (sibling of paused under dataDir).
-
-        Aligns sidecar with cloud ``turn_runner.session_callbacks``: without this,
-        memory LRU eviction is a hard miss and rejection copy falsely claimed
-        「落盘未命中」. Absent dataDir / persist disabled ⇒ ``None`` ⇒ memory-only.
-        """
-        if not data_dir:
-            return None
-        from agentcore.config import settings
-
-        if not settings.session_roster_persist_enabled:
-            return None
-        return LocalRunSessionStore(Path(data_dir) / "run_sessions")
 
     @staticmethod
     def _parse_inference(raw: Any) -> LLMCredentials | None:
@@ -692,7 +671,7 @@ class HandlerMixin:
         # the final result); the live events flow as ``turn/event`` notifications in
         # the meantime. Spawning a task lets ``respond`` / ``cancel`` be serviced by
         # the read loop while the turn runs. Missing inference is refused inside
-        # ``_run_turn`` (structured result + outbox) before prepare/build_turn_router.
+        # ``_run_turn`` (structured result + outbox) before prepare/build_router.
         from agentcore.sidecar.server_pkg.turns import schedule_with_context_budget
 
         task = schedule_with_context_budget(
@@ -1180,9 +1159,6 @@ class HandlerMixin:
         cascaded = False
         client_tools_cancelled = 0
         if conversation_id:
-            from agentcore.runtime.coordination.session import (
-                cancel_coordination_on_user_stop,
-            )
             from agentcore.runtime.events.client_tool_reattach import (
                 cancel_pending_client_tools,
             )
@@ -1190,7 +1166,6 @@ class HandlerMixin:
 
             # Occupy the same stop flag as cloud POST /stop before cancelling the task.
             turn_runs.mark_user_stop(conversation_id)
-            cascaded = cancel_coordination_on_user_stop(conversation_id)
             # Before ``task.cancel()``: unwinding discards the registry entries, so
             # an op already dispatched to the desktop (host_shell…) would keep
             # running on the user's machine with nobody awaiting it.
@@ -1228,55 +1203,6 @@ class HandlerMixin:
             tombstoned=tombstoned,
             client_tools_cancelled=client_tools_cancelled,
         )
-
-    async def _on_run_redirect(self, request_id: Any, params: dict[str, Any]) -> None:
-        from agentcore.runtime.runs.intervene import accept_run_redirect
-
-        execution_id = str(params.get("executionId") or "").strip()
-        run_id = str(params.get("runId") or "").strip()
-        feedback = str(params.get("feedback") or "").strip()
-        conversation_id = str(params.get("conversationId") or "").strip()
-        if not execution_id or not run_id or not feedback or not conversation_id:
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.INVALID_PARAMS,
-                    "runRedirect requires executionId, runId, feedback, conversationId",
-                )
-            )
-            return
-        ack = accept_run_redirect(
-            execution_id=execution_id,
-            run_id=run_id,
-            feedback=feedback,
-            conversation_id=conversation_id,
-        )
-        await self._reply(request_id, {"ok": True, **_intervene_ack_fields(ack)})
-
-    async def _on_run_stop(self, request_id: Any, params: dict[str, Any]) -> None:
-        from agentcore.runtime.runs.intervene import accept_run_stop
-
-        execution_id = str(params.get("executionId") or "").strip()
-        conversation_id = str(params.get("conversationId") or "").strip()
-        raw_run = params.get("runId")
-        run_id = str(raw_run).strip() if raw_run is not None else None
-        if run_id == "":
-            run_id = None
-        if not execution_id or not conversation_id:
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.INVALID_PARAMS,
-                    "runStop requires executionId, conversationId",
-                )
-            )
-            return
-        ack = accept_run_stop(
-            execution_id=execution_id,
-            run_id=run_id,
-            conversation_id=conversation_id,
-        )
-        await self._reply(request_id, {"ok": True, **_intervene_ack_fields(ack)})
 
     async def _on_list_browser_sessions(self, request_id: Any, params: dict[str, Any]) -> None:
         """Local hydrate: list live BrowserSessions from this process's Registry.
@@ -1431,91 +1357,3 @@ class HandlerMixin:
             await self._send(protocol.make_error(request_id, protocol.INTERNAL_ERROR, str(e)))
             return
         await self._reply(request_id, {"ok": True, "snapshot_id": snapshot_id})
-
-    async def _on_create_workspace_version(
-        self, request_id: Any, params: dict[str, Any]
-    ) -> None:
-        """命名版本 · 创建：zip 本机工作区到 ``AgentCore/versions/<id>/``。
-
-        用户显式动作，与 best-effort 的回合基线分轨：任何失败都回 error，绝不
-        静默成功让用户以为版本已留下。
-        """
-        if self._root is None:
-            await self._send(
-                protocol.make_error(request_id, protocol.INVALID_REQUEST, "sidecar not initialized")
-            )
-            return
-        from agentcore.storage._archive import ArchiveLimitError
-        from agentcore.workspace.versions import (
-            InvalidVersionNameError,
-            create_workspace_version,
-        )
-
-        try:
-            version = await create_workspace_version(
-                workspace_root=self._root, name=str(params.get("name") or "")
-            )
-        except InvalidVersionNameError as e:
-            await self._send(
-                protocol.make_error(request_id, protocol.INVALID_PARAMS, str(e))
-            )
-            return
-        except ArchiveLimitError as e:
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.INVALID_PARAMS,
-                    f"工作区过大，无法留版本（{e.reason}）："
-                    f"{e.file_count} 个文件 / {e.total_bytes} 字节",
-                )
-            )
-            return
-        except Exception as e:
-            logger.warning(
-                "sidecar.create_workspace_version_failed", error=str(e), exc_info=True
-            )
-            await self._send(protocol.make_error(request_id, protocol.INTERNAL_ERROR, str(e)))
-            return
-        await self._reply(request_id, version.to_wire())
-
-    async def _on_restore_workspace_version(
-        self, request_id: Any, params: dict[str, Any]
-    ) -> None:
-        """命名版本 · 恢复：overlay 解压回工作区（不清空，不经云 restoreSnapshot）。"""
-        if self._root is None:
-            await self._send(
-                protocol.make_error(request_id, protocol.INVALID_REQUEST, "sidecar not initialized")
-            )
-            return
-        version_id = str(params.get("versionId") or "").strip()
-        if not version_id:
-            await self._send(
-                protocol.make_error(
-                    request_id,
-                    protocol.INVALID_PARAMS,
-                    "restoreWorkspaceVersion requires versionId",
-                )
-            )
-            return
-        from agentcore.workspace.versions import (
-            InvalidVersionIdError,
-            VersionNotFoundError,
-            restore_workspace_version,
-        )
-
-        try:
-            version = await restore_workspace_version(
-                workspace_root=self._root, version_id=version_id
-            )
-        except (InvalidVersionIdError, VersionNotFoundError) as e:
-            await self._send(
-                protocol.make_error(request_id, protocol.INVALID_PARAMS, str(e))
-            )
-            return
-        except Exception as e:
-            logger.warning(
-                "sidecar.restore_workspace_version_failed", error=str(e), exc_info=True
-            )
-            await self._send(protocol.make_error(request_id, protocol.INTERNAL_ERROR, str(e)))
-            return
-        await self._reply(request_id, {"ok": True, **version.to_wire()})

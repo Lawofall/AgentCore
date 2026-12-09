@@ -24,7 +24,6 @@ def sidecar_capability(**overrides: Any) -> dict[str, Any]:
 def sidecar_session(**overrides: Any) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "permissionAxes": {"boundary": "folder"},
-        "delegateMode": False,
         "folderId": None,
         "localRootId": None,
         "localSubpath": None,

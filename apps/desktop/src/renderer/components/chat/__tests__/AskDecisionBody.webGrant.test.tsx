@@ -16,11 +16,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("@/components/ManualHelpLink", () => ({
-  MANUAL_HELP: { checkpoint: "/manual" },
-  ManualHelpLink: () => null,
-}));
-
 const staleReadonlyOption = {
   label: "授权本机目录",
   action: "grant_readonly_folder",

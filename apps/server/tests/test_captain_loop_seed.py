@@ -4,7 +4,6 @@ Covers G4/G5 pieces owned by this batch:
   * worker nested react_loop must not clobber the captain mirror (role gate, not
     deliverable_only)
   * controller seed restores latches (has_delegated / audit / debate)
-  * note_delegate_batches stamps post_delegate with batch shape (nodes/deps)
   * debate successful returns enter the same post_delegate latch as delegate
 """
 
@@ -18,21 +17,16 @@ from agentcore.core.types import ToolFace
 from agentcore.llm.provider.protocol import (
     LLMChunk,
     LLMMessage,
-    ToolCall,
     ToolCallDelta,
-    ToolCallFunction,
 )
-from agentcore.runtime.engine.governance import (
-    create_loop_controller,
-    note_delegate_batches,
-)
+from agentcore.runtime.engine.governance import create_loop_controller
 from agentcore.runtime.engine.loop import (
     CaptainLoopMirror,
     current_captain_loop,
     react_loop,
 )
 from agentcore.runtime.events import EventSink
-from agentcore.runtime.loop_controller import LoopController, ToolAttempt
+from agentcore.runtime.loop_controller import LoopController
 from agentcore.tools.protocol import ToolContext, ToolResult, ToolSchema
 from agentcore.tools.registry import ToolRegistry
 from agentcore.tools.sandbox.subprocess import SubprocessSandbox
@@ -114,59 +108,6 @@ def test_controller_seed_round_trip_json_safe():
     assert restored.first_batch_substantial is True
     assert restored.turn_token_budget_gate_fired is True
     assert restored.validation_thrash_latched is False
-
-
-def test_note_delegate_batches_batch_shape_sets_first_substantial():
-    controller = LoopController()
-    args = (
-        '{"tasks":[{"id":"a","role":"r","task":"t1"},'
-        '{"id":"b","role":"r","task":"t2"},'
-        '{"id":"c","role":"r","task":"t3"}]}'
-    )
-    tool_calls = [
-        ToolCall(id="1", function=ToolCallFunction(name="delegate", arguments=args))
-    ]
-    attempts = [
-        ToolAttempt(fingerprint="d", tool_name="delegate", success=True, meta={})
-    ]
-    note_delegate_batches(controller, tool_calls, attempts)
-    assert controller.has_delegated is True
-    assert controller.delegate_count == 1
-    assert controller.first_batch_substantial is True
-
-
-def test_note_delegate_batches_light_batch_not_substantial():
-    controller = LoopController()
-    args = (
-        '{"tasks":[{"id":"a","role":"r","task":"t1"},'
-        '{"id":"b","role":"r","task":"t2"}]}'
-    )
-    tool_calls = [
-        ToolCall(id="1", function=ToolCallFunction(name="delegate", arguments=args))
-    ]
-    attempts = [
-        ToolAttempt(fingerprint="d", tool_name="delegate", success=True, meta={})
-    ]
-    note_delegate_batches(controller, tool_calls, attempts)
-    assert controller.has_delegated is True
-    assert controller.first_batch_substantial is False
-
-
-def test_note_delegate_batches_meta_shape_preferred():
-    controller = LoopController()
-    tool_calls = [
-        ToolCall(id="1", function=ToolCallFunction(name="delegate", arguments="{}"))
-    ]
-    attempts = [
-        ToolAttempt(
-            fingerprint="d",
-            tool_name="delegate",
-            success=True,
-            meta={"batch_nodes": 4, "batch_has_deps": False},
-        )
-    ]
-    note_delegate_batches(controller, tool_calls, attempts)
-    assert controller.first_batch_substantial is True
 
 
 @pytest.mark.asyncio

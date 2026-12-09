@@ -105,16 +105,6 @@ export function toMemoryUpdate(m: Schemas["MemoryUpdateView"]): MemoryUpdate {
   };
 }
 
-/** The execution (plan) id of a reloaded multi-agent turn — the first
- * `run_plan`'s id in the persisted journal. null for user / single-agent turns
- * (no journal, or a journal with no plan), which then render as plain bubbles. */
-function executionIdOf(events: SSEEvent[]): string | null {
-  const plan = events.find((e) => e.type === "run_plan");
-  const id = (plan?.payload as { execution_id?: string } | undefined)
-    ?.execution_id;
-  return id ?? null;
-}
-
 /** Reload finishReason: only usage/runs (or pause). Incomplete is lifecycle, not interrupted. */
 function hydrateFinishReason(
   paused: boolean,
@@ -131,11 +121,10 @@ function hydrateFinishReason(
 }
 
 /** Map a persisted message row to the client's domain {@link Message}, rebuilding
- * its team graph / checkpoint projections from the journal so a reloaded turn
- * renders exactly like its live one did. */
+ * its checkpoint projections from the journal so a reloaded turn renders exactly
+ * like its live one did. */
 export function toMessage(m: BackendMessage): Message {
   const events = m.runs?.events ?? [];
-  const executionId = executionIdOf(events);
   const paused = Boolean(m.paused);
   const finishReason = hydrateFinishReason(
     paused,
@@ -163,21 +152,17 @@ export function toMessage(m: BackendMessage): Message {
       force: true,
     });
   }
-  // steps — now for single-agent AND multi-agent turns (统一团队时间线). Single-agent
-  // tool-less turns synthesize one reasoning step from reasoning_content.
+  // steps — single-agent 回合的过程线。无工具的回合从 reasoning_content 合成
+  // 一条 reasoning 步，免得气泡里只剩正文。
   const baseProcess: ProcessStep[] | undefined =
     m.runs?.process ??
-    (!executionId && m.reasoning_content
+    (m.reasoning_content
       ? [{ kind: "reasoning", text: m.reasoning_content }]
       : undefined);
-  // 补标记（时间线一期）: backfill positional markers the journal implies (`team` /
-  // `checkpoint` / `ask` / `plan_review`) so the invariant「有交互卡
-  // 必有时间线标记」holds on reload — the bottom-stack fallback is gone, an unmarked
-  // card would silently vanish. Dedup no-ops when the persisted process already
-  // carries them (the normal case).
-  // 协作图应在 CEO 回复下方: if mid-run hydrate left narration on `content` while
-  // process only has team/markers (stream_segments / outbox edge), promote into a
-  // content step before the first team marker.
+  // 补标记: backfill positional markers the journal implies (`checkpoint` / `approval`)
+  // so the invariant「有交互卡必有时间线标记」holds on reload — the bottom-stack
+  // fallback is gone, an unmarked card would silently vanish. Dedup no-ops when the
+  // persisted process already carries them (the normal case).
   const markedProcess: ProcessStep[] | undefined =
     events.length > 0
       ? ensureTimelineMarkersFromJournal(baseProcess, events)
@@ -196,24 +181,18 @@ export function toMessage(m: BackendMessage): Message {
   // (not streaming) so reopen does not setGenerating / spinner forever.
   const status = m.status ?? null;
   const isStreaming = role === "assistant" && status === "running" && !paused;
-  // Keep the journal whenever events exist — classic turns may have DURABLE
-  // `user_interjection` (and delivery_status) without a `run_plan`. Previously
-  // dropping `runs` when `executionId` was null meant nothing called
-  // hydrateFromJournal for classic reload (多 Agent still hydrates via
-  // InlineTeamGraph).
+  // Keep the journal whenever events exist — a turn may carry DURABLE
+  // `user_interjection` without any other journal entry.
   const journal =
     events.length > 0
       ? {
           events,
           finishReason: finishReason ?? "stop",
-          runProcesses: m.runs?.run_processes ?? null,
           eventsComplete: m.runs?.events_complete !== false,
         }
       : undefined;
-  // Classic cold path only: multi-agent keeps hydrate timing on InlineTeamGraph
-  // mount — do not double-fold here when executionId (run_plan) is present.
-  // Incomplete list journals must not fold a skeleton graph (full GET on mount).
-  if (!executionId && journal && journal.eventsComplete !== false) {
+  // Incomplete list journals must not fold a half journal (full GET on mount).
+  if (journal && journal.eventsComplete !== false) {
     useExecutionStore.getState().hydrateFromJournal(m.id, journal);
   }
   const mapped: Message = {
@@ -227,9 +206,6 @@ export function toMessage(m: BackendMessage): Message {
     traceId: m.trace_id ?? undefined,
     process,
     createdAt: m.created_at,
-    // Stamp the plan id so the bubble renders its inline team graph; the journal
-    // below lets that graph replay the turn (executionId null for classic / no plan).
-    executionId,
     runs: journal,
     // Persist finish_reason turn-level so reload can still paint empty-failure
     // cards. The bubble reads `finishReason ?? runs?.finishReason`. A clean
@@ -257,8 +233,6 @@ export function toMessage(m: BackendMessage): Message {
     durationMs: m.duration_ms ?? undefined,
     generationMs: m.generation_ms ?? undefined,
     ttftMs: m.ttft_ms ?? undefined,
-    collab: m.collab ?? undefined,
-    teamBatch: m.team_batch ?? undefined,
     // 回合 ¥ 成本 (P2 DERIVED)：messages.cost 列；重载 footer 直接用（hover 明细仍走 GET …/cost）。
     cost: m.cost ?? undefined,
     // 预检警告（P2）：runs 投影抬升的 turn_warning → 消息横幅。
@@ -434,7 +408,6 @@ export async function ensureFullMessageRuns(
           {
             runs: full.runs,
             process: full.process,
-            executionId: full.executionId,
           },
           conversationId,
         );
