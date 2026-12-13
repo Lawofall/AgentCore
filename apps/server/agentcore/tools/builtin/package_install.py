@@ -443,7 +443,6 @@ def network_unavailable_message() -> str:
         "无法装包：当前会话未授权受限出网，或云端主机不具备包装源白名单出网能力"
         "（云端需 Linux gVisor + netns chokepoint；本机执行不依赖主机 gVisor）。"
         "装包不会在无授权 / 无 chokepoint 时空转。"
-        "已是云端会话时【勿】再引导「云上做完再写入」当修复。"
     )
 
 

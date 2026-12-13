@@ -2,8 +2,6 @@ import { ConversationRoute } from "@/components/chat/ConversationRoute";
 import { AppShell } from "@/components/layout/AppShell";
 import { RouteError } from "@/components/layout/RouteError";
 import { NarrowBlockedPage } from "@/lib/narrowLayout";
-import { ConversationsPage } from "@/pages/ConversationsPage";
-import { ConversationsPreviewPage } from "@/pages/ConversationsPreviewPage";
 import { FilesPage } from "@/pages/FilesPage";
 import { FilesPreviewPage } from "@/pages/FilesPreviewPage";
 import { FloatWindowPage } from "@/pages/FloatWindowPage";
@@ -14,14 +12,12 @@ import { LegalSettingsPage } from "@/pages/legal/LegalSettingsPage";
 import { AboutSettings } from "@/pages/more/AboutSettings";
 import { AccountSettings } from "@/pages/more/AccountSettings";
 import { GeneralSettings } from "@/pages/more/GeneralSettings";
-import { GitCredentialSettings } from "@/pages/more/GitCredentialSettings";
 import { ModelSettingsRoute } from "@/pages/more/ModelSettings";
 import { ModelsSettings } from "@/pages/more/ModelsSettings";
 import { MoreIndexRedirect } from "@/pages/more/MoreIndexRedirect";
 import { ProviderSettings } from "@/pages/more/ProviderSettings";
 import { SearchConnectionSettings } from "@/pages/more/SearchConnectionSettings";
 import { ShortcutsSettings } from "@/pages/more/ShortcutsSettings";
-import { SubscriptionSettings } from "@/pages/more/SubscriptionSettings";
 import { UsageSettings } from "@/pages/more/UsageSettings";
 import { AssemblyShelfPage } from "@/pages/toolbox/AssemblyShelf";
 import { FactoryGuidePage } from "@/pages/toolbox/FactoryGuidePage";
@@ -51,10 +47,6 @@ export const router = createHashRouter([
       {
         element: <ConversationRoute />,
         children: [{ index: true }, { path: "conversations/:id" }],
-      },
-      {
-        path: "conversations",
-        element: <ConversationsPage />,
       },
       { path: "files", element: <FilesPage /> },
       {
@@ -101,8 +93,6 @@ export const router = createHashRouter([
       { path: "preview", element: <PreviewPage /> },
       // Preview 首启体验（草稿空态 + composer 生成中插话态）.
       { path: "preview/onboarding", element: <OnboardingPreviewPage /> },
-      // Preview 全部对话管理页（时间线列表 · mock 数据离线自检）.
-      { path: "preview/conversations", element: <ConversationsPreviewPage /> },
       // Preview 文件页 AgentCore 扁平条目轨（常驻用量 · 徽章 · description）.
       { path: "preview/files", element: <FilesPreviewPage /> },
       {
@@ -144,14 +134,6 @@ export const router = createHashRouter([
           { path: "models", element: <ModelsSettings /> },
           { path: "providers", element: <ProviderSettings /> },
           { path: "search", element: <SearchConnectionSettings /> },
-          {
-            path: "git",
-            element: (
-              <NarrowBlockedPage>
-                <GitCredentialSettings />
-              </NarrowBlockedPage>
-            ),
-          },
           { path: "account", element: <AccountSettings /> },
           { path: "usage", element: <UsageSettings /> },
           {
@@ -173,7 +155,6 @@ export const router = createHashRouter([
             ),
           },
           { path: "about", element: <AboutSettings /> },
-          { path: "subscription", element: <SubscriptionSettings /> },
           { path: "legal/:docId", element: <LegalSettingsPage /> },
         ],
       },

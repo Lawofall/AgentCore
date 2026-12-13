@@ -22,11 +22,6 @@ vi.mock("@/components/files/FileTree", () => ({
   FileTree: () => <div data-testid="tree" />,
 }));
 
-vi.mock("@/components/folders/FolderMembersDialog", () => ({
-  FolderMembersDialog: ({ open }: { open: boolean }) =>
-    open ? <div data-testid="members-dialog">成员弹层</div> : null,
-}));
-
 vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: "/files" }),
@@ -142,7 +137,6 @@ describe("云端文件夹的软删区入口", () => {
         mode: "cloud",
         localRootId: null,
         localSubpath: null,
-        myRole: "owner",
       },
     ]);
     renderSection({});
@@ -217,59 +211,5 @@ describe("云端文件夹的软删区入口", () => {
     fireEvent.contextMenu(screen.getByText("季度报告"));
     await waitFor(() => expect(screen.queryByText("软删区…")).toBeNull());
     expect(screen.queryByText("导出 ZIP")).toBeNull();
-  });
-});
-
-describe("云端文件夹的协作人图标", () => {
-  it("owner desk with a roster shows 协作 · N 人, never 已共享", () => {
-    getFoldersMock.mockReturnValue([
-      {
-        id: "f1",
-        name: "季度报告",
-        mode: "cloud",
-        localRootId: null,
-        localSubpath: null,
-        myRole: "owner",
-        collaboratorCount: 2,
-      },
-    ]);
-    renderSection({});
-    expect(screen.getByText("协作 · 2 人")).toBeTruthy();
-    expect(screen.queryByText("已共享")).toBeNull();
-  });
-
-  it("clicking the people mark opens members", () => {
-    getFoldersMock.mockReturnValue([
-      {
-        id: "f1",
-        name: "季度报告",
-        mode: "cloud",
-        localRootId: null,
-        localSubpath: null,
-        myRole: "owner",
-        collaboratorCount: 2,
-      },
-    ]);
-    renderSection({});
-    expect(screen.queryByTestId("members-dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "协作 · 2 人" }));
-    expect(screen.getByTestId("members-dialog")).toBeTruthy();
-  });
-
-  it("member desk shows 可编辑, not the people mark", () => {
-    getFoldersMock.mockReturnValue([
-      {
-        id: "f1",
-        name: "季度报告",
-        mode: "cloud",
-        localRootId: null,
-        localSubpath: null,
-        myRole: "editor",
-        collaboratorCount: 2,
-      },
-    ]);
-    renderSection({});
-    expect(screen.getByText("可编辑")).toBeTruthy();
-    expect(screen.queryByLabelText(/协作 ·/)).toBeNull();
   });
 });

@@ -165,13 +165,11 @@ describe("AnalyticsPage", () => {
     expect(await screen.findByText(/BYOK/)).toBeTruthy();
   });
 
-  it("offers the 额度 room as a supply tab", async () => {
+  it("no longer tabs to a 额度 room — the supply tabs are gone", async () => {
     vi.mocked(fetchUsageSummary).mockResolvedValue(usageSummary());
     renderAnalytics("/analytics/cost");
     await screen.findByText(/今日总成本/);
-    expect(screen.getByRole("link", { name: "额度" }).getAttribute("href")).toBe(
-      "/quota",
-    );
+    expect(screen.queryByRole("link", { name: "额度" })).toBeNull();
   });
 
   it("opens 复盘 from the 会话 ID form", async () => {

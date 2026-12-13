@@ -31,10 +31,6 @@ vi.mock("@/hooks/useFolders", () => ({
   useCreateFolder: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-vi.mock("@/components/folders/PendingFolderInvites", () => ({
-  PendingFolderInvites: () => null,
-}));
-
 vi.mock("@/components/files/fileWorkbench/WorkspaceSection", () => ({
   WorkspaceSection: ({ ws }: { ws: { name: string; wsId: string } }) => (
     <div data-testid={ws.wsId}>{ws.name}</div>

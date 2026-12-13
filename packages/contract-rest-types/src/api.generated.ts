@@ -52,29 +52,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/shared/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * View Shared
-         * @description Public, read-only view of a frozen conversation share snapshot (no auth).
-         *
-         *     A revoked / unknown / malformed token returns the same 404 page (never an
-         *     existence leak).
-         */
-        get: operations["view_shared_shared__token__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/updates/policy": {
         parameters: {
             query?: never;
@@ -616,41 +593,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/admin/redemption-codes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Redemption Codes */
-        get: operations["list_redemption_codes_v1_admin_redemption_codes_get"];
-        put?: never;
-        /** Create Redemption Codes */
-        post: operations["create_redemption_codes_v1_admin_redemption_codes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/redemption-codes/{code_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Void Redemption Code */
-        post: operations["void_redemption_code_v1_admin_redemption_codes__code_id__void_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/admin/system": {
         parameters: {
             query?: never;
@@ -660,8 +602,8 @@ export interface paths {
         };
         /**
          * System Status
-         * @description 系统状态 (read-only): billing mode + global quota defaults (config),
-         *     database reachability, build provenance, and account tallies.
+         * @description 系统状态 (read-only): billing mode, database reachability, build provenance,
+         *     and account tallies.
          *
          *     A deployment sanity-check — nothing here is editable from the console (config is
          *     env + redeploy). Reuses the same DB probe as ``/readyz`` and the same version as
@@ -775,8 +717,8 @@ export interface paths {
          *     The stronger sibling of 停用 (a reversible status flip): this anonymizes the
          *     account (username → ``deleted_<id>``, email/avatar cleared), disables it (live
          *     tokens die on the next request), revokes its sessions, and cascades cross-domain
-         *     cleanup (conversations soft-deleted for the retention sweeper, public shares
-         *     revoked, BYOK key dropped, avatar object removed) — the same destructive path as
+         *     cleanup (conversations soft-deleted for the retention sweeper, BYOK key dropped,
+         *     avatar object removed) — the same destructive path as
          *     self-service 注销, minus the password. Refuses self-deletion (no self-lockout →
          *     ≥1 active admin always remains); 404 for an unknown account. The append-only cost
          *     ledger is intentionally retained. Returns the tombstone record (carries
@@ -787,11 +729,10 @@ export interface paths {
         head?: never;
         /**
          * Update User
-         * @description Partially update an account's role / status / quota.
+         * @description Partially update an account's role / status / platform-key flag.
          *
-         *     Only fields *present* in the body are applied (tri-state — see
-         *     ``AdminUpdateUserRequest``): a quota field sent as ``null`` clears the override,
-         *     a value sets it; absent fields are left untouched. Returns the fresh record.
+         *     Only fields *present* in the body are applied; absent fields are left
+         *     untouched. Returns the fresh record.
          */
         patch: operations["update_user_v1_admin_users__user_id__patch"];
         trace?: never;
@@ -1005,9 +946,8 @@ export interface paths {
          * @description Self-service account deletion (注销账户). Verifies the password, then soft-deletes
          *     + anonymizes the account and revokes all sessions. Cross-domain cleanup lives here
          *     (outside the auth domain): soft-delete the user's conversations so the retention
-         *     sweeper reclaims their workspaces, revoke every public share link so no shared
-         *     snapshot outlives the account, drop all BYOK providers so no ciphertext outlives the
-         *     account, and remove the avatar object. Finally clear this device's cookies.
+         *     sweeper reclaims their workspaces, drop all BYOK providers so no ciphertext outlives
+         *     the account, and remove the avatar object. Finally clear this device's cookies.
          */
         delete: operations["delete_account_v1_auth_me_delete"];
         options?: never;
@@ -1338,8 +1278,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Conversations */
-        get: operations["list_conversations_v1_conversations_get"];
+        get?: never;
         put?: never;
         /**
          * Create Conversation
@@ -1368,74 +1307,17 @@ export interface paths {
         };
         /**
          * List Conversations Grouped
-         * @description Folders + their conversations + the ungrouped remainder (sidebar).
+         * @description Folders + their conversations + the ungrouped remainder.
          *
          *     Declared before ``/{conversation_id}`` so "grouped" isn't captured as an id.
          *     A conversation whose folder is missing/deleted falls back to ungrouped.
-         *     Includes desks the caller joined (shared-with-me) so member threads group.
+         *
+         *     列表已拆：这里只剩「当前这场 / 已打开的对话」的元数据用途，前端不再用它画列表。
          */
         get: operations["list_conversations_grouped_v1_conversations_grouped_get"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/trash": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Deleted Conversations
-         * @description 列出可恢复的已删对话（最近删除）。
-         *
-         *     Delete has always been a soft delete — the rows never went anywhere — but nothing
-         *     ever listed them, so「删了就没了」was true in practice. Same retention window and
-         *     same cutoff as the project bin: a chat is offered here only while the sweeper is
-         *     still forbidden to purge it.
-         */
-        get: operations["list_deleted_conversations_v1_conversations_trash_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Empty Deleted Conversations
-         * @description 彻底删除「最近删除」里仍在保留期内的全部对话。
-         *
-         *     Same claim as the single-row purge (conditional hard-delete, then scratch).
-         *     The list page is capped; this follows the window, not the page. A restore
-         *     that lands first is skipped — that chat is already out of the bin — and does
-         *     not fail the rest.
-         */
-        delete: operations["empty_deleted_conversations_v1_conversations_trash_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/trash/{conversation_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Purge Deleted Conversation
-         * @description 从「最近删除」彻底删除一条对话：清盘裸聊 scratch，再物理删行。
-         *
-         *     Claim is a conditional hard-delete (still soft-deleted, still in window)
-         *     so a restore that lands first is 409, never a wipe of a live transcript.
-         *     Disk follows the claim: a 裸聊 whose restore won keeps its files.
-         */
-        delete: operations["purge_deleted_conversation_v1_conversations_trash__conversation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1452,7 +1334,7 @@ export interface paths {
         put?: never;
         /**
          * Restore Deleted Conversation
-         * @description 恢复一个已删对话：回到删除前的项目分组、置顶 / 归档状态与最近活动位置。
+         * @description 恢复一个已删对话：回到删除前的项目分组、权限状态与最近活动位置。
          *
          *     Past retention the answer is 409, never a silent success — the transcript may
          *     already be gone. Losing the race with the purge sweep between the lookup and the
@@ -1483,13 +1365,13 @@ export interface paths {
         post?: never;
         /**
          * Delete Conversation
-         * @description 软删对话：保留期内可从「最近删除」恢复（``POST …/trash/{id}/restore``）。
+         * @description 软删对话：保留期内可恢复（``POST …/trash/{id}/restore``）。
          *
          *     What the restore brings back is the conversation row and its transcript, in the
-         *     project / pin / archive state it left in. What it does **not** bring back is
-         *     listed below: the share links this cascade revokes, and the live sandbox / grant
-         *     side-state torn down with it. Those are one-way on purpose, and the client says so
-         *     — the copy on the confirm and in the bin must not out-promise this function.
+         *     project / permission state it left in. What it does **not** bring back is
+         *     listed below: the live sandbox / grant side-state torn down with it. Those are
+         *     one-way on purpose, and the client says so — the copy on the confirm must not
+         *     out-promise this function.
          */
         delete: operations["delete_conversation_v1_conversations__conversation_id__delete"];
         options?: never;
@@ -1803,33 +1685,6 @@ export interface paths {
          * @description Takes effect the next time a turn entry renders the envelope.
          */
         put: operations["put_conversation_envelope_switches_v1_conversations__conversation_id__envelope_switches_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export Conversation
-         * @description Export a conversation's full transcript as a download (导出对话).
-         *
-         *     Reads the WHOLE transcript server-side (not a scroll window, so nothing is
-         *     missed) and renders it owner-scoped (404 for a non-owner). ``format=md`` is a
-         *     clean, content-only Markdown record (the default a user reads / pastes);
-         *     ``format=json`` is a full-fidelity dump for power users / re-import. JSON
-         *     projects ``finish_reason`` from turn journal / usage when available. Spend is
-         *     never exported — it lives in the cost ledger, not the message body.
-         */
-        get: operations["export_conversation_v1_conversations__conversation_id__export_get"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2468,56 +2323,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/shares": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Shares
-         * @description List a conversation's live share links (owner-scoped) — the manage view.
-         */
-        get: operations["list_shares_v1_conversations__conversation_id__shares_get"];
-        put?: never;
-        /**
-         * Create Share
-         * @description Create a public read-only link for a conversation (分享对话).
-         *
-         *     Owner-scoped (404 otherwise). Freezes a content-only snapshot of the transcript
-         *     *now* — the public page renders this copy, so a later edit / delete to the live
-         *     messages never changes a shared link, and no future turns are exposed. Each call
-         *     mints a fresh snapshot + token; revoke (or delete the conversation) to kill a link.
-         */
-        post: operations["create_share_v1_conversations__conversation_id__shares_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}/shares/{share_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Revoke Share
-         * @description Revoke a share link (撤销分享). The link 404s immediately after. 404 if the
-         *     conversation isn't owned or the share is unknown / already revoked.
-         */
-        delete: operations["revoke_share_v1_conversations__conversation_id__shares__share_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3203,43 +3008,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/folders/invites/pending": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Pending Folder Invites */
-        get: operations["list_pending_folder_invites_v1_folders_invites_pending_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/folders/shared-with-me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Shared With Me
-         * @description Cloud folders the caller joined as editor/viewer (not owned).
-         */
-        get: operations["list_shared_with_me_v1_folders_shared_with_me_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/folders/token": {
         parameters: {
             query?: never;
@@ -3281,10 +3049,10 @@ export interface paths {
          * Empty Deleted Folders
          * @description 彻底删除「最近删除」里仍在保留期内的全部项目。
          *
-         *     Each row uses the tombstone purge (member chats + cloud files + desk
-         *     settings; never the user's OS directory). A workspace a turn still holds
-         *     stays in the bin and is counted in ``skipped_busy``; the rest continue.
-         *     A restore that already won is skipped, not a failure of the whole empty.
+         *     Each row uses the tombstone purge (chats + cloud files + desk settings; never
+         *     the user's OS directory). A workspace a turn still holds stays in the bin and
+         *     is counted in ``skipped_busy``; the rest continue. A restore that already won
+         *     is skipped, not a failure of the whole empty.
          */
         delete: operations["empty_deleted_folders_v1_folders_trash_delete"];
         options?: never;
@@ -3304,9 +3072,8 @@ export interface paths {
         post?: never;
         /**
          * Purge Deleted Folder
-         * @description 从「最近删除」彻底删除一个项目：成员对话 + 云端文件 + 这张桌的设定。
+         * @description 从「最近删除」彻底删除一个项目：对话 + 云端文件 + 这张桌的设定。
          *
-         *     Same member-chat semantics as ``DELETE /{folder_id}/permanent`` (弹窗勾选).
          *     Disk is the tombstone path — never the live ``rel_path`` (that slot was
          *     released at soft-delete and may already host a new folder). Restore that
          *     wins the race is 409; a busy workspace is the same 409 restore already uses.
@@ -3328,7 +3095,7 @@ export interface paths {
         put?: never;
         /**
          * Restore Deleted Folder
-         * @description 恢复一个已删项目：项目行复活，删除时连带归档的对话解档。
+         * @description 恢复一个已删项目：项目行复活，名下的对话重新落回这个分组。
          *
          *     Past retention the answer is 409, never a silent success — the workspace files
          *     may already be gone. Losing the race with the 6-hour purge sweep between the
@@ -3354,14 +3121,14 @@ export interface paths {
         };
         /**
          * Get Folder
-         * @description Accepted desk member fetch (owner or editor/viewer). Outsiders 404.
+         * @description Owner fetch. Other accounts 404.
          */
         get: operations["get_folder_v1_folders__folder_id__get"];
         put?: never;
         post?: never;
         /**
          * Delete Folder
-         * @description 软删项目（对话就地归档；工作区走保留期自动清理）。
+         * @description 软删项目（项目进回收站，名下对话原样留着；工作区走保留期自动清理）。
          *
          *     The directory is parked in the tombstone area so the name is free again
          *     immediately (双模式工作区 §5.4).
@@ -3384,92 +3151,6 @@ export interface paths {
         patch: operations["update_folder_v1_folders__folder_id__patch"];
         trace?: never;
     };
-    "/v1/folders/{folder_id}/invites": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Invite Folder Member */
-        post: operations["invite_folder_member_v1_folders__folder_id__invites_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/folders/{folder_id}/invites/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Accept Folder Invite */
-        post: operations["accept_folder_invite_v1_folders__folder_id__invites_accept_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/folders/{folder_id}/invites/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reject Folder Invite */
-        post: operations["reject_folder_invite_v1_folders__folder_id__invites_reject_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/folders/{folder_id}/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Folder Members */
-        get: operations["list_folder_members_v1_folders__folder_id__members_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/folders/{folder_id}/members/{member_user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove Or Leave Folder Member */
-        delete: operations["remove_or_leave_folder_member_v1_folders__folder_id__members__member_user_id__delete"];
-        options?: never;
-        head?: never;
-        /** Change Folder Member Role */
-        patch: operations["change_folder_member_role_v1_folders__folder_id__members__member_user_id__patch"];
-        trace?: never;
-    };
     "/v1/folders/{folder_id}/permanent": {
         parameters: {
             query?: never;
@@ -3482,9 +3163,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Folder Permanent
-         * @description 彻底删除文件夹：清盘成员对话 + 云端共享工作区/快照，再移除文件夹行.
+         * @description 彻底删除文件夹：清盘对话 + 云端工作区/快照，再移除文件夹行.
          *
-         *     Distinct from ``DELETE /{folder_id}`` (soft-delete + archive members).
+         *     Distinct from ``DELETE /{folder_id}`` (soft-delete + archive).
          *     Local-mode OS directories are never touched — only DB + server-side data.
          */
         delete: operations["delete_folder_permanent_v1_folders__folder_id__permanent_delete"];
@@ -3663,26 +3344,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/preview/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mint Preview Token
-         * @description Exchange the access session for a short cloud-preview enter URL.
-         */
-        post: operations["mint_preview_token_v1_preview_token_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/realtime": {
         parameters: {
             query?: never;
@@ -3743,26 +3404,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/seats/redeem": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redeem Seat
-         * @description Consume one 链动小铺 card secret and open / extend the matching seat.
-         */
-        post: operations["redeem_seat_v1_seats_redeem_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/skill-catalog": {
         parameters: {
             query?: never;
@@ -3817,7 +3458,7 @@ export interface paths {
         /**
          * Get Usage Summary
          * @description Account dashboard: today's tokens/cost, the month's cost, the 30-day
-         *     daily-cost trend, this month's by-model mix, platform search uses, and quota.
+         *     daily-cost trend, and this month's by-model mix.
          *
          *     Windows are bounded at the current UTC day / month start (MVP — a per-user
          *     timezone is a later refinement). ``recent_daily_cost`` is the last
@@ -3832,9 +3473,8 @@ export interface paths {
          *     ``requests`` counts assistant turns only, so those rows raise 花销 without
          *     raising 请求数.
          *
-         *     ``quota`` mirrors what ``enforce_quota`` will actually apply to this user:
-         *     per-user override columns first, else global ``quota_*`` — so the meters
-         *     never show a cap the gate wouldn't enforce.
+         *     No quota caps ride along: account-level spend windows were retired
+         *     (成本配额与计费 §〇·八). Spend here is an observation, not a ceiling.
          */
         get: operations["get_usage_summary_v1_usage_summary_get"];
         put?: never;
@@ -4315,31 +3955,6 @@ export interface paths {
         get: operations["get_account_tool_switches_v1_users_me_tool_switches_get"];
         /** Put Account Tool Switches */
         put: operations["put_account_tool_switches_v1_users_me_tool_switches_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/users/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Search Users
-         * @description Find an account to invite into a collaboration desk (精确找人).
-         *
-         *     Exact match only — case-insensitive username or exact ``user_id`` — so the
-         *     account list cannot be walked by prefix scanning. Self and disabled accounts
-         *     are dropped. Nothing social is returned: no relation, no online state, no
-         *     "message this person" affordance (there is no chat layer).
-         */
-        get: operations["search_users_v1_users_search_get"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5041,8 +4656,6 @@ export interface components {
          *     ¥ as ``cost_total / 1e9``. Drill into 会话复盘 by ``id``.
          */
         AdminConversationListItem: {
-            /** Archived */
-            archived: boolean;
             /** Cost Total */
             cost_total: number;
             /**
@@ -5310,10 +4923,11 @@ export interface components {
          * AdminSystemStatus
          * @description Read-only platform status for the admin console (``GET /v1/admin/system``).
          *
-         *     A deployment sanity-check at a glance (管理员后台 P2): the billing mode + global
-         *     quota defaults (deploy-time ``config``, not editable here), database reachability,
-         *     build provenance, and account tallies. Everything is read-only — config changes
-         *     go through env + redeploy, not the console. API no longer ships an FX rate.
+         *     A deployment sanity-check at a glance (管理员后台 P2): the billing mode,
+         *     database reachability, build provenance, and account tallies. Everything is
+         *     read-only — config changes go through env + redeploy, not the console. API no
+         *     longer ships an FX rate or platform quota defaults (those caps were retired —
+         *     成本配额与计费.md §〇·八).
          */
         AdminSystemStatus: {
             /** Admins */
@@ -5326,7 +4940,6 @@ export interface components {
             database_ok: boolean;
             /** Git Sha */
             git_sha: string;
-            quota: components["schemas"]["QuotaStatus"];
             /** Users Active */
             users_active: number;
             /** Users Total */
@@ -5414,32 +5027,21 @@ export interface components {
         };
         /**
          * AdminUpdateUserRequest
-         * @description Partial update of a user's role / status / quota (admin console).
+         * @description Partial update of a user's role / status / platform-key flag (admin console).
          *
          *     Tri-state semantics key off which fields are *present* in the request body
-         *     (Pydantic ``model_fields_set``), not their value:
-         *     - field absent        → leave unchanged
-         *     - quota field = null  → clear the override (inherit the global config)
-         *     - quota field = value → set the override (0 = unlimited for that dimension)
+         *     (Pydantic ``model_fields_set``), not their value: a field absent leaves it
+         *     unchanged.
          *
-         *     ``is_unlimited`` short-circuits all quota dimensions for trusted accounts.
-         *     Sending ``role``/``status`` that targets the caller's own account in a way that
-         *     would revoke their own admin access is refused at the service layer (no
-         *     self-lockout — the platform always keeps ≥1 active admin).
+         *     ``is_unlimited`` marks an operator/trusted account that may draw on the
+         *     deployment's own key; account-level spend caps were retired (成本配额与计费
+         *     §〇·八). Sending ``role``/``status`` that targets the caller's own account in a
+         *     way that would revoke their own admin access is refused at the service layer
+         *     (no self-lockout — the platform always keeps ≥1 active admin).
          */
         AdminUpdateUserRequest: {
             /** Is Unlimited */
             is_unlimited?: boolean | null;
-            /** Quota Daily Cost Cny */
-            quota_daily_cost_cny?: number | null;
-            /** Quota Daily Tokens */
-            quota_daily_tokens?: number | null;
-            /** Quota Monthly Cost Cny */
-            quota_monthly_cost_cny?: number | null;
-            /** Quota Search Daily */
-            quota_search_daily?: number | null;
-            /** Quota Search Monthly */
-            quota_search_monthly?: number | null;
             /** Role */
             role?: ("user" | "admin") | null;
             /** Status */
@@ -5555,16 +5157,6 @@ export interface components {
             id: string;
             /** Is Unlimited */
             is_unlimited: boolean;
-            /** Quota Daily Cost Cny */
-            quota_daily_cost_cny: number | null;
-            /** Quota Daily Tokens */
-            quota_daily_tokens: number | null;
-            /** Quota Monthly Cost Cny */
-            quota_monthly_cost_cny: number | null;
-            /** Quota Search Daily */
-            quota_search_daily?: number | null;
-            /** Quota Search Monthly */
-            quota_search_monthly?: number | null;
             /** Registration Ip */
             registration_ip?: string | null;
             /**
@@ -5572,12 +5164,6 @@ export interface components {
              * @enum {string}
              */
             role: "user" | "admin";
-            /** Seat Pending Plan */
-            seat_pending_plan?: ("starter" | "plus" | "flagship") | null;
-            /** Seat Plan */
-            seat_plan?: ("starter" | "plus" | "flagship") | null;
-            /** Seat Until */
-            seat_until?: string | null;
             /**
              * Status
              * @enum {string}
@@ -5626,16 +5212,6 @@ export interface components {
             id: string;
             /** Is Unlimited */
             is_unlimited: boolean;
-            /** Quota Daily Cost Cny */
-            quota_daily_cost_cny: number | null;
-            /** Quota Daily Tokens */
-            quota_daily_tokens: number | null;
-            /** Quota Monthly Cost Cny */
-            quota_monthly_cost_cny: number | null;
-            /** Quota Search Daily */
-            quota_search_daily?: number | null;
-            /** Quota Search Monthly */
-            quota_search_monthly?: number | null;
             /** Registration Ip */
             registration_ip?: string | null;
             /**
@@ -5643,12 +5219,6 @@ export interface components {
              * @enum {string}
              */
             role: "user" | "admin";
-            /** Seat Pending Plan */
-            seat_pending_plan?: ("starter" | "plus" | "flagship") | null;
-            /** Seat Plan */
-            seat_plan?: ("starter" | "plus" | "flagship") | null;
-            /** Seat Until */
-            seat_until?: string | null;
             /**
              * Status
              * @enum {string}
@@ -6291,17 +5861,6 @@ export interface components {
             turns: number;
             usage: components["schemas"]["UsageBreakdown"];
         };
-        /** ConversationListResponse */
-        ConversationListResponse: {
-            /** Data */
-            data: components["schemas"]["ConversationSummary"][];
-            /** Page */
-            page: number;
-            /** Page Size */
-            page_size: number;
-            /** Total */
-            total: number;
-        };
         /**
          * ConversationModelOverride
          * @description A complete composer snapshot: this conversation, or the account last-used.
@@ -6410,8 +5969,6 @@ export interface components {
         /**
          * ConversationSearchRequest
          * @description Sidecar / account-ticket search.
-         *
-         *     Log tool always sends archived, never hours / global-only.
          */
         ConversationSearchRequest: {
             /**
@@ -6428,11 +5985,6 @@ export interface components {
              * @default false
              */
             global_chats_only: boolean;
-            /**
-             * Include Archived
-             * @default true
-             */
-            include_archived: boolean;
             /**
              * Limit
              * @default 20
@@ -6458,11 +6010,6 @@ export interface components {
         };
         /** ConversationSearchRow */
         ConversationSearchRow: {
-            /**
-             * Archived
-             * @default false
-             */
-            archived: boolean;
             /** Conversation Id */
             conversation_id: string;
             /** Folder Id */
@@ -6807,46 +6354,6 @@ export interface components {
             subscription_day: number;
             tool_surface_limits?: components["schemas"]["ToolSurfaceLimits"] | null;
         };
-        /** CreateRedemptionCodesRequest */
-        CreateRedemptionCodesRequest: {
-            /** Count */
-            count: number;
-            /**
-             * Sku
-             * @enum {string}
-             */
-            sku: "starter" | "plus" | "flagship";
-        };
-        /**
-         * CreateRedemptionCodesResponse
-         * @description Plaintext codes are returned once. They are not stored.
-         */
-        CreateRedemptionCodesResponse: {
-            /** Batch Id */
-            batch_id: string;
-            /** Codes */
-            codes: string[];
-            /**
-             * Sku
-             * @enum {string}
-             */
-            sku: "starter" | "plus" | "flagship";
-        };
-        /**
-         * CreateShareRequest
-         * @description Optional expiry when minting a public share link.
-         *
-         *     ``expires_in_days=None`` means the link never auto-expires (explicit opt-in).
-         *     Omitted / default ``30`` matches the platform security default.
-         */
-        CreateShareRequest: {
-            /**
-             * Expires In Days
-             * @description 链接有效天数；null 表示永不过期
-             * @default 30
-             */
-            expires_in_days: (7 | 30) | null;
-        };
         /**
          * DailyCost
          * @description One UTC day's total spend — a point in the dashboard trend sparkline.
@@ -6877,58 +6384,6 @@ export interface components {
         DeleteAccountRequest: {
             /** Password */
             password: string;
-        };
-        /**
-         * DeletedConversationListResponse
-         * @description Recoverable conversations, most recently deleted first.
-         *
-         *     Hidden infrastructure hosts (handoff / standing) never appear, nor do chats already
-         *     past retention — those are no longer restorable, and listing them would promise a
-         *     recovery the sweeper is entitled to refuse. ``retention_days`` mirrors
-         *     ``workspace_retention_days``, the same window the project bin runs on.
-         *
-         *     ``total`` is every recoverable row in that window. ``data`` is a capped page, so
-         *     emptying the bin follows ``total``, not ``len(data)``.
-         */
-        DeletedConversationListResponse: {
-            /** Data */
-            data: components["schemas"]["DeletedConversationSummary"][];
-            /** Retention Days */
-            retention_days: number;
-            /** Total */
-            total: number;
-        };
-        /**
-         * DeletedConversationSummary
-         * @description One recoverable conversation in「最近删除」.
-         */
-        DeletedConversationSummary: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Deleted At
-             * Format: date-time
-             */
-            deleted_at: string;
-            /** Folder Id */
-            folder_id?: string | null;
-            /** Id */
-            id: string;
-            /**
-             * Message Count
-             * @default 0
-             */
-            message_count: number;
-            /**
-             * Purge At
-             * Format: date-time
-             */
-            purge_at: string;
-            /** Title */
-            title: string | null;
         };
         /**
          * DeletedFolderListResponse
@@ -7479,11 +6934,6 @@ export interface components {
          * @description A project plus the conversations it holds (grouped sidebar payload).
          */
         FolderGroup: {
-            /**
-             * Collaborator Count
-             * @default 0
-             */
-            collaborator_count: number;
             /** Conversations */
             conversations: components["schemas"]["ConversationSummary"][];
             /** Id */
@@ -7497,60 +6947,11 @@ export interface components {
              * @enum {string}
              */
             mode: "local" | "cloud";
-            /**
-             * My Role
-             * @default owner
-             * @enum {string}
-             */
-            my_role: "owner" | "editor" | "viewer";
-            /**
-             * My State
-             * @default accepted
-             * @enum {string}
-             */
-            my_state: "accepted" | "pending";
             /** Name */
             name: string;
-            /** Owner User Id */
-            owner_user_id: string;
-        };
-        /** FolderMemberListResponse */
-        FolderMemberListResponse: {
-            /** Data */
-            data: components["schemas"]["FolderMemberSummary"][];
-            /** Total */
-            total: number;
-        };
-        /** FolderMemberSummary */
-        FolderMemberSummary: {
-            /** Display Name */
-            display_name?: string | null;
-            /** Invited By */
-            invited_by?: string | null;
-            /** Joined At */
-            joined_at?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "owner" | "editor" | "viewer";
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "accepted" | "pending";
-            /** User Id */
-            user_id: string;
-            /** Username */
-            username?: string | null;
         };
         /** FolderSummary */
         FolderSummary: {
-            /**
-             * Collaborator Count
-             * @default 0
-             */
-            collaborator_count: number;
             /**
              * Created At
              * Format: date-time
@@ -7568,22 +6969,8 @@ export interface components {
              * @enum {string}
              */
             mode: "local" | "cloud";
-            /**
-             * My Role
-             * @default owner
-             * @enum {string}
-             */
-            my_role: "owner" | "editor" | "viewer";
-            /**
-             * My State
-             * @default accepted
-             * @enum {string}
-             */
-            my_state: "accepted" | "pending";
             /** Name */
             name: string;
-            /** Owner User Id */
-            owner_user_id: string;
             /** Parent Rel Path */
             parent_rel_path?: string | null;
             /** Rel Path */
@@ -7753,17 +7140,6 @@ export interface components {
             title: string;
             /** Url */
             url: string;
-        };
-        /** InviteFolderMemberRequest */
-        InviteFolderMemberRequest: {
-            /**
-             * Role
-             * @default editor
-             * @enum {string}
-             */
-            role: "editor" | "viewer";
-            /** User Id */
-            user_id: string;
         };
         /**
          * JournalLine
@@ -8892,20 +8268,6 @@ export interface components {
             permission_axes: components["schemas"]["PermissionAxesModel"];
         };
         /**
-         * PersonBrief
-         * @description Minimal identity for "who is this account" (name + avatar, nothing social).
-         */
-        PersonBrief: {
-            /** Avatar Url */
-            avatar_url?: string | null;
-            /** Display Name */
-            display_name?: string | null;
-            /** User Id */
-            user_id: string;
-            /** Username */
-            username: string;
-        };
-        /**
          * PlatformCredentialListResponse
          * @description ``GET /v1/admin/platform-credentials``.
          *
@@ -8975,35 +8337,6 @@ export interface components {
             updated_at?: string | null;
         };
         /**
-         * PreviewTokenRequest
-         * @description Mint body: which conversation process, and which listen port when several.
-         */
-        PreviewTokenRequest: {
-            /** Conversation Id */
-            conversation_id: string;
-            /** Port */
-            port?: number | null;
-            /** Process Id */
-            process_id: string;
-        };
-        /**
-         * PreviewTokenResponse
-         * @description Enter URL for the preview origin. The ticket is in the query, not a field.
-         * @example {
-         *       "expires_in_sec": 900,
-         *       "port": 5173,
-         *       "url": "https://preview.example/enter"
-         *     }
-         */
-        PreviewTokenResponse: {
-            /** Expires In Sec */
-            expires_in_sec: number;
-            /** Port */
-            port: number;
-            /** Url */
-            url: string;
-        };
-        /**
          * QueuedTurnItem
          * @description One FIFO queued turn (排队条权威内容源；GET / 快照).
          *
@@ -9042,18 +8375,6 @@ export interface components {
         QueuedTurnListResponse: {
             /** Items */
             items?: components["schemas"]["QueuedTurnItem"][];
-        };
-        /**
-         * QuotaStatus
-         * @description Resolved quota limits (决策④ / F2); 0 = unlimited. Money is nano-CNY internally.
-         */
-        QuotaStatus: {
-            /** Daily Cost Nano */
-            daily_cost_nano: number;
-            /** Daily Tokens */
-            daily_tokens: number;
-            /** Monthly Cost Nano */
-            monthly_cost_nano: number;
         };
         /**
          * RecordTurnRequest
@@ -9185,52 +8506,6 @@ export interface components {
             title?: string | null;
             /** User Message Id */
             user_message_id: string;
-        };
-        /** RedeemSeatRequest */
-        RedeemSeatRequest: {
-            /** Code */
-            code: string;
-        };
-        /** RedemptionCodeLine */
-        RedemptionCodeLine: {
-            /** Batch Id */
-            batch_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Id */
-            id: string;
-            /** Prefix */
-            prefix: string;
-            /** Redeemed At */
-            redeemed_at?: string | null;
-            /** Redeemed By */
-            redeemed_by?: string | null;
-            /**
-             * Sku
-             * @enum {string}
-             */
-            sku: "starter" | "plus" | "flagship";
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "unused" | "redeemed" | "void";
-        };
-        /** RedemptionCodeListResponse */
-        RedemptionCodeListResponse: {
-            /** Data */
-            data: components["schemas"]["RedemptionCodeLine"][];
-            /** Total */
-            total: number;
-            /** Unused Flagship */
-            unused_flagship: number;
-            /** Unused Plus */
-            unused_plus: number;
-            /** Unused Starter */
-            unused_starter: number;
         };
         /**
          * RegenerateMessageRequest
@@ -9633,7 +8908,6 @@ export interface components {
         SearchConnectionResponse: {
             deepseek?: components["schemas"]["SearchSlotResponse"] | null;
             official_deepseek_provider?: components["schemas"]["OfficialDeepSeekProviderView"] | null;
-            quota: components["schemas"]["SearchQuotaView"];
             /**
              * Selected
              * @enum {string}
@@ -9668,34 +8942,6 @@ export interface components {
             title?: string | null;
             /** Updated At */
             updated_at?: string | null;
-        };
-        /**
-         * SearchQuotaStatus
-         * @description Platform search uses in the same UTC day / month windows as the cost meters.
-         *
-         *     ``0`` on a limit means that window is unlimited. Own DeepSeek search does not
-         *     count. Reset instants stay on the search-connection payload.
-         */
-        SearchQuotaStatus: {
-            /** Daily Limit */
-            daily_limit: number;
-            /** Daily Used */
-            daily_used: number;
-            /** Monthly Limit */
-            monthly_limit: number;
-            /** Monthly Used */
-            monthly_used: number;
-        };
-        /** SearchQuotaView */
-        SearchQuotaView: {
-            /** Daily Limit */
-            daily_limit: number;
-            /** Daily Used */
-            daily_used: number;
-            /** Monthly Limit */
-            monthly_limit: number;
-            /** Monthly Used */
-            monthly_used: number;
         };
         /** SearchResponse */
         SearchResponse: {
@@ -9761,26 +9007,6 @@ export interface components {
              * @enum {string}
              */
             status: "connected" | "needs_reconnect";
-        };
-        /**
-         * SeatStatus
-         * @description Current published seat on the account (设置 · 订阅 / 用量).
-         */
-        SeatStatus: {
-            /** Pending Plan */
-            pending_plan?: ("starter" | "plus" | "flagship") | null;
-            /**
-             * Plan
-             * @enum {string}
-             */
-            plan: "basic" | "starter" | "plus" | "flagship";
-            /**
-             * Store Url
-             * @default
-             */
-            store_url: string;
-            /** Until */
-            until?: string | null;
         };
         /**
          * SendMessageRequest
@@ -9850,36 +9076,6 @@ export interface components {
              * @description User combination id or system preset id
              */
             profile_id: string;
-        };
-        /** ShareListResponse */
-        ShareListResponse: {
-            /** Data */
-            data: components["schemas"]["ShareSummary"][];
-            /** Total */
-            total: number;
-        };
-        /**
-         * ShareSummary
-         * @description One public read-only share (对话或文档).
-         *
-         *     ``url`` is a RELATIVE path (``/shared/<id>``) — like ``UserResponse.avatar_url``,
-         *     the client prepends the API origin so the backend stays agnostic of its public
-         *     host. ``id`` is the management handle (used to revoke); it is also the URL token.
-         */
-        ShareSummary: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Expires At */
-            expires_at?: string | null;
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Url */
-            url: string;
         };
         /** SkillCatalogView */
         SkillCatalogView: {
@@ -10456,25 +9652,13 @@ export interface components {
         };
         /** UpdateConversationRequest */
         UpdateConversationRequest: {
-            /** Archived */
-            archived?: boolean | null;
             /** Assembly Id */
             assembly_id?: string | null;
             /** Deep Research Auto */
             deep_research_auto?: boolean | null;
             model_override?: components["schemas"]["ConversationModelOverride"] | null;
-            /** Pinned */
-            pinned?: boolean | null;
             /** Title */
             title?: string | null;
-        };
-        /** UpdateFolderMemberRequest */
-        UpdateFolderMemberRequest: {
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "editor" | "viewer";
         };
         /**
          * UpdateFolderRequest
@@ -10740,11 +9924,8 @@ export interface components {
             month: components["schemas"]["UsageWindow"];
             /** Month By Model */
             month_by_model?: components["schemas"]["ModelCostLine"][];
-            quota: components["schemas"]["QuotaStatus"];
             /** Recent Daily Cost */
             recent_daily_cost: components["schemas"]["DailyCost"][];
-            search: components["schemas"]["SearchQuotaStatus"];
-            seat: components["schemas"]["SeatStatus"];
             today: components["schemas"]["UsageWindow"];
         };
         /**
@@ -10784,16 +9965,6 @@ export interface components {
             role: string;
             /** Username */
             username: string;
-        };
-        /** UserSearchResponse */
-        UserSearchResponse: {
-            /** Data */
-            data?: components["schemas"]["PersonBrief"][];
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -11108,37 +10279,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
-                };
-            };
-        };
-    };
-    view_shared_shared__token__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -12069,114 +11209,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlatformCredentialView"];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_redemption_codes_v1_admin_redemption_codes_get: {
-        parameters: {
-            query?: {
-                sku?: ("starter" | "plus" | "flagship") | null;
-                status?: ("unused" | "redeemed" | "void") | null;
-                limit?: number;
-                offset?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RedemptionCodeListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_redemption_codes_v1_admin_redemption_codes_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateRedemptionCodesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateRedemptionCodesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    void_redemption_code_v1_admin_redemption_codes__code_id__void_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                code_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -13370,44 +12402,6 @@ export interface operations {
             };
         };
     };
-    list_conversations_v1_conversations_get: {
-        parameters: {
-            query?: {
-                page?: number;
-                page_size?: number;
-                /** @description True 返回已归档对话（「已归档」视图）；默认仅返回未归档 */
-                archived?: boolean;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     create_conversation_v1_conversations_post: {
         parameters: {
             query?: never;
@@ -13465,107 +12459,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupedConversationsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_deleted_conversations_v1_conversations_trash_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeletedConversationListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    empty_deleted_conversations_v1_conversations_trash_delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrashEmptyResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    purge_deleted_conversation_v1_conversations_trash__conversation_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
             /** @description Validation Error */
@@ -14353,43 +13246,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvelopeSwitchboardView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_conversation_v1_conversations__conversation_id__export_get: {
-        parameters: {
-            query?: {
-                format?: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -15391,116 +14247,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnRecoveryResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_shares_v1_conversations__conversation_id__shares_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_share_v1_conversations__conversation_id__shares_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["CreateShareRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    revoke_share_v1_conversations__conversation_id__shares__share_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-                share_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16982,72 +15728,6 @@ export interface operations {
             };
         };
     };
-    list_pending_folder_invites_v1_folders_invites_pending_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FolderSummary"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_shared_with_me_v1_folders_shared_with_me_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FolderSummary"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     mint_folders_token_v1_folders_token_post: {
         parameters: {
             query?: never;
@@ -17315,226 +15995,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FolderSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    invite_folder_member_v1_folders__folder_id__invites_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                folder_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InviteFolderMemberRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FolderMemberSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    accept_folder_invite_v1_folders__folder_id__invites_accept_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                folder_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FolderSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reject_folder_invite_v1_folders__folder_id__invites_reject_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                folder_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_folder_members_v1_folders__folder_id__members_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                folder_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FolderMemberListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_or_leave_folder_member_v1_folders__folder_id__members__member_user_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                folder_id: string;
-                member_user_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_folder_member_role_v1_folders__folder_id__members__member_user_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                folder_id: string;
-                member_user_id: string;
-            };
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateFolderMemberRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FolderMemberSummary"];
                 };
             };
             /** @description Validation Error */
@@ -17856,43 +16316,6 @@ export interface operations {
             };
         };
     };
-    mint_preview_token_v1_preview_token_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreviewTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PreviewTokenResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     realtime_firehose_v1_realtime_get: {
         parameters: {
             query?: {
@@ -17958,43 +16381,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    redeem_seat_v1_seats_redeem_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RedeemSeatRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SeatStatus"];
                 };
             };
             /** @description Validation Error */
@@ -19443,42 +17829,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolSwitchboardView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    search_users_v1_users_search_get: {
-        parameters: {
-            query: {
-                q: string;
-                limit?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserSearchResponse"];
                 };
             };
             /** @description Validation Error */

@@ -9,7 +9,7 @@ related:
 
 # 平台 LLM 接入
 
-> **现状**：目标仍是 `billing_mode=platform`（额度 `quota_*` · 5 积分/月·5 积分/日 · 台账 **nano 卖价-CNY**，无 live FX）；**现网可临时 `byok`**（见 [成本配额与计费](/docs/05-平台与运维/成本配额与计费.md) 文首）。**dev 默认仍 BYOK**；本地要和线上同构 → [本地开发 · 两条起步路](/docs/02-架构/本地开发.md#两条起步路)。本文只记上游接入事实（厂商坑、BYOK 去向、platform 排查）。
+> **现状**：目标仍是 `billing_mode=platform`（台账 **nano 卖价-CNY**，无 live FX；账户级 `quota_*` 上限已退役 → 成本配额与计费 §〇·八）；**现网可临时 `byok`**（见 [成本配额与计费](/docs/05-平台与运维/成本配额与计费.md) 文首）。**dev 默认仍 BYOK**；本地要和线上同构 → [本地开发 · 两条起步路](/docs/02-架构/本地开发.md#两条起步路)。本文只记上游接入事实（厂商坑、BYOK 去向、platform 排查）。
 
 ## 一、三条上游路径
 
@@ -34,8 +34,8 @@ related:
 `llm/resolve.py` 单点：
 
 - **主对话**：用户 key 优先；无 key 才 platform。
-- **长对话压缩**（连续性，不是 chrome）：跟 **这条对话** 的聊天付款方走（会话钉住的组合）。平台对话 → 平台 key + `enforce_quota`；自带 Key 对话 → 用户 key，**不**吃平台 ¥ 帽。入口 `billing/gate.py::run_compaction_llm`。回合后压缩仍 skip（不 429 刚结束的回合）；近顶折不进去 → 拒发。组合 background 槽不参与。
-- **后台档**（title）：人不可选。代付开着 → 钉 `PLATFORM_BACKGROUND_MODEL`（默认 `deepseek-v4.1-flash`）+ 必过 `enforce_quota`。代付关掉 / 凭据缺失 → 跟随这场主模型（没有对话 id 时读账号星标）。组合 background 槽不读。平台不可用（上游 auth 拒绝 / 余额不足 / 订阅因付款方式停了）才回落用户 BYOK（跟主模型，不套 `PLATFORM_BACKGROUND_MODEL`）。统一入口 `billing/gate.py::run_background_llm`（可带 `conversation_id`；`resolve_and_gate_background` 解析 + 一次 auth 或余额→BYOK；耗尽 / 两边都失败 → skip，不 429 主回合、不对用户弹出「请改用自己的 API Key」）。标题生成必须把鉴权失败和余额不足重新抛出，这一次回落才看得到。禁止调用点各自 try/except 拼回落、禁止进程内 auth 熔断缓存。原 followups（「下一步」chips）已下线，不再走后台档。
+- **长对话压缩**（连续性，不是 chrome）：跟 **这条对话** 的聊天付款方走（会话钉住的组合）。平台对话 → 平台 key；自带 Key 对话 → 用户 key。入口 `billing/gate.py::run_compaction_llm`。回合后压缩仍 skip（不 429 刚结束的回合）。组合 background 槽不参与。
+- **后台档**（title）：人不可选。代付开着 → 钉 `PLATFORM_BACKGROUND_MODEL`（默认 `deepseek-v4.1-flash`）。代付关掉 / 凭据缺失 → 跟随这场主模型（没有对话 id 时读账号星标）。组合 background 槽不读。平台不可用（上游 auth 拒绝 / 余额不足 / 订阅因付款方式停了）才回落用户 BYOK（跟主模型，不套 `PLATFORM_BACKGROUND_MODEL`）。统一入口 `billing/gate.py::run_background_llm`（可带 `conversation_id`；`resolve_and_gate_background` 解析 + 一次 auth 或余额→BYOK；耗尽 / 两边都失败 → skip，不 429 主回合、不对用户弹出「请改用自己的 API Key」）。标题生成必须把鉴权失败和余额不足重新抛出，这一次回落才看得到。禁止调用点各自 try/except 拼回落、禁止进程内 auth 熔断缓存。原 followups（「下一步」chips）已下线，不再走后台档。
 - **回合内鉴权死短路（甲+乙）**：同一用户回合、同一付款方（`credential_source`）首次确认真 API Key `LLMAuthError`（不含 `INFERENCE_TOKEN_EXPIRED`）或余额不足后，`llm/turn_auth_dead.py` 按来源闩死后续未启动的同源 LLM（主聊后续轮 / 未开跑 worker / 本回合 chrome）；另一付款方不受影响（平台 chrome 死亡不得短路同回合 BYOK chat，反之亦然）。已在飞可自然失败。**不做**跨回合 TTL 负缓存（丙暂缓）。用户文案 / CTA 按 `credential_source` 分流（BYOK→去设置；平台→改用自己的 Key / 联系管理员）。
 - **`platform_billing_selectable`**：仅 `billing_mode=platform` 时可选；BYOK 部署不开放平台代付。
 - **Worker 槽**：空 = 跟随主模型；跨 origin 时 `build_turn_router` 注入 extras。Sidecar `cost_role=member`：请求 body `model` 为目录路由键（`platform/{id}` / `{provider_id}/{id}`）且合法 → **按该身份重解析凭据/model**；裸 mint/chat id 或未带显式 → 仍跟本槽。非法路由键 **硬失败**（`VALIDATION_ERROR`），禁 silent 回退野模型。→ [编排器 · Per-worker](/docs/03-AI核心/编排器与CEO主Agent.md#per-worker-模型覆盖abc-同一功能)。
@@ -118,7 +118,7 @@ OpenCode 两条 OpenAI 兼容上游，**计费与目录不同，必须按精确 
 | 协议 | 默认仍跑 OpenAI `chat/completions`。出站协议跟保存的 **`vendor_id`** 走，不跟 `base_url` 是否等于官方域名。OpenCode 协议按**家族**认（`claude-*`、`qwen3.*-plus/max` → `/messages`；`gpt-` / `grok-` / `muse-*` → `/responses`），精确表 `offProtocolModels` 只留例外（现 `union-alpha`）。挡出种子；目录合并层仍列出这些 id（不静默隐藏）。OpenCode Zen/Go BYOK：`/messages` 与 `/responses` 均可选（云端按模型分叉）。`vendor_id=openai` 的服务商聊天一律 `POST /responses`（GPT-6 工具调用要求这条；gpt-4o 同样能跑），哪怕把 Base URL 改成中转。OpenRouter 与自定义厂商仍走 `chat/completions`。平台 allowlist 对无卡的非 Completions 家族仍灰；已有 CNY 价卡的 Claude / GPT 走 OpenAI 兼容中转，不灰。`minimax-m2.7` 现已走 `chat/completions`，无家族命中。sidecar 推理代理仍只收 OpenAI 形 `chat/completions`；云端按模型分叉到 `/messages` 或 `/responses`。Responses 叶：`store: false`、自管 transcript、不发 `previous_response_id`、工具 `strict: false`、不发官方托管 `web_search`。过滤不在 HTTP discovery：`GET /models` 原样返回（无协议字段）；OpenAI 厂商目录再丢掉 whisper / TTS / embedding 等非聊天 id。带 `provider/` 的 slug 不认家族（OpenRouter `anthropic/…` 仍走 chat/completions）。被区域闸住的 id 仍可能出现在发现结果里——目录有 ≠ 一定能跑 |
 | 会话头 | Go/Zen 出站 `POST /chat/completions`、`POST /messages` 与 `POST /responses` 必带稳定 `x-opencode-session`（值=`user:{user_id}`，无 user 时退回对话 id；两者都没有则 `probe:{trace}`）。OpenCode 按这个头隔开磁盘缓存，同一用户的新对话因此能复用已暖前缀。平台池选钥仍按对话钉，不跟这个头。User-Agent=`AgentCore/1.0`。不冒充 `opencode-cli`。`GET /models` 不带 session。缺头上游 400（2026-09-06 起硬拒） |
 | BYOK | 用户自备**对应端点**的 key；价卡与平台同一张 curated CNY（`credential_source` 只分流列，不进平台配额）。打错端点时付费 Flash 会在 Zen 路上 `CreditsError`（扣的是 Zen 余额，Go 订阅管不到） |
-| 平台代付 | ✅ `PLATFORM_*` 指向部署方配置的 OpenAI 兼容上游（可与用户 BYOK 的 Zen/Go 预设相同端点；**现网绑定不在公开仓**）。默认 Flash，另上 GLM-5.3 / GLM-5.3-Flash / Kimi K3（见 §五·附）。Claude / GPT-6 已有 CNY 价卡，写入 `PLATFORM_MODELS` 即可上架（切流 env 另日）。Grok / Muse / MiniMax / Qwen 仍不上。换上游 / 改 `quota_*` 须改生产 `.env` 并重启 api |
+| 平台代付 | ✅ `PLATFORM_*` 指向部署方配置的 OpenAI 兼容上游（可与用户 BYOK 的 Zen/Go 预设相同端点；**现网绑定不在公开仓**）。默认 Flash，另上 GLM-5.3 / GLM-5.3-Flash / Kimi K3（见 §五·附）。Claude / GPT-6 已有 CNY 价卡，写入 `PLATFORM_MODELS` 即可上架（切流 env 另日）。Grok / Muse / MiniMax / Qwen 仍不上。换上游须改生产 `.env` 并重启 api |
 | 上下文 | 按 **SKU id**：付费 `deepseek-v4-flash` / `deepseek-v4.1-flash` **1M**；仅 `deepseek-v4-flash-free` **200K**（Zen 网关 cap）。禁止按端点猜窗（Go 无 free 档也不把 Flash 当成 200K） |
 | 错误分类 | 一张按上游嵌套 `error.type` 的表（信封 `{"type":"error","error":{"type":…}}`），禁止扫 `error.message`。**`GoUsageLimitError`（429）= Go 订阅配额用尽**（等窗口或控制台 `Use balance`），不是余额不足；**`CreditsError`（401）**收窄为无支付方式 / 订阅未激活 / 余额空；`MonthlyLimitError` / `UserLimitError` = 工作区月限或成员限；`ModelError` = 模型不支持 / 禁用 / trial 结束；`AuthError` 才是 Key 废；`RegionError`（403）= 中国区托管 opt-in。BYOK 可带用户自己的工作区链接；**platform 叶绝不回显工作区 URL / id**。上游透传的 `403 This model is not available in your region` **不是** `RegionError`；顶层 `Router.Unavailable` 不在本表。未知 type 走现有兜底 |
 | 思考 | DeepSeek 叶与官方同形：聊天/CEO/worker **显式**发 `thinking.type=enabled` + 组合 `reasoning_effort`（未设则 `high`）。Go 省略 `thinking` 时不推 CoT；只开 `thinking.type` 仍可能空思考。入站兼容 `reasoning` / `reasoning_text` 别名。不按端点开特例方言。消费侧：同 chunk 先 reasoning 后 content；思考未停时正文不进时间线（防 Go 交错流把一句 CoT 拆成两段 Thought）。`thinking=False` 的后台 one-shot 不攒。实际发出的档位落在 `run_completed.reasoning_effort`（可缺省），用量详情据此显示，不回读当前组合。Claude / Union Alpha 走 `/messages`：聊天/CEO/worker 发 Anthropic `thinking.enabled`（带 `budget_tokens`）；工具环回传带 signature 的 thinking block（`LLMMessage.thinking_blocks`，sidecar 经推理代理原样透传）。Qwen `/messages` 不发该字段。Anthropic 省略 = 关（与 DeepSeek 省略=开相反）。官方 OpenAI / OpenCode GPT·Grok·Muse 走 `/responses`：`reasoning.effort`（GPT-5 `minimal/low/medium/high`，GPT-6 / o 系列无 `none`，后台 one-shot 发该表最低档、不发 summary）；聊天/CEO/worker 另发 `reasoning.summary=auto`。`store: false` 时发 `include: reasoning.encrypted_content`；工具环回传 reasoning item（`encrypted_content` 进同一 `thinking_blocks`） |
@@ -141,11 +141,11 @@ OpenCode 两条 OpenAI 兼容上游，**计费与目录不同，必须按精确 
 
 **出站连接复用**：LLM 叶子按 `base_url` 进程内共用一条 httpx 客户端（keep-alive **60s**；httpx 默认 5s 跨不了回合间隔）。鉴权、自定义头、OpenCode session、Anthropic version **每请求带**，不冻在客户端上——多用户、平台换号、队员 clone 共用同一条 TCP/TLS。回合 `close()` 只关掉该叶子实例，不拆连接。进程关停（API lifespan / sidecar 退出）才真正 aclose。桌面本机会话在输入框**首次聚焦**时经 sidecar `warmLlmHttp` 对推理 hop 握一次手（`GET /models`，404 也算握上；不发草稿、不 POST 补全）；API 进程不预连默认厂商。与 SearXNG 长活客户端同构，只是按上游源分槽。→ 见代码 `llm/http_pool.py`
 
-**验收**：无 Key 账号可开聊并扣额度；平台目录 = `PLATFORM_MODELS`（须有 CNY 价卡）；用户面芯片写品牌名、不标「平台」；`run_completed.model` / `cost_events.model` 仍为 allowlist 内 id。旧会话钉着已下架系统预置时 expand 回落到新默认。
+**验收**：无 Key 账号可开聊并记账；平台目录 = `PLATFORM_MODELS`（须有 CNY 价卡）；用户面芯片写品牌名、不标「平台」；`run_completed.model` / `cost_events.model` 仍为 allowlist 内 id。旧会话钉着已下架系统预置时 expand 回落到新默认。
 
 ## 五·附、平台目录：部署 env
 
-> 平台目录上架有 CNY 价卡、且走 `chat/completions` 的模型（默认 Flash）；自带 Key 仍为进阶选项（F7）。`PLATFORM_*` 的主机与 Key **只写在不入仓的部署凭据**，公开仓不写现网供应商。改生产 `.env` 的 `PLATFORM_*` / `QUOTA_*` 后**必须重启 api**（无热更）。**加 / 改 / 禁用池成员不须重启**（admin「供给 · 额度」· 平台额度账号）——每个新成员入池前必须单独按该上游自己的地区 / 模型闸实测（老号做过不代表新号做过）。
+> 平台目录上架有 CNY 价卡、且走 `chat/completions` 的模型（默认 Flash）；自带 Key 仍为进阶选项（F7）。`PLATFORM_*` 的主机与 Key **只写在不入仓的部署凭据**，公开仓不写现网供应商。改生产 `.env` 的 `PLATFORM_*` 后**必须重启 api**（无热更）。**加 / 改 / 禁用池成员不须重启**（admin「供给 · 成本」· 平台额度账号）——每个新成员入池前必须单独按该上游自己的地区 / 模型闸实测（老号做过不代表新号做过）。
 >
 > 用户面平台档写品牌名，不标「平台」。自带 Key 的目录仍用品牌名；可在设置 · 模型改显示名。官方 BYOK 种子仍是 `deepseek-flash`。Go / Zen **作为用户 BYOK 预设**时的 id 与 `hideFromPicker` 见 §四·附。贴图按模型 vendor 合同（Flash 不收图；GLM-5.3-Flash / Kimi K3 收图）。开发者模式「这一回合」与 Admin / 日志仍写真实 id。现网绑定不在公开仓。
 
@@ -156,7 +156,7 @@ OpenCode 两条 OpenAI 兼容上游，**计费与目录不同，必须按精确 
 | `PLATFORM_MODEL` | `deepseek-v4.1-flash`（默认） |
 | `PLATFORM_MODELS` | 部署方 allowlist；须 ∈ 列表否则 fail-fast；缺卡不上架。示例：`deepseek-v4.1-flash,glm-5.3,glm-5.3-flash,kimi-k3`。Claude Opus / Fable、GPT-6 Astra / Sol **已有 CNY 价卡**，写入 allowlist 即可上架（OpenAI 兼容端点，不灰）。切流 env 另日。Grok / Muse / MiniMax / Qwen / K2.7 Code 默认不上 |
 | 后台档 | 标题钉 `PLATFORM_BACKGROUND_MODEL=deepseek-v4.1-flash`（须 ∈ allowlist）。人不可选；关代付跟随这场主模型 |
-| 额度 | 免费版月 5 积分 · 日 5 积分（`quota_*`）；付费席位 per-user 覆盖 → [成本配额 · 套餐](/docs/05-平台与运维/成本配额与计费.md) |
+| 额度 | 账户级上限已退役（§〇·八）：只有平台 Key 白名单（`is_unlimited`），没有月/日积分帽 → [成本配额与计费](/docs/05-平台与运维/成本配额与计费.md) |
 | 价卡 | Flash 官网（空闲 ¥0.02 / ¥1 / ¥4 每百万；高峰 2×）平台再 ×0.25。Claude ×0.3、GPT-6 ×0.18（USD 列表 × 冻结 7.2）。GLM-5.3 / GLM-5.3-Flash / Kimi K3 官网 ×2。BYOK 官网 1.0、费用位写 ¥、不扣积分。上游实付不进这把尺 |
 | 上下文窗 | 跟 SKU id，不按端点猜。近顶默认按窗 × 80%；装配调低后按有效窗口 × 80% |
 | Vision | 识图旁路已卸。对话贴图 / 工作区光栅走当前主力多模态；主模型不收图则诚实说明 |
@@ -164,8 +164,8 @@ OpenCode 两条 OpenAI 兼容上游，**计费与目录不同，必须按精确 
 
 **硬前置**：切 `billing_mode=platform` 前，用**同一把**将上线的 key 对将上线的 `BASE_URL` + 目录 id 打通 `chat/completions`。未过闸（地区拒绝、模型未开通、key 无效）时平台代付一上线**全体用户**一起撞，不是个别账号。换 id 须再打一枪，不能口头继承。
 
-**共享订阅窗口（若绑定端点适用）**：有的上游把 5 小时 / 周 / 月帽算在**整户**上，不是按 AgentCore 用户分。单号打满时池会换到下一个号；**全池**打满时全体用户一起被挡（产品侧每用户额度拦不住这条上游共享帽）。用户面只说「平台模型繁忙」，并给「接入自己的 Key」。Admin「供给 · 成本」的窗口累计是我方名义价，**禁止**当成上游账单。空池时月窗锚见部署 env（UTC 日）。→ [管理员后台](/docs/05-平台与运维/管理员后台.md)
+**共享订阅窗口（若绑定端点适用）**：有的上游把 5 小时 / 周 / 月帽算在**整户**上，不是按 AgentCore 用户分。单号打满时池会换到下一个号；**全池**打满时全体用户一起被挡（产品侧没有账户级上限，挡不住这条上游共享帽）。用户面只说「平台模型繁忙」，并给「接入自己的 Key」。Admin「供给 · 成本」的窗口累计是我方名义价，**禁止**当成上游账单。空池时月窗锚见部署 env（UTC 日）。→ [管理员后台](/docs/05-平台与运维/管理员后台.md)
 
 **隐私（用户面）**：平台推理经选用的模型服务商；不在公告里写某家零留存为永久承诺。BYOK 走用户自己填的端点，条款跟该端点。Go / Zen 预设的 ZDR / 免费档措辞只在 §四·附，不进产品公告。
 
-验收信号：无 Key 账号可开聊并扣额度；`GET /v1/users/me/models` 平台行仅 allowlist 内 id、品牌 `display_name`、不戳 `badge=平台`；输入区芯片写品牌名、不标「平台」；接入行 `display_name` 可被账号别名覆盖；`run_completed.model` / `cost_events.model` 仍为该 id。旧会话钉着已下架系统预置时 expand 回落到新默认。
+验收信号：无 Key 账号可开聊并记账；`GET /v1/users/me/models` 平台行仅 allowlist 内 id、品牌 `display_name`、不戳 `badge=平台`；输入区芯片写品牌名、不标「平台」；接入行 `display_name` 可被账号别名覆盖；`run_completed.model` / `cost_events.model` 仍为该 id。旧会话钉着已下架系统预置时 expand 回落到新默认。

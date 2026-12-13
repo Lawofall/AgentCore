@@ -9,13 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.core.types import is_uuid_id, new_id
 from agentcore.db.models import (
-    Conversation,
+    Agent,
     Message,
     PausedTurnOutcomeRow,
     PausedTurnRow,
     TurnLeaseRow,
 )
-from agentcore.db.repositories._desk_visibility import conversation_visible_clause
+from agentcore.db.repositories._desk_visibility import agent_visible_clause
 
 from ._audit_cascade import delete_audit_after, delete_audit_for_message
 from ._base import _ilike_pattern, commit_or_flush, strip_nul
@@ -30,7 +30,7 @@ class MessageRepository:
     async def create(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         role: str,
         content: str,
         reasoning_content: str | None = None,
@@ -52,7 +52,7 @@ class MessageRepository:
         pinned_id = message_id if is_uuid_id(message_id) else None
         msg = Message(
             id=pinned_id or new_id(),
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             role=role,
             content=strip_nul(content),
             reasoning_content=strip_nul(reasoning_content),
@@ -68,7 +68,7 @@ class MessageRepository:
         if evidence_ledger is not None:
             msg.evidence_ledger = strip_nul(evidence_ledger)
         self._session.add(msg)
-        await self._touch_activity(conversation_id)
+        await self._touch_activity(agent_id)
         await self._session.commit()
         await self._session.refresh(msg)
         return msg
@@ -76,7 +76,7 @@ class MessageRepository:
     async def create_assistant_placeholder(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         message_id: str,
         trace_id: str | None = None,
     ) -> Message:
@@ -86,7 +86,7 @@ class MessageRepository:
         mid-turn refresh can find this row before the turn finishes.
         """
         return await self.create(
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             role="assistant",
             content="",
             metadata={"status": "running"},
@@ -96,7 +96,7 @@ class MessageRepository:
 
     async def list_non_paused_running_assistants(
         self,
-        conversation_id: str,
+        agent_id: str,
         *,
         exclude_message_id: str | None = None,
     ) -> Sequence[Message]:
@@ -107,7 +107,7 @@ class MessageRepository:
         filter check the frame table separately.
         """
         q = select(Message).where(
-            Message.conversation_id == conversation_id,
+            Message.agent_id == agent_id,
             Message.role == "assistant",
             Message.usage["status"].astext == "running",
         )
@@ -125,14 +125,14 @@ class MessageRepository:
     async def get_execution_harvest_user(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         execution_id: str,
     ) -> Message | None:
         """The synthetic 系统收口 user row for this execution, if the claim exists."""
         result = await self._session.execute(
             select(Message)
             .where(
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
                 Message.role == "user",
                 Message.usage["origin"].astext == "execution_harvest",
                 Message.usage["execution_id"].astext == execution_id,
@@ -144,7 +144,7 @@ class MessageRepository:
     async def get_first_assistant_after(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         after: datetime,
         after_id: str,
     ) -> Message | None:
@@ -152,7 +152,7 @@ class MessageRepository:
         result = await self._session.execute(
             select(Message)
             .where(
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
                 Message.role == "assistant",
                 or_(
                     Message.created_at > after,
@@ -167,7 +167,7 @@ class MessageRepository:
     async def upsert_assistant(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         message_id: str | None = None,
         content: str,
         reasoning_content: str | None = None,
@@ -182,7 +182,7 @@ class MessageRepository:
         Used for pause snapshots (first write) and resume completion (update in place)
         so the same pipeline ``message_id`` never hits a unique-constraint error.
 
-        When ``merge=True`` (D7 / ConversationStore finalize), applies content-merge
+        When ``merge=True`` (D7 / AgentStore finalize), applies content-merge
         (complete delivery authoritative; other statuses length-monotonic) and
         status-gate rules against any existing row before writing.
         """
@@ -196,7 +196,7 @@ class MessageRepository:
                 pick_merged_content,
             )
 
-            existing = await self.get_by_id(mid, conversation_id=conversation_id)
+            existing = await self.get_by_id(mid, agent_id=agent_id)
             if existing is not None:
                 incoming_status = (metadata or {}).get("status")
                 write_content = pick_merged_content(
@@ -224,7 +224,7 @@ class MessageRepository:
         )
         values: dict = {
             "id": mid,
-            "conversation_id": conversation_id,
+            "agent_id": agent_id,
             "role": "assistant",
             "content": strip_nul(write_content),
             "reasoning_content": strip_nul(write_reasoning),
@@ -250,14 +250,14 @@ class MessageRepository:
             .values(**values)
             .on_conflict_do_update(index_elements=["id"], set_=update_set)
         )
-        await self._touch_activity(conversation_id)
+        await self._touch_activity(agent_id)
         await self._session.commit()
-        row = await self.get_by_id(mid, conversation_id=conversation_id)
+        row = await self.get_by_id(mid, agent_id=agent_id)
         assert row is not None
         return row
 
     async def set_baseline_snapshot_id(
-        self, message_id: str, *, conversation_id: str, snapshot_id: str
+        self, message_id: str, *, agent_id: str, snapshot_id: str
     ) -> None:
         """Stamp the A1+ turn-baseline snapshot id onto an assistant row (best-effort path).
 
@@ -266,27 +266,27 @@ class MessageRepository:
         """
         await self._session.execute(
             update(Message)
-            .where(Message.id == message_id, Message.conversation_id == conversation_id)
+            .where(Message.id == message_id, Message.agent_id == agent_id)
             .values(baseline_snapshot_id=snapshot_id)
         )
         await self._session.commit()
 
-    async def set_cost(self, message_id: str, *, conversation_id: str, cost: dict) -> None:
+    async def set_cost(self, message_id: str, *, agent_id: str, cost: dict) -> None:
         """Backfill the turn's cost snapshot onto an existing assistant row (P2 DERIVED).
 
         Same finalize-tail pattern as :meth:`merge_usage`: the ledger write happens in the
         same session as the assistant upsert, then this targeted UPDATE stamps the
         ``message_end.cost`` shape (nano-CNY components + currency) so reload footers do not
-        need a second round-trip. Scoped by conversation_id; a no-match id is a no-op.
+        need a second round-trip. Scoped by agent_id; a no-match id is a no-op.
         """
         await self._session.execute(
             update(Message)
-            .where(Message.id == message_id, Message.conversation_id == conversation_id)
+            .where(Message.id == message_id, Message.agent_id == agent_id)
             .values(cost=cost)
         )
         await self._session.commit()
 
-    async def merge_usage(self, message_id: str, *, conversation_id: str, usage: dict) -> None:
+    async def merge_usage(self, message_id: str, *, agent_id: str, usage: dict) -> None:
         """Merge keys onto an existing assistant ``usage`` JSON (finalize-tail).
 
         Interrupt close writes incomplete chrome first, then stamps ledger token
@@ -296,27 +296,27 @@ class MessageRepository:
         """
         from agentcore.core.message_merge import merge_usage_status
 
-        existing = await self.get_by_id(message_id, conversation_id=conversation_id)
+        existing = await self.get_by_id(message_id, agent_id=agent_id)
         if existing is None:
             return
         merged = merge_usage_status(existing.usage, usage)
         await self._session.execute(
             update(Message)
-            .where(Message.id == message_id, Message.conversation_id == conversation_id)
+            .where(Message.id == message_id, Message.agent_id == agent_id)
             .values(usage=strip_nul(merged))
         )
         await self._session.commit()
 
     async def copy_through(
         self,
-        source_conversation_id: str,
-        target_conversation_id: str,
+        source_agent_id: str,
+        target_agent_id: str,
         *,
         until_message_id: str,
     ) -> int | None:
         """Copy the transcript through ``until_message_id`` (inclusive). Returns the count.
 
-        Backs 克隆对话: the target is a freshly-created empty conversation. Copies
+        Backs 克隆对话: the target is a freshly-created empty agent. Copies
         that row and every earlier row in render order (``created_at`` verbatim) and
         content-level fields (role / content / reasoning / usage / attachments /
         agent_mentions / citations / cost). Later turns stay on the source.
@@ -328,7 +328,7 @@ class MessageRepository:
         (§8.3, keyed by message id) — so a cloned multi-agent turn keeps its final text but
         re-renders as a plain bubble rather than replaying its team graph.
         """
-        rows = await self.list_all_for_conversation(source_conversation_id)
+        rows = await self.list_all_for_agent(source_agent_id)
         cutoff = next((i for i, r in enumerate(rows) if r.id == until_message_id), None)
         if cutoff is None:
             return None
@@ -336,7 +336,7 @@ class MessageRepository:
         copies = [
             Message(
                 id=new_id(),
-                conversation_id=target_conversation_id,
+                agent_id=target_agent_id,
                 role=r.role,
                 content=r.content,
                 reasoning_content=r.reasoning_content,
@@ -356,51 +356,51 @@ class MessageRepository:
         await self._session.commit()
         return len(copies)
 
-    async def _touch_activity(self, conversation_id: str) -> None:
-        from agentcore.db.repositories.conversations import ConversationRepository
+    async def _touch_activity(self, agent_id: str) -> None:
+        from agentcore.db.repositories.agents import AgentRepository
 
-        await ConversationRepository(self._session).touch_activity(conversation_id, commit=False)
+        await AgentRepository(self._session).touch_activity(agent_id, commit=False)
 
-    async def count_by_conversation(self, conversation_id: str) -> int:
-        """Number of messages in a conversation (0 for a brand-new, unsent one).
+    async def count_by_agent(self, agent_id: str) -> int:
+        """Number of messages in an agent (0 for a brand-new, unsent one).
 
-        Backs the "started?" check the move guard uses to lock a conversation's
+        Backs the "started?" check the move guard uses to lock an agent's
         workspace once it has begun (双模式工作区 §九 ⑩).
         """
         result = await self._session.execute(
             select(func.count())
             .select_from(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.agent_id == agent_id)
         )
         return result.scalar_one()
 
-    async def counts_for_conversations(self, conversation_ids: Sequence[str]) -> dict[str, int]:
-        """Message counts keyed by conversation id, for the ids given.
+    async def counts_for_agents(self, agent_ids: Sequence[str]) -> dict[str, int]:
+        """Message counts keyed by agent id, for the ids given.
 
-        One GROUP BY for the whole sidebar so per-conversation counts don't fan out
+        One GROUP BY for the whole list so per-agent counts don't fan out
         into an N+1. Ids with no messages are simply absent from the map (callers
         default them to 0).
         """
-        if not conversation_ids:
+        if not agent_ids:
             return {}
         result = await self._session.execute(
-            select(Message.conversation_id, func.count())
-            .where(Message.conversation_id.in_(conversation_ids))
-            .group_by(Message.conversation_id)
+            select(Message.agent_id, func.count())
+            .where(Message.agent_id.in_(agent_ids))
+            .group_by(Message.agent_id)
         )
         return {row[0]: row[1] for row in result.all()}
 
-    async def previews_for_conversations(self, conversation_ids: Sequence[str]) -> dict[str, str]:
-        """Last visible assistant sentence per conversation (sidebar list preview).
+    async def previews_for_agents(self, agent_ids: Sequence[str]) -> dict[str, str]:
+        """Last visible assistant sentence per agent (list preview).
 
         One windowed read for the whole list — same batch shape as
-        :meth:`counts_for_conversations`. Walks back past empty / running /
+        :meth:`counts_for_agents`. Walks back past empty / running /
         chrome-only assistant rows. Empty and stop-chrome bodies are dropped in
         SQL so the lookback window is not consumed by them (walk-back still
         holds under truncation). Ids with no qualifying assistant are absent
         (callers default them to ``None``). Never falls back to a user turn.
         """
-        if not conversation_ids:
+        if not agent_ids:
             return {}
         from agentcore.core.list_preview import (
             PREVIEW_CHROME_ONLY,
@@ -412,19 +412,19 @@ class MessageRepository:
         stripped = func.btrim(func.coalesce(Message.content, ""))
         ranked = (
             select(
-                Message.conversation_id,
+                Message.agent_id,
                 Message.content,
                 Message.usage,
                 Message.created_at,
                 func.row_number()
                 .over(
-                    partition_by=Message.conversation_id,
+                    partition_by=Message.agent_id,
                     order_by=Message.created_at.desc(),
                 )
                 .label("rn"),
             )
             .where(
-                Message.conversation_id.in_(conversation_ids),
+                Message.agent_id.in_(agent_ids),
                 Message.role == "assistant",
                 stripped != "",
                 stripped.notin_(tuple(sorted(PREVIEW_CHROME_ONLY))),
@@ -433,83 +433,83 @@ class MessageRepository:
         )
         result = await self._session.execute(
             select(
-                ranked.c.conversation_id,
+                ranked.c.agent_id,
                 ranked.c.content,
                 ranked.c.usage,
                 ranked.c.created_at,
             )
             .where(ranked.c.rn <= lookback)
-            .order_by(ranked.c.conversation_id, ranked.c.created_at.desc())
+            .order_by(ranked.c.agent_id, ranked.c.created_at.desc())
         )
         grouped: dict[str, list[tuple[str | None, object | None]]] = {}
-        for cid, content, usage, _created in result.all():
-            grouped.setdefault(cid, []).append((content, usage))
+        for aid, content, usage, _created in result.all():
+            grouped.setdefault(aid, []).append((content, usage))
         out: dict[str, str] = {}
-        for cid, rows in grouped.items():
+        for aid, rows in grouped.items():
             preview = pick_last_visible_assistant_preview(rows)
             if preview:
-                out[cid] = preview
+                out[aid] = preview
         return out
 
-    async def first_user_contents_for_conversations(
-        self, conversation_ids: Sequence[str]
+    async def first_user_contents_for_agents(
+        self, agent_ids: Sequence[str]
     ) -> dict[str, str]:
-        """Earliest non-empty user-message body per conversation (display-title fallback).
+        """Earliest non-empty user-message body per agent (display-name fallback).
 
         One windowed read for the whole list — same batch shape as
-        :meth:`counts_for_conversations` / :meth:`previews_for_conversations`.
-        Ids with no non-empty user row are absent (callers leave ``title`` empty).
+        :meth:`counts_for_agents` / :meth:`previews_for_agents`.
+        Ids with no non-empty user row are absent (callers leave ``name`` empty).
         """
-        if not conversation_ids:
+        if not agent_ids:
             return {}
         stripped = func.btrim(func.coalesce(Message.content, ""))
         ranked = (
             select(
-                Message.conversation_id,
+                Message.agent_id,
                 Message.content,
                 func.row_number()
                 .over(
-                    partition_by=Message.conversation_id,
+                    partition_by=Message.agent_id,
                     order_by=Message.created_at.asc(),
                 )
                 .label("rn"),
             )
             .where(
-                Message.conversation_id.in_(conversation_ids),
+                Message.agent_id.in_(agent_ids),
                 Message.role == "user",
                 stripped != "",
             )
             .subquery()
         )
         result = await self._session.execute(
-            select(ranked.c.conversation_id, ranked.c.content).where(ranked.c.rn == 1)
+            select(ranked.c.agent_id, ranked.c.content).where(ranked.c.rn == 1)
         )
-        return {cid: content for cid, content in result.all() if content}
+        return {aid: content for aid, content in result.all() if content}
 
-    async def unfolded_counts_for_conversations(
-        self, conversation_ids: Sequence[str]
+    async def unfolded_counts_for_agents(
+        self, agent_ids: Sequence[str]
     ) -> dict[str, int]:
-        """Messages each conversation's rolling summary does NOT cover yet.
+        """Messages each agent's rolling summary does NOT cover yet.
 
-        Everything newer than that conversation's own ``compacted_through`` — the whole
-        chat where compaction has never written a watermark. Joining the watermark in
-        keeps this to one query for the whole list instead of a per-conversation read,
-        the same shape as :meth:`counts_for_conversations`, which the caller pairs it
-        with to tell an un-folded backlog apart from a merely long chat
+        Everything newer than that agent's own ``compacted_through`` — the whole
+        thread where compaction has never written a watermark. Joining the watermark in
+        keeps this to one query for the whole list instead of a per-agent read,
+        the same shape as :meth:`counts_for_agents`, which the caller pairs it
+        with to tell an un-folded backlog apart from a merely long thread
         (``conversation/context_gap.py``). Ids with no un-folded messages are absent
         from the map (callers default them to 0).
         """
-        if not conversation_ids:
+        if not agent_ids:
             return {}
         result = await self._session.execute(
-            select(Message.conversation_id, func.count())
-            .join(Conversation, Conversation.id == Message.conversation_id)
+            select(Message.agent_id, func.count())
+            .join(Agent, Agent.id == Message.agent_id)
             .where(
-                Message.conversation_id.in_(conversation_ids),
-                (Conversation.compacted_through.is_(None))
-                | (Message.created_at > Conversation.compacted_through),
+                Message.agent_id.in_(agent_ids),
+                (Agent.compacted_through.is_(None))
+                | (Message.created_at > Agent.compacted_through),
             )
-            .group_by(Message.conversation_id)
+            .group_by(Message.agent_id)
         )
         return {row[0]: row[1] for row in result.all()}
 
@@ -524,25 +524,25 @@ class MessageRepository:
     ) -> Sequence[tuple[Message, str]]:
         """Owner-scoped message-content substring search (全局搜索 Tier 1).
 
-        ``messages`` carries no ``user_id``, so this JOINs ``conversations`` to scope
+        ``messages`` carries no ``user_id``, so this JOINs ``agents`` to scope
         by owner (never another user's content — IDOR-safe) and to exclude
-        soft-deleted and hidden handoff-host conversations. ILIKE over ``content``,
-        newest-first, capped at ``limit``. Returns ``(message, conversation_title)``
-        pairs so the route can render the owning conversation as list-row context
+        soft-deleted and hidden handoff-host agents. ILIKE over ``content``,
+        newest-first, capped at ``limit``. Returns ``(message, agent_name)``
+        pairs so the route can render the owning agent as list-row context
         without an N+1.
 
         The optional facets (搜索结果过滤) filter the same set server-side:
         ``updated_after`` bounds a hit's ``created_at`` (时间过滤 — the message's own
         time, which the route surfaces as its ``updated_at``); ``folder_id`` keeps
-        only hits whose owning conversation is filed in that folder/工作区.
+        only hits whose owning agent is filed in that folder/工作区.
         """
         stmt = (
-            select(Message, Conversation.title)
-            .join(Conversation, Conversation.id == Message.conversation_id)
+            select(Message, Agent.name)
+            .join(Agent, Agent.id == Message.agent_id)
             .where(
-                conversation_visible_clause(user_id),
-                Conversation.deleted_at.is_(None),
-                Conversation.mode != "handoff",
+                agent_visible_clause(user_id),
+                Agent.deleted_at.is_(None),
+                Agent.mode != "handoff",
                 Message.content.is_not(None),
                 Message.content.ilike(_ilike_pattern(query)),
             )
@@ -550,14 +550,14 @@ class MessageRepository:
         if updated_after is not None:
             stmt = stmt.where(Message.created_at >= updated_after)
         if folder_id is not None:
-            stmt = stmt.where(Conversation.folder_id == folder_id)
+            stmt = stmt.where(Agent.folder_id == folder_id)
         result = await self._session.execute(stmt.order_by(Message.created_at.desc()).limit(limit))
         return [(row[0], row[1]) for row in result.all()]
 
-    async def list_by_conversation(
-        self, conversation_id: str, *, limit: int = 100, offset: int = 0
+    async def list_by_agent(
+        self, agent_id: str, *, limit: int = 100, offset: int = 0
     ) -> tuple[Sequence[Message], int]:
-        base_query = select(Message).where(Message.conversation_id == conversation_id)
+        base_query = select(Message).where(Message.agent_id == agent_id)
 
         count_result = await self._session.execute(
             select(func.count()).select_from(base_query.subquery())
@@ -569,38 +569,38 @@ class MessageRepository:
         )
         return result.scalars().all(), total
 
-    async def list_all_for_conversation(self, conversation_id: str) -> Sequence[Message]:
-        """Every message of a conversation, oldest-first — the full transcript.
+    async def list_all_for_agent(self, agent_id: str) -> Sequence[Message]:
+        """Every message of an agent, oldest-first — the full transcript.
 
         Backs export (导出对话) and the share snapshot (分享对话): both freeze/serialize
-        the WHOLE conversation, not a scroll window, so an unbounded ordered read is
-        the right shape (an explicit, infrequent operation, unlike the paginated chat
+        the WHOLE transcript, not a scroll window, so an unbounded ordered read is
+        the right shape (an explicit, infrequent operation, unlike the paginated
         view). Returns rows in render order (created_at asc).
         """
         result = await self._session.execute(
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.agent_id == agent_id)
             .order_by(Message.created_at.asc())
         )
         return result.scalars().all()
 
-    async def list_recent(self, conversation_id: str, *, limit: int) -> Sequence[Message]:
+    async def list_recent(self, agent_id: str, *, limit: int) -> Sequence[Message]:
         """The most recent ``limit`` messages, returned in chronological order.
 
-        Unlike ``list_by_conversation`` (oldest-first page), this tails the
-        conversation — the window the offline memory consolidation reconciles
+        Unlike ``list_by_agent`` (oldest-first page), this tails the
+        agent — the window the offline memory consolidation reconciles
         against the existing memory (memory/consolidation.py).
         """
         result = await self._session.execute(
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.agent_id == agent_id)
             .order_by(Message.created_at.desc())
             .limit(limit)
         )
         return list(reversed(result.scalars().all()))
 
     async def list_recent_after(
-        self, conversation_id: str, *, after: datetime, limit: int
+        self, agent_id: str, *, after: datetime, limit: int
     ) -> Sequence[Message]:
         """The most recent ``limit`` messages STRICTLY NEWER than ``after``, chronological.
 
@@ -614,7 +614,7 @@ class MessageRepository:
         result = await self._session.execute(
             select(Message)
             .where(
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
                 Message.created_at > after,
             )
             .order_by(Message.created_at.desc())
@@ -629,18 +629,18 @@ class MessageRepository:
     # extra row exactly answers "is there more in this direction?" without a second
     # count query. All return messages chronological (oldest-first) to match render
     # order. Cursors are ``created_at`` (strict ``<`` / ``>``): a tie at the
-    # boundary is a tolerated MVP simplification — conversation turns are inserted
+    # boundary is a tolerated MVP simplification — turns are inserted
     # seconds apart, unlike rapid IM.
 
     async def list_latest(
-        self, conversation_id: str, *, limit: int
+        self, agent_id: str, *, limit: int
     ) -> tuple[Sequence[Message], bool]:
         """The newest ``limit`` messages, chronological. ``(messages, has_more_before)``."""
         rows = (
             (
                 await self._session.execute(
                     select(Message)
-                    .where(Message.conversation_id == conversation_id)
+                    .where(Message.agent_id == agent_id)
                     .order_by(Message.created_at.desc())
                     .limit(limit + 1)
                 )
@@ -652,7 +652,7 @@ class MessageRepository:
         return list(reversed(rows[:limit])), has_more_before
 
     async def list_before(
-        self, conversation_id: str, *, before: datetime, limit: int
+        self, agent_id: str, *, before: datetime, limit: int
     ) -> tuple[Sequence[Message], bool]:
         """``limit`` messages strictly older than ``before``, chronological (scroll up).
 
@@ -663,7 +663,7 @@ class MessageRepository:
                 await self._session.execute(
                     select(Message)
                     .where(
-                        Message.conversation_id == conversation_id,
+                        Message.agent_id == agent_id,
                         Message.created_at < before,
                     )
                     .order_by(Message.created_at.desc())
@@ -677,7 +677,7 @@ class MessageRepository:
         return list(reversed(rows[:limit])), has_more_before
 
     async def list_after(
-        self, conversation_id: str, *, after: datetime, limit: int
+        self, agent_id: str, *, after: datetime, limit: int
     ) -> tuple[Sequence[Message], bool]:
         """``limit`` messages strictly newer than ``after``, chronological (scroll down).
 
@@ -688,7 +688,7 @@ class MessageRepository:
                 await self._session.execute(
                     select(Message)
                     .where(
-                        Message.conversation_id == conversation_id,
+                        Message.agent_id == agent_id,
                         Message.created_at > after,
                     )
                     .order_by(Message.created_at.asc())
@@ -703,7 +703,7 @@ class MessageRepository:
 
     async def list_strictly_between(
         self,
-        conversation_id: str,
+        agent_id: str,
         *,
         before: datetime,
         after: datetime | None,
@@ -715,7 +715,7 @@ class MessageRepository:
         detects a fold larger than ``limit`` without loading it.
         """
         conds = [
-            Message.conversation_id == conversation_id,
+            Message.agent_id == agent_id,
             Message.created_at < before,
         ]
         if after is not None:
@@ -736,38 +736,38 @@ class MessageRepository:
         return list(rows[:limit]), more
 
     async def window_around(
-        self, conversation_id: str, *, message_id: str, before: int, after: int
+        self, agent_id: str, *, message_id: str, before: int, after: int
     ) -> tuple[Sequence[Message], bool, bool] | None:
         """A window centered on a message (search-hit jump, load-around B).
 
         ``before`` older + the target + ``after`` newer, chronological. Returns
         ``(messages, has_more_before, has_more_after)``, or ``None`` if the message
-        is not in this conversation (the route 404s).
+        is not in this agent (the route 404s).
         """
-        target = await self.get_by_id(message_id, conversation_id=conversation_id)
+        target = await self.get_by_id(message_id, agent_id=agent_id)
         if target is None:
             return None
         older, has_more_before = await self.list_before(
-            conversation_id, before=target.created_at, limit=before
+            agent_id, before=target.created_at, limit=before
         )
         newer, has_more_after = await self.list_after(
-            conversation_id, after=target.created_at, limit=after
+            agent_id, after=target.created_at, limit=after
         )
         return [*older, target, *newer], has_more_before, has_more_after
 
-    async def latest_created_at(self, conversation_id: str) -> datetime | None:
-        """created_at of the newest message (None when the conversation is empty).
+    async def latest_created_at(self, agent_id: str) -> datetime | None:
+        """created_at of the newest message (None when the agent is empty).
 
         The memory consolidation watermark: the runner skips when this is not newer
         than the stored watermark, and stamps the watermark to it after a pass.
         """
         result = await self._session.execute(
-            select(func.max(Message.created_at)).where(Message.conversation_id == conversation_id)
+            select(func.max(Message.created_at)).where(Message.agent_id == agent_id)
         )
         return result.scalar_one_or_none()
 
     async def user_message_for_assistant(
-        self, *, conversation_id: str, assistant_message_id: str
+        self, *, agent_id: str, assistant_message_id: str
     ) -> Message | None:
         """The user row that opened the turn anchored by ``assistant_message_id``.
 
@@ -775,13 +775,13 @@ class MessageRepository:
         the assistant ``message_id`` is stable, so look up the paired user row by timeline
         order instead of trusting the retried id.
         """
-        assistant = await self.get_by_id(assistant_message_id, conversation_id=conversation_id)
+        assistant = await self.get_by_id(assistant_message_id, agent_id=agent_id)
         if assistant is None or assistant.role != "assistant":
             return None
         result = await self._session.execute(
             select(Message)
             .where(
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
                 Message.role == "user",
                 Message.created_at <= assistant.created_at,
             )
@@ -790,11 +790,11 @@ class MessageRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_by_id(self, message_id: str, *, conversation_id: str) -> Message | None:
+    async def get_by_id(self, message_id: str, *, agent_id: str) -> Message | None:
         result = await self._session.execute(
             select(Message).where(
                 Message.id == message_id,
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
             )
         )
         return result.scalar_one_or_none()
@@ -823,14 +823,14 @@ class MessageRepository:
         await commit_or_flush(self._session, commit=commit)
 
     async def delete_after(
-        self, conversation_id: str, *, after_created_at: datetime, commit: bool = True
+        self, agent_id: str, *, after_created_at: datetime, commit: bool = True
     ) -> int:
         """Hard-delete messages created strictly after a point in time.
 
         Used by regenerate / edit-and-resend to drop the superseded assistant
         reply (and any later turns) before re-running. Messages have no
         soft-delete column — replacing a turn means the old branch is gone
-        (conversation branching is a separate, later feature). Each dropped
+        (branching is a separate, later feature). Each dropped
         message's ``turn_journal`` replay stream goes with it (§8.3 唯一事实源 — it
         could never project without its message), as do leftover ``turn_stream_state``
         snapshots. Any matching ``paused_turns`` frame
@@ -841,37 +841,37 @@ class MessageRepository:
         Pass ``commit=False`` when pairing with :meth:`update_content` in one txn.
         """
         await delete_stream_state_after(
-            self._session, conversation_id, after_created_at=after_created_at
+            self._session, agent_id, after_created_at=after_created_at
         )
         await delete_journal_after(
-            self._session, conversation_id, after_created_at=after_created_at
+            self._session, agent_id, after_created_at=after_created_at
         )
-        await delete_audit_after(self._session, conversation_id, after_created_at=after_created_at)
+        await delete_audit_after(self._session, agent_id, after_created_at=after_created_at)
         dropped_ids = select(Message.id).where(
-            Message.conversation_id == conversation_id,
+            Message.agent_id == agent_id,
             Message.created_at > after_created_at,
         )
         await self._session.execute(
             delete(PausedTurnRow).where(
-                PausedTurnRow.conversation_id == conversation_id,
+                PausedTurnRow.agent_id == agent_id,
                 PausedTurnRow.message_id.in_(dropped_ids),
             )
         )
         await self._session.execute(
             delete(PausedTurnOutcomeRow).where(
-                PausedTurnOutcomeRow.conversation_id == conversation_id,
+                PausedTurnOutcomeRow.agent_id == agent_id,
                 PausedTurnOutcomeRow.message_id.in_(dropped_ids),
             )
         )
         await self._session.execute(
             delete(TurnLeaseRow).where(
-                TurnLeaseRow.conversation_id == conversation_id,
+                TurnLeaseRow.agent_id == agent_id,
                 TurnLeaseRow.message_id.in_(dropped_ids),
             )
         )
         result = await self._session.execute(
             delete(Message).where(
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
                 Message.created_at > after_created_at,
             )
         )
@@ -879,12 +879,12 @@ class MessageRepository:
         return result.rowcount or 0
 
     async def delete_by_id(
-        self, message_id: str, *, conversation_id: str, commit: bool = True
+        self, message_id: str, *, agent_id: str, commit: bool = True
     ) -> bool:
         """Hard-delete one message (单条消息删除). Returns whether a row was removed.
 
-        Scoped to ``conversation_id`` so a guessed id from another conversation
-        won't match (the route has already proven ownership of this conversation —
+        Scoped to ``agent_id`` so a guessed id from another agent
+        won't match (the route has already proven ownership of this agent —
         IDOR-safe; the turn_journal delete is scoped the same way, so a cross-tenant
         id touches neither row). Messages have no soft-delete column, so this is a
         physical delete; its ``turn_journal`` replay stream is dropped with it (§8.3
@@ -898,31 +898,31 @@ class MessageRepository:
         Pass ``commit=False`` when pairing two deletes in one txn. Default
         ``commit=True`` keeps standalone delete atomicity for other callers.
         """
-        await delete_stream_state_for_message(self._session, conversation_id, message_id)
-        await delete_journal_for_message(self._session, conversation_id, message_id)
-        await delete_audit_for_message(self._session, conversation_id, message_id)
+        await delete_stream_state_for_message(self._session, agent_id, message_id)
+        await delete_journal_for_message(self._session, agent_id, message_id)
+        await delete_audit_for_message(self._session, agent_id, message_id)
         await self._session.execute(
             delete(PausedTurnRow).where(
                 PausedTurnRow.message_id == message_id,
-                PausedTurnRow.conversation_id == conversation_id,
+                PausedTurnRow.agent_id == agent_id,
             )
         )
         await self._session.execute(
             delete(PausedTurnOutcomeRow).where(
                 PausedTurnOutcomeRow.message_id == message_id,
-                PausedTurnOutcomeRow.conversation_id == conversation_id,
+                PausedTurnOutcomeRow.agent_id == agent_id,
             )
         )
         await self._session.execute(
             delete(TurnLeaseRow).where(
                 TurnLeaseRow.message_id == message_id,
-                TurnLeaseRow.conversation_id == conversation_id,
+                TurnLeaseRow.agent_id == agent_id,
             )
         )
         result = await self._session.execute(
             delete(Message).where(
                 Message.id == message_id,
-                Message.conversation_id == conversation_id,
+                Message.agent_id == agent_id,
             )
         )
         await commit_or_flush(self._session, commit=commit)

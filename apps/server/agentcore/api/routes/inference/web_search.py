@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field, field_validator
 from agentcore.api.routes.inference.token import inference_user
 from agentcore.conversation.inference_rate_limit import enforce_inference_proxy_rate_limit
 from agentcore.core.error_codes import ErrorCode
-from agentcore.core.errors import QuotaExceededError
 from agentcore.core.log_context import log_context
 from agentcore.core.logging import get_logger
 from agentcore.core.net import EgressError, describe_net_error
@@ -34,10 +33,6 @@ from agentcore.search.choice import (
 from agentcore.search.connection import note_own_search_failure
 from agentcore.tools.builtin.web.search_backend import DEFAULT_MAX_RESULTS, get_search_backend
 from agentcore.tools.builtin.web.search_dispatch import dispatch_search
-from agentcore.tools.builtin.web.search_quota import (
-    admit_platform_search,
-    note_platform_search,
-)
 
 logger = get_logger(__name__)
 
@@ -127,14 +122,12 @@ async def _inference_web_search(
         try:
             target = await load_search_target(user.user_id)
             if target.kind == "platform":
-                await admit_platform_search(user.user_id)
                 backend = get_search_backend()
                 hits = await backend.search(
                     body.query,
                     max_results=max_results,
                     language=body.language,
                 )
-                await note_platform_search(user.user_id)
             else:
                 dispatched = await dispatch_search(
                     target,
@@ -142,12 +135,9 @@ async def _inference_web_search(
                     max_results=max_results,
                     on_phase=None,
                     language=body.language,
-                    user_id=user.user_id,
                 )
                 hits = dispatched.results
             protocol = target.protocol
-        except QuotaExceededError:
-            raise
         except EgressError as exc:
             message = str(exc) or "云端搜索暂时不可用"
             logger.warning(

@@ -32,7 +32,6 @@ from agentcore.tools.builtin.web.deepseek import (
     DeepSeekBackend,
 )
 from agentcore.tools.builtin.web.search_backend import describe_search_error
-from agentcore.tools.builtin.web.search_quota import SearchQuotaSnapshot, search_quota_snapshot
 
 logger = get_logger(__name__)
 
@@ -60,7 +59,6 @@ class SearchSlotView:
 @dataclass(frozen=True)
 class SearchConnectionView:
     selected: str
-    quota: SearchQuotaSnapshot
     deepseek: SearchSlotView | None
     official_provider_label: str | None = None
 
@@ -104,11 +102,9 @@ class SearchConnectionService:
             match = next((row for row in rows if row.id == selected_id), None)
             if match is not None and match.protocol == DEEPSEEK:
                 selected = DEEPSEEK
-        quota = await search_quota_snapshot(user_id)
         provider_label = await official_deepseek_provider_label(user_id)
         return SearchConnectionView(
             selected=selected,
-            quota=quota,
             deepseek=_slot(
                 by_protocol.get(DEEPSEEK),
                 provider_available=provider_label is not None,

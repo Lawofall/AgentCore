@@ -8,8 +8,6 @@ client is elsewhere in the app:
   Signal only (``state`` + ids + a short kind), no card content; the card body
   still comes from the conversation stream / REST.
 - ``ai_turn_activity`` — a cloud turn started / settled (thin ``{ running }``).
-- ``folder_invite`` / ``folder_changed`` — collaboration-desk nudges; the client
-  re-pulls the desk.
 - ``memory_updated`` — user-rule quota stalled or billing skipped (``kind=quota``).
 
 **Boundary**: only signals ride here. AI content deltas (``content_delta`` and

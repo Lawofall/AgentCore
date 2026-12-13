@@ -16,7 +16,7 @@ class WorkspaceSettings(BaseModel):
 
     workspace_snapshot_enabled: bool = True
     # Cloud turn-baseline snapshots (and legacy system snapshot cleanup): D+C —
-    # keep newest N AND within TTL. Each conversation's newest baselines inside
+    # keep newest N AND within TTL. Each agent's newest baselines inside
     # the TTL are pinned. Historical baseline_snapshot_id rows are not pins.
     # TTL defaults align with workspace_retention_days (soft-delete grace).
     workspace_system_baseline_snapshot_max: int = 5
@@ -54,7 +54,6 @@ class WorkspaceSettings(BaseModel):
     # mirrors this literal — it cannot import server settings.
     workspace_upload_max_bytes: int = 50 * 1024 * 1024
     avatar_upload_max_bytes: int = 5 * 1024 * 1024
-    workspace_clone_timeout_seconds: int = 120
     workspace_op_timeout_seconds: float = 60.0
     # Channel default when no outer tool deadline is bound (tests / handoff archive).
     # Inside ``tool_exec``, ``WorkspaceChannel`` **derives** its deadline from the
@@ -139,7 +138,7 @@ class WorkspaceSettings(BaseModel):
     # Cloud assembled iff desk ``cloud_sandbox_health`` (same predicate as
     # code_execute). Needs gVisor + sandboxd; no fake Local.
     # Concurrency gate: process-wide cap on live browser sessions; a new
-    # conversation past the cap fails fast with an explainable busy result
+    # agent past the cap fails fast with an explainable busy result
     # after an idle session reap.
     browser_max_sessions: int = 1
     # Idle TTL: a session untouched this long is reaped (the reaper loop + lazy
@@ -212,9 +211,3 @@ class WorkspaceSettings(BaseModel):
     # single injection round so a malformed / oversized batch is rejected (422) rather than
     # wedging the driver; the client coalesces typing into batches under this cap.
     browser_input_max_events: int = 256
-
-    # Cloud user preview (安全 · 五、第二刀): execution-face reverse-proxy bind.
-    # Empty public_base_url = unconfigured → PreviewUnavailableError (HTTP 503).
-    preview_bind_host: str = "127.0.0.1"
-    preview_bind_port: int = 8787
-    preview_public_base_url: str = ""

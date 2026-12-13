@@ -25,7 +25,7 @@ skip_if:
 
 **接缝决策**：
 - **已卸的协作事件**：`run_escalation`（`escalate` 向上通道）、`act`（协作图幕序列）、`run_phase`（worker 飞行相位）、`team_batch`（团队批次状态）、`run_failed.failure_kind` 全部随多 Agent 整层删除（现行 `EventType` 37 个名字里没有它们）→ [Agent 协作模式（已卸）](/docs/03-AI核心/Agent协作模式.md)。旧 journal 若留着这些帧，按「不在现行 `EventType` 的名字 skip」处理（见本节末条）。
-- **`tool_use_progress`**（✅ EPHEMERAL，取代旧 `run_phase`）：回合中工具的活动相位（`queued` / `querying` / `executing` / `git_remote` …）——**transport-only，永不落 journal、永不折进过程车道**；`tool_use_start` 与 `tool_use_end` 之间发，让等待的脸显示诚实状态而非裸转圈。线上是放宽的 `string`，未知值映射为「处理中」，故后端可加相位而不动客户端。→ 见代码：`runtime/events/payloads/chat.py`
+- **`tool_use_progress`**（✅ EPHEMERAL，取代旧 `run_phase`）：回合中工具的活动相位（`queued` / `querying` / `executing` …）——**transport-only，永不落 journal、永不折进过程车道**；`tool_use_start` 与 `tool_use_end` 之间发，让等待的脸显示诚实状态而非裸转圈。线上是放宽的 `string`，未知值映射为「处理中」，故后端可加相位而不动客户端。→ 见代码：`runtime/events/payloads/chat.py`
 - **`turn_queued`**（✅ EPHEMERAL）：同对话 FIFO 排队确认（`queue_id` / `position` / `queue_depth`；已进入 accepting 窗口、又赶不上下一步而在收口升队时带 `degraded_from: "steer"`。从未进窗的是普通 FIFO，不带该字段。协调插话不带）。两条入队路（用户直接排队 / steer 收口回落）均经**对话信号道**广播给跟播该会话的各端，一条连接只收一份；内容权威仍是 `GET …/queued-turns`，本帧只作「变了」信号。
 - **`turn_queue_started`**（✅ EPHEMERAL）：FIFO 出队开跑，新回合 sink 首帧（`pop_next` 后、`stream_chat` 前，先于 `message_start`）。正文在帧上：`content` 必填；可选 `user_message_id` / `attachments` / `agent_mentions`。已经拿到该帧的连接用它提前插入同一用户行并清该 `queue_id`。入场权威是这一次开跑复用已落库用户行时，段首 `message_start` 上的同名点名；cursor 回放头从本 sink 的这一帧拷贝。裸 `message_start` 不得清条。**否决**靠裸帧猜出队。**否决**为此新增事件。队列能否跨进程重启见运行时三模型 · 队列耐久。reload 靠 REST。`turn_queued` / `turn_queue_cancelled` 仍只是「变了」信号。
 - **`turn_queue_cancelled`**（✅ EPHEMERAL）：按项取消成功（`queue_id` / `conversation_id`）；多端清 UI——经**对话信号道**送达跟播各端，**无 live run 时亦然**（队列可比宿主回合活得久，撤单发生在空档期时对端此前什么都收不到）。语义 → [运行时三模型 · 同对话再发](/docs/03-AI核心/运行时三模型与挂起.md#同对话再发steer--queue)。
@@ -81,13 +81,12 @@ skip_if:
 - **迟到接入者看到成品、不是打字过程**：delta 类是 DERIVED 不落 journal，process 车道是语义边界步粒度，重放把它们还原成整块。
 - **慢消费者丢的是流畅度、不是正确性**：每订阅者一条 1000 帧有界队列，积压满即弃最旧**过程帧**（delta / 工具过程 / 相位）并记 `event_sink.backpressure_drop`。**关帧只有两种**（`LIVE_SETTLE_EVENT_TYPES` = `message_end` / `error`，见 `runtime/terminal.py`），它们**不让过程挤掉**——时间线按最后看到的画，收工不到就会假转。事实源仍是 journal——重连整段重放即补齐过程。真正留下关帧缺口的只有队列里已经全是关帧（病态）或「卡满又不重连且关帧根本没发出」。IM firehose 仍是整帧弃最旧（聊天消息不是回合关帧）。本端不知道自己丢过过程帧（`dropped` 只在服务端）。
 
-### ⏳ 目标：多人同看
+### ⏳ 目标：跨进程事件总线
 
-已确认方向是**多人同看同一任务**（协作 / 围观），非仅同账号多设备。三个前置彼此独立、可分别定案：
+现状扇出是进程内的（见上条），故多 worker 一律拒启。两件事各自独立、可分别定案：
 
 1. **跨进程事件总线**——取代进程内单例，同时解掉多 worker 拒启。
-2. **「谁能看这个会话」的授权模型**——✅ 文件夹成员可打开桌上对话（可编辑续跑/跟播/审批/停止；只读只看）；外人仍 404、不泄漏存在性。权威 → [工作区 · §八、协作桌（文件夹成员）](/docs/02-架构/工作区.md)。跨进程总线与订阅配额仍是扩容（本表 1、3）。
-3. **订阅配额**——现状订阅数与 SSE 连接数均无上限，每条占一份队列 + 一次全量重放，多人场景放大该风险。
+2. **订阅配额**——现状订阅数与 SSE 连接数均无上限，每条占一份队列 + 一次全量重放。
 
 ## 四、录制与回放（已卸）
 

@@ -299,8 +299,8 @@ async def test_classify_url_literal_private_ip():
     assert await _classify_url("http://10.1.2.3/") is _URLBlock.PRIVATE_IP
 
 
-async def test_loopback_stays_in_the_clone_guard_reject_set():
-    """拆出独立拒绝类型 ≠ 放宽边界：git clone 守卫按 PRIVATE_IP_BLOCKS 判，必须仍覆盖回环。"""
+async def test_loopback_stays_in_the_fetch_guard_reject_set():
+    """拆出独立拒绝类型 ≠ 放宽边界：web_fetch 守卫按 PRIVATE_IP_BLOCKS 判，必须仍覆盖回环。"""
     from agentcore.core.net import PRIVATE_IP_BLOCKS
 
     assert _URLBlock.LOOPBACK_HOST in PRIVATE_IP_BLOCKS
@@ -947,26 +947,9 @@ def test_parse_github_page_url_repo_tree_blob():
     assert parse_github_page_url("https://example.com/octo/demo") is None
 
 
-def _no_git_pat(monkeypatch):
-    async def _load(_user_id: str):
-        return None
-
-    monkeypatch.setattr(
-        "agentcore.workspace.git_credentials.load_git_auth_for_user",
-        _load,
-    )
-
-
-def _assert_secret_absent(*blobs: object, secret: str) -> None:
-    for blob in blobs:
-        if secret and isinstance(blob, str) and secret in blob:
-            raise AssertionError("secret token leaked into test-visible output")
-
-
 async def test_web_fetch_github_repo_root_via_api(monkeypatch):
     import base64
 
-    _no_git_pat(monkeypatch)
     readme_b64 = base64.b64encode(b"# Demo\nHello from README.\n").decode()
     api_calls: list[str] = []
 
@@ -1020,8 +1003,6 @@ async def test_web_fetch_github_repo_root_via_api(monkeypatch):
 
 async def test_web_fetch_github_blob_via_api(monkeypatch):
     import base64
-
-    _no_git_pat(monkeypatch)
     file_b64 = base64.b64encode(b"print('hi')\n").decode()
 
     async def _allow(_url: str):
@@ -1056,7 +1037,6 @@ async def test_web_fetch_github_blob_via_api(monkeypatch):
 
 
 async def test_web_fetch_github_api_failure_falls_back_to_html(monkeypatch):
-    _no_git_pat(monkeypatch)
     html = (
         "<html><head><title>HTML fallback</title>"
         '<meta name="description" content="from html">'
@@ -1087,7 +1067,6 @@ async def test_web_fetch_github_api_failure_falls_back_to_html(monkeypatch):
 
 
 async def test_web_fetch_github_user_page_via_api(monkeypatch):
-    _no_git_pat(monkeypatch)
     api_paths: list[str] = []
 
     async def _allow(_url: str):
@@ -1135,7 +1114,6 @@ async def test_web_fetch_github_user_page_via_api(monkeypatch):
 
 
 async def test_web_fetch_github_org_page_via_api(monkeypatch):
-    _no_git_pat(monkeypatch)
     api_paths: list[str] = []
 
     async def _allow(_url: str):
@@ -1179,67 +1157,7 @@ async def test_web_fetch_github_org_page_via_api(monkeypatch):
     assert "/orgs/acme/repos" in api_paths
 
 
-async def test_web_fetch_github_user_page_sends_pat_authorization(monkeypatch):
-    from agentcore.workspace.git_credentials import GitAuthMaterial
-
-    secret = "ghs_unit_test_pat_value"
-    seen_auth: list[bool] = []
-
-    async def _load(user_id: str):
-        assert user_id == "u"
-        return GitAuthMaterial(username="x-access-token", token=secret)
-
-    monkeypatch.setattr(
-        "agentcore.workspace.git_credentials.load_git_auth_for_user",
-        _load,
-    )
-
-    async def _allow(_url: str):
-        return None
-
-    async def _fake_request(_client, _method, url, **kwargs):
-        headers = kwargs.get("headers") or {}
-        auth = headers.get("Authorization") or ""
-        if not auth.startswith("Bearer ") or auth[7:] != secret:
-            raise AssertionError("expected account PAT in Authorization header")
-        seen_auth.append(True)
-        parsed = urlparse(url)
-        if parsed.path == "/users/octo":
-            return httpx.Response(
-                200,
-                json={"login": "octo", "type": "User"},
-                request=httpx.Request("GET", url),
-            )
-        if parsed.path == "/users/octo/repos":
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "full_name": "octo/private-demo",
-                        "description": "secret sauce",
-                        "default_branch": "main",
-                        "html_url": "https://github.com/octo/private-demo",
-                        "private": True,
-                    }
-                ],
-                request=httpx.Request("GET", url),
-            )
-        raise AssertionError(f"unexpected URL (HTML must not be hit): {url}")
-
-    monkeypatch.setattr(web_fetch_mod, "_classify_url", _allow)
-    monkeypatch.setattr(web_fetch_mod, "_safe_request", _fake_request)
-
-    result = await WebFetchTool().execute({"url": "https://github.com/octo"}, _ctx())
-    assert result.success is True
-    assert seen_auth
-    _assert_secret_absent(result.output, result.error or "", secret=secret)
-    body = json.loads(result.output)
-    assert "octo/private-demo" in body["content"]
-    assert "private: true" in body["content"]
-
-
 async def test_web_fetch_github_user_page_api_failure_falls_back_to_html(monkeypatch):
-    _no_git_pat(monkeypatch)
     html = (
         "<html><head><title>User HTML</title>"
         "</head><body><p>JS shell</p></body></html>"
@@ -1264,70 +1182,6 @@ async def test_web_fetch_github_user_page_api_failure_falls_back_to_html(monkeyp
     body = json.loads(result.output)
     assert body["title"] == "User HTML"
     assert "JS shell" in body["content"]
-
-
-async def test_web_fetch_github_repo_sends_pat_authorization(monkeypatch):
-    import base64
-
-    from agentcore.workspace.git_credentials import GitAuthMaterial
-
-    secret = "ghs_unit_test_pat_value"
-    seen_auth: list[bool] = []
-    readme_b64 = base64.b64encode(b"# Private\n").decode()
-
-    async def _load(_user_id: str):
-        return GitAuthMaterial(username="x-access-token", token=secret)
-
-    monkeypatch.setattr(
-        "agentcore.workspace.git_credentials.load_git_auth_for_user",
-        _load,
-    )
-
-    async def _allow(_url: str):
-        return None
-
-    async def _fake_request(_client, _method, url, **kwargs):
-        headers = kwargs.get("headers") or {}
-        auth = headers.get("Authorization") or ""
-        if not auth.startswith("Bearer ") or auth[7:] != secret:
-            raise AssertionError("expected account PAT in Authorization header")
-        seen_auth.append(True)
-        if url == "https://api.github.com/repos/octo/demo":
-            return httpx.Response(
-                200,
-                json={
-                    "full_name": "octo/demo",
-                    "private": True,
-                    "visibility": "private",
-                    "default_branch": "main",
-                    "description": "private demo",
-                    "html_url": "https://github.com/octo/demo",
-                },
-                request=httpx.Request("GET", url),
-            )
-        if url == "https://api.github.com/repos/octo/demo/readme":
-            return httpx.Response(
-                200,
-                json={
-                    "path": "README.md",
-                    "encoding": "base64",
-                    "content": readme_b64,
-                },
-                request=httpx.Request("GET", url),
-            )
-        raise AssertionError(f"unexpected URL (HTML must not be hit): {url}")
-
-    monkeypatch.setattr(web_fetch_mod, "_classify_url", _allow)
-    monkeypatch.setattr(web_fetch_mod, "_safe_request", _fake_request)
-
-    result = await WebFetchTool().execute(
-        {"url": "https://github.com/octo/demo"}, _ctx()
-    )
-    assert result.success is True
-    assert seen_auth
-    _assert_secret_absent(result.output, result.error or "", secret=secret)
-    body = json.loads(result.output)
-    assert "private: true" in body["content"]
 
 
 async def test_web_search_requires_query():

@@ -18,10 +18,8 @@ from agentcore.api.dependencies import (
     get_asset_storage,
     get_auth_service,
     get_conversation_repo,
-    get_conversation_share_repo,
     get_cost_event_repo,
     get_db,
-    get_folder_desk_service,
     get_message_repo,
     get_turn_metrics_repo,
     get_user_llm_provider_repo,
@@ -52,7 +50,6 @@ from agentcore.config import settings
 from agentcore.core.errors import NotFoundError
 from agentcore.db.repositories import (
     ConversationRepository,
-    ConversationShareRepository,
     CostEventRepository,
     MessageRepository,
     TurnMetricsRepository,
@@ -124,43 +121,26 @@ async def update_user(
     service: AdminService = Depends(get_admin_service),
     db: AsyncSession = Depends(get_db),
 ) -> AdminUserResponse:
-    """Partially update an account's role / status / quota.
+    """Partially update an account's role / status / platform-key flag.
 
-    Only fields *present* in the body are applied (tri-state — see
-    ``AdminUpdateUserRequest``): a quota field sent as ``null`` clears the override,
-    a value sets it; absent fields are left untouched. Returns the fresh record.
+    Only fields *present* in the body are applied; absent fields are left
+    untouched. Returns the fresh record.
     """
     fields = body.model_fields_set
-    # Resolve the quota patch from the set-fields so the route owns the API-shape
-    # concern and the repo gets only the dimensions the operator actually changed.
-    quota: dict[str, object] = {}
-    if "is_unlimited" in fields and body.is_unlimited is not None:
-        quota["is_unlimited"] = body.is_unlimited
-    if "quota_daily_tokens" in fields:
-        quota["daily_tokens"] = body.quota_daily_tokens
-    if "quota_monthly_cost_cny" in fields:
-        quota["monthly_cost_cny"] = body.quota_monthly_cost_cny
-    if "quota_daily_cost_cny" in fields:
-        quota["daily_cost_cny"] = body.quota_daily_cost_cny
-    if "quota_search_daily" in fields:
-        quota["search_daily"] = body.quota_search_daily
-    if "quota_search_monthly" in fields:
-        quota["search_monthly"] = body.quota_search_monthly
-
     updated = await service.update_user(
         actor=admin,
         user_id=user_id,
         role=body.role if "role" in fields else None,
         status=body.status if "status" in fields else None,
-        quota=quota or None,
+        is_unlimited=body.is_unlimited if "is_unlimited" in fields else None,
     )
     audit_detail: dict[str, object] = {}
     if "role" in fields and body.role is not None:
         audit_detail["role"] = body.role
     if "status" in fields and body.status is not None:
         audit_detail["status"] = body.status
-    if quota:
-        audit_detail["quota"] = quota
+    if "is_unlimited" in fields and body.is_unlimited is not None:
+        audit_detail["is_unlimited"] = body.is_unlimited
     if audit_detail:
         await record_admin_audit(
             db,
@@ -233,10 +213,8 @@ async def delete_user(
     admin: AdminUser,
     auth_service: AuthService = Depends(get_auth_service),
     conversations: ConversationRepository = Depends(get_conversation_repo),
-    shares: ConversationShareRepository = Depends(get_conversation_share_repo),
     llm_providers: UserLlmProviderRepository = Depends(get_user_llm_provider_repo),
     assets: AssetStorage = Depends(get_asset_storage),
-    folder_desk_svc=Depends(get_folder_desk_service),
     db: AsyncSession = Depends(get_db),
 ) -> AdminUserResponse:
     """注销 (soft-delete + anonymize) an account, admin-initiated (用户管理 强操作).
@@ -244,8 +222,8 @@ async def delete_user(
     The stronger sibling of 停用 (a reversible status flip): this anonymizes the
     account (username → ``deleted_<id>``, email/avatar cleared), disables it (live
     tokens die on the next request), revokes its sessions, and cascades cross-domain
-    cleanup (conversations soft-deleted for the retention sweeper, public shares
-    revoked, BYOK key dropped, avatar object removed) — the same destructive path as
+    cleanup (conversations soft-deleted for the retention sweeper, BYOK key dropped,
+    avatar object removed) — the same destructive path as
     self-service 注销, minus the password. Refuses self-deletion (no self-lockout →
     ≥1 active admin always remains); 404 for an unknown account. The append-only cost
     ledger is intentionally retained. Returns the tombstone record (carries
@@ -258,10 +236,8 @@ async def delete_user(
         user_id,
         avatar_key=avatar_key,
         conversations=conversations,
-        shares=shares,
         llm_providers=llm_providers,
         assets=assets,
-        folder_desk=folder_desk_svc,
     )
     await record_admin_audit(
         db,

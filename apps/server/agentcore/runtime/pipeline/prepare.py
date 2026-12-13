@@ -15,7 +15,7 @@ from agentcore.core.types import is_uuid_id, new_id
 from agentcore.db.base import async_session_factory
 from agentcore.db.repositories import FolderRepository
 from agentcore.desktop.channel import DesktopClientChannel
-from agentcore.folders.desk import caller_is_desk_member, resolve_folder_owner_user_id
+from agentcore.folders.desk import resolve_folder_owner_user_id
 from agentcore.llm.credentials import LLMCredentials
 from agentcore.llm.profiles import TurnProfiles
 from agentcore.memory import load_turn_rule_view
@@ -221,7 +221,6 @@ class PreparedTurn:
     bound_execution_id: str
     execution_id_token: object
     mcp_discover: McpDiscoverResult
-    member_turn: bool
     request_text: str = ""
     materials_body: str = ""
     has_file_parts: bool = False
@@ -249,21 +248,14 @@ async def prepare_fresh_turn(
 ) -> PreparedTurn:
     """Build the stable base prompt, worker tools, channels, and tool context."""
     # User always-rules inject into ``<设定>``. AI-maintained notes are not injected.
-    desk_owner_id, member_turn = await _gather_cancel_on_fail(
-        resolve_folder_owner_user_id(folder_id),
-        caller_is_desk_member(user_id=user_id, folder_id=folder_id),
-    )
-    folder_rules_user_id = desk_owner_id or user_id
-    # Member turns still inject the owner's folder-layer 规则; account-level stays private.
+    folder_rules_user_id = await resolve_folder_owner_user_id(folder_id)
+    folder_rules_user_id = folder_rules_user_id or user_id
     # Clean shared base (constitution + always-on ``<设定>``): NO date, NO
     # workspace facts, NO attachments, NO CEO hints. Cacheable prefix shared by
     # the CEO and workers. Date / workspace / pinned entries ride ``[系统提示]``
     # envelopes (opening user), not ``role: system``. File parts are materials blocks.
     # Host / MCP backfill needs a desktop client — orthogonal to workspace location.
-    # Member turns: same client header, but no desktop fulfill (协作桌 · 否决本地共享).
-    channel = resolve_channel_profile(x_client_platform).for_turn(
-        member_turn=member_turn
-    )
+    channel = resolve_channel_profile(x_client_platform)
     desktop_online = channel.desktop_online
     # Presence gate + prepare local IO budget. The span adopts turn_runner's
     # turn-wide deadline (baseline already spent part of it) and starts its own
@@ -531,6 +523,5 @@ async def prepare_fresh_turn(
         bound_execution_id=bound_execution_id,
         execution_id_token=execution_id_token,
         mcp_discover=mcp_discover,
-        member_turn=member_turn,
         desk_map=sitting_map,
     )

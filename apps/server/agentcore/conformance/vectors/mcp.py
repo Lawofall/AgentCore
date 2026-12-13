@@ -18,7 +18,7 @@ from agentcore.runtime.events import (
     tool_use_start,
 )
 
-from ._common import _CONV, _COST
+from ._common import _AGENT, _COST
 
 _REQ_ID = "mcp-req-1"
 _TOOL_NAME = "mcp_echo_ping"
@@ -38,12 +38,12 @@ def _mcp_call_tool_applied() -> list[SSEEvent]:
     The ``mcp_*`` tool step still lands on the process timeline.
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先通过本机 MCP 探测 echo server。"),
         tool_use_start("tc1", _TOOL_NAME, _TOOL_ARGS),
         mcp_op_required(
             request_id=_REQ_ID,
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             op="call_tool",
             args=_CALL_ARGS,
         ),
@@ -61,11 +61,11 @@ def _mcp_call_tool_applied() -> list[SSEEvent]:
 def _mcp_call_tool_failed() -> list[SSEEvent]:
     """MCP：桌面回填失败 — 工具步仍落在时间线，回合照常收尾。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         tool_use_start("tc1", _TOOL_NAME, _TOOL_ARGS),
         mcp_op_required(
             request_id=_REQ_ID,
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             op="call_tool",
             args=_CALL_ARGS,
         ),
@@ -87,12 +87,12 @@ def _mcp_call_with_approval() -> list[SSEEvent]:
     desktop fulfills via the same ApprovalPrompt surface (no MCP-specific card).
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("需要调用本机 MCP 工具。"),
         tool_use_start("tc1", _TOOL_NAME, _TOOL_ARGS),
         approval_required(
             approval_id="tc1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="tc1",
             tool_name=_TOOL_NAME,
             arguments=_TOOL_ARGS,
@@ -100,7 +100,7 @@ def _mcp_call_with_approval() -> list[SSEEvent]:
         approval_resolved(approval_id="tc1", tool_call_id="tc1", decision="approve"),
         mcp_op_required(
             request_id=_REQ_ID,
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             op="call_tool",
             args=_CALL_ARGS,
         ),

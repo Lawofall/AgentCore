@@ -89,9 +89,12 @@ describe("AdminShell navigation", () => {
     expect(currentNavLabel()).toBe("运营");
   });
 
-  it("marks 供给 on the quota route", () => {
-    renderShell("/quota");
-    expect(currentNavLabel()).toBe("供给");
+  it("leaves the nav calm on retired rooms", () => {
+    const quota = renderShell("/quota");
+    expect(currentNavLabel()).toBeUndefined();
+    quota.unmount();
+    renderShell("/redemption-codes");
+    expect(currentNavLabel()).toBeUndefined();
   });
 
   it("keeps 供给 lit on the cost room", () => {
@@ -99,10 +102,6 @@ describe("AdminShell navigation", () => {
     expect(currentNavLabel()).toBe("供给");
   });
 
-  it("keeps 供给 lit on the redemption-code room", () => {
-    renderShell("/redemption-codes");
-    expect(currentNavLabel()).toBe("供给");
-  });
 
   it("keeps 用户 lit on the audit room", () => {
     renderShell("/audit");

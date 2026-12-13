@@ -1,4 +1,4 @@
-"""D7 server-side merge rules for assistant message rows (leaf; db + conversation).
+"""D7 server-side merge rules for assistant message rows (leaf; db + agent).
 
 Four invariants under outbox reorder / retry:
 

@@ -200,7 +200,7 @@ async def _assemble_ceo_wired(
     from agentcore.runtime.pipeline import run as run_mod
 
     # ChannelProfile is orthogonal to workspace location (no local lift).
-    channel = resolve_channel_profile(x_client_platform).for_turn(member_turn=prepared.member_turn)
+    channel = resolve_channel_profile(x_client_platform)
     delegate_tool, chat_tools = run_mod._assemble_ceo_toolset(
         llm=prepared.llm,
         sink=sink,

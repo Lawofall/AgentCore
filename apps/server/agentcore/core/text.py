@@ -4,7 +4,7 @@
 string must be cut for the model: it keeps BOTH ends with an elision marker between, so
 trailing details (金额 / 法条编号 / 文件末尾的命中) survive — a head-only cut silently
 drops them. Extracted here once a third site needed it (``ToolResult`` model-facing
-output, ``runs/fidelity`` dep injection, ``conversation/compaction`` summary safety net):
+output, ``runs/fidelity`` dep injection, ``agent/compaction`` summary safety net):
 one mechanism, not three drifting copies. Each caller binds a domain-appropriate
 ``marker`` and owns its char budget (the budgets live with the callers).
 """
@@ -46,7 +46,7 @@ def clip_preview(text: str, limit: int) -> str:
     Collapses all whitespace runs to single spaces (so a multi-line prompt / task /
     feedback fits one JSON log field), then head-clips to ``limit`` with an ellipsis.
     For logs only — a bounded snippet to triage 「问了什么 / 为什么这么决策」, never the
-    full 正文 (logging.md 铁律). The canonical log-preview shaper (conversation previews
+    full 正文 (logging.md 铁律). The canonical log-preview shaper (agent previews
     and the orchestration decision logs share it, so they don't drift).
     """
     collapsed = " ".join((text or "").split())

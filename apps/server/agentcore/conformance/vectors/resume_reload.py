@@ -19,18 +19,18 @@ from agentcore.runtime.events import (
     message_start,
 )
 
-from ._common import _CONV, _COST
+from ._common import _AGENT, _COST
 
 _QUESTION = "方案已就绪，继续落地吗？"
 
 
 def _through_ask_user_continue() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("阶段成果如下。"),
         checkpoint_required(
             checkpoint_id="cp1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question=_QUESTION,
             intent="decision",
         ),

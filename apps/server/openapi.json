@@ -571,10 +571,6 @@
       "AdminConversationListItem": {
         "description": "One row in the platform-wide 对话 roster (``GET /v1/admin/conversations``).\n\nCross-user conversation index for ops: owner identity, housekeeping flags,\nmessage/turn/error rollups, and all-time spend (nano-CNY). Soft-deleted\nconversations and tombstone owners are surfaced when requested. Clients format\n¥ as ``cost_total / 1e9``. Drill into 会话复盘 by ``id``.",
         "properties": {
-          "archived": {
-            "title": "Archived",
-            "type": "boolean"
-          },
           "cost_total": {
             "title": "Cost Total",
             "type": "integer"
@@ -685,7 +681,6 @@
           "display_name",
           "created_at",
           "updated_at",
-          "archived",
           "messages",
           "turns",
           "errors",
@@ -1073,7 +1068,7 @@
         "type": "object"
       },
       "AdminSystemStatus": {
-        "description": "Read-only platform status for the admin console (``GET /v1/admin/system``).\n\nA deployment sanity-check at a glance (管理员后台 P2): the billing mode + global\nquota defaults (deploy-time ``config``, not editable here), database reachability,\nbuild provenance, and account tallies. Everything is read-only — config changes\ngo through env + redeploy, not the console. API no longer ships an FX rate.",
+        "description": "Read-only platform status for the admin console (``GET /v1/admin/system``).\n\nA deployment sanity-check at a glance (管理员后台 P2): the billing mode,\ndatabase reachability, build provenance, and account tallies. Everything is\nread-only — config changes go through env + redeploy, not the console. API no\nlonger ships an FX rate or platform quota defaults (those caps were retired —\n成本配额与计费.md §〇·八).",
         "properties": {
           "admins": {
             "title": "Admins",
@@ -1095,9 +1090,6 @@
             "title": "Git Sha",
             "type": "string"
           },
-          "quota": {
-            "$ref": "#/components/schemas/QuotaStatus"
-          },
           "users_active": {
             "title": "Users Active",
             "type": "integer"
@@ -1113,7 +1105,6 @@
         },
         "required": [
           "billing_mode",
-          "quota",
           "database_ok",
           "version",
           "git_sha",
@@ -1350,7 +1341,7 @@
         "type": "object"
       },
       "AdminUpdateUserRequest": {
-        "description": "Partial update of a user's role / status / quota (admin console).\n\nTri-state semantics key off which fields are *present* in the request body\n(Pydantic ``model_fields_set``), not their value:\n- field absent        → leave unchanged\n- quota field = null  → clear the override (inherit the global config)\n- quota field = value → set the override (0 = unlimited for that dimension)\n\n``is_unlimited`` short-circuits all quota dimensions for trusted accounts.\nSending ``role``/``status`` that targets the caller's own account in a way that\nwould revoke their own admin access is refused at the service layer (no\nself-lockout — the platform always keeps ≥1 active admin).",
+        "description": "Partial update of a user's role / status / platform-key flag (admin console).\n\nTri-state semantics key off which fields are *present* in the request body\n(Pydantic ``model_fields_set``), not their value: a field absent leaves it\nunchanged.\n\n``is_unlimited`` marks an operator/trusted account that may draw on the\ndeployment's own key; account-level spend caps were retired (成本配额与计费\n§〇·八). Sending ``role``/``status`` that targets the caller's own account in a\nway that would revoke their own admin access is refused at the service layer\n(no self-lockout — the platform always keeps ≥1 active admin).",
         "properties": {
           "is_unlimited": {
             "anyOf": [
@@ -1362,66 +1353,6 @@
               }
             ],
             "title": "Is Unlimited"
-          },
-          "quota_daily_cost_cny": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Daily Cost Cny"
-          },
-          "quota_daily_tokens": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Daily Tokens"
-          },
-          "quota_monthly_cost_cny": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Monthly Cost Cny"
-          },
-          "quota_search_daily": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Search Daily"
-          },
-          "quota_search_monthly": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Search Monthly"
           },
           "role": {
             "anyOf": [
@@ -1678,61 +1609,6 @@
             "title": "Is Unlimited",
             "type": "boolean"
           },
-          "quota_daily_cost_cny": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Daily Cost Cny"
-          },
-          "quota_daily_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Daily Tokens"
-          },
-          "quota_monthly_cost_cny": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Monthly Cost Cny"
-          },
-          "quota_search_daily": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Search Daily"
-          },
-          "quota_search_monthly": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Search Monthly"
-          },
           "registration_ip": {
             "anyOf": [
               {
@@ -1751,50 +1627,6 @@
             ],
             "title": "Role",
             "type": "string"
-          },
-          "seat_pending_plan": {
-            "anyOf": [
-              {
-                "enum": [
-                  "starter",
-                  "plus",
-                  "flagship"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seat Pending Plan"
-          },
-          "seat_plan": {
-            "anyOf": [
-              {
-                "enum": [
-                  "starter",
-                  "plus",
-                  "flagship"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seat Plan"
-          },
-          "seat_until": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seat Until"
           },
           "status": {
             "enum": [
@@ -1817,9 +1649,6 @@
           "role",
           "status",
           "is_unlimited",
-          "quota_daily_tokens",
-          "quota_monthly_cost_cny",
-          "quota_daily_cost_cny",
           "created_at",
           "deleted_at",
           "cost_total"
@@ -1913,61 +1742,6 @@
             "title": "Is Unlimited",
             "type": "boolean"
           },
-          "quota_daily_cost_cny": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Daily Cost Cny"
-          },
-          "quota_daily_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Daily Tokens"
-          },
-          "quota_monthly_cost_cny": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Monthly Cost Cny"
-          },
-          "quota_search_daily": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Search Daily"
-          },
-          "quota_search_monthly": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quota Search Monthly"
-          },
           "registration_ip": {
             "anyOf": [
               {
@@ -1986,50 +1760,6 @@
             ],
             "title": "Role",
             "type": "string"
-          },
-          "seat_pending_plan": {
-            "anyOf": [
-              {
-                "enum": [
-                  "starter",
-                  "plus",
-                  "flagship"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seat Pending Plan"
-          },
-          "seat_plan": {
-            "anyOf": [
-              {
-                "enum": [
-                  "starter",
-                  "plus",
-                  "flagship"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seat Plan"
-          },
-          "seat_until": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seat Until"
           },
           "status": {
             "enum": [
@@ -2052,9 +1782,6 @@
           "role",
           "status",
           "is_unlimited",
-          "quota_daily_tokens",
-          "quota_monthly_cost_cny",
-          "quota_daily_cost_cny",
           "created_at",
           "deleted_at"
         ],
@@ -3463,37 +3190,6 @@
         "title": "ConversationCost",
         "type": "object"
       },
-      "ConversationListResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/ConversationSummary"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "page_size": {
-            "title": "Page Size",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total",
-          "page",
-          "page_size"
-        ],
-        "title": "ConversationListResponse",
-        "type": "object"
-      },
       "ConversationModelOverride": {
         "description": "A complete composer snapshot: this conversation, or the account last-used.\n\nNull on the conversation row = this chat never pinned a brain (follow the\nassembly). Null ``reasoning_effort`` / ``context_budget`` / ``worker`` inside\na snapshot = vendor default / model window / follow main — not assembly.",
         "properties": {
@@ -3700,7 +3396,7 @@
         "type": "object"
       },
       "ConversationSearchRequest": {
-        "description": "Sidecar / account-ticket search.\n\nLog tool always sends archived, never hours / global-only.",
+        "description": "Sidecar / account-ticket search.",
         "properties": {
           "check_folder_owned": {
             "default": false,
@@ -3732,11 +3428,6 @@
           "global_chats_only": {
             "default": false,
             "title": "Global Chats Only",
-            "type": "boolean"
-          },
-          "include_archived": {
-            "default": true,
-            "title": "Include Archived",
             "type": "boolean"
           },
           "limit": {
@@ -3791,11 +3482,6 @@
       },
       "ConversationSearchRow": {
         "properties": {
-          "archived": {
-            "default": false,
-            "title": "Archived",
-            "type": "boolean"
-          },
           "conversation_id": {
             "title": "Conversation Id",
             "type": "string"
@@ -4597,87 +4283,6 @@
         "title": "CreatePlatformCredentialRequest",
         "type": "object"
       },
-      "CreateRedemptionCodesRequest": {
-        "properties": {
-          "count": {
-            "maximum": 200.0,
-            "minimum": 1.0,
-            "title": "Count",
-            "type": "integer"
-          },
-          "sku": {
-            "enum": [
-              "starter",
-              "plus",
-              "flagship"
-            ],
-            "title": "Sku",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sku",
-          "count"
-        ],
-        "title": "CreateRedemptionCodesRequest",
-        "type": "object"
-      },
-      "CreateRedemptionCodesResponse": {
-        "description": "Plaintext codes are returned once. They are not stored.",
-        "properties": {
-          "batch_id": {
-            "title": "Batch Id",
-            "type": "string"
-          },
-          "codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Codes",
-            "type": "array"
-          },
-          "sku": {
-            "enum": [
-              "starter",
-              "plus",
-              "flagship"
-            ],
-            "title": "Sku",
-            "type": "string"
-          }
-        },
-        "required": [
-          "batch_id",
-          "sku",
-          "codes"
-        ],
-        "title": "CreateRedemptionCodesResponse",
-        "type": "object"
-      },
-      "CreateShareRequest": {
-        "description": "Optional expiry when minting a public share link.\n\n``expires_in_days=None`` means the link never auto-expires (explicit opt-in).\nOmitted / default ``30`` matches the platform security default.",
-        "properties": {
-          "expires_in_days": {
-            "anyOf": [
-              {
-                "enum": [
-                  7,
-                  30
-                ],
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 30,
-            "description": "链接有效天数；null 表示永不过期",
-            "title": "Expires In Days"
-          }
-        },
-        "title": "CreateShareRequest",
-        "type": "object"
-      },
       "DailyCost": {
         "description": "One UTC day's total spend — a point in the dashboard trend sparkline.",
         "properties": {
@@ -4735,93 +4340,6 @@
           "password"
         ],
         "title": "DeleteAccountRequest",
-        "type": "object"
-      },
-      "DeletedConversationListResponse": {
-        "description": "Recoverable conversations, most recently deleted first.\n\nHidden infrastructure hosts (handoff / standing) never appear, nor do chats already\npast retention — those are no longer restorable, and listing them would promise a\nrecovery the sweeper is entitled to refuse. ``retention_days`` mirrors\n``workspace_retention_days``, the same window the project bin runs on.\n\n``total`` is every recoverable row in that window. ``data`` is a capped page, so\nemptying the bin follows ``total``, not ``len(data)``.",
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/DeletedConversationSummary"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "retention_days": {
-            "title": "Retention Days",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total",
-          "retention_days"
-        ],
-        "title": "DeletedConversationListResponse",
-        "type": "object"
-      },
-      "DeletedConversationSummary": {
-        "description": "One recoverable conversation in「最近删除」.",
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "deleted_at": {
-            "format": "date-time",
-            "title": "Deleted At",
-            "type": "string"
-          },
-          "folder_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Folder Id"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "message_count": {
-            "default": 0,
-            "title": "Message Count",
-            "type": "integer"
-          },
-          "purge_at": {
-            "format": "date-time",
-            "title": "Purge At",
-            "type": "string"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "created_at",
-          "deleted_at",
-          "purge_at"
-        ],
-        "title": "DeletedConversationSummary",
         "type": "object"
       },
       "DeletedFolderListResponse": {
@@ -5959,11 +5477,6 @@
       "FolderGroup": {
         "description": "A project plus the conversations it holds (grouped sidebar payload).",
         "properties": {
-          "collaborator_count": {
-            "default": 0,
-            "title": "Collaborator Count",
-            "type": "integer"
-          },
           "conversations": {
             "items": {
               "$ref": "#/components/schemas/ConversationSummary"
@@ -6005,31 +5518,8 @@
             "title": "Mode",
             "type": "string"
           },
-          "my_role": {
-            "default": "owner",
-            "enum": [
-              "owner",
-              "editor",
-              "viewer"
-            ],
-            "title": "My Role",
-            "type": "string"
-          },
-          "my_state": {
-            "default": "accepted",
-            "enum": [
-              "accepted",
-              "pending"
-            ],
-            "title": "My State",
-            "type": "string"
-          },
           "name": {
             "title": "Name",
-            "type": "string"
-          },
-          "owner_user_id": {
-            "title": "Owner User Id",
             "type": "string"
           }
         },
@@ -6037,117 +5527,13 @@
           "id",
           "name",
           "mode",
-          "owner_user_id",
           "conversations"
         ],
         "title": "FolderGroup",
         "type": "object"
       },
-      "FolderMemberListResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/FolderMemberSummary"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total"
-        ],
-        "title": "FolderMemberListResponse",
-        "type": "object"
-      },
-      "FolderMemberSummary": {
-        "properties": {
-          "display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Name"
-          },
-          "invited_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Invited By"
-          },
-          "joined_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Joined At"
-          },
-          "role": {
-            "enum": [
-              "owner",
-              "editor",
-              "viewer"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "state": {
-            "enum": [
-              "accepted",
-              "pending"
-            ],
-            "title": "State",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username"
-          }
-        },
-        "required": [
-          "user_id",
-          "role",
-          "state"
-        ],
-        "title": "FolderMemberSummary",
-        "type": "object"
-      },
       "FolderSummary": {
         "properties": {
-          "collaborator_count": {
-            "default": 0,
-            "title": "Collaborator Count",
-            "type": "integer"
-          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -6197,31 +5583,8 @@
             "title": "Mode",
             "type": "string"
           },
-          "my_role": {
-            "default": "owner",
-            "enum": [
-              "owner",
-              "editor",
-              "viewer"
-            ],
-            "title": "My Role",
-            "type": "string"
-          },
-          "my_state": {
-            "default": "accepted",
-            "enum": [
-              "accepted",
-              "pending"
-            ],
-            "title": "My State",
-            "type": "string"
-          },
           "name": {
             "title": "Name",
-            "type": "string"
-          },
-          "owner_user_id": {
-            "title": "Owner User Id",
             "type": "string"
           },
           "parent_rel_path": {
@@ -6256,7 +5619,6 @@
           "id",
           "name",
           "mode",
-          "owner_user_id",
           "created_at",
           "updated_at"
         ],
@@ -6615,29 +5977,6 @@
           "snippet"
         ],
         "title": "InferenceWebSearchResultItem",
-        "type": "object"
-      },
-      "InviteFolderMemberRequest": {
-        "properties": {
-          "role": {
-            "default": "editor",
-            "enum": [
-              "editor",
-              "viewer"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "user_id": {
-            "minLength": 1,
-            "title": "User Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_id"
-        ],
-        "title": "InviteFolderMemberRequest",
         "type": "object"
       },
       "JournalLine": {
@@ -9191,47 +8530,6 @@
         "title": "PermissionAxesUpdate",
         "type": "object"
       },
-      "PersonBrief": {
-        "description": "Minimal identity for \"who is this account\" (name + avatar, nothing social).",
-        "properties": {
-          "avatar_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avatar Url"
-          },
-          "display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Name"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_id",
-          "username"
-        ],
-        "title": "PersonBrief",
-        "type": "object"
-      },
       "PlatformCredentialListResponse": {
         "description": "``GET /v1/admin/platform-credentials``.\n\n``fallback`` tells ops which key path ``platform_llm_credentials`` will take:\n``pool`` = at least one enabled member; ``env`` = empty/disabled pool falls\nback to ``PLATFORM_API_KEY``; ``none`` = no usable platform key at all.",
         "properties": {
@@ -9388,69 +8686,6 @@
         "title": "PlatformCredentialView",
         "type": "object"
       },
-      "PreviewTokenRequest": {
-        "description": "Mint body: which conversation process, and which listen port when several.",
-        "properties": {
-          "conversation_id": {
-            "minLength": 1,
-            "title": "Conversation Id",
-            "type": "string"
-          },
-          "port": {
-            "anyOf": [
-              {
-                "maximum": 65535.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Port"
-          },
-          "process_id": {
-            "minLength": 1,
-            "title": "Process Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "conversation_id",
-          "process_id"
-        ],
-        "title": "PreviewTokenRequest",
-        "type": "object"
-      },
-      "PreviewTokenResponse": {
-        "description": "Enter URL for the preview origin. The ticket is in the query, not a field.",
-        "example": {
-          "expires_in_sec": 900,
-          "port": 5173,
-          "url": "https://preview.example/enter"
-        },
-        "properties": {
-          "expires_in_sec": {
-            "title": "Expires In Sec",
-            "type": "integer"
-          },
-          "port": {
-            "title": "Port",
-            "type": "integer"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "expires_in_sec",
-          "port"
-        ],
-        "title": "PreviewTokenResponse",
-        "type": "object"
-      },
       "QueuedTurnItem": {
         "description": "One FIFO queued turn (排队条权威内容源；GET / 快照).\n\n``turn_queued`` / ``turn_queue_cancelled`` remain change signals only.\nTimeline entrance is the ``message_start`` that names this user row.\n``turn_queue_started`` early-inserts the same row on a connection that\nalready holds that frame; it is not the entrance authority.\n``interjection_id`` is set when the entry was promoted from a user interjection\n(经典 steer 赶不上下一步；协调插话不再写入)；omitted / null for plain ``delivery=queue``.\n``user_message_id`` is the persisted user-row id (cancel deletes it; drain\nreuses it). Optional additive — old clients ignore. Omitted / null when unset.\n``position`` is 1-based FIFO index.\n``attachments`` / ``agent_mentions`` are the same fields drain forwards to\n``stream_chat`` (optional additive — old clients ignore).",
         "properties": {
@@ -9525,30 +8760,6 @@
           }
         },
         "title": "QueuedTurnListResponse",
-        "type": "object"
-      },
-      "QuotaStatus": {
-        "description": "Resolved quota limits (决策④ / F2); 0 = unlimited. Money is nano-CNY internally.",
-        "properties": {
-          "daily_cost_nano": {
-            "title": "Daily Cost Nano",
-            "type": "integer"
-          },
-          "daily_tokens": {
-            "title": "Daily Tokens",
-            "type": "integer"
-          },
-          "monthly_cost_nano": {
-            "title": "Monthly Cost Nano",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "daily_tokens",
-          "monthly_cost_nano",
-          "daily_cost_nano"
-        ],
-        "title": "QuotaStatus",
         "type": "object"
       },
       "RecordTurnRequest": {
@@ -9876,129 +9087,6 @@
           "user_message_id"
         ],
         "title": "RecordTurnResponse",
-        "type": "object"
-      },
-      "RedeemSeatRequest": {
-        "properties": {
-          "code": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code"
-        ],
-        "title": "RedeemSeatRequest",
-        "type": "object"
-      },
-      "RedemptionCodeLine": {
-        "properties": {
-          "batch_id": {
-            "title": "Batch Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "prefix": {
-            "title": "Prefix",
-            "type": "string"
-          },
-          "redeemed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Redeemed At"
-          },
-          "redeemed_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Redeemed By"
-          },
-          "sku": {
-            "enum": [
-              "starter",
-              "plus",
-              "flagship"
-            ],
-            "title": "Sku",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "unused",
-              "redeemed",
-              "void"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "sku",
-          "status",
-          "prefix",
-          "batch_id",
-          "created_at"
-        ],
-        "title": "RedemptionCodeLine",
-        "type": "object"
-      },
-      "RedemptionCodeListResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/RedemptionCodeLine"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "unused_flagship": {
-            "title": "Unused Flagship",
-            "type": "integer"
-          },
-          "unused_plus": {
-            "title": "Unused Plus",
-            "type": "integer"
-          },
-          "unused_starter": {
-            "title": "Unused Starter",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total",
-          "unused_starter",
-          "unused_plus",
-          "unused_flagship"
-        ],
-        "title": "RedemptionCodeListResponse",
         "type": "object"
       },
       "RegenerateMessageRequest": {
@@ -10868,9 +9956,6 @@
               }
             ]
           },
-          "quota": {
-            "$ref": "#/components/schemas/SearchQuotaView"
-          },
           "selected": {
             "enum": [
               "platform",
@@ -10881,8 +9966,7 @@
           }
         },
         "required": [
-          "selected",
-          "quota"
+          "selected"
         ],
         "title": "SearchConnectionResponse",
         "type": "object"
@@ -10977,63 +10061,6 @@
           "id"
         ],
         "title": "SearchItem",
-        "type": "object"
-      },
-      "SearchQuotaStatus": {
-        "description": "Platform search uses in the same UTC day / month windows as the cost meters.\n\n``0`` on a limit means that window is unlimited. Own DeepSeek search does not\ncount. Reset instants stay on the search-connection payload.",
-        "properties": {
-          "daily_limit": {
-            "title": "Daily Limit",
-            "type": "integer"
-          },
-          "daily_used": {
-            "title": "Daily Used",
-            "type": "integer"
-          },
-          "monthly_limit": {
-            "title": "Monthly Limit",
-            "type": "integer"
-          },
-          "monthly_used": {
-            "title": "Monthly Used",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "daily_used",
-          "daily_limit",
-          "monthly_used",
-          "monthly_limit"
-        ],
-        "title": "SearchQuotaStatus",
-        "type": "object"
-      },
-      "SearchQuotaView": {
-        "properties": {
-          "daily_limit": {
-            "title": "Daily Limit",
-            "type": "integer"
-          },
-          "daily_used": {
-            "title": "Daily Used",
-            "type": "integer"
-          },
-          "monthly_limit": {
-            "title": "Monthly Limit",
-            "type": "integer"
-          },
-          "monthly_used": {
-            "title": "Monthly Used",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "daily_used",
-          "daily_limit",
-          "monthly_used",
-          "monthly_limit"
-        ],
-        "title": "SearchQuotaView",
         "type": "object"
       },
       "SearchResponse": {
@@ -11189,59 +10216,6 @@
         "title": "SearchSlotResponse",
         "type": "object"
       },
-      "SeatStatus": {
-        "description": "Current published seat on the account (设置 · 订阅 / 用量).",
-        "properties": {
-          "pending_plan": {
-            "anyOf": [
-              {
-                "enum": [
-                  "starter",
-                  "plus",
-                  "flagship"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pending Plan"
-          },
-          "plan": {
-            "enum": [
-              "basic",
-              "starter",
-              "plus",
-              "flagship"
-            ],
-            "title": "Plan",
-            "type": "string"
-          },
-          "store_url": {
-            "default": "",
-            "title": "Store Url",
-            "type": "string"
-          },
-          "until": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Until"
-          }
-        },
-        "required": [
-          "plan"
-        ],
-        "title": "SeatStatus",
-        "type": "object"
-      },
       "SendMessageRequest": {
         "description": "POST a user turn: text, attachments, or both.\n\n``content`` may be empty / whitespace when ``attachments`` is non-empty\n(image-only / file-only send); without attachments, non-blank text is required.",
         "properties": {
@@ -11384,69 +10358,6 @@
           "profile_id"
         ],
         "title": "SetDefaultModelProfileRequest",
-        "type": "object"
-      },
-      "ShareListResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/ShareSummary"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "data",
-          "total"
-        ],
-        "title": "ShareListResponse",
-        "type": "object"
-      },
-      "ShareSummary": {
-        "description": "One public read-only share (对话或文档).\n\n``url`` is a RELATIVE path (``/shared/<id>``) — like ``UserResponse.avatar_url``,\nthe client prepends the API origin so the backend stays agnostic of its public\nhost. ``id`` is the management handle (used to revoke); it is also the URL token.",
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "url",
-          "title",
-          "created_at"
-        ],
-        "title": "ShareSummary",
         "type": "object"
       },
       "SkillCatalogView": {
@@ -12595,17 +11506,6 @@
       },
       "UpdateConversationRequest": {
         "properties": {
-          "archived": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archived"
-          },
           "assembly_id": {
             "anyOf": [
               {
@@ -12638,17 +11538,6 @@
               }
             ]
           },
-          "pinned": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pinned"
-          },
           "title": {
             "anyOf": [
               {
@@ -12662,23 +11551,6 @@
           }
         },
         "title": "UpdateConversationRequest",
-        "type": "object"
-      },
-      "UpdateFolderMemberRequest": {
-        "properties": {
-          "role": {
-            "enum": [
-              "editor",
-              "viewer"
-            ],
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "role"
-        ],
-        "title": "UpdateFolderMemberRequest",
         "type": "object"
       },
       "UpdateFolderRequest": {
@@ -13431,21 +12303,12 @@
             "title": "Month By Model",
             "type": "array"
           },
-          "quota": {
-            "$ref": "#/components/schemas/QuotaStatus"
-          },
           "recent_daily_cost": {
             "items": {
               "$ref": "#/components/schemas/DailyCost"
             },
             "title": "Recent Daily Cost",
             "type": "array"
-          },
-          "search": {
-            "$ref": "#/components/schemas/SearchQuotaStatus"
-          },
-          "seat": {
-            "$ref": "#/components/schemas/SeatStatus"
           },
           "today": {
             "$ref": "#/components/schemas/UsageWindow"
@@ -13455,10 +12318,7 @@
           "today",
           "month",
           "recent_daily_cost",
-          "quota",
-          "search",
-          "billing_mode",
-          "seat"
+          "billing_mode"
         ],
         "title": "UsageSummary",
         "type": "object"
@@ -13567,24 +12427,6 @@
           "created_at"
         ],
         "title": "UserResponse",
-        "type": "object"
-      },
-      "UserSearchResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/PersonBrief"
-            },
-            "title": "Data",
-            "type": "array"
-          },
-          "total": {
-            "default": 0,
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "title": "UserSearchResponse",
         "type": "object"
       },
       "ValidationError": {
@@ -14101,49 +12943,6 @@
         "summary": "Readiness",
         "tags": [
           "system"
-        ]
-      }
-    },
-    "/shared/{token}": {
-      "get": {
-        "description": "Public, read-only view of a frozen conversation share snapshot (no auth).\n\nA revoked / unknown / malformed token returns the same 404 page (never an\nexistence leak).",
-        "operationId": "view_shared_shared__token__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "title": "Token",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "View Shared",
-        "tags": [
-          "shared"
         ]
       }
     },
@@ -16420,279 +15219,9 @@
         ]
       }
     },
-    "/v1/admin/redemption-codes": {
-      "get": {
-        "operationId": "list_redemption_codes_v1_admin_redemption_codes_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "sku",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "starter",
-                    "plus",
-                    "flagship"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sku"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "unused",
-                    "redeemed",
-                    "void"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RedemptionCodeListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Redemption Codes",
-        "tags": [
-          "admin"
-        ]
-      },
-      "post": {
-        "operationId": "create_redemption_codes_v1_admin_redemption_codes_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateRedemptionCodesRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateRedemptionCodesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Redemption Codes",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/v1/admin/redemption-codes/{code_id}/void": {
-      "post": {
-        "operationId": "void_redemption_code_v1_admin_redemption_codes__code_id__void_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code_id",
-            "required": true,
-            "schema": {
-              "title": "Code Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Void Redemption Code",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/v1/admin/system": {
       "get": {
-        "description": "系统状态 (read-only): billing mode + global quota defaults (config),\ndatabase reachability, build provenance, and account tallies.\n\nA deployment sanity-check — nothing here is editable from the console (config is\nenv + redeploy). Reuses the same DB probe as ``/readyz`` and the same version as\n``/version`` so the panel never drifts from the real signals.",
+        "description": "系统状态 (read-only): billing mode, database reachability, build provenance,\nand account tallies.\n\nA deployment sanity-check — nothing here is editable from the console (config is\nenv + redeploy). Reuses the same DB probe as ``/readyz`` and the same version as\n``/version`` so the panel never drifts from the real signals.",
         "operationId": "system_status_v1_admin_system_get",
         "parameters": [
           {
@@ -17129,7 +15658,7 @@
     },
     "/v1/admin/users/{user_id}": {
       "delete": {
-        "description": "注销 (soft-delete + anonymize) an account, admin-initiated (用户管理 强操作).\n\nThe stronger sibling of 停用 (a reversible status flip): this anonymizes the\naccount (username → ``deleted_<id>``, email/avatar cleared), disables it (live\ntokens die on the next request), revokes its sessions, and cascades cross-domain\ncleanup (conversations soft-deleted for the retention sweeper, public shares\nrevoked, BYOK key dropped, avatar object removed) — the same destructive path as\nself-service 注销, minus the password. Refuses self-deletion (no self-lockout →\n≥1 active admin always remains); 404 for an unknown account. The append-only cost\nledger is intentionally retained. Returns the tombstone record (carries\n``deleted_at``) so the client can flag the row 「已注销」or drop it from the roster.",
+        "description": "注销 (soft-delete + anonymize) an account, admin-initiated (用户管理 强操作).\n\nThe stronger sibling of 停用 (a reversible status flip): this anonymizes the\naccount (username → ``deleted_<id>``, email/avatar cleared), disables it (live\ntokens die on the next request), revokes its sessions, and cascades cross-domain\ncleanup (conversations soft-deleted for the retention sweeper, BYOK key dropped,\navatar object removed) — the same destructive path as\nself-service 注销, minus the password. Refuses self-deletion (no self-lockout →\n≥1 active admin always remains); 404 for an unknown account. The append-only cost\nledger is intentionally retained. Returns the tombstone record (carries\n``deleted_at``) so the client can flag the row 「已注销」or drop it from the roster.",
         "operationId": "delete_user_v1_admin_users__user_id__delete",
         "parameters": [
           {
@@ -17203,7 +15732,7 @@
         ]
       },
       "patch": {
-        "description": "Partially update an account's role / status / quota.\n\nOnly fields *present* in the body are applied (tri-state — see\n``AdminUpdateUserRequest``): a quota field sent as ``null`` clears the override,\na value sets it; absent fields are left untouched. Returns the fresh record.",
+        "description": "Partially update an account's role / status / platform-key flag.\n\nOnly fields *present* in the body are applied; absent fields are left\nuntouched. Returns the fresh record.",
         "operationId": "update_user_v1_admin_users__user_id__patch",
         "parameters": [
           {
@@ -17937,7 +16466,7 @@
     },
     "/v1/auth/me": {
       "delete": {
-        "description": "Self-service account deletion (注销账户). Verifies the password, then soft-deletes\n+ anonymizes the account and revokes all sessions. Cross-domain cleanup lives here\n(outside the auth domain): soft-delete the user's conversations so the retention\nsweeper reclaims their workspaces, revoke every public share link so no shared\nsnapshot outlives the account, drop all BYOK providers so no ciphertext outlives the\naccount, and remove the avatar object. Finally clear this device's cookies.",
+        "description": "Self-service account deletion (注销账户). Verifies the password, then soft-deletes\n+ anonymizes the account and revokes all sessions. Cross-domain cleanup lives here\n(outside the auth domain): soft-delete the user's conversations so the retention\nsweeper reclaims their workspaces, drop all BYOK providers so no ciphertext outlives\nthe account, and remove the avatar object. Finally clear this device's cookies.",
         "operationId": "delete_account_v1_auth_me_delete",
         "parameters": [
           {
@@ -19028,104 +17557,6 @@
       }
     },
     "/v1/conversations": {
-      "get": {
-        "operationId": "list_conversations_v1_conversations_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "True 返回已归档对话（「已归档」视图）；默认仅返回未归档",
-            "in": "query",
-            "name": "archived",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "True 返回已归档对话（「已归档」视图）；默认仅返回未归档",
-              "title": "Archived",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConversationListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Conversations",
-        "tags": [
-          "conversations"
-        ]
-      },
       "post": {
         "description": "Create a conversation; optionally idempotent on ``client_request_id``.\n\nOne send used to be able to create two identical chats (a double-tap, or two\nsockets firing 14ms apart), each of which then ran a full turn and billed for\nit. A client that mints a ``client_request_id`` per send gets exactly one\nconversation back for that key — the repeat returns the first one, same 201,\nsame body. Omitting the key keeps the old behaviour verbatim: no heuristic\n(same title / same user / N seconds) ever stands in for an explicit key.",
         "operationId": "create_conversation_v1_conversations_post",
@@ -19203,7 +17634,7 @@
     },
     "/v1/conversations/grouped": {
       "get": {
-        "description": "Folders + their conversations + the ungrouped remainder (sidebar).\n\nDeclared before ``/{conversation_id}`` so \"grouped\" isn't captured as an id.\nA conversation whose folder is missing/deleted falls back to ungrouped.\nIncludes desks the caller joined (shared-with-me) so member threads group.",
+        "description": "Folders + their conversations + the ungrouped remainder.\n\nDeclared before ``/{conversation_id}`` so \"grouped\" isn't captured as an id.\nA conversation whose folder is missing/deleted falls back to ungrouped.\n\n列表已拆：这里只剩「当前这场 / 已打开的对话」的元数据用途，前端不再用它画列表。",
         "operationId": "list_conversations_grouped_v1_conversations_grouped_get",
         "parameters": [
           {
@@ -19267,214 +17698,9 @@
         ]
       }
     },
-    "/v1/conversations/trash": {
-      "delete": {
-        "description": "彻底删除「最近删除」里仍在保留期内的全部对话。\n\nSame claim as the single-row purge (conditional hard-delete, then scratch).\nThe list page is capped; this follows the window, not the page. A restore\nthat lands first is skipped — that chat is already out of the bin — and does\nnot fail the rest.",
-        "operationId": "empty_deleted_conversations_v1_conversations_trash_delete",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrashEmptyResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Empty Deleted Conversations",
-        "tags": [
-          "conversations"
-        ]
-      },
-      "get": {
-        "description": "列出可恢复的已删对话（最近删除）。\n\nDelete has always been a soft delete — the rows never went anywhere — but nothing\never listed them, so「删了就没了」was true in practice. Same retention window and\nsame cutoff as the project bin: a chat is offered here only while the sweeper is\nstill forbidden to purge it.",
-        "operationId": "list_deleted_conversations_v1_conversations_trash_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeletedConversationListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Deleted Conversations",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/trash/{conversation_id}": {
-      "delete": {
-        "description": "从「最近删除」彻底删除一条对话：清盘裸聊 scratch，再物理删行。\n\nClaim is a conditional hard-delete (still soft-deleted, still in window)\nso a restore that lands first is 409, never a wipe of a live transcript.\nDisk follows the claim: a 裸聊 whose restore won keeps its files.",
-        "operationId": "purge_deleted_conversation_v1_conversations_trash__conversation_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Purge Deleted Conversation",
-        "tags": [
-          "conversations"
-        ]
-      }
-    },
     "/v1/conversations/trash/{conversation_id}/restore": {
       "post": {
-        "description": "恢复一个已删对话：回到删除前的项目分组、置顶 / 归档状态与最近活动位置。\n\nPast retention the answer is 409, never a silent success — the transcript may\nalready be gone. Losing the race with the purge sweep between the lookup and the\nconditional UPDATE surfaces the same way (「该对话已被清理」); that window is\nreported honestly rather than reconciled.\n\nPublic share links revoked by the delete stay revoked (see\n:meth:`ConversationRepository.restore`) — the client says so instead of implying a\nlive link came back.",
+        "description": "恢复一个已删对话：回到删除前的项目分组、权限状态与最近活动位置。\n\nPast retention the answer is 409, never a silent success — the transcript may\nalready be gone. Losing the race with the purge sweep between the lookup and the\nconditional UPDATE surfaces the same way (「该对话已被清理」); that window is\nreported honestly rather than reconciled.\n\nPublic share links revoked by the delete stay revoked (see\n:meth:`ConversationRepository.restore`) — the client says so instead of implying a\nlive link came back.",
         "operationId": "restore_deleted_conversation_v1_conversations_trash__conversation_id__restore_post",
         "parameters": [
           {
@@ -19549,7 +17775,7 @@
     },
     "/v1/conversations/{conversation_id}": {
       "delete": {
-        "description": "软删对话：保留期内可从「最近删除」恢复（``POST …/trash/{id}/restore``）。\n\nWhat the restore brings back is the conversation row and its transcript, in the\nproject / pin / archive state it left in. What it does **not** bring back is\nlisted below: the share links this cascade revokes, and the live sandbox / grant\nside-state torn down with it. Those are one-way on purpose, and the client says so\n— the copy on the confirm and in the bin must not out-promise this function.",
+        "description": "软删对话：保留期内可恢复（``POST …/trash/{id}/restore``）。\n\nWhat the restore brings back is the conversation row and its transcript, in the\nproject / permission state it left in. What it does **not** bring back is\nlisted below: the live sandbox / grant side-state torn down with it. Those are\none-way on purpose, and the client says so — the copy on the confirm must not\nout-promise this function.",
         "operationId": "delete_conversation_v1_conversations__conversation_id__delete",
         "parameters": [
           {
@@ -21214,90 +19440,6 @@
         "summary": "Put Conversation Envelope Switches",
         "tags": [
           "envelope-switches"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/export": {
-      "get": {
-        "description": "Export a conversation's full transcript as a download (导出对话).\n\nReads the WHOLE transcript server-side (not a scroll window, so nothing is\nmissed) and renders it owner-scoped (404 for a non-owner). ``format=md`` is a\nclean, content-only Markdown record (the default a user reads / pastes);\n``format=json`` is a full-fidelity dump for power users / re-import. JSON\nprojects ``finish_reason`` from turn journal / usage when available. Spend is\nnever exported — it lives in the cost ledger, not the message body.",
-        "operationId": "export_conversation_v1_conversations__conversation_id__export_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "format",
-            "required": false,
-            "schema": {
-              "default": "md",
-              "pattern": "^(md|json)$",
-              "title": "Format",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Export Conversation",
-        "tags": [
-          "conversations"
         ]
       }
     },
@@ -23665,255 +21807,6 @@
         "summary": "Get Conversation Recovery",
         "tags": [
           "conversations"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/shares": {
-      "get": {
-        "description": "List a conversation's live share links (owner-scoped) — the manage view.",
-        "operationId": "list_shares_v1_conversations__conversation_id__shares_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShareListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Shares",
-        "tags": [
-          "sharing"
-        ]
-      },
-      "post": {
-        "description": "Create a public read-only link for a conversation (分享对话).\n\nOwner-scoped (404 otherwise). Freezes a content-only snapshot of the transcript\n*now* — the public page renders this copy, so a later edit / delete to the live\nmessages never changes a shared link, and no future turns are exposed. Each call\nmints a fresh snapshot + token; revoke (or delete the conversation) to kill a link.",
-        "operationId": "create_share_v1_conversations__conversation_id__shares_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/CreateShareRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShareSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Share",
-        "tags": [
-          "sharing"
-        ]
-      }
-    },
-    "/v1/conversations/{conversation_id}/shares/{share_id}": {
-      "delete": {
-        "description": "Revoke a share link (撤销分享). The link 404s immediately after. 404 if the\nconversation isn't owned or the share is unknown / already revoked.",
-        "operationId": "revoke_share_v1_conversations__conversation_id__shares__share_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "conversation_id",
-            "required": true,
-            "schema": {
-              "title": "Conversation Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "share_id",
-            "required": true,
-            "schema": {
-              "title": "Share Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Revoke Share",
-        "tags": [
-          "sharing"
         ]
       }
     },
@@ -27136,145 +25029,6 @@
         ]
       }
     },
-    "/v1/folders/invites/pending": {
-      "get": {
-        "operationId": "list_pending_folder_invites_v1_folders_invites_pending_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FolderSummary"
-                  },
-                  "title": "Response List Pending Folder Invites V1 Folders Invites Pending Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Pending Folder Invites",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
-    "/v1/folders/shared-with-me": {
-      "get": {
-        "description": "Cloud folders the caller joined as editor/viewer (not owned).",
-        "operationId": "list_shared_with_me_v1_folders_shared_with_me_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FolderSummary"
-                  },
-                  "title": "Response List Shared With Me V1 Folders Shared With Me Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Shared With Me",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
     "/v1/folders/token": {
       "post": {
         "description": "Exchange the caller's cookie/Bearer access session for a folders narrow ticket.",
@@ -27343,7 +25097,7 @@
     },
     "/v1/folders/trash": {
       "delete": {
-        "description": "彻底删除「最近删除」里仍在保留期内的全部项目。\n\nEach row uses the tombstone purge (member chats + cloud files + desk\nsettings; never the user's OS directory). A workspace a turn still holds\nstays in the bin and is counted in ``skipped_busy``; the rest continue.\nA restore that already won is skipped, not a failure of the whole empty.",
+        "description": "彻底删除「最近删除」里仍在保留期内的全部项目。\n\nEach row uses the tombstone purge (chats + cloud files + desk settings; never\nthe user's OS directory). A workspace a turn still holds stays in the bin and\nis counted in ``skipped_busy``; the rest continue. A restore that already won\nis skipped, not a failure of the whole empty.",
         "operationId": "empty_deleted_folders_v1_folders_trash_delete",
         "parameters": [
           {
@@ -27473,7 +25227,7 @@
     },
     "/v1/folders/trash/{folder_id}": {
       "delete": {
-        "description": "从「最近删除」彻底删除一个项目：成员对话 + 云端文件 + 这张桌的设定。\n\nSame member-chat semantics as ``DELETE /{folder_id}/permanent`` (弹窗勾选).\nDisk is the tombstone path — never the live ``rel_path`` (that slot was\nreleased at soft-delete and may already host a new folder). Restore that\nwins the race is 409; a busy workspace is the same 409 restore already uses.",
+        "description": "从「最近删除」彻底删除一个项目：对话 + 云端文件 + 这张桌的设定。\n\nDisk is the tombstone path — never the live ``rel_path`` (that slot was\nreleased at soft-delete and may already host a new folder). Restore that\nwins the race is 409; a busy workspace is the same 409 restore already uses.",
         "operationId": "purge_deleted_folder_v1_folders_trash__folder_id__delete",
         "parameters": [
           {
@@ -27548,7 +25302,7 @@
     },
     "/v1/folders/trash/{folder_id}/restore": {
       "post": {
-        "description": "恢复一个已删项目：项目行复活，删除时连带归档的对话解档。\n\nPast retention the answer is 409, never a silent success — the workspace files\nmay already be gone. Losing the race with the 6-hour purge sweep between the\nlookup and the conditional UPDATE surfaces the same way (「该项目已被清理」);\nthat window is reported honestly rather than reconciled.\n\nThe bare-chat auto cloud desk pointer stays\ncleared — see :meth:`FolderRepository.restore`.",
+        "description": "恢复一个已删项目：项目行复活，名下的对话重新落回这个分组。\n\nPast retention the answer is 409, never a silent success — the workspace files\nmay already be gone. Losing the race with the 6-hour purge sweep between the\nlookup and the conditional UPDATE surfaces the same way (「该项目已被清理」);\nthat window is reported honestly rather than reconciled.\n\nThe bare-chat auto cloud desk pointer stays\ncleared — see :meth:`FolderRepository.restore`.",
         "operationId": "restore_deleted_folder_v1_folders_trash__folder_id__restore_post",
         "parameters": [
           {
@@ -27623,7 +25377,7 @@
     },
     "/v1/folders/{folder_id}": {
       "delete": {
-        "description": "软删项目（对话就地归档；工作区走保留期自动清理）。\n\nThe directory is parked in the tombstone area so the name is free again\nimmediately (双模式工作区 §5.4).\n\nReachable with a folders narrow ticket so sidecar and the sidebar share\nthe same soft-delete path. The irreversible twin below stays\naccess-session only.",
+        "description": "软删项目（项目进回收站，名下对话原样留着；工作区走保留期自动清理）。\n\nThe directory is parked in the tombstone area so the name is free again\nimmediately (双模式工作区 §5.4).\n\nReachable with a folders narrow ticket so sidecar and the sidebar share\nthe same soft-delete path. The irreversible twin below stays\naccess-session only.",
         "operationId": "delete_folder_v1_folders__folder_id__delete",
         "parameters": [
           {
@@ -27696,7 +25450,7 @@
         ]
       },
       "get": {
-        "description": "Accepted desk member fetch (owner or editor/viewer). Outsiders 404.",
+        "description": "Owner fetch. Other accounts 404.",
         "operationId": "get_folder_v1_folders__folder_id__get",
         "parameters": [
           {
@@ -27872,489 +25626,9 @@
         ]
       }
     },
-    "/v1/folders/{folder_id}/invites": {
-      "post": {
-        "operationId": "invite_folder_member_v1_folders__folder_id__invites_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "folder_id",
-            "required": true,
-            "schema": {
-              "title": "Folder Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteFolderMemberRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FolderMemberSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Invite Folder Member",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
-    "/v1/folders/{folder_id}/invites/accept": {
-      "post": {
-        "operationId": "accept_folder_invite_v1_folders__folder_id__invites_accept_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "folder_id",
-            "required": true,
-            "schema": {
-              "title": "Folder Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FolderSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Accept Folder Invite",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
-    "/v1/folders/{folder_id}/invites/reject": {
-      "post": {
-        "operationId": "reject_folder_invite_v1_folders__folder_id__invites_reject_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "folder_id",
-            "required": true,
-            "schema": {
-              "title": "Folder Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reject Folder Invite",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
-    "/v1/folders/{folder_id}/members": {
-      "get": {
-        "operationId": "list_folder_members_v1_folders__folder_id__members_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "folder_id",
-            "required": true,
-            "schema": {
-              "title": "Folder Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FolderMemberListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Folder Members",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
-    "/v1/folders/{folder_id}/members/{member_user_id}": {
-      "delete": {
-        "operationId": "remove_or_leave_folder_member_v1_folders__folder_id__members__member_user_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "folder_id",
-            "required": true,
-            "schema": {
-              "title": "Folder Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "member_user_id",
-            "required": true,
-            "schema": {
-              "title": "Member User Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove Or Leave Folder Member",
-        "tags": [
-          "folders"
-        ]
-      },
-      "patch": {
-        "operationId": "change_folder_member_role_v1_folders__folder_id__members__member_user_id__patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "folder_id",
-            "required": true,
-            "schema": {
-              "title": "Folder Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "member_user_id",
-            "required": true,
-            "schema": {
-              "title": "Member User Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateFolderMemberRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FolderMemberSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Change Folder Member Role",
-        "tags": [
-          "folders"
-        ]
-      }
-    },
     "/v1/folders/{folder_id}/permanent": {
       "delete": {
-        "description": "彻底删除文件夹：清盘成员对话 + 云端共享工作区/快照，再移除文件夹行.\n\nDistinct from ``DELETE /{folder_id}`` (soft-delete + archive members).\nLocal-mode OS directories are never touched — only DB + server-side data.",
+        "description": "彻底删除文件夹：清盘对话 + 云端工作区/快照，再移除文件夹行.\n\nDistinct from ``DELETE /{folder_id}`` (soft-delete + archive).\nLocal-mode OS directories are never touched — only DB + server-side data.",
         "operationId": "delete_folder_permanent_v1_folders__folder_id__permanent_delete",
         "parameters": [
           {
@@ -28987,82 +26261,6 @@
         ]
       }
     },
-    "/v1/preview/token": {
-      "post": {
-        "description": "Exchange the access session for a short cloud-preview enter URL.",
-        "operationId": "mint_preview_token_v1_preview_token_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PreviewTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PreviewTokenResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Mint Preview Token",
-        "tags": [
-          "preview"
-        ]
-      }
-    },
     "/v1/realtime": {
       "get": {
         "description": "Open this user's realtime firehose (server→client SSE).\n\nOptional ``device_id`` makes reconnects replace their own previous stream\nrather than pile up; optional ``platform`` (query param, falling back to\n``X-Client-Platform``) tells the AI attention signal which surfaces are\nreachable. Neither is required.\n\nAuth resolves the user via a request-scoped DB session; that session is\nreturned before the long-lived stream opens so each open client does not pin\na primary-pool connection until the app closes.",
@@ -29307,82 +26505,6 @@
         ]
       }
     },
-    "/v1/seats/redeem": {
-      "post": {
-        "description": "Consume one 链动小铺 card secret and open / extend the matching seat.",
-        "operationId": "redeem_seat_v1_seats_redeem_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RedeemSeatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SeatStatus"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Redeem Seat",
-        "tags": [
-          "seats"
-        ]
-      }
-    },
     "/v1/skill-catalog": {
       "get": {
         "description": "Official slot roster + this account's global on-demand skills.",
@@ -29588,7 +26710,7 @@
     },
     "/v1/usage/summary": {
       "get": {
-        "description": "Account dashboard: today's tokens/cost, the month's cost, the 30-day\ndaily-cost trend, this month's by-model mix, platform search uses, and quota.\n\nWindows are bounded at the current UTC day / month start (MVP — a per-user\ntimezone is a later refinement). ``recent_daily_cost`` is the last\n``_TREND_DAYS`` UTC days (zero-filled, oldest-first) for the sparkline.\nMoney is nano-CNY; ``CostBreakdown.cny_total`` is already yuan (no FX).\nPer-role split lives on the turn payroll\n(``GET /messages/{id}/cost``), not this monthly account view.\nConversation-level rows live on ``GET /usage/activity``.\n\nThis is the account total, so it also carries spend that belongs to no\nconversation at all (AI 改写 — ``role=assist`` ledger rows).\n``requests`` counts assistant turns only, so those rows raise 花销 without\nraising 请求数.\n\n``quota`` mirrors what ``enforce_quota`` will actually apply to this user:\nper-user override columns first, else global ``quota_*`` — so the meters\nnever show a cap the gate wouldn't enforce.",
+        "description": "Account dashboard: today's tokens/cost, the month's cost, the 30-day\ndaily-cost trend, and this month's by-model mix.\n\nWindows are bounded at the current UTC day / month start (MVP — a per-user\ntimezone is a later refinement). ``recent_daily_cost`` is the last\n``_TREND_DAYS`` UTC days (zero-filled, oldest-first) for the sparkline.\nMoney is nano-CNY; ``CostBreakdown.cny_total`` is already yuan (no FX).\nPer-role split lives on the turn payroll\n(``GET /messages/{id}/cost``), not this monthly account view.\nConversation-level rows live on ``GET /usage/activity``.\n\nThis is the account total, so it also carries spend that belongs to no\nconversation at all (AI 改写 — ``role=assist`` ledger rows).\n``requests`` counts assistant turns only, so those rows raise 花销 without\nraising 请求数.\n\nNo quota caps ride along: account-level spend windows were retired\n(成本配额与计费 §〇·八). Spend here is an observation, not a ceiling.",
         "operationId": "get_usage_summary_v1_usage_summary_get",
         "parameters": [
           {
@@ -32363,95 +29485,6 @@
         "summary": "Put Account Tool Switches",
         "tags": [
           "tool-switches"
-        ]
-      }
-    },
-    "/v1/users/search": {
-      "get": {
-        "description": "Find an account to invite into a collaboration desk (精确找人).\n\nExact match only — case-insensitive username or exact ``user_id`` — so the\naccount list cannot be walked by prefix scanning. Self and disabled accounts\nare dropped. Nothing social is returned: no relation, no online state, no\n\"message this person\" affordance (there is no chat layer).",
-        "operationId": "search_users_v1_users_search_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "q",
-            "required": true,
-            "schema": {
-              "maxLength": 100,
-              "minLength": 1,
-              "title": "Q",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 50,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserSearchResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Search Users",
-        "tags": [
-          "users"
         ]
       }
     },

@@ -94,7 +94,7 @@ class EventType(StrEnum):
     # user's model may lack tool calling. DURABLE（P2）——落 journal；runs 投影 → 横幅。
     TURN_WARNING = "turn_warning"
     # 浏览器直播 (内置浏览器与Agent浏览器提案.md · D13–D14): live screencast
-    # frames + coarse status ride a per-conversation SSE bypass (GET …/browser/live), NOT the
+    # frames + coarse status ride a per-agent SSE bypass (GET …/browser/live), NOT the
     # turn journal. Both EPHEMERAL (disposition.py) — base64 jpeg frames + status never persist.
     BROWSER_LIVE_FRAME = "browser_live_frame"
     BROWSER_LIVE_STATUS = "browser_live_status"

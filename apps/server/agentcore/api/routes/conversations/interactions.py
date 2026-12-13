@@ -99,9 +99,7 @@ async def resolve_interaction(
     Cold-path ``ask_user`` 不在此 endpoint。
     Leftover ``team_preview`` / ``plan_review`` resume is 410 on ``POST …/resume``.
     """
-    access = await _require_conversation_write(conversation_id, user.user_id, session)
-    if access.is_member_turn and body.kind == "client_tool":
-        raise AuthorizationError("不能代结桌主的本机审批")
+    await _require_conversation_write(conversation_id, user.user_id, session)
 
     result = interaction_result_from_body(body)
     registry = default_interaction_registry()

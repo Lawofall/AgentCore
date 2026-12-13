@@ -13,8 +13,6 @@ from agentcore.api.dependencies import (
 )
 from agentcore.api.download_headers import download_headers
 from agentcore.api.schemas import (
-    CloneRepoRequest,
-    CloneRepoResponse,
     CreateDirRequest,
     ExportDocxRequest,
     ExportDocxResponse,
@@ -39,7 +37,6 @@ from agentcore.docs_export.workspace_export import (
     export_markdown_path,
     export_markdown_to_pdf_path,
 )
-from agentcore.folders.desk import desk_workspace_user_id, resolve_folder_owner_user_id
 from agentcore.folders.placement import resolve_folder_placement
 from agentcore.storage._archive import ArchiveLimitError
 from agentcore.workspace.files import (
@@ -57,7 +54,6 @@ from agentcore.workspace.files import (
     write_file_text,
     zip_subtree_for_download,
 )
-from agentcore.workspace.git import CloneError, clone_repo
 from agentcore.workspace.locate import WorkspaceCoords, build_server_workspace
 from agentcore.workspace.protocol import (
     AlreadyExists,
@@ -98,11 +94,8 @@ async def _workspace_coords(
     """
     folder_id = _file_workspace_folder_id(conv)
     placement = await resolve_folder_placement(folder_id, session=session)
-    owner_id = await resolve_folder_owner_user_id(folder_id, session=session)
     return {
-        "user_id": desk_workspace_user_id(
-            folder_owner_user_id=owner_id, caller_user_id=user_id
-        ),
+        "user_id": user_id,
         "folder_id": folder_id,
         "folder_rel_path": placement.rel_path,
         "conversation_id": conv.id,
@@ -502,37 +495,3 @@ async def create_workspace_dir(
     except AlreadyExists as e:
         raise ValidationError("已存在同名文件或文件夹") from e
     return StatusResponse()
-
-
-@router.post("/{conversation_id}/workspace/clone", response_model=CloneRepoResponse)
-async def clone_repo_into_workspace(
-    conversation_id: str,
-    body: CloneRepoRequest,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    session: AsyncSession = Depends(get_db),
-):
-    """Clone a public git repository into the conversation's scratch workspace (决策⑤ · G3)."""
-    conv = await _get_owned_conversation(conversation_id, user.user_id, conv_repo)
-    await _require_conversation_write(conversation_id, user.user_id, session)
-    from agentcore.db.base import async_session_factory
-    from agentcore.workspace.git_credentials import load_git_auth
-
-    auth = None
-    try:
-        async with async_session_factory() as session:
-            auth = await load_git_auth(session, user.user_id)
-    except Exception:  # noqa: BLE001 — public clone still works without PAT table
-        auth = None
-    try:
-        dest = await clone_repo(
-            **await _workspace_coords(user.user_id, conv, session),
-            repo_url=body.repo_url,
-            dest=body.dest,
-            auth=auth,
-        )
-    except ValueError as e:
-        raise ValidationError(str(e)) from e
-    except CloneError as e:
-        raise ValidationError(f"克隆失败：{e}") from e
-    return CloneRepoResponse(path=dest)

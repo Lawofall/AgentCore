@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-_CONV = "conv_demo"
+_AGENT = "agent_demo"
 
 _USAGE = {"input": 1200, "output": 300, "reasoning": 120, "cache_hit": 800, "cache_miss": 400}
 

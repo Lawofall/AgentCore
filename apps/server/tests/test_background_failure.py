@@ -79,7 +79,7 @@ def test_only_a_stated_cooldown_dates_a_recovery():
 
 
 def test_the_quota_face_keeps_its_provenance_across_the_gate():
-    """平台代付撞日级 429 会换上额度墙那张脸——出处必须跟着一起换过去。
+    """平台代付撞上游窗口 429 会换上额度墙那张脸——出处必须跟着一起换过去。
 
     ``run_background_llm`` 只在这张脸上读恢复时刻，压缩与记忆两条冷却链都吃它。出处
     掉在换脸那一步，真声明也会当场消失，两边退回纯猜测。
@@ -102,7 +102,7 @@ def test_the_quota_face_keeps_its_provenance_across_the_gate():
     assert declared_recovery_seconds(wall) == 46_440
     assert "retry_after_source" not in wall.details
 
-    # 配额窗口那张脸（billing.call_quota）自己就没报过时刻，照旧不许编一个。
+    # 额度墙那张脸自己就没报过时刻，照旧不许编一个。
     window = LLMQuotaExceededError(reset_at="2026-08-15T00:00:00Z")
     assert declared_recovery_seconds(window) is None
 

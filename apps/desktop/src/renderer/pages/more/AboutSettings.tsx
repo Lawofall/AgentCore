@@ -317,8 +317,6 @@ function VersionSection() {
 
 /**
  * 关于（/more/about）— 品牌、版本溯源、软件更新、法律与合规。
- *
- * 购买入口与兑换码在「订阅」子页。
  */
 export function AboutSettings() {
   return (

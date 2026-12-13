@@ -236,7 +236,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
     def __init__(
         self,
         *,
-        conversation_id: str | None = None,
+        agent_id: str | None = None,
         message_id: str | None = None,
     ) -> None:
         # Live观察端 (peers — no primary). Fan-out order is registration order.
@@ -272,7 +272,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         self._run_processes: dict[str, list[dict[str, Any]]] = {}
         # Progressive process_* / run_process_* journal cursor (ordinal idempotent).
         self._process_cursor = ProcessPersistCursor()
-        self._conversation_id = conversation_id
+        self._agent_id = agent_id
         self._message_id = message_id
         now = mono_now()
         self._created_mono = now
@@ -295,13 +295,13 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         self._stream_outcome: str | None = None
         # First terminal event per run_id wins; later terminals are dropped.
         self._terminal_run_ids: set[str] = set()
-        if conversation_id and message_id:
+        if agent_id and message_id:
             self._try_start_stream_checkpointer()
 
     def bind_content_checkpoint(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         message_id: str,
     ) -> None:
         """Wire stream-segment durability for this turn's assistant row (P1).
@@ -309,7 +309,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         Name kept for call-site stability; the 10s ``messages.content`` checkpoint
         loop is retired in favour of ``StreamCheckpointer`` → ``turn_stream_state``.
         """
-        self._conversation_id = conversation_id
+        self._agent_id = agent_id
         self._message_id = message_id
         self._try_start_stream_checkpointer()
 
@@ -328,9 +328,9 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         self._content_reset_reinjection = text
 
     @property
-    def conversation_id(self) -> str | None:
-        """The bound conversation id (None until bind_content_checkpoint / ctor set it)."""
-        return self._conversation_id
+    def agent_id(self) -> str | None:
+        """The bound agent id (None until bind_content_checkpoint / ctor set it)."""
+        return self._agent_id
 
     @property
     def message_id(self) -> str | None:
@@ -443,7 +443,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
             sub._close()
         logger.info(
             "event_sink.attach",
-            conversation_id=self._conversation_id,
+            agent_id=self._agent_id,
             message_id=self._message_id,
             label=label,
             mode=consumer_mode(label),
@@ -468,7 +468,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         logger.info(
             "event_sink.detach",
             reason=reason,
-            conversation_id=self._conversation_id,
+            agent_id=self._agent_id,
             message_id=self._message_id,
             already_detached=already_detached,
             started_at=started_at,
@@ -490,7 +490,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
         logger.info(
             "event_sink.detach",
             reason=reason,
-            conversation_id=self._conversation_id,
+            agent_id=self._agent_id,
             message_id=self._message_id,
             already_detached=not self._subscribers,
             started_at=self._created_at,
@@ -521,7 +521,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
     def _log_backpressure_drop(self, sub: SinkSubscription, pulse: DropPulse) -> None:
         logger.warning(
             "event_sink.backpressure_drop",
-            conversation_id=self._conversation_id,
+            agent_id=self._agent_id,
             message_id=self._message_id,
             label=sub.label,
             type=pulse.event_type,
@@ -714,7 +714,7 @@ class EventSink(SinkJournalMixin, SinkProcessMixin, SinkTerminalMixin):
             logger.info(
                 "event_sink.close",
                 reason=reason,
-                conversation_id=self._conversation_id,
+                agent_id=self._agent_id,
                 message_id=self._message_id,
                 was_detached=was_detached,
             )

@@ -72,7 +72,6 @@ const PAGES = [
   { id: "01-model", hash: "/more/model", heading: "模型" },
   { id: "02-providers", hash: "/more/providers", heading: "服务商" },
   { id: "03-account", hash: "/more/account", heading: "账户设置" },
-  { id: "04-git", hash: "/more/git", heading: "Git 凭据" },
   { id: "05-usage", hash: "/more/usage", heading: "用量", ready: "本月额度" },
   { id: "06-messages", hash: "/more/messages", heading: "消息隐私" },
   { id: "07-general", hash: "/more/general", heading: "通用" },
@@ -85,7 +84,7 @@ const PAGES = [
 // REST fixtures — shapes follow the OpenAPI DTOs in
 // packages/contract-rest-types (UserResponse / LlmProvidersResponse /
 // ModelCatalogResponse / LlmModelProfileListResponse / UsageSummary /
-// GitCredentialView / SessionListResponse / DirectorySettings). Values are
+// SessionListResponse / DirectorySettings). Values are
 // synthetic demo data, deliberately non-empty so each page shows its populated
 // state rather than an empty shell.
 // ---------------------------------------------------------------------------
@@ -325,15 +324,6 @@ const FIXTURES = new Map([
   ["/v1/users/me/llm-providers", PROVIDERS],
   ["/v1/users/me/models", MODEL_CATALOG],
   ["/v1/users/me/assemblies", MODEL_PROFILES],
-  [
-    "/v1/users/me/git-credentials",
-    {
-      configured: true,
-      masked_token: "ghp_****9f2c",
-      username: "x-access-token",
-      updated_at: ISO,
-    },
-  ],
   ["/v1/users/me/autonomy", { policy: "less_interrupt" }],
 
   ["/v1/usage/summary", USAGE_SUMMARY],

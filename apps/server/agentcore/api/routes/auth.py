@@ -23,11 +23,9 @@ from agentcore.api.dependencies import (
     get_asset_storage,
     get_auth_service,
     get_conversation_repo,
-    get_conversation_share_repo,
     get_credentials_repo,
     get_db,
     get_email_auth_service,
-    get_folder_desk_service,
     get_user_llm_provider_repo,
     session_audience,
     session_mfa_verified,
@@ -71,11 +69,9 @@ from agentcore.core.logging import get_logger
 from agentcore.db.models import User
 from agentcore.db.repositories import (
     ConversationRepository,
-    ConversationShareRepository,
     CredentialsRepository,
     UserLlmProviderRepository,
 )
-from agentcore.folders.service import FolderDeskService
 from agentcore.middleware.csrf import (
     issue_csrf_token,
     issue_csrf_token_for_cookie_session,
@@ -628,27 +624,22 @@ async def delete_account(
     response: Response,
     service: AuthService = Depends(get_auth_service),
     conversations: ConversationRepository = Depends(get_conversation_repo),
-    shares: ConversationShareRepository = Depends(get_conversation_share_repo),
     llm_providers: UserLlmProviderRepository = Depends(get_user_llm_provider_repo),
     assets: AssetStorage = Depends(get_asset_storage),
-    folder_desk_svc: FolderDeskService = Depends(get_folder_desk_service),
 ):
     """Self-service account deletion (注销账户). Verifies the password, then soft-deletes
     + anonymizes the account and revokes all sessions. Cross-domain cleanup lives here
     (outside the auth domain): soft-delete the user's conversations so the retention
-    sweeper reclaims their workspaces, revoke every public share link so no shared
-    snapshot outlives the account, drop all BYOK providers so no ciphertext outlives the
-    account, and remove the avatar object. Finally clear this device's cookies."""
+    sweeper reclaims their workspaces, drop all BYOK providers so no ciphertext outlives
+    the account, and remove the avatar object. Finally clear this device's cookies."""
     avatar_key = user.avatar_key  # captured before soft_delete nulls it
     await service.delete_account(user_id=user.user_id, password=body.password)
     await cleanup_account_resources(
         user.user_id,
         avatar_key=avatar_key,
         conversations=conversations,
-        shares=shares,
         llm_providers=llm_providers,
         assets=assets,
-        folder_desk=folder_desk_svc,
     )
     _clear_auth_cookies(response, user_id=user.user_id)
     return StatusResponse()

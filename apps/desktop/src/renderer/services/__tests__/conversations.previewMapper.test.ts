@@ -3,7 +3,7 @@ vi.mock("@/services/api", () => ({
 }));
 
 import { api } from "@/services/api";
-import { listConversations, listGrouped } from "@/services/conversations";
+import { listGrouped } from "@/services/conversations";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.mocked(api.get);
@@ -51,18 +51,6 @@ describe("toConversation last_message_preview", () => {
     const { conversations } = await listGrouped();
 
     expect(conversations[0].lastMessagePreview).toBe(SERVER_PREVIEW);
-  });
-
-  it("maps list endpoint last_message_preview", async () => {
-    get.mockResolvedValue({
-      data: [summary(SERVER_PREVIEW)],
-      page: 1,
-      page_size: 100,
-      total: 1,
-    });
-
-    const rows = await listConversations();
-    expect(rows[0].lastMessagePreview).toBe(SERVER_PREVIEW);
   });
 
   it("maps missing or blank last_message_preview to null", async () => {

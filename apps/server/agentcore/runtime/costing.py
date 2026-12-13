@@ -8,9 +8,9 @@ Money stays integer nano throughout (curated CNY). Pricing happens exactly once 
 :func:`agentcore.llm.pricing.calculate_cost`. This module only *reshapes*
 priced states / usages into ledger rows — it never re-prices and never converts.
 Ledger routing by ``credential_source`` (on the priced ``Cost`` / cost dict):
-platform/vendor → ``cost_total_nano`` (quota / admin); user → ``cost_estimated_nano``
-(``cost_total_nano`` stays 0 so BYOK never pollutes ``enforce_quota``). Both
-columns carry the same curated nominal.
+platform/vendor → ``cost_total_nano`` (what the operator actually paid); user →
+``cost_estimated_nano`` (``cost_total_nano`` stays 0 so BYOK never looks like
+operator spend). Both columns carry the same curated nominal.
 """
 
 from __future__ import annotations

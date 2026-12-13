@@ -108,6 +108,8 @@ class ConversationSummary(BaseModel):
     folder_id: str | None = None
     # Desktop local-first intent for a 裸聊; moot once foldered.
     local_container_root_id: str | None = None
+    # 置顶 / 归档已随对话列表下线：列与偏好表都已删（迁移 b8d4f1a9c2e6），
+    # 这里恒 false。字段先留：契约与前端 local-store 仍引用，随「元数据按 id 单取」一起清。
     pinned: bool = False
     archived: bool = False
     # Session permission axes (运行时单一真相源).
@@ -158,8 +160,6 @@ def conversation_summary_from_orm(
     unfolded_messages: int | None = None,
     last_message_preview: str | None = None,
     first_user_message: str | None = None,
-    pinned: bool | None = None,
-    archived: bool | None = None,
 ) -> ConversationSummary:
     """Assemble ``ConversationSummary`` with ``context_compacted`` + watermark (no summary body).
 
@@ -205,75 +205,11 @@ def conversation_summary_from_orm(
                 dropped_messages=gap.dropped_messages,
                 recovery_at=gap.recovery_at,
             )
-    if pinned is not None:
-        updates["pinned"] = pinned
-    if archived is not None:
-        updates["archived"] = archived
     return summary.model_copy(update=updates)
-
-
-class DeletedConversationSummary(BaseModel):
-    """One recoverable conversation in「最近删除」."""
-
-    id: str
-    title: str | None
-    # The project it will return to. A project that was itself deleted meanwhile is
-    # still named here — the chat comes back pointing at it and reads as 未分组 until
-    # that project is restored too.
-    folder_id: str | None = None
-    message_count: int = 0
-    created_at: datetime
-    deleted_at: datetime
-    # When the retention sweeper is entitled to purge this chat for good. Server-owned
-    # arithmetic, same as the project bin: a client must never re-derive「还剩几天」from
-    # ``deleted_at`` plus a hard-coded window. The sweep runs on a cadence, so this is
-    # the earliest possible purge, not a promise.
-    purge_at: datetime
-
-    @classmethod
-    def from_conversation(
-        cls, conv, *, purge_at: datetime, message_count: int = 0
-    ) -> "DeletedConversationSummary":
-        assert conv.deleted_at is not None  # repo only returns soft-deleted rows
-        return cls(
-            id=conv.id,
-            title=conv.title,
-            folder_id=conv.folder_id,
-            message_count=message_count,
-            created_at=conv.created_at,
-            deleted_at=conv.deleted_at,
-            purge_at=purge_at,
-        )
-
-
-class DeletedConversationListResponse(BaseModel):
-    """Recoverable conversations, most recently deleted first.
-
-    Hidden infrastructure hosts (handoff / standing) never appear, nor do chats already
-    past retention — those are no longer restorable, and listing them would promise a
-    recovery the sweeper is entitled to refuse. ``retention_days`` mirrors
-    ``workspace_retention_days``, the same window the project bin runs on.
-
-    ``total`` is every recoverable row in that window. ``data`` is a capped page, so
-    emptying the bin follows ``total``, not ``len(data)``.
-    """
-
-    data: list[DeletedConversationSummary]
-    total: int
-    retention_days: int
-
-
-class ConversationListResponse(BaseModel):
-    data: list[ConversationSummary]
-    total: int
-    page: int
-    page_size: int
 
 
 class UpdateConversationRequest(BaseModel):
     title: str | None = None
-    pinned: bool | None = None
-    archived: bool | None = None
     # 深度研究自治：省略 = 不变；显式 true/false 切换会话旗标（设置页 UI 另批）。
     deep_research_auto: bool | None = None
     # 会话级装配：省略 = 不变；显式 uuid = 钉装配；显式 null = 再钉当时星标。
@@ -365,17 +301,13 @@ class CreateFolderRequest(BaseModel):
     mode: Literal["local", "cloud"]
     # Required when ``mode=local``; forbidden when ``mode=cloud``.
     local_root_id: str | None = Field(None, max_length=200)
-    local_subpath: str | None = Field(None, max_length=400)
 
     @model_validator(mode="after")
     def _validate_mode_binding(self) -> "CreateFolderRequest":
         if self.mode == "local":
             if not self.local_root_id:
                 raise ValueError("local 模式必须提供 local_root_id")
-            # Empty string ≡ unbound-at-root; store as NULL for stable reuse lookup.
-            if self.local_subpath == "":
-                self.local_subpath = None
-        elif self.local_root_id is not None or self.local_subpath is not None:
+        elif self.local_root_id is not None:
             raise ValueError("cloud 模式不能绑定本地路径")
         return self
 
@@ -411,7 +343,6 @@ class FolderSummary(BaseModel):
     name: str
     mode: Literal["local", "cloud"]
     local_root_id: str | None = None
-    local_subpath: str | None = None
     # Where the folder sits in the user-visible cloud tree, POSIX and relative to
     # the tree root (``设计/图标`` = 图标 nested in 设计). ``id`` remains the handle
     # every reference uses; this is the display / navigation coordinate and it
@@ -421,13 +352,6 @@ class FolderSummary(BaseModel):
     # without parsing paths. Derived, never stored — there is no ``parent_id``
     # column to drift out of sync with the path.
     parent_rel_path: str | None = None
-    owner_user_id: str
-    my_role: Literal["owner", "editor", "viewer"] = "owner"
-    my_state: Literal["accepted", "pending"] = "accepted"
-    # Invited people on this desk (pending + accepted). Owner is not in
-    # folder_members, so 0 means a private desk. Sidebar only paints the
-    # people mark on the owner's own cloud row when this is > 0.
-    collaborator_count: int = 0
     created_at: datetime
     updated_at: datetime
     # Cheap orientation when ``GET /folders?desk_map=`` is set. UI lists omit it.
@@ -436,14 +360,7 @@ class FolderSummary(BaseModel):
     model_config = {"from_attributes": True}
 
     @classmethod
-    def from_folder(
-        cls,
-        folder,
-        *,
-        my_role: Literal["owner", "editor", "viewer"] = "owner",
-        my_state: Literal["accepted", "pending"] = "accepted",
-        collaborator_count: int = 0,
-    ) -> "FolderSummary":
+    def from_folder(cls, folder) -> "FolderSummary":
         from agentcore.workspace.cloud_tree import parent_rel_path
 
         rel_path = folder.rel_path or None
@@ -452,40 +369,11 @@ class FolderSummary(BaseModel):
             name=folder.name,
             mode="local" if folder.local_root_id else "cloud",
             local_root_id=folder.local_root_id,
-            local_subpath=folder.local_subpath,
             rel_path=rel_path,
             parent_rel_path=(parent_rel_path(rel_path) or None) if rel_path else None,
-            owner_user_id=folder.user_id,
-            my_role=my_role,
-            my_state=my_state,
-            collaborator_count=collaborator_count,
             created_at=folder.created_at,
             updated_at=folder.updated_at,
         )
-
-
-class InviteFolderMemberRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-    role: Literal["editor", "viewer"] = "editor"
-
-
-class UpdateFolderMemberRequest(BaseModel):
-    role: Literal["editor", "viewer"]
-
-
-class FolderMemberSummary(BaseModel):
-    user_id: str
-    role: Literal["owner", "editor", "viewer"]
-    state: Literal["accepted", "pending"]
-    invited_by: str | None = None
-    joined_at: datetime | None = None
-    display_name: str | None = None
-    username: str | None = None
-
-
-class FolderMemberListResponse(BaseModel):
-    data: list[FolderMemberSummary]
-    total: int
 
 
 class DeletedFolderSummary(BaseModel):
@@ -495,7 +383,6 @@ class DeletedFolderSummary(BaseModel):
     name: str
     mode: Literal["local", "cloud"]
     local_root_id: str | None = None
-    local_subpath: str | None = None
     created_at: datetime
     deleted_at: datetime
     # When the retention sweeper is entitled to purge this project for good. The server
@@ -512,7 +399,6 @@ class DeletedFolderSummary(BaseModel):
             name=folder.name,
             mode="local" if folder.local_root_id else "cloud",
             local_root_id=folder.local_root_id,
-            local_subpath=folder.local_subpath,
             created_at=folder.created_at,
             deleted_at=folder.deleted_at,
             purge_at=purge_at,
@@ -555,11 +441,6 @@ class FolderGroup(BaseModel):
     name: str
     mode: Literal["local", "cloud"]
     local_root_id: str | None = None
-    local_subpath: str | None = None
-    owner_user_id: str
-    my_role: Literal["owner", "editor", "viewer"] = "owner"
-    my_state: Literal["accepted", "pending"] = "accepted"
-    collaborator_count: int = 0
     conversations: list[ConversationSummary]
 
 

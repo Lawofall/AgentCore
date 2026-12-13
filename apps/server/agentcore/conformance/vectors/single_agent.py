@@ -31,12 +31,12 @@ from agentcore.runtime.events import (
 from agentcore.runtime.events.attach_replay import replay_close_event, replay_open_event
 from agentcore.workspace.limits import CHANNEL_DEAD_PREPARE_ABORT
 
-from ._common import _CONV, _COST, _USAGE, _ctx_block
+from ._common import _AGENT, _COST, _USAGE, _ctx_block
 
 
 def _single_agent_text() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先想一下。"),
         reasoning_delta("好的。"),
         content_delta("你好"),
@@ -58,11 +58,11 @@ def _single_agent_queued_then_run() -> list[SSEEvent]:
             queue_id="q1",
             position=1,
             queue_depth=1,
-            conversation_id=_CONV,
+            agent_id=_AGENT,
         ),
         turn_queue_started(
             queue_id="q1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             remaining_depth=0,
             content="next",
             user_message_id="u-next",
@@ -81,7 +81,7 @@ def _single_agent_user_interjection_steer() -> list[SSEEvent]:
     from agentcore.runtime.events import user_interjection
 
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先想一下。"),
         content_delta("你好"),
         user_interjection(
@@ -110,7 +110,7 @@ def _single_agent_user_interjection_steer_queued() -> list[SSEEvent]:
     from agentcore.runtime.events import turn_queued, user_interjection
 
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先想一下。"),
         content_delta("你好"),
         user_interjection(
@@ -131,7 +131,7 @@ def _single_agent_user_interjection_steer_queued() -> list[SSEEvent]:
             queue_id="q-steer-leftover",
             position=1,
             queue_depth=1,
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             degraded_from="steer",
         ),
         message_end(FinishReason.END_TURN, input_tokens=1200, output_tokens=300, cost=_COST),
@@ -147,16 +147,16 @@ def _single_agent_queue_cancelled() -> list[SSEEvent]:
             queue_id="q-cancel",
             position=1,
             queue_depth=1,
-            conversation_id=_CONV,
+            agent_id=_AGENT,
         ),
-        turn_queue_cancelled(queue_id="q-cancel", conversation_id=_CONV),
+        turn_queue_cancelled(queue_id="q-cancel", agent_id=_AGENT),
         *_single_agent_text(),
     ]
 
 
 def _single_agent_tool() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("我先搜索。"),
         tool_use_start("tc1", "web_search", {"query": "AgentCore"}),
         tool_use_end("tc1", "web_search", success=True, output="找到 3 条结果。"),
@@ -167,7 +167,7 @@ def _single_agent_tool() -> list[SSEEvent]:
 
 def _single_agent_error() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("开始处理"),
         error_event("llm_error", "模型超时"),
     ]
@@ -181,7 +181,7 @@ def _single_agent_tool_failure() -> list[SSEEvent]:
     产品 failure），避免再用产品句冒充 result 让泄漏在全绿 CI 下漏网。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先搜一下。"),
         tool_use_start("tc1", "web_search", {"query": "AgentCore"}),
         tool_use_end(
@@ -212,7 +212,7 @@ def _single_agent_tool_channel_redirect() -> list[SSEEvent]:
     from agentcore.runtime.engine.tool_failure_face import tool_failure_fields
 
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先在源码里搜一下。"),
         tool_use_start("tc1", "code_execute", {"code": "open('index.html').read()"}),
         tool_use_end(
@@ -245,7 +245,7 @@ def _single_agent_cancelled() -> list[SSEEvent]:
     **用户主动停止** 的 finish_reason=cancelled → status=cancelled，半截正文保留。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先梳理要点。"),
         content_delta("根据目前信息，"),
         content_delta("建议分三步："),
@@ -268,7 +268,7 @@ def _single_agent_tool_progress() -> list[SSEEvent]:
     对未知 phase 不崩、序列与生产一致。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("我先搜索。"),
         tool_use_start("tc1", "web_search", {"query": "AgentCore"}),
         tool_use_progress("tc1", "web_search", "querying"),
@@ -289,16 +289,16 @@ def _single_agent_title_and_turn_saved() -> list[SSEEvent]:
     """
     return [
         turn_saved(user_message_id="u1"),
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("你好，"),
         content_delta("已收到。"),
         message_end(FinishReason.END_TURN, input_tokens=400, output_tokens=60, cost=_COST),
-        title_generated("问候与确认", conversation_id=_CONV),
+        title_generated("问候与确认", agent_id=_AGENT),
     ]
 
 def _single_agent_citations() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先查资料。"),
         tool_use_start("tc1", "web_search", {"query": "AgentCore 架构"}),
         tool_use_end("tc1", "web_search", success=True, output="找到来源。"),
@@ -347,7 +347,7 @@ def _single_agent_web_read() -> list[SSEEvent]:
         }
 
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先检索这个案子的背景。"),
         tool_use_start("tc1", "web_search", {"query": "LV 茉莉奶白 商标 诉讼"}),
         tool_use_end(
@@ -474,7 +474,7 @@ def _single_agent_content_reset() -> list[SSEEvent]:
     正文标量 + 弹掉 process 尾部连续 content 步，故最终 content/process 只含修正版（违规版不
     残留），尾部 tool 步保留。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先查资料再作答。"),
         tool_use_start("tc1", "web_search", {"query": "建设工程价款优先权"}),
         tool_use_end("tc1", "web_search", success=True, output="找到 1 条来源。"),
@@ -502,7 +502,7 @@ def _single_agent_retry_reset() -> list[SSEEvent]:
     正文、不折过程痕迹。清正文标量 + 弹掉尾部 content 步照旧，故最终 content/process 只含
     重写版。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("直接作答。"),
         content_delta("答案是……"),
         content_reset("retry"),
@@ -514,7 +514,7 @@ def _single_agent_retry_reset() -> list[SSEEvent]:
 def _single_agent_captain_context() -> list[SSEEvent]:
     """单聊：主 Agent 收到的上下文 (上下文传递可视化)。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         run_context(
             "c1",
             "c1",
@@ -542,7 +542,7 @@ def _reload_turn_warning() -> list[SSEEvent]:
     """刷新重建（P2）：预检 ``turn_warning`` 已 DURABLE——向量模拟「流中/收口后刷新」重放
     journal 可见事件，golden 钉住 ``turnWarning`` 横幅文案（三端 fold 同形）。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         turn_warning("当前模型可能不支持工具调用，复杂任务效果可能受限。"),
         content_delta("好的，我先用纯文本回答。"),
         message_end(FinishReason.END_TURN, input_tokens=800, output_tokens=120, cost=_COST),
@@ -553,7 +553,7 @@ def _reload_interrupted_partial() -> list[SSEEvent]:
     """中断回合 + 部分内容（P4）：lease sweeper salvage 写 ``finish_reason=interrupted``，
     半截思考/正文保留；golden 钉住 finishReason + cancelled-class status + 部分文本。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先想一下方案。"),
         content_delta("根据现有信息，"),
         content_delta("建议先做这一步"),
@@ -574,7 +574,7 @@ def _reload_cursor_structure() -> list[SSEEvent]:
     由段首帧下达，客户端据此重置本回合流式态后重折，不再拿 id 与屏上气泡比对自己猜。
     """
     return [
-        replay_open_event(turn_id="m1", conversation_id=_CONV),
+        replay_open_event(turn_id="m1", agent_id=_AGENT),
         reasoning_delta("我先搜索。"),
         tool_use_start("tc1", "web_search", {"query": "AgentCore"}),
         tool_use_end("tc1", "web_search", success=True, output="找到 3 条结果。"),
@@ -596,12 +596,12 @@ def _reload_cursor_paused_ask() -> list[SSEEvent]:
     契约漂移门禁即红。
     """
     return [
-        replay_open_event(turn_id="m1", conversation_id=_CONV),
+        replay_open_event(turn_id="m1", agent_id=_AGENT),
         # journal process_content → 单块正文（游标回放同构，无叠字）。
         content_delta("我先按 A 方案推进。"),
         checkpoint_required(
             checkpoint_id="cp1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question="继续按 A 方案，还是换 B？\n两者成本相近，B 多花一天但更稳。",
             intent="decision",
         ),
@@ -623,14 +623,14 @@ def _reload_cursor_incremental() -> list[SSEEvent]:
     「根据搜索，」叠两遍。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("我先搜索。"),
         tool_use_start("tc1", "web_search", {"query": "AgentCore"}),
         tool_use_end("tc1", "web_search", success=True, output="找到 3 条结果。"),
         # 客户端只收到这半截就断了（游标仍停在 tool_use_end）。
         content_delta("根据搜索，"),
         # —— 重连：增量段开场，段首无 full_replay ——
-        replay_open_event(turn_id="m1", conversation_id=_CONV, full_replay=False),
+        replay_open_event(turn_id="m1", agent_id=_AGENT, full_replay=False),
         content_delta("根据搜索，答案如下。", replace=True),
         message_end(FinishReason.END_TURN, input_tokens=1500, output_tokens=200, cost=_COST),
     ]
@@ -644,7 +644,7 @@ def _mid_run_refresh_ceo_narration() -> list[SSEEvent]:
     deliverable_only 裁剪是服务端 finalize 契约，不在本 fold 向量里模拟）。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("先摸清案情。"),
         content_delta("## 案情简介\nLV 诉茉莉奶白。"),
         tool_use_start("tc1", "web_search", {"query": "LV 茉莉奶白"}),
@@ -663,7 +663,7 @@ def _empty_face_shell(
 ) -> list[SSEEvent]:
     """Empty assistant content + structured error + terminal finish (空泡脸向量骨架)."""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         error_event(code, message),
         message_end(finish, input_tokens=0, output_tokens=0, cost=_COST),
     ]
@@ -739,7 +739,7 @@ def _empty_face_empty_response() -> list[SSEEvent]:
 def _single_agent_auto_folder_created() -> list[SSEEvent]:
     """单聊：裸聊落盘自动建云桌（auto_folder_created DURABLE）。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         auto_folder_created(folder_id="f1", name="调研文档"),
         content_delta("已写入文件。"),
         message_end(FinishReason.END_TURN, input_tokens=500, output_tokens=60, cost=_COST),

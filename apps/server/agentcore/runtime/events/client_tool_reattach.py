@@ -88,7 +88,7 @@ def build_client_tool_required(req: InteractionRequest) -> SSEEvent | None:
 
     params = {k: v for k, v in req.payload.items() if k not in _META_KEYS}
     rid = req.id
-    cid = req.conversation_id
+    aid = req.agent_id
 
     if channel == CHANNEL_WORKSPACE:
         raw_timeout = params.get("timeout_ms")
@@ -99,7 +99,7 @@ def build_client_tool_required(req: InteractionRequest) -> SSEEvent | None:
             timeout_ms = int(raw_timeout)
         return workspace_op_required(
             request_id=rid,
-            conversation_id=cid,
+            agent_id=aid,
             root_id=str(params.get("root_id") or ""),
             op=str(params.get("op") or ""),
             args=dict(params.get("args") or {}),
@@ -108,14 +108,14 @@ def build_client_tool_required(req: InteractionRequest) -> SSEEvent | None:
     if channel == CHANNEL_HOST:
         return host_op_required(
             request_id=rid,
-            conversation_id=cid,
+            agent_id=aid,
             op=str(params.get("op") or ""),
             args=dict(params.get("args") or {}),
         )
     if channel == CHANNEL_MCP:
         return mcp_op_required(
             request_id=rid,
-            conversation_id=cid,
+            agent_id=aid,
             op=str(params.get("op") or ""),
             args=dict(params.get("args") or {}),
         )
@@ -127,7 +127,7 @@ def build_client_tool_required(req: InteractionRequest) -> SSEEvent | None:
         root_id = params.get("root_id")
         return external_mount_required(
             request_id=rid,
-            conversation_id=cid,
+            agent_id=aid,
             path=str(path) if isinstance(path, str) and path.strip() else None,
             well_known=(
                 str(well_known)
@@ -157,7 +157,7 @@ def build_client_tool_required(req: InteractionRequest) -> SSEEvent | None:
 def push_client_tool_required(
     *,
     user_id: str,
-    conversation_id: str,
+    agent_id: str,
     channel: str,
     root_id: str | None,
     event: SSEEvent,
@@ -210,7 +210,7 @@ def push_client_tool_required(
 
         status = deliver_client_tool(
             user_id,
-            conversation_id,
+            agent_id,
             channel,
             root_id,
             event,
@@ -222,7 +222,7 @@ def push_client_tool_required(
         waitable = status in (DeliverResult.NO_FULFILLER, DeliverResult.ORIGIN_OFFLINE)
         if waitable and _hold_for_reconnect(
             user_id=user_id,
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             channel=channel,
             root_id=root_id,
             origin_device_id=origin_device_id,
@@ -243,7 +243,7 @@ def push_client_tool_required(
                 "ok": False,
                 "error": {"kind": error_kind, "detail": detail},
             },
-            conversation_id=conversation_id,
+            agent_id=agent_id,
         )
         return False
 
@@ -256,7 +256,7 @@ def push_client_tool_required(
         logger.info(
             "fulfill.grace_expired",
             user=user_id,
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             channel=channel,
             request_id=request_id,
         )
@@ -268,7 +268,7 @@ def push_client_tool_required(
 def _hold_for_reconnect(
     *,
     user_id: str,
-    conversation_id: str,
+    agent_id: str,
     channel: str,
     root_id: str | None,
     origin_device_id: str | None,
@@ -293,7 +293,7 @@ def _hold_for_reconnect(
     logger.info(
         "fulfill.reconnect_grace",
         user=user_id,
-        conversation_id=conversation_id,
+        agent_id=agent_id,
         channel=channel,
         root_id=root_id,
         origin_device=origin_device_id,
@@ -332,21 +332,21 @@ def _pending_client_tool_route(req: InteractionRequest) -> _PendingRoute | None:
     return _PendingRoute(user_id, channel, (root_id or None), (origin or None))
 
 
-def client_tool_cancelled_frame(*, request_id: str, conversation_id: str) -> dict[str, Any]:
+def client_tool_cancelled_frame(*, request_id: str, agent_id: str) -> dict[str, Any]:
     """The fulfill-channel frame that tells a device to abort one in-flight op.
 
-    Deliberately **not** an ``SSEEvent``: it never rides the conversation display
+    Deliberately **not** an ``SSEEvent``: it never rides the agent display
     stream (no journal, no fold) — only the device fulfill channel, whose wire
     body is ``{type, payload}`` (see ``fulfill.dispatch``).
     """
     return {
         "type": "client_tool_cancelled",
-        "payload": {"request_id": request_id, "conversation_id": conversation_id},
+        "payload": {"request_id": request_id, "agent_id": agent_id},
     }
 
 
-def cancel_pending_client_tools(conversation_id: str) -> int:
-    """Abort this conversation's in-flight CLIENT_TOOL ops on their fulfiller.
+def cancel_pending_client_tools(agent_id: str) -> int:
+    """Abort this agent's in-flight CLIENT_TOOL ops on their fulfiller.
 
     Call BEFORE cancelling the turn task: once the awaiting task unwinds,
     ``InteractionRegistry.suspend``'s ``finally`` discards the entries and there is
@@ -359,7 +359,7 @@ def cancel_pending_client_tools(conversation_id: str) -> int:
     from agentcore.runtime.interaction import default_interaction_registry
 
     cancelled = 0
-    for req in default_interaction_registry().list_pending(conversation_id):
+    for req in default_interaction_registry().list_pending(agent_id):
         route = _pending_client_tool_route(req)
         if route is None:
             continue
@@ -368,11 +368,11 @@ def cancel_pending_client_tools(conversation_id: str) -> int:
         grace.release(req.id)
         status = deliver_client_tool(
             route.user_id,
-            conversation_id,
+            agent_id,
             route.channel,
             route.root_id,
             client_tool_cancelled_frame(
-                request_id=req.id, conversation_id=conversation_id
+                request_id=req.id, agent_id=agent_id
             ),
             origin_device_id=route.origin_device_id,
         )
@@ -381,14 +381,14 @@ def cancel_pending_client_tools(conversation_id: str) -> int:
     if cancelled:
         logger.info(
             "client_tool.cancel_pushed",
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             count=cancelled,
         )
     return cancelled
 
 
-def pending_client_tool_events(conversation_id: str) -> list[SSEEvent]:
-    """Open CLIENT_TOOL ``*_required`` frames for one conversation (rebuild only).
+def pending_client_tool_events(agent_id: str) -> list[SSEEvent]:
+    """Open CLIENT_TOOL ``*_required`` frames for one agent (rebuild only).
 
     Prefer :func:`rehang_pending_client_tools` on fulfiller connect — display-stream
     attach no longer re-hangs CLIENT_TOOL.
@@ -396,7 +396,7 @@ def pending_client_tool_events(conversation_id: str) -> list[SSEEvent]:
     from agentcore.runtime.interaction import default_interaction_registry
 
     out: list[SSEEvent] = []
-    for req in default_interaction_registry().list_pending(conversation_id):
+    for req in default_interaction_registry().list_pending(agent_id):
         event = build_client_tool_required(req)
         if event is not None:
             out.append(event)
@@ -430,7 +430,7 @@ def rehang_pending_client_tools(user_id: str) -> int:
             continue
         status = deliver_client_tool(
             user_id,
-            req.conversation_id,
+            req.agent_id,
             route.channel,
             route.root_id,
             event,

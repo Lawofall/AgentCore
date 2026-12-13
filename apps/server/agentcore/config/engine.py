@@ -49,7 +49,7 @@ class EngineSettings(BaseModel):
     engine_tool_clear_file_read_summary_max_chars: int = 1200
 
     # Worker mid-run window compact (lossy summary of older ReAct rounds).
-    # Orthogonal to conversation compaction (cross-user-turn chat). Journal / UI
+    # Orthogonal to agent compaction (cross-user-turn chat). Journal / UI
     # stay full; projection only. Captain / solo loops ignore this. 64k last-prompt
     # is rot, not 1M overflow. Recency at the fold cut is a token budget: always
     # keep the newest round; keep two when both fit. Round count 2 is not a hard keep.

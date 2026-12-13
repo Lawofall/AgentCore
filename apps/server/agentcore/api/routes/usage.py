@@ -1,6 +1,6 @@
 """Cost & usage observability endpoints (单回合工资单 + 对话累计 + 账户仪表盘).
 
-组团时单回合花销按 Agent/角色拆开（工资单）；账户仪表盘给窗口总额 / 额度 / 趋势 /
+组团时单回合花销按 Agent/角色拆开（工资单）；账户仪表盘给窗口总额 / 趋势 /
 按模型构成；活动列表按对话一行。
 
 All reads are scoped to the authenticated user via ``cost_events.user_id`` /
@@ -20,16 +20,12 @@ from agentcore.api.dependencies import (
     AuthUser,
     get_conversation_repo,
     get_cost_event_repo,
-    get_user_repo,
 )
-from agentcore.api.routes.seats import seat_status_for
 from agentcore.api.schemas import (
     AgentCostLine,
     ConversationCost,
     DailyCost,
     ModelCostLine,
-    QuotaStatus,
-    SearchQuotaStatus,
     TurnCost,
     UsageActivityLine,
     UsageActivityPage,
@@ -37,18 +33,14 @@ from agentcore.api.schemas import (
     UsageSummary,
     UsageWindow,
 )
-from agentcore.billing.seat_service import ensure_current
 from agentcore.config import settings
-from agentcore.conversation.quota import QuotaLimits
 from agentcore.core.errors import NotFoundError
 from agentcore.db.models import CostEvent
 from agentcore.db.repositories import (
     ConversationRepository,
     CostEventRepository,
-    UserRepository,
 )
 from agentcore.llm.pricing import CURRENCY_CNY
-from agentcore.tools.builtin.web.search_quota import search_quota_snapshot
 
 router = APIRouter(tags=["usage"])
 
@@ -63,8 +55,7 @@ def _sum_rows(rows: list[CostEvent]) -> tuple[dict, dict, dict, int]:
 
     Summed in Python from the rows already fetched for the payroll (no second
     query). Display ``cost.total`` is billed + BYOK nominal (same CNY card).
-    ``estimated_cost`` stays the BYOK slice（不扣额度）. This helper does not
-    feed ``enforce_quota``.
+    ``estimated_cost`` stays the BYOK slice（不扣额度）.
     """
     usage = {"input": 0, "output": 0, "reasoning": 0, "cache_hit": 0, "cache_miss": 0}
     cost = {"input": 0, "cached": 0, "output": 0, "total": 0, "pricing_source": "curated"}
@@ -188,10 +179,9 @@ async def get_conversation_cost(
 async def get_usage_summary(
     user: AuthUser,
     repo: CostEventRepository = Depends(get_cost_event_repo),
-    user_repo: UserRepository = Depends(get_user_repo),
 ) -> UsageSummary:
     """Account dashboard: today's tokens/cost, the month's cost, the 30-day
-    daily-cost trend, this month's by-model mix, platform search uses, and quota.
+    daily-cost trend, and this month's by-model mix.
 
     Windows are bounded at the current UTC day / month start (MVP — a per-user
     timezone is a later refinement). ``recent_daily_cost`` is the last
@@ -206,9 +196,8 @@ async def get_usage_summary(
     ``requests`` counts assistant turns only, so those rows raise 花销 without
     raising 请求数.
 
-    ``quota`` mirrors what ``enforce_quota`` will actually apply to this user:
-    per-user override columns first, else global ``quota_*`` — so the meters
-    never show a cap the gate wouldn't enforce.
+    No quota caps ride along: account-level spend windows were retired
+    (成本配额与计费 §〇·八). Spend here is an observation, not a ceiling.
     """
     now = datetime.now(UTC)
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -229,19 +218,6 @@ async def get_usage_summary(
         iso = (trend_start + timedelta(days=i)).date().isoformat()
         recent_daily_cost.append(DailyCost(date=iso, cost_total=daily.get(iso, 0)))
 
-    search_snap = await search_quota_snapshot(user.user_id, now=now)
-
-    account = await user_repo.get_by_id(user.user_id)
-    if account is not None:
-        account = await ensure_current(user_repo, account, now=now)
-
-    # Mirror the gate's limit resolution (per-user override → global quota_*).
-    limits = (
-        QuotaLimits.for_user(account)
-        if account is not None
-        else QuotaLimits.from_settings()
-    )
-
     return UsageSummary(
         today=UsageWindow(
             usage=usage_breakdown(today["usage"]),
@@ -256,17 +232,6 @@ async def get_usage_summary(
             requests=month["turns"],
         ),
         recent_daily_cost=recent_daily_cost,
-        quota=QuotaStatus(
-            daily_tokens=limits.daily_tokens,
-            monthly_cost_nano=limits.monthly_cost_nano,
-            daily_cost_nano=limits.daily_cost_nano,
-        ),
-        search=SearchQuotaStatus(
-            daily_used=search_snap.daily_used,
-            daily_limit=search_snap.daily_limit,
-            monthly_used=search_snap.monthly_used,
-            monthly_limit=search_snap.monthly_limit,
-        ),
         month_by_model=[
             ModelCostLine(
                 model=row["model"],
@@ -278,7 +243,6 @@ async def get_usage_summary(
             for row in month_by_model
         ],
         billing_mode=settings.billing_mode,
-        seat=seat_status_for(account if account is not None else user, now=now),
     )
 
 

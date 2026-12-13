@@ -1,7 +1,7 @@
 """Integration tests for the admin console API (``/v1/admin/*``, real PG).
 
-Covers 用户管理 P0 (the ``AdminUser`` gate, the account roster, role/status/quota
-patches with tri-state quota semantics, the disable→access-revoked chain, and the
+Covers 用户管理 P0 (the ``AdminUser`` gate, the account roster, role/status/
+``is_unlimited`` patches, the disable→access-revoked chain, and the
 no-self-lockout guard), plus 全站用量看板 P1 (``/usage/summary`` cross-user
 aggregation) and 系统状态 P2 (``/system`` read-only snapshot) — all end-to-end over
 the full HTTP chain (cookies, DI, error mapping).
@@ -218,7 +218,7 @@ async def test_non_admin_cannot_access_admin_users(client):
 # --- roster: listing, filter, pagination ---
 
 
-async def test_admin_lists_roster_with_quota_fields(client, make_admin, session_factory):
+async def test_admin_lists_roster_with_account_fields(client, make_admin, session_factory):
     username, password = await make_admin()
     await login_admin(client, username, password)
     await _seed_user(session_factory, "alice")
@@ -230,10 +230,11 @@ async def test_admin_lists_roster_with_quota_fields(client, make_admin, session_
     assert body["total"] == 3  # admin + alice + bob
     assert body["page"] == 1 and body["page_size"] == 20
     assert {"admin", "alice", "bob"} <= {u["username"] for u in body["data"]}
-    # rows carry the admin-only account + quota fields (richer than the self-view)
+    # rows carry the admin-only account fields (richer than the self-view)
     row = body["data"][0]
-    for key in ("status", "is_unlimited", "quota_daily_tokens", "role", "created_at"):
+    for key in ("status", "is_unlimited", "role", "created_at"):
         assert key in row
+    assert "quota_daily_tokens" not in row
 
 
 async def test_admin_roster_filter_and_pagination(client, make_admin, session_factory):
@@ -431,7 +432,7 @@ async def test_admin_roster_rejects_invalid_filter_params(client, make_admin):
         assert r.status_code == 422, (params, r.text)
 
 
-# --- role / status / quota patches ---
+# --- role / status / is_unlimited patches ---
 
 
 async def test_admin_changes_role(client, make_admin, session_factory):
@@ -676,30 +677,26 @@ async def test_delete_user_requires_admin(client):
     assert (await client.delete(f"/v1/admin/users/{me}")).status_code == 403
 
 
-async def test_admin_sets_then_clears_quota(client, make_admin, session_factory):
+async def test_admin_toggles_is_unlimited(client, make_admin, session_factory):
     username, password = await make_admin()
     await login_admin(client, username, password)
     uid = await _seed_user(session_factory, "alice")
 
-    r = await client.patch(
-        f"/v1/admin/users/{uid}",
-        json={
-            "is_unlimited": True,
-            "quota_daily_tokens": 1000,
-            "quota_monthly_cost_cny": 5.5,
-        },
-    )
+    r = await client.patch(f"/v1/admin/users/{uid}", json={"is_unlimited": True})
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["is_unlimited"] is True
-    assert b["quota_daily_tokens"] == 1000
-    assert b["quota_monthly_cost_cny"] == 5.5
 
-    # explicit null clears one override (inherit global); untouched fields persist
-    r = await client.patch(f"/v1/admin/users/{uid}", json={"quota_daily_tokens": None})
-    b = r.json()
-    assert b["quota_daily_tokens"] is None
-    assert b["quota_monthly_cost_cny"] == 5.5
+    # Spend caps retired (§〇·八): a quota key is not part of the patch contract,
+    # so it is ignored rather than applied.
+    r = await client.patch(f"/v1/admin/users/{uid}", json={"quota_daily_tokens": 1000})
+    assert r.status_code == 200, r.text
+    assert r.json()["is_unlimited"] is True
+    assert "quota_daily_tokens" not in r.json()
+
+    r = await client.patch(f"/v1/admin/users/{uid}", json={"is_unlimited": False})
+    assert r.status_code == 200
+    assert r.json()["is_unlimited"] is False
 
 
 # --- guards & validation ---
@@ -714,9 +711,9 @@ async def test_admin_cannot_self_demote_or_self_disable(client, make_admin):
     assert (
         await client.patch(f"/v1/admin/users/{me}", json={"status": "disabled"})
     ).status_code == 422
-    # a harmless self-patch (own quota) is still allowed
-    r = await client.patch(f"/v1/admin/users/{me}", json={"quota_daily_tokens": 999})
-    assert r.status_code == 200 and r.json()["quota_daily_tokens"] == 999
+    # a harmless self-patch (own is_unlimited) is still allowed
+    r = await client.patch(f"/v1/admin/users/{me}", json={"is_unlimited": True})
+    assert r.status_code == 200 and r.json()["is_unlimited"] is True
 
 
 async def test_admin_update_unknown_user_404(client, make_admin):
@@ -738,7 +735,7 @@ async def test_admin_rejects_invalid_values(client, make_admin, session_factory)
         await client.patch(f"/v1/admin/users/{uid}", json={"role": "superuser"})
     ).status_code == 422
     assert (
-        await client.patch(f"/v1/admin/users/{uid}", json={"quota_daily_tokens": -5})
+        await client.patch(f"/v1/admin/users/{uid}", json={"status": "zombie"})
     ).status_code == 422
 
 
@@ -896,9 +893,8 @@ async def test_admin_system_status_reports_config_health_and_counts(
     # Config snapshot (deploy-time settings, surfaced read-only).
     assert b["billing_mode"] == settings.billing_mode
     assert "cny_per_usd" not in b
-    assert b["quota"]["daily_tokens"] == settings.quota_daily_tokens
-    assert b["quota"]["daily_cost_nano"] == int(settings.quota_daily_cost_cny * NANO_PER_CNY)
-    assert b["quota"]["monthly_cost_nano"] == int(settings.quota_monthly_cost_cny * NANO_PER_CNY)
+    # Spend caps retired (§〇·八): no quota defaults ride on the status payload.
+    assert "quota" not in b
     # Health + provenance: the request itself proves the DB is reachable.
     assert b["database_ok"] is True
     assert isinstance(b["version"], str) and b["version"]

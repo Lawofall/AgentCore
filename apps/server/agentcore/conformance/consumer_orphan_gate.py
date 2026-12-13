@@ -5,7 +5,7 @@ no live Python producer. Fold / EVENT_PARITY / PROCESS_STEP_KIND exhaustiveness
 is a compile-time ratchet; this side does not scan those files.
 
 Direction B — producer without desktop live UI: Python producer exists but no
-desktop live handler (conversation SSE dispatch + handlers, client-tool fulfill,
+desktop live handler (agent SSE dispatch + handlers, client-tool fulfill,
 browser live, handoff). Fold / parity are **not** counted here: they are
 exhaustive no-op switches, so counting them would hide live-dispatch drops.
 

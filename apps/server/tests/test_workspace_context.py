@@ -117,23 +117,6 @@ def test_resolve_channel_profile_fail_closed_and_surfaces():
     assert admin.desktop_online is False
 
 
-def test_channel_profile_for_turn_drops_desktop_for_members():
-    desktop = resolve_channel_profile("desktop")
-    owner = desktop.for_turn(member_turn=False)
-    assert owner is desktop
-    assert owner.desktop_online is True
-    assert owner.can_bind_folder is True
-
-    member = desktop.for_turn(member_turn=True)
-    assert member.surface == "desktop"
-    assert member.desktop_online is False
-    assert member.can_bind_folder is False
-
-    web = resolve_channel_profile("web").for_turn(member_turn=True)
-    assert web.desktop_online is False
-    assert web.can_bind_folder is False
-
-
 def test_folder_boundary_omits_host_until_computer():
     """Web and desktop share the folder roster. Host appears on 这台电脑 and local 完全权限."""
     from agentcore.core.types import WorkspaceBoundary

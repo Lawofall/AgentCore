@@ -69,9 +69,8 @@ export async function listUsers(
 }
 
 /**
- * Patch one account. Only the keys present in `patch` are applied (tri-state —
- * a quota key sent as `null` clears the override, a value sets it). Returns the
- * fresh record.
+ * Patch one account. Only the keys present in `patch` are applied
+ * (`role` / `status` / `is_unlimited`). Returns the fresh record.
  */
 export async function updateUser(
   userId: string,

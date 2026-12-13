@@ -21,8 +21,6 @@ import {
   channelRedirectFace,
   resolveToolWireStatus,
 } from "@/lib/channelRedirect";
-import { notifyActionError } from "@/lib/toast";
-import { openCloudPreview } from "@/services/openCloudPreview";
 import { useStreamAwareDisclosure } from "@/stores/disclosure";
 import { useToolOutputLiveStore } from "@/stores/toolOutputLive";
 import type { ProcessStep } from "@/types/events";
@@ -30,7 +28,6 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -257,67 +254,7 @@ function ToolRowTail({
   );
 }
 
-/** `run` display 上的云端预览入口（后端 `preview_available` + `process_id`）。 */
-function runCloudPreview(
-  step: Extract<ProcessStep, { kind: "tool" }>,
-  conversationId: string | null | undefined,
-): { conversationId: string; processId: string; ports: number[] } | null {
-  if (step.tool_name !== "run" || !conversationId) return null;
-  const display = step.display;
-  if (!display || typeof display !== "object") return null;
-  const rec = display as Record<string, unknown>;
-  if (rec.preview_available !== true) return null;
-  const processId =
-    typeof rec.process_id === "string" ? rec.process_id.trim() : "";
-  if (!processId) return null;
-  const raw = rec.http_ports;
-  const ports: number[] = [];
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      const n = typeof item === "number" ? item : Number(item);
-      if (Number.isInteger(n) && n > 0 && n <= 65535) ports.push(n);
-    }
-  }
-  return { conversationId, processId, ports };
-}
-
-/** 云端 run 预览 chip：换票后在系统浏览器打开。 */
-function CloudPreviewButtons({
-  conversationId,
-  processId,
-  ports,
-}: {
-  conversationId: string;
-  processId: string;
-  ports: number[];
-}) {
-  const items =
-    ports.length > 1
-      ? ports.map((port) => ({ port, label: `打开预览 · ${port}` }))
-      : [{ port: undefined, label: "打开预览" }];
-  return (
-    <>
-      {items.map(({ port, label }) => (
-        <button
-          key={port ?? "default"}
-          type="button"
-          onClick={() => {
-            void openCloudPreview({
-              conversationId,
-              processId,
-              port,
-            }).catch((e) => notifyActionError("打开预览失败", e));
-          }}
-          className="flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/15"
-        >
-          <ExternalLink size={12} className="shrink-0" />
-          {label}
-        </button>
-      ))}
-    </>
-  );
-}
-
+/** `read_conversation` display 上的对话入口。 */
 function readConversationOpenId(
   step: Extract<ProcessStep, { kind: "tool" }>,
 ): string | null {
@@ -359,7 +296,7 @@ export function ToolLine({
    *  （text-sm·灰·不加粗），与思考过程/工具组/过程摘要同级；组内子行（true）保留
    *  明细规格（text-sm·深色·加粗），靠 pl-3 缩进与父摘要行区分层级。 */
   nested?: boolean;
-  /** 所属对话（= conversationId）：browser / host GUI 关键帧懒加载；云端 run「打开预览」换票。 */
+  /** 所属对话（= conversationId）：browser / host GUI 关键帧懒加载。 */
   conversationId?: string | null;
 }) {
   const status = resolveToolWireStatus(step.status, step.failure);
@@ -476,7 +413,6 @@ export function ToolLine({
     }
     return null;
   })();
-  const preview = runCloudPreview(step, conversationId);
   const openConversationId = readConversationOpenId(step);
   const titleBtn = (
     <Button
@@ -546,21 +482,12 @@ export function ToolLine({
   );
   return (
     <div className="min-w-0 max-w-full">
-      {preview || openConversationId ? (
+      {openConversationId ? (
         <div className="flex min-w-0 items-center gap-1.5">
           <LiveFlow active={running} className="min-w-0 flex-1 overflow-hidden">
             {titleBtn}
           </LiveFlow>
-          {preview ? (
-            <CloudPreviewButtons
-              conversationId={preview.conversationId}
-              processId={preview.processId}
-              ports={preview.ports}
-            />
-          ) : null}
-          {openConversationId ? (
-            <OpenConversationButton conversationId={openConversationId} />
-          ) : null}
+          <OpenConversationButton conversationId={openConversationId} />
         </div>
       ) : (
         <LiveFlow active={running} className="min-w-0 w-full">

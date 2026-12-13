@@ -11,10 +11,9 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentcore.api.dependencies import AuthUser, get_cost_event_repo, get_db
+from agentcore.api.dependencies import AuthUser, get_db
 from agentcore.api.schemas import RewriteRequest, RewriteResponse
 from agentcore.assist.rewrite import RewriteInput, rewrite_selection_for_user
-from agentcore.db.repositories import CostEventRepository
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -24,7 +23,6 @@ async def rewrite_file_selection(
     body: RewriteRequest,
     user: AuthUser,
     session: AsyncSession = Depends(get_db),
-    cost_repo: CostEventRepository = Depends(get_cost_event_repo),
 ) -> RewriteResponse:
     """按自由指令改写文档中的一段选区。
 
@@ -34,7 +32,6 @@ async def rewrite_file_selection(
     rewritten = await rewrite_selection_for_user(
         session=session,
         user=user,
-        cost_repo=cost_repo,
         data=RewriteInput(
             selection=body.selection,
             instruction=body.instruction,

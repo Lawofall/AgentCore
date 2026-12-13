@@ -23,7 +23,7 @@ import { type ReactNode, useRef, useState } from "react";
  * 点文件 → 经 {@link useSidePanelStore.showFile} 开顶栏 File 内容 tab（多开并存），
  * 不再 swap 掉树。文件中枢页仍用 {@link FileWorkbench} 左右分栏。
  *
- * 单行面板头：左侧 `leading`（文件夹·本地/云端 chip）、中段先新建文件 / 子文件夹再装入（上传/克隆）、
+ * 单行面板头：左侧 `leading`（文件夹·本地/云端 chip）、中段先新建文件 / 子文件夹再装入（上传）、
  * 右侧看树（折叠）+ `trailing`（软删）。树跟 SSE / watch / focus
  * 静默补丁，不挂人手刷新。协作桌与自有云夹同一棵 `folder:` 树，不再叠第二根。
  */
@@ -32,7 +32,6 @@ export function FileBrowser({
   leading,
   trailing,
   emptyTreeHint,
-  onCloneGit,
   renderWorkroomLead,
   onCreateWorkroomEntry,
 }: {
@@ -44,8 +43,6 @@ export function FileBrowser({
   trailing?: ReactNode;
   /** 文件树为空时的提示文案（对话工作区专用）。 */
   emptyTreeHint?: string;
-  /** 云桌浅克隆进本工作区；本机传统不挂（入口在 Composer / 缺根菜单）。 */
-  onCloneGit?: () => void;
   /** Bound-folder entries inside the expanded ``.agentcore`` row. */
   renderWorkroomLead?: (indent: number) => ReactNode;
   /** 「新建条目」on the ``.agentcore`` header; returning `false` skips expand. */
@@ -87,24 +84,13 @@ export function FileBrowser({
                 </SimpleTooltip>
               </div>
             ) : null}
-            {source.caps.transfer || onCloneGit ? (
+            {source.caps.transfer ? (
               <div className="flex items-center gap-1">
-                {source.caps.transfer ? (
-                  <UploadMenu
-                    uploading={chrome.uploading}
-                    onUploadFiles={() => treeRef.current?.triggerUpload()}
-                    onUploadFolder={() =>
-                      treeRef.current?.triggerUploadFolder()
-                    }
-                  />
-                ) : null}
-                {onCloneGit ? (
-                  <SimpleTooltip label="从 Git 克隆">
-                    <IconButton onClick={onCloneGit} aria-label="从 Git 克隆">
-                      <GitBranch size={14} />
-                    </IconButton>
-                  </SimpleTooltip>
-                ) : null}
+                <UploadMenu
+                  uploading={chrome.uploading}
+                  onUploadFiles={() => treeRef.current?.triggerUpload()}
+                  onUploadFolder={() => treeRef.current?.triggerUploadFolder()}
+                />
               </div>
             ) : null}
           </div>

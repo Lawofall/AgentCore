@@ -19,7 +19,7 @@ class SinkJournalMixin:
 
     _journal: list[dict[str, Any]]
     _message_id: str | None
-    _conversation_id: str | None
+    _agent_id: str | None
 
     def _persist_durable_closed(self, event: SSEEvent) -> None:
         """Journal-only path after sink.close — no history / SSE / process lane."""

@@ -213,16 +213,12 @@ async def load_folder_summary(*, user_id: str, folder_id: str) -> dict[str, Any]
             raise FoldersCloudError(str(e)) from e
 
     async with async_session_factory() as session:
-        from agentcore.folders.desk import resolve_desk_access
+        from agentcore.folders.desk import resolve_folder_access
 
-        access = await resolve_desk_access(session, folder_id=folder_id, user_id=user_id)
+        access = await resolve_folder_access(session, folder_id=folder_id, user_id=user_id)
         if access is None:
             return None
-        return FolderSummary.from_folder(
-            access.folder,
-            my_role=access.role,
-            my_state=access.state,
-        ).model_dump(mode="json")
+        return FolderSummary.from_folder(access.folder).model_dump(mode="json")
 
 
 async def soft_delete_folder(*, user_id: str, folder_id: str) -> bool:
@@ -321,6 +317,7 @@ def render_folder_roster(folders: Sequence[dict[str, Any]]) -> str:
 async def _attach_roster_maps(
     folders: list[dict[str, Any]],
     *,
+    user_id: str,
     density: str,
 ) -> None:
     from agentcore.workspace.desk_map import apply_desk_maps, peek_folder_desk_maps
@@ -328,11 +325,13 @@ async def _attach_roster_maps(
     missing = [row for row in folders if not isinstance(row.get("desk_map"), dict)]
     if not missing:
         return
-    maps = await peek_folder_desk_maps(missing, density=density)  # type: ignore[arg-type]
+    maps = await peek_folder_desk_maps(
+        missing, owner_user_id=user_id, density=density
+    )  # type: ignore[arg-type]
     apply_desk_maps(folders, maps)
 
 
-async def _enrich_resolve_map(folder: dict[str, Any]) -> None:
+async def _enrich_resolve_map(folder: dict[str, Any], *, user_id: str) -> None:
     """Upgrade a unique resolve hit to map density (sidecar GET already may have it)."""
     from agentcore.folders.credentials import cloud_get_folder, get_folders_credentials
     from agentcore.workspace.desk_map import (
@@ -356,7 +355,7 @@ async def _enrich_resolve_map(folder: dict[str, Any]) -> None:
         if isinstance(fetched, dict) and fetched.get("desk_map"):
             folder["desk_map"] = fetched["desk_map"]
         return
-    maps = await peek_folder_desk_maps([folder], density="map")
+    maps = await peek_folder_desk_maps([folder], owner_user_id=user_id, density="map")
     apply_desk_maps([folder], maps)
 
 
@@ -460,7 +459,7 @@ class FoldersTool:
             count=len(folders),
             run_id=context.run_id,
         )
-        await _attach_roster_maps(folders, density="outline")
+        await _attach_roster_maps(folders, user_id=context.user_id, density="outline")
         if not folders:
             text = _EMPTY_LIST_HINT
         else:
@@ -529,7 +528,7 @@ class FoldersTool:
             context.turn_target_desk.note_folder(
                 folder.get("id") if isinstance(folder.get("id"), str) else None
             )
-            await _enrich_resolve_map(folder)
+            await _enrich_resolve_map(folder, user_id=context.user_id)
             from agentcore.workspace.desk_map import desk_map_from_wire, render_desk_map
 
             rel = folder_display_path(folder)
@@ -559,7 +558,7 @@ class FoldersTool:
 
         if outcome.status == "ambiguous":
             matches = [dict(row) for row in outcome.matches]
-            await _attach_roster_maps(matches, density="outline")
+            await _attach_roster_maps(matches, user_id=context.user_id, density="outline")
             return ToolResult(
                 tool_call_id="",
                 success=True,

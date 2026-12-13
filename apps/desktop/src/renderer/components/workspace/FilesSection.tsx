@@ -15,7 +15,6 @@ export function FilesSection({
   leading,
   trailing,
   emptyTreeHint,
-  onCloneGit,
   renderWorkroomLead,
   onCreateWorkroomEntry,
 }: {
@@ -23,7 +22,6 @@ export function FilesSection({
   leading?: ReactNode;
   trailing?: ReactNode;
   emptyTreeHint?: string;
-  onCloneGit?: () => void;
   renderWorkroomLead?: (indent: number) => ReactNode;
   onCreateWorkroomEntry?: () => boolean | Promise<boolean>;
 }) {
@@ -33,7 +31,6 @@ export function FilesSection({
       leading={leading}
       trailing={trailing}
       emptyTreeHint={emptyTreeHint}
-      onCloneGit={onCloneGit}
       renderWorkroomLead={renderWorkroomLead}
       onCreateWorkroomEntry={onCreateWorkroomEntry}
     />

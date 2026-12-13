@@ -33,7 +33,6 @@ export const APP_PATHS = {
     general: "/more/general",
     shortcuts: "/more/shortcuts",
     about: "/more/about",
-    subscription: "/more/subscription",
     legal: {
       terms: "/more/legal/terms",
       privacy: "/more/legal/privacy",

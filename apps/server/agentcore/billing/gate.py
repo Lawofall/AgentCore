@@ -2,27 +2,23 @@
 
 Chat turns, file assist, and the inference proxy all refuse or admit an LLM call
 with the same per-origin billing decision: ``model_origin=byok`` requires the
-user's own key (no quota check); ``model_origin=platform`` enforces quota then
-runs on the global key.
+user's own key; ``model_origin=platform`` runs on the deployment's key.
 
 This is the **admission** gate — one check as a turn / job / proxied call starts,
-so a refusal is a clean 402/429/503 before any stream opens. It is not the whole
-quota defence: :mod:`agentcore.billing.call_quota` re-checks before every upstream
-call, which is what stops concurrent turns and worker fan-out from overselling one
-stale reading (成本配额与计费 §一).
+so a refusal is a clean 402/503 before any stream opens. It carries no spend cap:
+account-level quota windows were retired (成本配额与计费 §〇·八), so the only
+thing this gate has to be honest about is whether a usable key exists.
 
 Background product chrome (title) resolves platform-first via
 ``resolve_and_gate_background``: the pinned ``PLATFORM_BACKGROUND_MODEL``
-(default Flash) always passes ``enforce_quota``; quota exhaustion yields no
-credentials so best-effort callers degrade instead of 429-ing the user turn.
-``run_background_llm`` keeps that contract when the per-call gate refuses
+(default Flash). An unavailable platform payer yields no credentials so
+best-effort callers degrade instead of 429-ing the user turn.
+``run_background_llm`` keeps that contract when the upstream call fails
 mid-flight. Combination background slots are not read.
 
 Long-conversation compaction is **continuity, not chrome**. It follows this
-conversation's chat payer via ``run_compaction_llm``. Platform chat still
-``enforce_quota``; BYOK chat never hits the platform ¥ cap. Quota / missing
-keys still skip rather than 429 a finished turn; near-ceiling refuse is a
-separate gate on the send path.
+conversation's chat payer via ``run_compaction_llm``. Missing keys still skip
+rather than 429 a finished turn.
 
 A refusal is returned, not raised, and it **says why**: ``run_background_llm``
 answers with :class:`BackgroundLlmResult` or :class:`BackgroundLlmSkip`, never a
@@ -47,7 +43,6 @@ from typing import Protocol
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.billing.preference import platform_catalog_visible
-from agentcore.conversation.quota import QuotaLimits, enforce_quota
 from agentcore.core.errors import (
     BYOK_KEY_REQUIRED_MESSAGE,
     BYOKKeyMissingError,
@@ -55,13 +50,11 @@ from agentcore.core.errors import (
     LLMInsufficientBalanceError,
     LLMQuotaExceededError,
     PlatformBillingUnavailableError,
-    QuotaExceededError,
 )
 from agentcore.core.logging import get_logger
 from agentcore.db.base import async_session_factory
 from agentcore.db.repositories import (
     ConversationRepository,
-    CostEventRepository,
     UserLlmProviderRepository,
     UserRepository,
 )
@@ -93,10 +86,9 @@ _PLATFORM_UNAVAILABLE_MESSAGE = (
 
 @dataclass(frozen=True)
 class BackgroundGateResolve:
-    """Result of ``resolve_and_gate_background`` — credentials or why admission skipped."""
+    """Result of ``resolve_and_gate_background`` — credentials or nothing to run on."""
 
     credentials: LLMCredentials | None = None
-    quota_skipped_at_admission: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,11 +102,9 @@ class BackgroundLlmResult[T]:
 class BackgroundSkipReason(StrEnum):
     """Why background chrome got no value — one member per refusal site in the gate.
 
-    ``NO_CREDENTIALS`` also covers an allowance already spent at admission:
-    ``resolve_and_gate_background`` answers「没有可用凭据」for both a keyless account
-    and an exhausted platform quota (it logs ``billing.background_quota_skip`` for
-    the latter). ``QUOTA_EXCEEDED`` is the narrower mid-flight refusal — the per-call
-    gate or upstream turning down a call this gate had already admitted.
+    ``QUOTA_EXCEEDED`` is the upstream wall, not a local cap: the platform payer
+    drew a 429 whose declared cooldown outran the call's budget, so the allowance
+    is operator-funded and the user cannot clear it by waiting out our backoff.
     """
 
     TURN_AUTH_DEAD = "turn_auth_dead"
@@ -193,7 +183,6 @@ async def preflight_llm_credentials(
     *,
     session: AsyncSession,
     user: _BillingGateUser,
-    cost_repo: CostEventRepository,
     byok_missing_message: str,
     model_origin: ModelOrigin,
     provider_id: str | None = None,
@@ -201,9 +190,8 @@ async def preflight_llm_credentials(
     """Run the shared billing gate before a user-facing LLM call.
 
     Returns resolved BYOK credentials, or ``None`` when the turn runs on the
-    platform key (quota already enforced). Raises ``BYOKKeyMissingError`` (402),
-    ``QuotaExceededError`` (429), or ``PlatformBillingUnavailableError`` (503)
-    when the call must be refused.
+    platform key. Raises ``BYOKKeyMissingError`` (402) or
+    ``PlatformBillingUnavailableError`` (503) when the call must be refused.
 
     ``provider_id`` pins the exact BYOK 服务商 resolved for this turn (from the
     conversation override or the account default). It is authoritative: the turn runs
@@ -224,11 +212,6 @@ async def preflight_llm_credentials(
     if not platform_catalog_visible():
         raise PlatformBillingUnavailableError(_PLATFORM_UNAVAILABLE_MESSAGE)
 
-    await enforce_quota(
-        cost_repo,
-        user.user_id,
-        limits=QuotaLimits.for_user(user),
-    )
     return None
 
 
@@ -236,7 +219,6 @@ async def preflight_resolved_llm_credentials(
     *,
     session: AsyncSession,
     user: _BillingGateUser,
-    cost_repo: CostEventRepository,
     byok_missing_message: str,
     selection: ModelSelection,
 ) -> LLMCredentials | None:
@@ -253,7 +235,6 @@ async def preflight_resolved_llm_credentials(
     credentials = await preflight_llm_credentials(
         session=session,
         user=user,
-        cost_repo=cost_repo,
         byok_missing_message=byok_missing_message,
         model_origin=selection.origin,
         provider_id=selection.provider_id,
@@ -281,20 +262,15 @@ async def resolve_and_gate_background(
     purpose: ModelPurpose = "title",
     conversation_id: str | None = None,
 ) -> BackgroundGateResolve:
-    """Resolve title chrome credentials and gate spend.
+    """Resolve title chrome credentials.
 
-    Platform catalog visible → pinned ``PLATFORM_BACKGROUND_MODEL`` (Flash) and
-    ``enforce_quota``. Catalog closed → follow this conversation's main.
-    Combination background slots are not read.
+    Platform catalog visible → pinned ``PLATFORM_BACKGROUND_MODEL`` (Flash).
+    Catalog closed → follow this conversation's main. Combination background
+    slots are not read.
 
-    Returns credentials to pass to ``build_provider``, or a skip with
-    ``quota_skipped_at_admission`` when platform quota blocked admission. Never raises
-    quota errors — background paths are best-effort product chrome.
-
-    When ``source=platform``, ``enforce_quota`` always runs (even if the account
-    has a BYOK key) so title cannot freeload past the platform cap. A resolve
-    that already landed on the user's own key skips the quota gate — that is their
-    spend, not the platform's.
+    Returns credentials to pass to ``build_provider``, or an empty resolve when
+    nothing usable exists. Never raises — background paths are best-effort
+    product chrome.
 
     Prefer ``run_background_llm`` at call sites that actually invoke the model: it
     adds the single platform-``LLMAuthError`` / ``LLMInsufficientBalanceError``
@@ -313,29 +289,7 @@ async def resolve_and_gate_background(
         )
         return BackgroundGateResolve(credentials=fallback)
 
-    creds = _creds_from_cfg(cfg)
-    if cfg.source != "platform":
-        return BackgroundGateResolve(credentials=creds)
-
-    user = await UserRepository(session).get_by_id(user_id)
-    if user is None:
-        return BackgroundGateResolve()
-
-    try:
-        await enforce_quota(
-            CostEventRepository(session),
-            user_id,
-            limits=QuotaLimits.for_user(user),
-        )
-    except QuotaExceededError as e:
-        logger.info(
-            "billing.background_quota_skip",
-            user_id=user_id,
-            purpose=purpose,
-            error=str(e),
-        )
-        return BackgroundGateResolve(quota_skipped_at_admission=True)
-    return BackgroundGateResolve(credentials=creds)
+    return BackgroundGateResolve(credentials=_creds_from_cfg(cfg))
 
 
 async def resolve_and_gate_background_user_fallback(
@@ -347,7 +301,7 @@ async def resolve_and_gate_background_user_fallback(
 ) -> LLMCredentials | None:
     """Resolve user BYOK follow-main after platform is unavailable / auth-rejected.
 
-    ``source=user`` — no platform quota. Returns ``None`` when the account has no
+    ``source=user`` — no platform spend. Returns ``None`` when the account has no
     usable BYOK key.
     """
     cfg = await resolve_background_user_fallback(
@@ -366,8 +320,7 @@ async def resolve_and_gate_compaction(
     """Continuity-fold credentials: this conversation's chat payer.
 
     Compaction is not product chrome. A BYOK conversation must fold on the user's
-    key even when the platform ¥ cap is spent. Platform chat still runs
-    ``enforce_quota``. Quota / missing keys skip rather than 429 the caller.
+    key. A missing key still skips rather than 429 the caller.
     """
     conv = await ConversationRepository(session).get_by_id_unscoped(conversation_id)
     if conv is None:
@@ -380,18 +333,9 @@ async def resolve_and_gate_compaction(
         credentials = await preflight_resolved_llm_credentials(
             session=session,
             user=user,
-            cost_repo=CostEventRepository(session),
             byok_missing_message=BYOK_KEY_REQUIRED_MESSAGE,
             selection=selection,
         )
-    except QuotaExceededError as e:
-        logger.info(
-            "billing.background_quota_skip",
-            user_id=user_id,
-            purpose="compaction",
-            error=str(e),
-        )
-        return BackgroundGateResolve(quota_skipped_at_admission=True)
     except (BYOKKeyMissingError, PlatformBillingUnavailableError):
         fallback = await resolve_and_gate_background_user_fallback(
             session, user_id, purpose="compaction", conversation_id=conversation_id
@@ -412,8 +356,6 @@ async def _invoke_background_runner[T](
     from agentcore.llm.turn_auth_dead import is_turn_auth_dead
 
     if resolved.credentials is None:
-        if resolved.quota_skipped_at_admission:
-            return BackgroundLlmSkip(reason=BackgroundSkipReason.QUOTA_EXCEEDED)
         return BackgroundLlmSkip(reason=BackgroundSkipReason.NO_CREDENTIALS)
 
     if is_turn_auth_dead(resolved.credentials.source):
@@ -508,19 +450,19 @@ async def run_background_llm[T](
 
     Flow:
     1. ``resolve_and_gate_background`` (title: platform catalog → pinned
-       Flash chrome + quota; catalog closed → follow this conversation's main).
+       Flash chrome; catalog closed → follow this conversation's main).
     2. Run ``runner(credentials)``.
     3. On ``LLMAuthError`` / ``LLMInsufficientBalanceError`` **and**
        ``credentials.source == "platform"``: resolve user BYOK once via
        ``resolve_and_gate_background_user_fallback`` and re-run.
     4. Missing credentials on either side, or BYOK also auth-fails / is empty
        → :class:`BackgroundLlmSkip`.
-    5. On ``LLMQuotaExceededError``: the platform allowance is spent after step 1
-       admitted the call — the per-call gate saying so, or upstream answering a
-       day-scale 429 through the platform quota face. Same decision as step 1's own
-       quota skip, just seen a moment later: skip rather than raise, so chrome keeps
-       the "never 429s the user turn" contract. When that refusal named the moment
-       it lifts, the skip carries it as ``declared_recovery_in``.
+    5. On ``LLMQuotaExceededError``: the platform payer hit an operator-funded
+       wall mid-flight — the account-pool scheduler saying every member is
+       unschedulable, or upstream answering a day-scale 429. This gate admitted
+       the call before that was known, so the decision is skip rather than raise,
+       keeping the "never 429s the user turn" contract. When that refusal named
+       the moment it lifts, the skip carries it as ``declared_recovery_in``.
     6. Any other runner exception propagates unchanged.
 
     Every refusal is a ``BackgroundLlmSkip`` — best-effort callers stay silent

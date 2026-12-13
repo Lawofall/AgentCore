@@ -74,7 +74,6 @@ export function SearchConnectionSettings() {
         <div className="mt-6 space-y-4">
           <PlatformCard
             selected={view.selected === "platform"}
-            quota={view.quota}
             busy={busy}
             onSelect={() => choose("platform")}
           />
@@ -121,16 +120,14 @@ export function SearchConnectionSettings() {
 
 function PlatformCard({
   selected,
-  quota,
   busy,
   onSelect,
 }: {
   selected: boolean;
-  quota: SearchConnectionResponse["quota"];
   busy: boolean;
   onSelect: () => void;
 }) {
-  const description = `今日 ${countText(quota.daily_used, quota.daily_limit)} · 本月 ${countText(quota.monthly_used, quota.monthly_limit)}`;
+  const description = "平台代付的联网搜索，开箱可用";
   return (
     <EngineSurface
       label="平台搜索"
@@ -306,10 +303,6 @@ function slotDescription(slot: Slot, providerLabel: string | null): string {
   return providerLabel
     ? `来自已连接的服务商 · ${providerLabel}`
     : "来自已连接的服务商";
-}
-
-function countText(used: number, limit: number): string {
-  return limit <= 0 ? `${used}/不限` : `${used}/${limit}`;
 }
 
 function loadFailure(err: unknown): string {

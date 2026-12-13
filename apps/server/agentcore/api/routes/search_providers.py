@@ -19,7 +19,6 @@ from agentcore.search.connection import (
     SearchConnectionView,
     SearchSlotView,
 )
-from agentcore.tools.builtin.web.search_quota import SearchQuotaSnapshot
 
 logger = get_logger(__name__)
 
@@ -30,13 +29,6 @@ def get_search_connection_service(
     session: AsyncSession = Depends(get_db),
 ) -> SearchConnectionService:
     return SearchConnectionService(session)
-
-
-class SearchQuotaView(BaseModel):
-    daily_used: int
-    daily_limit: int
-    monthly_used: int
-    monthly_limit: int
 
 
 class SearchSlotResponse(BaseModel):
@@ -53,22 +45,12 @@ class OfficialDeepSeekProviderView(BaseModel):
 
 class SearchConnectionResponse(BaseModel):
     selected: Literal["platform", "deepseek"]
-    quota: SearchQuotaView
     deepseek: SearchSlotResponse | None = None
     official_deepseek_provider: OfficialDeepSeekProviderView | None = None
 
 
 class SearchSelectionRequest(BaseModel):
     engine: Literal["platform", "deepseek"]
-
-
-def _quota(snapshot: SearchQuotaSnapshot) -> SearchQuotaView:
-    return SearchQuotaView(
-        daily_used=snapshot.daily_used,
-        daily_limit=snapshot.daily_limit,
-        monthly_used=snapshot.monthly_used,
-        monthly_limit=snapshot.monthly_limit,
-    )
 
 
 def _slot(view: SearchSlotView | None) -> SearchSlotResponse | None:
@@ -89,7 +71,6 @@ def _connection(view: SearchConnectionView) -> SearchConnectionResponse:
         provider = OfficialDeepSeekProviderView(label=view.official_provider_label)
     return SearchConnectionResponse(
         selected=view.selected,  # type: ignore[arg-type]
-        quota=_quota(view.quota),
         deepseek=_slot(view.deepseek),
         official_deepseek_provider=provider,
     )

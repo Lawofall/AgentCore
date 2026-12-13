@@ -7,27 +7,6 @@ import { useLocation } from "react-router-dom";
  * don't compete with the sidebar's current-page mark.
  */
 
-export function SupplyTabs() {
-  const { pathname } = useLocation();
-  return (
-    <SegmentTabs
-      items={[
-        { to: "/quota", label: "额度", active: pathname === "/quota" },
-        {
-          to: "/analytics/cost",
-          label: "成本",
-          active: pathname.startsWith("/analytics"),
-        },
-        {
-          to: "/redemption-codes",
-          label: "兑换码",
-          active: pathname.startsWith("/redemption-codes"),
-        },
-      ]}
-    />
-  );
-}
-
 export function UserSectionTabs() {
   const { pathname } = useLocation();
   return (

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import httpx
 import pytest
 
@@ -49,36 +47,9 @@ def test_parse_github_remote_url_rejects_non_github(url: str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_resolve_github_token_prefers_account_pat(
+async def test_resolve_github_token_prefers_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class _Auth:
-        token = "pat-from-account"
-        username = "x-access-token"
-
-    async def _load(_uid: str) -> Any:
-        return _Auth()
-
-    monkeypatch.setattr(
-        "agentcore.workspace.git_credentials.load_git_auth_for_user",
-        _load,
-    )
-    monkeypatch.setenv("GH_TOKEN", "env-token")
-    tok = await resolve_github_token(user_id="u1")
-    assert tok == "pat-from-account"
-
-
-@pytest.mark.asyncio
-async def test_resolve_github_token_falls_back_to_env(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    async def _load(_uid: str) -> None:
-        return None
-
-    monkeypatch.setattr(
-        "agentcore.workspace.git_credentials.load_git_auth_for_user",
-        _load,
-    )
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setenv("GH_TOKEN", "env-only")
 
@@ -89,7 +60,7 @@ async def test_resolve_github_token_falls_back_to_env(
         "agentcore.workspace.github_pr._gh_auth_token",
         _no_gh,
     )
-    tok = await resolve_github_token(user_id="u1")
+    tok = await resolve_github_token()
     assert tok == "env-only"
 
 
@@ -97,13 +68,6 @@ async def test_resolve_github_token_falls_back_to_env(
 async def test_resolve_github_token_none_when_unauthenticated(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def _load(_uid: str) -> None:
-        return None
-
-    monkeypatch.setattr(
-        "agentcore.workspace.git_credentials.load_git_auth_for_user",
-        _load,
-    )
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
 
@@ -114,7 +78,7 @@ async def test_resolve_github_token_none_when_unauthenticated(
         "agentcore.workspace.github_pr._gh_auth_token",
         _no_gh,
     )
-    assert await resolve_github_token(user_id="u1") is None
+    assert await resolve_github_token() is None
 
 
 class _FakeTransport(httpx.AsyncBaseTransport):
@@ -175,7 +139,7 @@ async def test_create_pull_request_auth_failed() -> None:
         )
     assert isinstance(result, CreatePullRequestErr)
     assert result.code == "auth_failed"
-    assert "设置 → Git 凭据" in result.message
+    assert "GH_TOKEN" in result.message
 
 
 @pytest.mark.asyncio

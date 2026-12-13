@@ -7,9 +7,6 @@ file CRUD / move / dirs / snapshot lifecycle; the cloud-vs-local gate (local
 file/mutation ops 409); and IDOR / bad-id 404s.
 """
 
-import os
-import shutil
-import subprocess
 from pathlib import Path
 
 import httpx
@@ -20,22 +17,6 @@ from agentcore.storage.factory import build_storage_provider
 from tests.integration.conftest import register_and_login
 
 _ROOT = "11111111-2222-3333-4444-555555555555"
-
-
-def _init_source_repo(path: Path) -> None:
-    """Create a one-commit git repo at ``path`` (cloneable over file://)."""
-    path.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-
-    def run(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=path, check=True, capture_output=True, env=env)
-
-    run("init")
-    run("config", "user.email", "tester@example.com")
-    run("config", "user.name", "Tester")
-    (path / "README.md").write_text("hello clone\n", encoding="utf-8")
-    run("add", "README.md")
-    run("commit", "-m", "init")
 
 
 @pytest.fixture
@@ -295,28 +276,6 @@ async def test_delete_workspace_io_error_returns_422(client, _fs_data_dir, monke
     r = await client.delete(f"/v1/workspaces/{ws}/files/f.txt")
     assert r.status_code == 422, r.text
     assert "自嵌套" in r.text
-
-
-async def test_clone_repo_by_ws_id(client, _fs_data_dir, tmp_path, monkeypatch):
-    if shutil.which("git") is None:
-        pytest.skip("git not installed")
-    src = tmp_path / "source-repo"
-    _init_source_repo(src)
-    from agentcore.workspace import git as gitmod
-
-    monkeypatch.setattr(gitmod, "_validate_url", lambda url: None)
-
-    await register_and_login(client, "wsxclone")
-    conv_id = await _new_conversation(client, "CloneProj")
-    ws = f"conv:{conv_id}"
-
-    r = await client.post(
-        f"/v1/workspaces/{ws}/clone", json={"repo_url": src.as_uri(), "dest": "imp"}
-    )
-    assert r.status_code == 200, r.text
-    r = await client.get(f"/v1/workspaces/{ws}/files/imp/README.md")
-    assert r.status_code == 200
-    assert r.content.replace(b"\r\n", b"\n") == b"hello clone\n"
 
 
 async def test_bad_and_foreign_ws_ids_404(client, new_client, _fs_data_dir):

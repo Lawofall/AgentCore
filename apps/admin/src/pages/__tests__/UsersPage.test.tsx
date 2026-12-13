@@ -44,9 +44,6 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/UserDetail", () => ({
   UserDetail: () => <div data-testid="user-detail" />,
 }));
-vi.mock("@/components/QuotaDialog", () => ({
-  QuotaDialog: () => <div data-testid="quota-dialog" />,
-}));
 
 const SELF_ID = "self-id";
 
@@ -81,12 +78,6 @@ function userItem(
     status: "active",
     deleted_at: null,
     is_unlimited: false,
-    quota_daily_tokens: null,
-    quota_monthly_cost_cny: null,
-    quota_daily_cost_cny: null,
-    seat_plan: null,
-    seat_until: null,
-    seat_pending_plan: null,
     cost_total: 0,
     created_at: "2026-06-01T00:00:00Z",
     ...p,
@@ -215,29 +206,6 @@ describe("UsersPage", () => {
     expect(await screen.findByText("服务器开小差")).toBeTruthy();
     expect(screen.getByText(/共 — 个账号/)).toBeTruthy();
     expect(screen.queryByText(/共 0 个账号/)).toBeNull();
-  });
-
-  it("配额列只列覆盖过的维度，且大数字带千分位", async () => {
-    vi.mocked(listUsers).mockResolvedValue(
-      listResp(
-        [
-          userItem({
-            id: "u1",
-            username: "capped",
-            display_name: "Capped",
-            quota_daily_tokens: 20000000,
-          }),
-          userItem({ id: "u2", username: "plain", display_name: "Plain" }),
-        ],
-        2,
-      ),
-    );
-    renderUsers();
-    // 「日 20000000 token · 月 继承 · 继承 请求」——裸数字，「继承」还出现两次。
-    expect(
-      await screen.findByText("日 20,000,000 token · 其余继承"),
-    ).toBeTruthy();
-    expect(screen.getByText("继承默认")).toBeTruthy();
   });
 
   it("surfaces a load error then recovers on 重试", async () => {

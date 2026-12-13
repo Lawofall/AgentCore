@@ -1,4 +1,3 @@
-import { invalidateAllFolderSharing } from "@/hooks/useFolderSharing";
 import { clientHeaders } from "@/lib/clientBuildInfo";
 import { bearerAuthHeader, sessionCredentials } from "@/lib/sessionAuth";
 import { notifyInfo } from "@/lib/toast";
@@ -22,8 +21,7 @@ import type { components } from "@/types/api.generated";
  *
  * One long-lived `GET /v1/realtime` SSE stream carries every "something happened
  * to your account while you were elsewhere" signal: `ai_attention` (a turn is
- * waiting on you), `memory_updated`, and collaboration-desk nudges
- * (`folder_invite` / `folder_changed`). It runs at the app shell for the whole
+ * waiting on you) and `memory_updated`. It runs at the app shell for the whole
  * authenticated session, not on any one page.
  *
  * Payloads are signals only — never content. Every consumer re-reads the
@@ -43,15 +41,6 @@ let reconnectTimer: number | null = null;
 let attempts = 0;
 
 type StreamOutcome = "reconnect" | "stop";
-
-/** 协作桌：someone invited me (`folder_invite`) or membership / files changed
- * (`folder_changed`). Firehose is a nudge only — durable path is
- * `GET /v1/folders/invites/pending`. */
-interface FolderInviteEvent {
-  type: "folder_invite";
-  folder_id?: string;
-  folder_name?: string;
-}
 
 /** 记忆更新对话内可见 (§1.6): one offline-consolidation pass that changed a memory
  * file. `update` (the conversation-tail card payload) is present whenever the pass
@@ -115,16 +104,6 @@ function handleFrame(frame: string): void {
         conv.currentConversationId === e.conversation_id;
       const toastCopy = memoryUpdatedToastCopy(kind, cardShown);
       if (toastCopy) notifyInfo(toastCopy);
-    } else if (event.type === "folder_invite") {
-      const e = event as FolderInviteEvent;
-      invalidateAllFolderSharing();
-      notifyInfo(
-        e.folder_name
-          ? `你被邀请加入「${e.folder_name}」`
-          : "你有新的协作桌邀请",
-      );
-    } else if (event.type === "folder_changed") {
-      invalidateAllFolderSharing();
     } else if (event.type === "ai_attention") {
       // 「某个对话在等你」(云对话多端同权 B2 · L1)：AI 停在阻塞卡上时 required、任一端
       // 放行后 resolved。只送信号不送内容——落进 AiAttentionStore 点亮侧栏「等你」灯，

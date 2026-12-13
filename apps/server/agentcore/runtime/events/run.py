@@ -61,19 +61,19 @@ def run_context(run_id: str, agent_id: str, blocks: list[dict[str, Any]]) -> SSE
     )
 
 
-def workspace_lock_wait(*, conversation_id: str, waiting: bool) -> SSEEvent:
+def workspace_lock_wait(*, agent_id: str, waiting: bool) -> SSEEvent:
     """Same-folder write-lock wait heartbeat."""
     return SSEEvent(
         type=EventType.WORKSPACE_LOCK_WAIT,
-        payload={"conversation_id": conversation_id, "waiting": waiting},
+        payload={"agent_id": agent_id, "waiting": waiting},
     )
 
 
-def desk_provision_wait(*, conversation_id: str, waiting: bool) -> SSEEvent:
+def desk_provision_wait(*, agent_id: str, waiting: bool) -> SSEEvent:
     """Cloud desk provisioning wait heartbeat."""
     return SSEEvent(
         type=EventType.DESK_PROVISION_WAIT,
-        payload={"conversation_id": conversation_id, "waiting": waiting},
+        payload={"agent_id": agent_id, "waiting": waiting},
     )
 
 
@@ -115,7 +115,7 @@ def turn_queued(
     queue_id: str,
     position: int,
     queue_depth: int,
-    conversation_id: str,
+    agent_id: str,
     degraded_from: str | None = None,
 ) -> SSEEvent:
     """FIFO queue ack on the send SSE while another turn is in-flight."""
@@ -123,7 +123,7 @@ def turn_queued(
         "queue_id": queue_id,
         "position": position,
         "queue_depth": queue_depth,
-        "conversation_id": conversation_id,
+        "agent_id": agent_id,
     }
     if degraded_from is not None:
         payload["degraded_from"] = degraded_from
@@ -133,7 +133,7 @@ def turn_queued(
 def turn_queue_started(
     *,
     queue_id: str,
-    conversation_id: str,
+    agent_id: str,
     remaining_depth: int,
     content: str,
     user_message_id: str | None = None,
@@ -145,7 +145,7 @@ def turn_queue_started(
 
     payload: dict[str, Any] = {
         "queue_id": queue_id,
-        "conversation_id": conversation_id,
+        "agent_id": agent_id,
         "remaining_depth": remaining_depth,
         "content": content,
     }
@@ -160,9 +160,9 @@ def turn_queue_started(
     return SSEEvent(type=EventType.TURN_QUEUE_STARTED, payload=payload)
 
 
-def turn_queue_cancelled(*, queue_id: str, conversation_id: str) -> SSEEvent:
+def turn_queue_cancelled(*, queue_id: str, agent_id: str) -> SSEEvent:
     """Per-item queue cancel ack (multi-client UI clear)."""
     return SSEEvent(
         type=EventType.TURN_QUEUE_CANCELLED,
-        payload={"queue_id": queue_id, "conversation_id": conversation_id},
+        payload={"queue_id": queue_id, "agent_id": agent_id},
     )

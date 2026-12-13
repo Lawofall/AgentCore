@@ -16,7 +16,7 @@ class PlatformSettings(BaseModel):
     platform_base_url: str = "https://api.deepseek.com"
     platform_model: str = "deepseek-v4.1-flash"
     # Title chrome. Product pin = Flash; empty env falls back to platform_model.
-    # Compaction follows the conversation's chat model, not this field.
+    # Compaction follows the agent's chat model, not this field.
     platform_background_model: str = "deepseek-v4.1-flash"
     # Explicit platform model catalog allowlist (运营配置, 成本配额与计费 §〇·六 F3):
     # comma-separated ids the operator subsidizes. Empty = fall

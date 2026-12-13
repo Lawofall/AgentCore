@@ -14,10 +14,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startRealtime, stopRealtime } from "../realtime";
 
-vi.mock("@/hooks/useFolderSharing", () => ({
-  invalidateAllFolderSharing: vi.fn(),
-}));
-
 const CID = "conv-attention";
 
 /** A pushable SSE body so a test can drive frame-by-frame timing. */

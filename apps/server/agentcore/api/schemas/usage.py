@@ -14,8 +14,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .seats import SeatStatus
-
 
 class CostBreakdown(BaseModel):
     """A run's / turn's / window's cost in integer nano-money (canonical).
@@ -116,15 +114,6 @@ class UsageWindow(BaseModel):
     requests: int
 
 
-class QuotaStatus(BaseModel):
-    """Resolved quota limits (决策④ / F2); 0 = unlimited. Money is nano-CNY internally."""
-
-    daily_tokens: int
-    monthly_cost_nano: int
-    # 单日成本 backstop (成本配额与计费 §〇·六 F2); 0 = unlimited.
-    daily_cost_nano: int
-
-
 class ModelCostLine(BaseModel):
     """One model's call-level spend over a window (account 用量 / admin 看板).
 
@@ -148,19 +137,6 @@ class DailyCost(BaseModel):
     # ISO date (YYYY-MM-DD) of the UTC calendar day.
     date: str
     cost_total: int
-
-
-class SearchQuotaStatus(BaseModel):
-    """Platform search uses in the same UTC day / month windows as the cost meters.
-
-    ``0`` on a limit means that window is unlimited. Own DeepSeek search does not
-    count. Reset instants stay on the search-connection payload.
-    """
-
-    daily_used: int
-    daily_limit: int
-    monthly_used: int
-    monthly_limit: int
 
 
 UsageActivityWindow = Literal["today", "7d", "month"]
@@ -212,12 +188,8 @@ class UsageSummary(BaseModel):
     month: UsageWindow
     # Last 30 UTC days incl today, oldest-first, zero-filled — the trend sparkline.
     recent_daily_cost: list[DailyCost]
-    quota: QuotaStatus
-    search: SearchQuotaStatus
     # This month's call-level mix (cost_calls). Empty when nothing was billed.
     month_by_model: list[ModelCostLine] = Field(default_factory=list)
-    # Billing mode (config.billing_mode). In "byok" the platform quota is dormant
-    # (the turn runs on the user's own key), so the client reframes the quota meters
-    # as「自带 Key 不限额」and presents cost as the user's own DeepSeek spend.
+    # Billing mode (config.billing_mode). In "byok" every turn runs on the user's
+    # own key, so the client presents cost as the user's own DeepSeek spend.
     billing_mode: str
-    seat: SeatStatus

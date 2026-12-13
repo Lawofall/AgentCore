@@ -78,25 +78,22 @@ class User(Base):
     status: Mapped[str] = mapped_column(
         String(20), default="active", server_default=text("'active'")
     )
-    # --- Per-user quota overrides (成本配额与计费.md §一) ---
-    # `is_unlimited` short-circuits all quota checks (operator/trusted accounts).
-    # Override columns are NULL = inherit the global config threshold for that
-    # dimension; a non-null value (including 0 = unlimited) overrides it. Monthly /
-    # daily cost mirror the config unit (float CNY), converted to nano-CNY at check
-    # time. Resolved by `QuotaLimits.for_user`.
+    # --- Spend-cap columns (成本配额与计费.md §一) — **retired, not dropped** ---
+    # The account-level spend windows (daily tokens / monthly cost / daily cost /
+    # search counts) were removed in §〇·八. These columns stay as empty residue so
+    # no migration is needed; nothing reads or writes them. `is_unlimited` survives
+    # as the operator/trusted-account flag that lets a caller draw on the
+    # deployment's own key (it no longer short-circuits any spend check).
     is_unlimited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     quota_daily_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     quota_monthly_cost_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # 日成本 backstop override. NULL = inherit config; 0 = unlimited for this user.
-    # CNY like quota_monthly_cost_cny (→ nano at check time).
     quota_daily_cost_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Platform web_search count caps. NULL = inherit config; 0 = unlimited.
-    # Orthogonal to the ¥ / token caps. Own search providers do not use them.
     quota_search_daily: Mapped[int | None] = mapped_column(Integer, nullable=True)
     quota_search_monthly: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Paid seat (基础版 / 高级版 / 旗舰版). NULL plan = 免费版. ``seat_until`` is paid-through;
-    # a 3-day grace follows, then overrides clear. ``seat_pending_plan`` is a
-    # downgrade that takes effect at ``seat_until``.
+    # Paid-seat columns (基础版 / 高级版 / 旗舰版) — **retired, not dropped**
+    # (成本配额与计费 §〇·八). The seat feature was removed; these four columns
+    # stay as empty residue so no migration is needed. Nothing reads or writes
+    # them. Kept as the minimal contract if a paid tier is ever rebuilt.
     seat_plan: Mapped[str | None] = mapped_column(String(20), nullable=True)
     seat_until: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

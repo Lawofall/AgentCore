@@ -25,7 +25,6 @@ def test_layer_order_is_stable() -> None:
 
 def test_event_maps_to_layer() -> None:
     assert layer_for_event({"event": "llm.turn_auth_dead"}) == "admission"
-    assert layer_for_event({"event": "billing.call_quota_refused"}) == "admission"
     assert layer_for_event({"event": "llm.rate_limit_no_retry"}) == "cooldown"
     assert layer_for_event({"event": "platform_pool.failover"}) == "credential_pool"
     assert layer_for_event({"event": "llm.call_retried"}) == "leaf_retry"

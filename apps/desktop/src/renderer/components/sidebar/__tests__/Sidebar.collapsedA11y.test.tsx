@@ -17,33 +17,12 @@ vi.mock("@/lib/newConversation", () => ({
   startNewConversation: vi.fn(),
 }));
 
-vi.mock("../RecentConversations", () => ({
-  RecentConversations: () => null,
-  ViewAllConversations: () => null,
-}));
-
-vi.mock("../PinnedConversations", () => ({
-  PinnedConversations: () => null,
-}));
-
-vi.mock("../WorkspaceGroups", () => ({
-  WorkspaceGroups: () => null,
-}));
-
 vi.mock("../UserMenu", () => ({
   UserMenu: () => <div data-testid="user-menu" />,
 }));
 
 vi.mock("@/lib/capabilities", () => ({
   isWebClient: () => false,
-}));
-
-vi.mock("@/lib/railHotkeys", () => ({
-  RailHotkeySlotsProvider: ({
-    children,
-  }: {
-    children: React.ReactNode;
-  }) => children,
 }));
 
 function renderSidebar() {

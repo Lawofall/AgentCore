@@ -47,8 +47,8 @@ from ._helpers import _new_uuid
 class PausedTurnRow(Base):
     __tablename__ = "paused_turns"
     __table_args__ = (
-        # A conversation's pending paused turns (resume lookup on reopen).
-        Index("ix_paused_turns_conversation", "conversation_id"),
+        # An agent's pending paused turns (resume lookup on reopen).
+        Index("ix_paused_turns_agent", "agent_id"),
         # TTL sweep scans by last-touch: delete rows whose updated_at < cutoff.
         Index("ix_paused_turns_updated", "updated_at"),
     )
@@ -56,14 +56,13 @@ class PausedTurnRow(Base):
     # The paused turn's assistant ``message_id`` (== the pipeline's minted id), so a
     # resume reuses the same id when it finally persists the assistant message.
     message_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    # No column-level index=True: the conversation lookup is served by the explicit
-    # ix_paused_turns_conversation in __table_args__ above; a second auto-named index
-    # (ix_paused_turns_conversation_id) would drift from the migration.
-    conversation_id: Mapped[str] = mapped_column(
+    # No column-level index=True: the agent lookup is served by the explicit
+    # ix_paused_turns_agent in __table_args__ above.
+    agent_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False),
         ForeignKey(
-            "conversations.id",
-            name="fk_paused_turns_conversation_id",
+            "agents.id",
+            name="fk_paused_turns_agent_id",
             ondelete="CASCADE",
         ),
     )
@@ -121,17 +120,17 @@ class PausedTurnOutcomeRow(Base):
             f"outcome <> '{PAUSED_TURN_SETTLED}' OR checkpoint_id <> ''",
             name="ck_paused_turn_outcomes_settled_checkpoint",
         ),
-        # Kept for conversation-scoped reads (IDOR-safe lookup pairs it with the PK).
-        Index("ix_paused_turn_outcomes_conversation", "conversation_id"),
+        # Kept for agent-scoped reads (IDOR-safe lookup pairs it with the PK).
+        Index("ix_paused_turn_outcomes_agent", "agent_id"),
     )
 
     # The paused turn's assistant ``message_id`` — same key as the frame it replaces.
     message_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(
+    agent_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False),
         ForeignKey(
-            "conversations.id",
-            name="fk_paused_turn_outcomes_conversation_id",
+            "agents.id",
+            name="fk_paused_turn_outcomes_agent_id",
             ondelete="CASCADE",
         ),
     )
@@ -163,16 +162,16 @@ class TurnLeaseRow(Base):
 
     __tablename__ = "turn_leases"
     __table_args__ = (
-        Index("ix_turn_leases_conversation", "conversation_id"),
+        Index("ix_turn_leases_agent", "agent_id"),
         Index("ix_turn_leases_heartbeat", "heartbeat_at"),
     )
 
     message_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(
+    agent_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False),
         ForeignKey(
-            "conversations.id",
-            name="fk_turn_leases_conversation_id",
+            "agents.id",
+            name="fk_turn_leases_agent_id",
             ondelete="CASCADE",
         ),
     )
@@ -256,8 +255,8 @@ class TurnJournalRow(Base):
             "band in ('live', 'overflow')",
             name="ck_turn_journal_band",
         ),
-        # A conversation's facts, e.g. for future cross-turn projections / sweeps.
-        Index("ix_turn_journal_conversation", "conversation_id"),
+        # An agent's facts, e.g. for cross-turn projections / sweeps.
+        Index("ix_turn_journal_agent", "agent_id"),
     )
 
     # The owning turn == the assistant message id (the pipeline's minted id), so the
@@ -276,11 +275,11 @@ class TurnJournalRow(Base):
     # The fact's own emission timestamp (the SSE event's), preserved so the projected
     # replay keeps the original ordering metadata. NULL for derived rows (process / end).
     ts: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    conversation_id: Mapped[str] = mapped_column(
+    agent_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False),
         ForeignKey(
-            "conversations.id",
-            name="fk_turn_journal_conversation_id",
+            "agents.id",
+            name="fk_turn_journal_agent_id",
             ondelete="CASCADE",
         ),
     )
@@ -330,8 +329,8 @@ class TurnMetricsRow(Base):
         CheckConstraint("mode in ('cloud', 'local')", name="ck_turn_metrics_mode"),
         # 全站健康看板: window aggregates + the daily trend filter/group on created_at.
         Index("ix_turn_metrics_created", "created_at"),
-        # 会话复盘 (P2): every turn of one conversation, newest-first.
-        Index("ix_turn_metrics_conversation_created", "conversation_id", "created_at"),
+        # Agent turn timeline (P2): every turn of one agent, newest-first.
+        Index("ix_turn_metrics_agent_created", "agent_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid)
@@ -344,10 +343,10 @@ class TurnMetricsRow(Base):
     # messages/journal by this value (≡ message_id) or by ``trace_id``; do not
     # join local ``turn_id`` to JSONL ``attempt_id``.
     turn_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), index=True)
-    conversation_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), index=True)
+    agent_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), index=True)
     user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), index=True)
-    # The turn's top agent (the CEO/captain); delegated members are counted in `workers`.
-    agent_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Runtime executor label (e.g. 'ceo'), separate from the owning agent UUID.
+    actor_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # Join key to the runtime logs + cost_events + messages (one per interaction).
     trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     # turn = fresh send / regenerate; resume = 结构化挂起 continuation.

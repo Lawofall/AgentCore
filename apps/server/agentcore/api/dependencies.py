@@ -28,12 +28,10 @@ from agentcore.db.repositories import (
     AdminMfaRepository,
     AgentAuditEventRepository,
     ConversationRepository,
-    ConversationShareRepository,
     CostEventRepository,
     CredentialsRepository,
     DocumentRepository,
     EmailChallengeRepository,
-    FolderMemberRepository,
     FolderRepository,
     MemoryUpdateRepository,
     MessageRepository,
@@ -46,8 +44,6 @@ from agentcore.db.repositories import (
     UserLlmProviderRepository,
     UserRepository,
 )
-from agentcore.folders.service import FolderDeskService
-from agentcore.realtime.hub import HubEventPublisher, default_event_hub
 from agentcore.security.tokens import (
     TokenAudience,
     decode_access_token_claims,
@@ -156,12 +152,6 @@ def get_conversation_repo(session: AsyncSession = Depends(get_db)) -> Conversati
     return ConversationRepository(session)
 
 
-def get_conversation_share_repo(
-    session: AsyncSession = Depends(get_db),
-) -> ConversationShareRepository:
-    return ConversationShareRepository(session)
-
-
 def get_user_llm_provider_repo(
     session: AsyncSession = Depends(get_db),
 ) -> UserLlmProviderRepository:
@@ -232,18 +222,6 @@ def get_push_device_repo(
 
 def get_notice_repo(session: AsyncSession = Depends(get_db)) -> ProductNoticeRepository:
     return ProductNoticeRepository(session)
-
-
-def get_folder_desk_service(
-    session: AsyncSession = Depends(get_db),
-) -> FolderDeskService:
-    """Cloud-folder collaboration desk (邀请/成员) on the request session."""
-    return FolderDeskService(
-        folders=FolderRepository(session),
-        members=FolderMemberRepository(session),
-        users=UserRepository(session),
-        events=HubEventPublisher(default_event_hub()),
-    )
 
 
 def get_auth_service(
@@ -423,7 +401,7 @@ async def get_workspaces_api_user(
     **or** a workspaces narrow ticket (``Authorization: Bearer`` with
     ``type=workspaces``). Folders / account / inference tokens are refused.
     Sidecar must never receive an access token — it uses the workspaces ticket
-    only. Snapshots / clone / trash restore stay access-session only.
+    only. Snapshots / trash restore stay access-session only.
     """
     bearer = _bearer_token(authorization)
     if bearer:

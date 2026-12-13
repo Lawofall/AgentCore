@@ -37,8 +37,7 @@ from agentcore.llm.turn_auth_dead import (
 _INFERENCE_BASE = "http://127.0.0.1:8000/v1/inference/v1"
 _VENDOR_BASE = "http://example.invalid/v1"
 
-# Verbatim copy the quota gate raises (conversation/quota.py, 成本配额 F6): the
-# 「接入自己的 key」exit is the CTA, so it must survive the hop word for word.
+# A verbatim upstream 429 body: the wall's copy must survive the hop word for word.
 _QUOTA_MESSAGE = (
     "本月积分已用完（约 12.00 / 12.00 积分），额度重置后可继续；"
     "可开通更高档，或接入自己的 key 继续。"

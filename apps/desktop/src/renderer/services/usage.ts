@@ -29,24 +29,19 @@ export type TurnCost = Schemas["TurnCost"];
 /** Aggregated usage over a time window (today / month). */
 export type UsageWindow = Schemas["UsageWindow"];
 /** Quota limits (决策④); 0 = unlimited. Money is nano-CNY internally. */
-export type QuotaStatus = Schemas["QuotaStatus"];
 /** One UTC day's total spend — a point in the dashboard 7-day trend sparkline. */
 export type DailyCost = Schemas["DailyCost"];
 /** Account dashboard payload (`GET /v1/usage/summary`). */
 export type UsageSummary = Schemas["UsageSummary"];
 /** One model's call-level spend (`UsageSummary.month_by_model`). */
 export type ModelCostLine = Schemas["ModelCostLine"];
-/** Platform search uses on the account dashboard. */
-export type SearchQuotaStatus = Schemas["SearchQuotaStatus"];
 /** One conversation (or AI 改写) on the usage activity list. */
 export type UsageActivityLine = Schemas["UsageActivityLine"];
 /** Paginated conversation spend (`GET /v1/usage/activity`). */
 export type UsageActivityPage = Schemas["UsageActivityPage"];
 export type UsageActivityWindow = "today" | "7d" | "month";
-/** Current published seat (`UsageSummary.seat` / `POST /v1/seats/redeem`). */
-export type SeatStatus = Schemas["SeatStatus"];
 
-/** Account dashboard: today's tokens/cost, the month's cost, and quota. */
+/** Account dashboard: today's tokens/cost, the month's cost, and the trend. */
 export function getUsageSummary(): Promise<UsageSummary> {
   return api.get<UsageSummary>("/v1/usage/summary");
 }
@@ -70,9 +65,4 @@ export function getUsageActivity(opts: {
 /** The team payroll for one assistant turn (工资单), rebuilt from the ledger. */
 export function getMessageCost(messageId: string): Promise<TurnCost> {
   return api.get<TurnCost>(`/v1/messages/${messageId}/cost`);
-}
-
-/** Consume a 链动小铺 card secret and open / extend the matching seat. */
-export function redeemSeat(code: string): Promise<SeatStatus> {
-  return api.post<SeatStatus>("/v1/seats/redeem", { code });
 }

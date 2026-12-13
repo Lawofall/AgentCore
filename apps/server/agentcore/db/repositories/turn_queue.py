@@ -20,7 +20,7 @@ class TurnQueueRepository:
         self,
         *,
         queue_id: str,
-        conversation_id: str,
+        agent_id: str,
         user_id: str,
         position: int,
         content: str,
@@ -42,7 +42,7 @@ class TurnQueueRepository:
             self._session.add(
                 TurnQueueItem(
                     queue_id=queue_id,
-                    conversation_id=conversation_id,
+                    agent_id=agent_id,
                     user_id=user_id,
                     position=position,
                     content=content,
@@ -60,7 +60,7 @@ class TurnQueueRepository:
                 )
             )
         else:
-            row.conversation_id = conversation_id
+            row.agent_id = agent_id
             row.user_id = user_id
             row.position = position
             row.content = content
@@ -99,7 +99,7 @@ class TurnQueueRepository:
 
     async def rewrite_order(
         self,
-        conversation_id: str,
+        agent_id: str,
         queue_ids: list[str],
         *,
         commit: bool = True,
@@ -109,7 +109,7 @@ class TurnQueueRepository:
                 update(TurnQueueItem)
                 .where(
                     TurnQueueItem.queue_id == queue_id,
-                    TurnQueueItem.conversation_id == conversation_id,
+                    TurnQueueItem.agent_id == agent_id,
                 )
                 .values(position=position)
             )
@@ -122,9 +122,9 @@ class TurnQueueRepository:
         await commit_or_flush(self._session, commit=commit)
         return int(cast(CursorResult[Any], result).rowcount or 0)
 
-    async def delete_conversation(self, conversation_id: str, *, commit: bool = True) -> None:
+    async def delete_agent(self, agent_id: str, *, commit: bool = True) -> None:
         await self._session.execute(
-            delete(TurnQueueItem).where(TurnQueueItem.conversation_id == conversation_id)
+            delete(TurnQueueItem).where(TurnQueueItem.agent_id == agent_id)
         )
         await commit_or_flush(self._session, commit=commit)
 
@@ -141,7 +141,7 @@ class TurnQueueRepository:
         if local_root_id is not None:
             stmt = stmt.where(TurnQueueItem.local_root_id == local_root_id)
         stmt = stmt.order_by(
-            TurnQueueItem.conversation_id,
+            TurnQueueItem.agent_id,
             TurnQueueItem.position,
             TurnQueueItem.created_at,
         )

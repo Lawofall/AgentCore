@@ -52,7 +52,6 @@ STREAM_STALL_RETRY_REASON = "stream_stall"
 # Name → layer when no extra field is needed to disambiguate.
 _EVENT_LAYER: dict[str, ResilienceLayer] = {
     "llm.turn_auth_dead": "admission",
-    "billing.call_quota_refused": "admission",
     "llm.rate_limit_no_retry": "cooldown",
     "platform_pool.failover": "credential_pool",
 }

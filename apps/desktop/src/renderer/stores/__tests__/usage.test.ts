@@ -33,26 +33,9 @@ const summaryBody = {
     },
     requests: 0,
   },
-  quota: {
-    daily_tokens: 2_000_000,
-    monthly_cost_nano: 5_000_000_000,
-    daily_cost_nano: 0,
-  },
-  search: {
-    daily_used: 0,
-    daily_limit: 40,
-    monthly_used: 0,
-    monthly_limit: 400,
-  },
   month_by_model: [],
   billing_mode: "platform",
   recent_daily_cost: [],
-  seat: {
-    plan: "basic",
-    until: null,
-    pending_plan: null,
-    store_url: "",
-  },
 };
 
 const turnBody = {
@@ -99,7 +82,8 @@ describe("fetchSummary", () => {
     await useUsageStore.getState().fetchSummary();
 
     const s = useUsageStore.getState();
-    expect(s.summary?.quota.daily_tokens).toBe(2_000_000);
+    expect(s.summary?.month.cost.total).toBe(0);
+    expect(s.summary?.billing_mode).toBe("platform");
     expect(s.error).toBeNull();
   });
 

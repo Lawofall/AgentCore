@@ -87,36 +87,24 @@ from .conversations import (
     AutoTitleRequest,
     AutoTitleResponse,
     ContextGapModel,
-    ConversationListResponse,
     ConversationModelOverride,
     ConversationSummary,
     CreateConversationRequest,
     CreateFolderRequest,
-    DeletedConversationListResponse,
-    DeletedConversationSummary,
     DeletedFolderListResponse,
     DeletedFolderSummary,
     DuplicateConversationRequest,
     FolderGroup,
-    FolderMemberListResponse,
-    FolderMemberSummary,
     FolderSummary,
     GroupedConversationsResponse,
-    InviteFolderMemberRequest,
     PermissionAxesUpdate,
     TrashEmptyResponse,
     UpdateConversationRequest,
-    UpdateFolderMemberRequest,
     UpdateFolderRequest,
     conversation_summary_from_orm,
 )
 from .devices import DeviceListResponse, DeviceRegistration, DeviceSummary
-from .directory import PersonBrief, UserSearchResponse
 from .files import RewriteRequest, RewriteResponse
-from .git_credentials import (
-    GitCredentialView,
-    UpsertGitCredentialRequest,
-)
 from .llm_model_profiles import (
     CreateLlmModelProfileRequest,
     LlmModelProfileListResponse,
@@ -215,15 +203,6 @@ from .notices import (
     UpdateNoticeRequest,
 )
 from .search import SearchItem, SearchResponse, SearchSection
-from .seats import (
-    CreateRedemptionCodesRequest,
-    CreateRedemptionCodesResponse,
-    RedeemSeatRequest,
-    RedemptionCodeLine,
-    RedemptionCodeListResponse,
-    SeatStatus,
-)
-from .sharing import CreateShareRequest, ShareListResponse, ShareSummary
 from .tools import (
     CapabilitiesResponse,
     CapabilityGuidelines,
@@ -236,8 +215,6 @@ from .usage import (
     CostBreakdown,
     DailyCost,
     ModelCostLine,
-    QuotaStatus,
-    SearchQuotaStatus,
     TurnCost,
     UsageActivityLine,
     UsageActivityPage,
@@ -248,8 +225,6 @@ from .usage import (
 )
 from .workspaces import (
     BindLocalWorkspaceRequest,
-    CloneRepoRequest,
-    CloneRepoResponse,
     ConvertMdToDocxRequest,
     ConvertMdToDocxResponse,
     ConvertMdToPdfRequest,
@@ -346,9 +321,6 @@ __all__ = [
     "ConversationModelOverride",
     "ConversationSummary",
     "conversation_summary_from_orm",
-    "ConversationListResponse",
-    "DeletedConversationSummary",
-    "DeletedConversationListResponse",
     "UpdateConversationRequest",
     "PermissionAxesUpdate",
     "AutoTitleRequest",
@@ -357,10 +329,6 @@ __all__ = [
     "UpdateFolderRequest",
     "FolderSummary",
     "FolderGroup",
-    "FolderMemberSummary",
-    "FolderMemberListResponse",
-    "InviteFolderMemberRequest",
-    "UpdateFolderMemberRequest",
     "DeletedFolderSummary",
     "DeletedFolderListResponse",
     "TrashEmptyResponse",
@@ -383,9 +351,6 @@ __all__ = [
     "UpdateLlmProviderRequest",
     "LlmProviderView",
     "LlmProvidersResponse",
-    # git credentials (G3 云私仓 PAT)
-    "UpsertGitCredentialRequest",
-    "GitCredentialView",
     "CreateMcpServerRequest",
     "UpdateMcpServerRequest",
     "McpServerView",
@@ -442,8 +407,6 @@ __all__ = [
     "WorkspaceWriteResult",
     "MoveFileRequest",
     "CreateDirRequest",
-    "CloneRepoRequest",
-    "CloneRepoResponse",
     # messages + interactions + turns
     "AgentMention",
     "MessageAttachment",
@@ -498,10 +461,6 @@ __all__ = [
     "SearchItem",
     "SearchSection",
     "SearchResponse",
-    # sharing
-    "ShareSummary",
-    "CreateShareRequest",
-    "ShareListResponse",
     # devices
     "DeviceRegistration",
     "DeviceSummary",
@@ -525,25 +484,15 @@ __all__ = [
     "TurnCost",
     "ConversationCost",
     "UsageWindow",
-    "QuotaStatus",
-    "SearchQuotaStatus",
     "ModelCostLine",
     "DailyCost",
     "UsageActivityLine",
     "UsageActivityPage",
     "UsageActivityWindow",
     "UsageSummary",
-    "SeatStatus",
-    "RedeemSeatRequest",
-    "CreateRedemptionCodesRequest",
-    "CreateRedemptionCodesResponse",
-    "RedemptionCodeLine",
-    "RedemptionCodeListResponse",
     # file assist
     "RewriteRequest",
     "RewriteResponse",
     # generic
     "StatusResponse",
-    "PersonBrief",
-    "UserSearchResponse",
 ]

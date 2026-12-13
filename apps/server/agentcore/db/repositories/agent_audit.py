@@ -19,7 +19,7 @@ class AgentAuditEventRepository:
         self,
         *,
         user_id: str,
-        conversation_id: str,
+        agent_id: str,
         turn_id: str,
         seq: int,
         category: str,
@@ -46,7 +46,7 @@ class AgentAuditEventRepository:
             .values(
                 id=row_id,
                 user_id=user_id,
-                conversation_id=conversation_id,
+                agent_id=agent_id,
                 turn_id=turn_id,
                 trace_id=trace_id,
                 execution_id=execution_id,
@@ -75,13 +75,13 @@ class AgentAuditEventRepository:
     async def list_for_turn(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         turn_id: str,
     ) -> list[AgentAuditEvent]:
         result = await self._session.execute(
             select(AgentAuditEvent)
             .where(
-                AgentAuditEvent.conversation_id == conversation_id,
+                AgentAuditEvent.agent_id == agent_id,
                 AgentAuditEvent.turn_id == turn_id,
             )
             .order_by(AgentAuditEvent.seq.asc())
@@ -97,16 +97,16 @@ class AgentAuditEventRepository:
         )
         return int(result.scalar_one()) + 1
 
-    async def list_for_conversation(
+    async def list_for_agent(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         limit: int = 200,
         category: str | None = None,
     ) -> list[AgentAuditEvent]:
-        """Recent conversation-scoped audit trail (security ledger / preset history)."""
+        """Recent agent-scoped audit trail (security ledger / preset history)."""
         stmt = select(AgentAuditEvent).where(
-            AgentAuditEvent.conversation_id == conversation_id
+            AgentAuditEvent.agent_id == agent_id
         )
         if category:
             stmt = stmt.where(AgentAuditEvent.category == category)
@@ -119,7 +119,7 @@ class AgentAuditEventRepository:
     async def list_for_file(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         path: str,
     ) -> list[AgentAuditEvent]:
         """File-attribution timeline (target_type=file, target_ref matches workspace path)."""
@@ -127,7 +127,7 @@ class AgentAuditEventRepository:
         result = await self._session.execute(
             select(AgentAuditEvent)
             .where(
-                AgentAuditEvent.conversation_id == conversation_id,
+                AgentAuditEvent.agent_id == agent_id,
                 AgentAuditEvent.target_type == "file",
                 AgentAuditEvent.target_ref == normalized,
             )

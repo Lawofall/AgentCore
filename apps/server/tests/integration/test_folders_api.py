@@ -380,7 +380,11 @@ async def test_update_folder_renames_only(client):
     assert match["local_root_id"] == _ROOT
 
 
-async def test_delete_folder_archives_conversations(client):
+async def test_delete_folder_keeps_conversation_membership(client):
+    """删项目不动对话行：成员关系、位次原样留着，恢复即回原位。
+
+    归档维度已随对话列表拆掉，所以这里只剩「分组消失、对话仍在」这一个事实。
+    """
     await register_and_login(client, "folderuser5")
     folder_id = await _create_cloud_folder(client, "Temp")
     r = await client.post("/v1/conversations", json={"title": "keep me", "folder_id": folder_id})
@@ -394,14 +398,8 @@ async def test_delete_folder_archives_conversations(client):
     assert body["folders"] == []
     assert body["ungrouped"] == []
 
-    # Conversation survives archived (not ungrouped): live list empty, archived list has it.
-    live = (await client.get("/v1/conversations")).json()
-    assert live["data"] == []
-    archived = (await client.get("/v1/conversations", params={"archived": True})).json()
-    assert [c["id"] for c in archived["data"]] == [conv]
     detail = (await client.get(f"/v1/conversations/{conv}")).json()
     assert detail["folder_id"] == folder_id
-    assert detail["archived"] is True
 
 
 async def test_soft_delete_keeps_member_updated_at(client, session_factory):
@@ -422,30 +420,19 @@ async def test_soft_delete_keeps_member_updated_at(client, session_factory):
     async with session_factory() as s:
         row = (
             await s.execute(
-                select(
-                    Conversation.updated_at, Conversation.archived_by_folder_delete
-                ).where(Conversation.id == conv)
+                select(Conversation.updated_at).where(Conversation.id == conv)
             )
         ).one()
-    assert row.archived_by_folder_delete is True
     assert row.updated_at == before
 
 
-async def test_restore_project_unarchives_only_what_the_delete_archived(client):
-    """用户自己归档的对话不该被恢复拽回侧栏；连带归档的那批才解档。"""
+async def test_restore_project_brings_its_conversations_back(client):
+    """恢复项目 ⇒ 它名下的对话重新出现在分组里（对话侧从未被改动）。"""
     await register_and_login(client, "folderrestore")
     folder_id = await _create_cloud_folder(client, "Comeback")
     kept = (
         await client.post("/v1/conversations", json={"title": "live one", "folder_id": folder_id})
     ).json()["id"]
-    self_archived = (
-        await client.post(
-            "/v1/conversations", json={"title": "I archived this", "folder_id": folder_id}
-        )
-    ).json()["id"]
-    assert (
-        await client.patch(f"/v1/conversations/{self_archived}", json={"archived": True})
-    ).status_code == 200
 
     assert (await client.delete(f"/v1/folders/{folder_id}")).status_code == 200
 
@@ -468,10 +455,9 @@ async def test_restore_project_unarchives_only_what_the_delete_archived(client):
     assert [f["id"] for f in (await client.get("/v1/folders")).json()] == [folder_id]
     assert (await client.get("/v1/folders/trash")).json()["data"] == []
 
-    live = (await client.get("/v1/conversations")).json()
-    assert [c["id"] for c in live["data"]] == [kept]
-    archived = (await client.get("/v1/conversations", params={"archived": True})).json()
-    assert [c["id"] for c in archived["data"]] == [self_archived]
+    grouped = (await client.get("/v1/conversations/grouped")).json()
+    assert [f["id"] for f in grouped["folders"]] == [folder_id]
+    assert [c["id"] for c in grouped["folders"][0]["conversations"]] == [kept]
 
 
 async def test_restore_past_retention_is_refused_not_silently_ok(client, session_factory):
@@ -737,18 +723,6 @@ async def test_trash_purge_folder_wipes_members_and_spares_live_slot(
     got = await client.get(f"/v1/workspaces/folder:{sibling}/files/keep.txt")
     assert got.status_code == 200 and got.content == b"keep"
     assert workspace_root_path(user_id=user_id, folder_rel_path="Gone", conversation_id="").exists()
-
-
-async def test_trash_purge_conversation_removes_the_row(client):
-    await register_and_login(client, "convtrashp")
-    conv = (await client.post("/v1/conversations", json={"title": "gone"})).json()["id"]
-    assert (await client.delete(f"/v1/conversations/{conv}")).status_code == 200
-    assert (await client.get("/v1/conversations/trash")).json()["total"] == 1
-
-    r = await client.delete(f"/v1/conversations/trash/{conv}")
-    assert r.status_code == 200, r.text
-    assert (await client.get("/v1/conversations/trash")).json()["data"] == []
-    assert (await client.get(f"/v1/conversations/{conv}")).status_code == 404
 
 
 async def test_folder_isolation_between_users(client, new_client):

@@ -152,20 +152,6 @@ class ChannelProfile:
     desktop_online: bool
     can_bind_folder: bool
 
-    def for_turn(self, *, member_turn: bool) -> ChannelProfile:
-        """Member turns never fulfill desktop tools or advertise bind-local.
-
-        Surface stays (they still opened the desktop app); capability flags drop.
-        """
-        if not member_turn:
-            return self
-        return ChannelProfile(
-            surface=self.surface,
-            desktop_online=False,
-            can_bind_folder=False,
-        )
-
-
 def resolve_channel_profile(x_client_platform: str | None) -> ChannelProfile:
     """Map raw ``X-Client-Platform`` → :class:`ChannelProfile` (fail-closed).
 

@@ -42,10 +42,6 @@ vi.mock("@/lib/toast", () => ({
   notifyError: vi.fn(),
 }));
 
-vi.mock("@/components/folders/PendingFolderInvites", () => ({
-  PendingFolderInvites: () => null,
-}));
-
 vi.mock("@/components/files/fileWorkbench/WorkspaceSection", () => ({
   WorkspaceSection: ({
     ws,

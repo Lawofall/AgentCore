@@ -62,7 +62,7 @@ export function DeleteFolderDialog({
                     将永久删除全部对话、云端文件与这张桌的设定，不可恢复。
                   </p>
                   {liveConvCount > 0 && (
-                    <p>· 含当前可见的 {liveConvCount} 条对话及已归档成员</p>
+                    <p>· 含当前可见的 {liveConvCount} 条对话</p>
                   )}
                   {isLocal && <p>· 电脑上的文件不会被删除</p>}
                 </>
@@ -74,7 +74,7 @@ export function DeleteFolderDialog({
                       : `${retentionDays} 天内可在「最近删除」中恢复。`}
                   </p>
                   {liveConvCount > 0 && (
-                    <p>· 其下 {liveConvCount} 条对话一并归档，恢复时一起回来</p>
+                    <p>· 其下 {liveConvCount} 条对话一起离开列表，恢复时一起回来</p>
                   )}
                   {isLocal && <p>· 电脑上的文件不会被删除</p>}
                 </>

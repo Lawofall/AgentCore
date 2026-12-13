@@ -19,21 +19,25 @@ permission axis; else honest 甲 degrade.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import re
-import shlex
 import time
-from dataclasses import replace
 from typing import Any, Literal
 
 from agentcore.core.errors import SandboxError
 from agentcore.runtime.context.workspace_profile import WorkspaceProfile, detect_workspace_profile
+from agentcore.tools.builtin.command_shape import (
+    allowed_verify_argv as _is_allowed_verify_argv,
+)
+from agentcore.tools.builtin.command_shape import (
+    command_looks_like_test as _command_looks_like_test,
+)
+from agentcore.tools.builtin.command_shape import (
+    heavy_verify_argv as _is_heavy_verify_argv,
+)
 from agentcore.tools.builtin.package_install import (
     command_payload_argvs,
     install_cache_env,
-    install_prefix_allowed,
     is_install_shaped_argv,
     is_safe_relpath,
     network_unavailable_code,
@@ -44,6 +48,18 @@ from agentcore.tools.builtin.package_install import (
     reject_workspace_cd,
     resolve_install_argv,
     validate_install_argv,
+)
+from agentcore.tools.builtin.shell_launcher import (
+    argv_to_shell as _argv_to_shell,
+)
+from agentcore.tools.builtin.shell_launcher import (
+    parse_command as _parse_command,
+)
+from agentcore.tools.builtin.shell_launcher import (
+    python_argv_runner as _python_argv_runner,
+)
+from agentcore.tools.builtin.shell_launcher import (
+    shell_command_runner as _shell_command_runner,
 )
 from agentcore.tools.builtin.test_parsers import (
     TestRunResult,
@@ -73,103 +89,6 @@ CheckKind = Literal["test", "typecheck", "build", "install", "command"]
 
 _VERIFY_DISASTER_SECONDS = EXEC_DISASTER_TIMEOUT_S
 _DEFAULT_TIMEOUT = _VERIFY_DISASTER_SECONDS
-
-# Heavy outer-loop shape (typecheck / build) — lengthens command= budget only.
-_HEAVY_VERIFY_RE = re.compile(
-    r"\b(?:"
-    r"tsc\b|vue-tsc\b|typecheck\b|type-check\b|"
-    r"(?:npm|pnpm|yarn)\s+run\s+(?:typecheck|type-check|build)\b|"
-    r"(?:npm|pnpm|yarn)\s+(?:typecheck|build)\b|"
-    r"cargo\s+(?:check|build)\b|go\s+build\b"
-    r")",
-    re.IGNORECASE,
-)
-
-_ALLOWED_PREFIXES: tuple[tuple[str, ...], ...] = (
-    # package install / ci (bounded; registry pinned via package_install env)
-    ("npm", "install"),
-    ("npm", "ci"),
-    ("npm", "i"),
-    ("pnpm", "install"),
-    ("pnpm", "ci"),
-    ("pnpm", "i"),
-    ("pnpm", "add"),
-    ("yarn", "install"),
-    ("yarn", "ci"),
-    # npm/pnpm/yarn with safe --prefix/--dir/--cwd before *install* verb
-    # (test / run test after --prefix is handled in ``_is_allowed_command``).
-    ("npm", "--prefix"),
-    ("pnpm", "--dir"),
-    ("pnpm", "-C"),
-    ("yarn", "--cwd"),
-    # Python package install (uv / pip / poetry)
-    ("pip", "install"),
-    ("python", "-m", "pip", "install"),
-    ("python3", "-m", "pip", "install"),
-    ("uv", "sync"),
-    ("uv", "add"),
-    ("uv", "pip", "install"),
-    ("uv", "--directory"),
-    ("poetry", "install"),
-    ("poetry", "add"),
-    ("poetry", "--directory"),
-    # tests
-    ("pytest",),
-    ("python", "-m", "pytest"),
-    ("npx", "vitest"),
-    ("npx", "jest"),
-    ("pnpm", "test"),
-    ("npm", "test"),
-    ("yarn", "test"),
-    ("uv", "run", "pytest"),
-    ("vitest",),
-    ("jest",),
-    # typecheck / build
-    ("tsc",),
-    ("npx", "tsc"),
-    ("vue-tsc",),
-    ("npx", "vue-tsc"),
-    ("npm", "run", "typecheck"),
-    ("npm", "run", "type-check"),
-    ("npm", "run", "build"),
-    ("npm", "run", "lint"),
-    ("pnpm", "run", "typecheck"),
-    ("pnpm", "run", "type-check"),
-    ("pnpm", "run", "build"),
-    ("pnpm", "run", "lint"),
-    ("pnpm", "typecheck"),
-    ("pnpm", "build"),
-    ("yarn", "typecheck"),
-    ("yarn", "build"),
-    ("yarn", "run", "typecheck"),
-    ("yarn", "run", "build"),
-    ("cargo", "test"),
-    ("cargo", "check"),
-    ("cargo", "build"),
-    ("go", "test"),
-    ("go", "build"),
-    ("python", "-m", "mypy"),
-    ("mypy",),
-    ("uv", "run", "mypy"),
-)
-
-# Mirrors completion._VERIFY_COMMAND_RE — keep allow surface honest for explicit command=.
-_VERIFY_SHAPED_RE = re.compile(
-    r"\b(?:"
-    r"tsc\b|vue-tsc\b|typecheck\b|"
-    r"(?:npm|pnpm|yarn)\s+(?:ci|install|i|add)\b|"
-    r"(?:pip3?|poetry)\s+(?:install|add)\b|"
-    r"uv\s+(?:sync|add)\b|"
-    r"uv\s+pip\s+install\b|"
-    r"(?:python3?|py)\s+-m\s+pip\s+install\b|"
-    r"(?:npm|pnpm|yarn)\s+run\s+(?:test|typecheck|type-check|build|lint)\b|"
-    r"(?:npm|pnpm|yarn)\s+test\b|"
-    r"pytest\b|vitest\b|\bjest\b|mypy\b|"
-    r"cargo\s+(?:test|check|build)\b|go\s+(?:test|build)\b|"
-    r"(?:mvn|gradlew?)\s+test\b"
-    r")",
-    re.IGNORECASE,
-)
 
 _VITEST_CONFIG_NAMES = (
     "vitest.config.ts",
@@ -212,99 +131,6 @@ def _make_output_callback(context: ToolContext):
     return callback
 
 
-def _is_node_test_argv(argv: list[str]) -> bool:
-    """Allow ``node --test`` plus optional workspace-relative test paths."""
-    if len(argv) < 2 or argv[0].lower() != "node" or argv[1] != "--test":
-        return False
-    for token in argv[2:]:
-        if token == "--":
-            continue
-        # Block ``-e`` / ``--eval`` / ``--require`` and other node flags.
-        if token.startswith("-") or not is_safe_relpath(token):
-            return False
-    return True
-
-
-def _is_npm_prefix_test_argv(argv: list[str]) -> bool:
-    """Allow ``npm --prefix <workspace-rel> test`` and ``… run test`` only.
-
-    Does not open arbitrary ``npm run <script>``. Install verbs stay on
-    ``validate_install_argv`` (this helper never treats ``test`` as install).
-    """
-    if not argv or argv[0].lower() != "npm":
-        return False
-    i = 1
-    saw_prefix = False
-    while i < len(argv):
-        tok = argv[i]
-        low = tok.lower()
-        if low == "--prefix" and i + 1 < len(argv):
-            if not is_safe_relpath(argv[i + 1]):
-                return False
-            saw_prefix = True
-            i += 2
-            continue
-        if low.startswith("--prefix="):
-            _, _, val = tok.partition("=")
-            if not is_safe_relpath(val):
-                return False
-            saw_prefix = True
-            i += 1
-            continue
-        break
-    if not saw_prefix or i >= len(argv):
-        return False
-    verb = argv[i].lower()
-    if verb == "test":
-        return True
-    return verb == "run" and i + 1 < len(argv) and argv[i + 1].lower() == "test"
-
-
-_PNPM_FILTER_VERBS = frozenset({"test", "typecheck", "type-check", "build", "lint"})
-
-
-def _is_pnpm_filter_verify_argv(argv: list[str]) -> bool:
-    """Allow ``pnpm --filter <name> test|typecheck|build|lint`` (and ``run``)."""
-    if not argv or argv[0].lower() != "pnpm":
-        return False
-    i = 1
-    saw_filter = False
-    while i < len(argv):
-        tok = argv[i]
-        low = tok.lower()
-        if low in ("--filter", "-f") and i + 1 < len(argv):
-            name = argv[i + 1]
-            if not name or any(ch in name for ch in ";&|`$"):
-                return False
-            saw_filter = True
-            i += 2
-            continue
-        if low.startswith("--filter="):
-            _, _, name = tok.partition("=")
-            if not name or any(ch in name for ch in ";&|`$"):
-                return False
-            saw_filter = True
-            i += 1
-            continue
-        break
-    if not saw_filter or i >= len(argv):
-        return False
-    verb = argv[i].lower()
-    if verb in _PNPM_FILTER_VERBS:
-        return True
-    return verb == "run" and i + 1 < len(argv) and argv[i + 1].lower() in _PNPM_FILTER_VERBS
-
-
-def _command_looks_like_test(argv: list[str]) -> bool:
-    if is_install_shaped_argv(argv):
-        return False
-    joined = " ".join(argv).lower()
-    return bool(
-        re.search(r"\b(?:test|pytest|vitest|jest)\b", joined)
-        and not re.search(r"\b(?:typecheck|type-check|tsc)\b", joined)
-    )
-
-
 def _guess_test_framework(argv: list[str], stdout: str) -> Framework:
     blob = f"{' '.join(argv)}\n{stdout}".lower()
     if "pytest" in blob:
@@ -312,191 +138,6 @@ def _guess_test_framework(argv: list[str], stdout: str) -> Framework:
     if "jest" in blob and "vitest" not in blob:
         return "jest"
     return "vitest"
-
-
-def _is_allowed_command(argv: list[str]) -> bool:
-    if not argv:
-        return False
-    # Install with ``--prefix`` / ``--dir`` / ``--cwd`` before the verb: prefix table
-    # alone is insufficient (variable path token); validate via package_install.
-    if install_prefix_allowed(argv):
-        return validate_install_argv(argv) is None
-    # ``node --test`` is not a prefix-table shape; ``npm --prefix … test`` must
-    # not be forced through the install-only dir-flag channel.
-    if (
-        _is_node_test_argv(argv)
-        or _is_npm_prefix_test_argv(argv)
-        or _is_pnpm_filter_verify_argv(argv)
-    ):
-        return True
-    for prefix in _ALLOWED_PREFIXES:
-        if len(argv) >= len(prefix) and tuple(argv[: len(prefix)]) == prefix:
-            # Bare ``npm --prefix`` without a following install verb is not enough.
-            dir_prefixes = (
-                ("npm", "--prefix"),
-                ("pnpm", "--dir"),
-                ("pnpm", "-C"),
-                ("yarn", "--cwd"),
-                ("uv", "--directory"),
-                ("poetry", "--directory"),
-            )
-            if prefix in dir_prefixes:
-                return install_prefix_allowed(argv) and validate_install_argv(argv) is None
-            return True
-    return False
-
-
-def _is_allowed_verify_argv(argv: list[str]) -> bool:
-    if _is_allowed_command(argv):
-        return True
-    if is_install_shaped_argv(argv):
-        return validate_install_argv(argv) is None
-    return bool(_VERIFY_SHAPED_RE.search(_argv_to_shell(argv)))
-
-
-def _is_heavy_verify_argv(argv: list[str]) -> bool:
-    """True when argv looks like typecheck/build (legacy helper; unused for timeouts)."""
-    return bool(_HEAVY_VERIFY_RE.search(_argv_to_shell(argv)))
-
-
-def verify_coalesce_fingerprint(
-    check: CheckKind,
-    argv: list[str],
-    working_directory: str | None,
-    *,
-    raw_command: str | None = None,
-) -> str:
-    """Stable key for sibling verify coalesce (resolved argv, not raw args)."""
-    payload = {
-        "check": check,
-        "argv": list(argv),
-        "wd": (working_directory or "").strip(),
-    }
-    if raw_command:
-        payload["raw"] = raw_command
-    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
-
-
-_VERIFY_SHARED_PREFIX = (
-    "【团队共享验证】同 execution 内队友已跑过相同验证，复用结果"
-    "（来源：{source}）。\n\n"
-)
-
-
-def _annotate_shared_verify(result: ToolResult, source: str) -> ToolResult:
-    meta = dict(result.metadata or {})
-    meta["verify_shared"] = source
-    body = result.output or ""
-    prefix = _VERIFY_SHARED_PREFIX.format(source=source)
-    output = body if body.startswith("【团队共享验证】") else prefix + body
-    return replace(result, output=output, metadata=meta)
-
-
-def _argv_to_shell(argv: list[str]) -> str:
-    return " ".join(shlex.quote(arg) for arg in argv)
-
-
-def _parse_command(command: str) -> list[str] | None:
-    text = command.strip()
-    if not text:
-        return None
-    try:
-        argv = shlex.split(text, posix=True)
-    except ValueError:
-        return None
-    return argv or None
-
-
-def _python_argv_runner(
-    argv: list[str],
-    *,
-    chdir: str | None = None,
-) -> str:
-    """Run ``argv`` under Python — profile-resolved checks stay argv, no shell wrap.
-
-    ``.cmd``/``.bat`` start as ``[cmd, /d, /c, launcher, *args]`` (CreateProcess
-    list, no ``shell=True`` on the whole string).
-    """
-    chdir_block = f"os.chdir({chdir!r})\n" if chdir else ""
-    return (
-        "import os\n"
-        "import shutil\n"
-        "import subprocess\n"
-        "import sys\n"
-        f"{chdir_block}"
-        f"argv = {list(argv)!r}\n"
-        "resolved = shutil.which(argv[0])\n"
-        "if resolved:\n"
-        "    argv = [resolved, *argv[1:]]\n"
-        "if sys.platform == 'win32' and argv[0].lower().endswith(('.cmd', '.bat')):\n"
-        "    comspec = os.environ.get('ComSpec', 'cmd.exe')\n"
-        "    argv = [comspec, '/d', '/c', argv[0], *argv[1:]]\n"
-        "completed = subprocess.run(argv)\n"
-        "raise SystemExit(completed.returncode)\n"
-    )
-
-
-def _shell_command_runner(command: str, *, chdir: str | None = None) -> str:
-    """Run the raw command string in bash -lc, or PowerShell when bash is absent.
-
-    Launcher policy matches ``resolve_run_shell`` / desktop ``resolveRunShell``
-    (Git Bash, skip WSL trampoline; else powershell then pwsh). Never ``cmd`` /
-    never ``list2cmdline`` + ``shell=True`` on the whole string.
-    """
-    chdir_block = f"os.chdir({chdir!r})\n" if chdir else ""
-    return (
-        "import os\n"
-        "import shutil\n"
-        "import subprocess\n"
-        "import sys\n"
-        f"{chdir_block}"
-        f"command = {command!r}\n"
-        "def _is_wsl_bash_trampoline(path):\n"
-        "    norm = path.replace('/', '\\\\').lower()\n"
-        "    return norm.endswith('\\\\system32\\\\bash.exe') or norm.endswith(\n"
-        "        '\\\\syswow64\\\\bash.exe'\n"
-        "    )\n"
-        "def resolve_bash_launcher():\n"
-        "    if sys.platform != 'win32':\n"
-        "        return shutil.which('bash')\n"
-        "    for candidate in (\n"
-        "        r'C:\\Program Files\\Git\\bin\\bash.exe',\n"
-        "        r'C:\\Program Files (x86)\\Git\\bin\\bash.exe',\n"
-        "    ):\n"
-        "        if os.path.isfile(candidate):\n"
-        "            return candidate\n"
-        "    local = os.environ.get('LOCALAPPDATA', '')\n"
-        "    if local:\n"
-        "        p = os.path.join(local, 'Programs', 'Git', 'bin', 'bash.exe')\n"
-        "        if os.path.isfile(p):\n"
-        "            return p\n"
-        "    path_env = os.environ.get('PATH', '')\n"
-        "    for directory in path_env.split(os.pathsep):\n"
-        "        if not directory:\n"
-        "            continue\n"
-        "        for name in ('bash.exe', 'bash'):\n"
-        "            candidate = os.path.join(directory, name)\n"
-        "            if os.path.isfile(candidate) and not _is_wsl_bash_trampoline(\n"
-        "                candidate\n"
-        "            ):\n"
-        "                return candidate\n"
-        "    return None\n"
-        "bash = resolve_bash_launcher()\n"
-        "if bash:\n"
-        "    argv = [bash, '-lc', command]\n"
-        "else:\n"
-        "    ps = shutil.which('powershell') or shutil.which('pwsh')\n"
-        "    if not ps:\n"
-        "        sys.stderr.write('找不到可用的 bash 或 PowerShell，无法执行命令。\\n')\n"
-        "        raise SystemExit(127)\n"
-        "    argv = [ps, '-NoProfile', '-NonInteractive', '-Command', command]\n"
-        "env = os.environ.copy()\n"
-        "if sys.platform == 'win32':\n"
-        "    env['CHERE_INVOKING'] = '1'\n"
-        "completed = subprocess.run(argv, env=env)\n"
-        "raise SystemExit(completed.returncode)\n"
-    )
 
 
 def _is_test_file(path: str) -> bool:
@@ -962,7 +603,19 @@ async def _resolve_test_argv(
     return argv, framework, None
 
 
-async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+async def execute_verify(
+    arguments: dict[str, Any],
+    context: ToolContext,
+    *,
+    resolved_payloads: list[list[str]] | None = None,
+) -> ToolResult:
+    """Run one verification and read its output.
+
+    ``resolved_payloads`` is the entrance verdict carried down by ``run``. When
+    present, the command string has already been read into segments and accepted
+    as a check — this kernel executes what it was handed instead of asking again.
+    Direct callers (tests, internal probes) pass nothing and keep their own gate.
+    """
     start = time.monotonic()
     check: CheckKind = arguments.get("check", "test")  # type: ignore[assignment]
     if check not in ("test", "typecheck", "build", "install", "command"):
@@ -1014,7 +667,11 @@ async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> Too
                 contract_failure=True,
                 metadata={"code": "verify_contract"},
             )
-        payloads = command_payload_argvs(raw_cmd)
+        payloads = (
+            [list(segment) for segment in resolved_payloads]
+            if resolved_payloads is not None
+            else command_payload_argvs(raw_cmd)
+        )
         if not payloads:
             return ToolResult(
                 tool_call_id="",
@@ -1124,27 +781,30 @@ async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> Too
             )
 
     if use_shell:
-        # Human ``command=``: classified because a verify/install segment is present.
-        # Run the whole string (echo / rebuild companions included). Engine-resolved
-        # check=test|typecheck|… still require every argv on the allow list.
-        has_verify_segment = any(
-            is_install_shaped_argv(p) or _is_allowed_verify_argv(p) for p in payloads
-        )
-        if not has_verify_segment:
-            return ToolResult(
-                tool_call_id="",
-                success=False,
-                output="",
-                error=(
-                    f"命令不在验证白名单内：{shell_command}。"
-                    "验收请用 run，command 写成项目检查"
-                    "（如 `pnpm test`、`pnpm --filter <包> test`、`pnpm typecheck`）；"
-                    "子目录用 cwd。"
-                ),
-                duration_ms=int((time.monotonic() - start) * 1000),
-                contract_failure=True,
-                metadata={"code": "verify_contract"},
+        # Human ``command=``: run the whole string (echo / rebuild companions
+        # included). When ``run`` handed us ``resolved_payloads``, the entrance
+        # already proved a verify/install segment is present — asking again can
+        # only re-assert that. A direct caller passes nothing, so it checks here.
+        if resolved_payloads is None:
+            has_verify_segment = any(
+                is_install_shaped_argv(p) or _is_allowed_verify_argv(p)
+                for p in payloads
             )
+            if not has_verify_segment:
+                return ToolResult(
+                    tool_call_id="",
+                    success=False,
+                    output="",
+                    error=(
+                        f"命令不在验证白名单内：{shell_command}。"
+                        "验收请用 run，command 写成项目检查"
+                        "（如 `pnpm test`、`pnpm --filter <包> test`、`pnpm typecheck`）；"
+                        "子目录用 cwd。"
+                    ),
+                    duration_ms=int((time.monotonic() - start) * 1000),
+                    contract_failure=True,
+                    metadata={"code": "verify_contract"},
+                )
     else:
         denied = next(
             (
@@ -1220,10 +880,6 @@ async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> Too
 
     if context.on_phase:
         context.on_phase("executing")
-
-    fingerprint = verify_coalesce_fingerprint(
-        check, argv, working_directory, raw_command=shell_command or None
-    )
 
     async def _run_verify() -> ToolResult:
         try:
@@ -1449,5 +1105,4 @@ async def execute_verify(arguments: dict[str, Any], context: ToolContext) -> Too
             contract_failure=bool(budget_exceeded and kind != "idle"),
         )
 
-    del fingerprint
     return await _run_verify()

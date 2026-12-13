@@ -33,11 +33,6 @@ const fetchSystemStatusMock = vi.mocked(fetchSystemStatus);
 function status(overrides: Partial<AdminSystemStatus> = {}): AdminSystemStatus {
   return {
     billing_mode: "byok",
-    quota: {
-      daily_tokens: 0,
-      daily_cost_nano: 0,
-      monthly_cost_nano: 0,
-    },
     database_ok: true,
     version: "0.3.1",
     git_sha: "unknown",

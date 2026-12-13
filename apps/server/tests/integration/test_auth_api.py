@@ -20,8 +20,13 @@ _PW = "password123"
 _DESKTOP = client_platform_headers()
 
 
+def _ungrouped_ids(response) -> list[str]:
+    """裸聊（未分组）的 id，按 grouped 返回的顺序 —— 对话列表接口已下线，改看这里。"""
+    return [c["id"] for c in response.json()["ungrouped"]]
+
+
 async def test_protected_endpoints_require_auth(client):
-    assert (await client.get("/v1/conversations")).status_code == 401
+    assert (await client.get("/v1/conversations/grouped")).status_code == 401
     assert (await client.post("/v1/conversations", json={"title": "x"})).status_code == 401
     assert (await client.get("/v1/auth/me")).status_code == 401
 
@@ -65,7 +70,7 @@ async def test_conversation_crud_for_owner(client):
     assert r.status_code == 201
     conv_id = r.json()["id"]
 
-    assert (await client.get("/v1/conversations")).json()["total"] == 1
+    assert _ungrouped_ids(await client.get("/v1/conversations/grouped")) == [conv_id]
 
     r = await client.get(f"/v1/conversations/{conv_id}")
     assert r.status_code == 200 and r.json()["id"] == conv_id
@@ -74,7 +79,7 @@ async def test_conversation_crud_for_owner(client):
     assert r.status_code == 200 and r.json()["title"] == "renamed"
 
     assert (await client.delete(f"/v1/conversations/{conv_id}")).status_code == 200
-    assert (await client.get("/v1/conversations")).json()["total"] == 0
+    assert _ungrouped_ids(await client.get("/v1/conversations/grouped")) == []
 
 
 async def test_idor_user_cannot_touch_others_conversation(client, new_client):
@@ -95,7 +100,7 @@ async def test_idor_user_cannot_touch_others_conversation(client, new_client):
                 json={"content": "hi", "delivery": "steer"},
             )
         ).status_code == 404
-        assert (await attacker.get("/v1/conversations")).json()["total"] == 0
+        assert (await attacker.get("/v1/conversations/grouped")).json()["ungrouped"] == []
 
     # owner's data is untouched
     r = await client.get(f"/v1/conversations/{conv_id}")

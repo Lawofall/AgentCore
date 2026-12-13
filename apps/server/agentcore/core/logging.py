@@ -15,7 +15,7 @@ dev file. Foreign records (uvicorn / sqlalchemy / …) flow through the same
 ``foreign_pre_chain`` so every line — app or library — renders as a consistent
 event dict.
 
-Correlation ids (trace_id / conversation_id / attempt_id / …) are merged into
+Correlation ids (trace_id / agent_id / attempt_id / …) are merged into
 every line from ``structlog.contextvars`` (bound via ``core/log_context.py``).
 """
 

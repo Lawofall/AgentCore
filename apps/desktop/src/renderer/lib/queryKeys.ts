@@ -8,25 +8,14 @@ export const conversationKeys = {
   all: ["conversations"] as const,
   /** Folders + conversations in one trip (`GET /v1/conversations/grouped`). */
   grouped: ["conversations", "grouped"] as const,
-  /** Archived conversations (`GET /v1/conversations?archived=true`) — the
-   * on-demand「已归档」view, separate from the live grouped cache. */
-  archived: ["conversations", "archived"] as const,
-  /** 最近删除（`GET /v1/conversations/trash`）— 已删对话 + 保留天数。Shares the
-   * 「最近删除」view with {@link folderKeys.trash}; two trips, one pane. */
-  trash: ["conversations", "trash"] as const,
 };
 
 /** 项目（folder）自有的查询面。The live folder list itself rides on
- * `conversationKeys.grouped`; recycle bin + collaboration-desk lists are extra
- * trips. */
+ * `conversationKeys.grouped`; the recycle bin is an extra trip. */
 export const folderKeys = {
   all: ["folders"] as const,
   /** 最近删除（`GET /v1/folders/trash`）— 已删项目 + 保留天数. */
   trash: ["folders", "trash"] as const,
-  /** Member desks (`GET /v1/folders/shared-with-me`). */
-  sharedWithMe: ["folders", "shared-with-me"] as const,
-  pendingInvites: ["folders", "pending-invites"] as const,
-  members: (folderId: string) => ["folders", "members", folderId] as const,
 };
 
 export const workspaceKeys = {
@@ -54,12 +43,6 @@ export const llmProviderKeys = {
 export const mcpServerKeys = {
   all: ["mcp-servers"] as const,
   list: ["mcp-servers", "list"] as const,
-};
-
-/** 设置·Git 凭据（`GET /v1/users/me/git-credentials` · G3）。 */
-export const gitCredentialKeys = {
-  all: ["git-credentials"] as const,
-  detail: ["git-credentials", "detail"] as const,
 };
 
 /** 账号装配（`GET /v1/users/me/assemblies`）。 */

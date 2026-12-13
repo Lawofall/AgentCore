@@ -114,7 +114,7 @@ EVENTS: list[EventSpec] = [
             'online / not_requested，pushed 只在真有设备收下时为 true'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'interaction_id': FieldType('str'),
             'kind': FieldType('str'),
             'push_outcome': FieldType('str'),
@@ -194,18 +194,6 @@ EVENTS: list[EventSpec] = [
     ),
     EventSpec(name='billing.background_skip_turn_auth_dead'),
     EventSpec(
-        name='billing.call_quota_refused',
-        description='逐调用配额闸拒绝一次平台代付上游调用（云内联与 sidecar 代理同粒度）',
-        fields={
-            'dimension': FieldType('str'),
-            'limit': FieldType('int'),
-            'model': FieldType('str'),
-            'scenario': FieldType('str'),
-            'used': FieldType('int'),
-            'user_id': FieldType('str'),
-        },
-    ),
-    EventSpec(
         name='browser.close_all_timeout',
         description='停机 close_all 超过墙钟上限，放弃等待交重启/reaper',
         fields={
@@ -245,7 +233,7 @@ EVENTS: list[EventSpec] = [
             '.health_failed'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'error': FieldType('str'),
             'error_type': FieldType('str'),
         },
@@ -285,8 +273,8 @@ EVENTS: list[EventSpec] = [
             '路径通常无这两键'
         ),
         fields={
+            'agent_id': FieldType('str'),
             'chars': FieldType('int'),
-            'conversation_id': FieldType('str'),
             'error_code': FieldType('str'),
             'error_type': FieldType('str'),
             'finish_reason': FieldType('str'),
@@ -319,7 +307,7 @@ EVENTS: list[EventSpec] = [
         name='chat.regenerate_rejected',
         description='regenerate 早退拒绝（会话不存在 / 目标非用户消息或已删除）；排前端传错 id',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'found_role': FieldType('str'),
             'message_id': FieldType('str'),
             'reason': FieldType('str'),
@@ -346,12 +334,12 @@ EVENTS: list[EventSpec] = [
     EventSpec(
         name='chat.title_degraded',
         description=(
-            '铸题未产出模型标题；persisted=false 未写入 conversations.title（保持空以便后续回合再铸'
+            '铸题未产出模型标题；persisted=false 未写入 agents.name（保持空以便后续回合再铸'
             '），persisted=true 为历史语义（曾把 fallback_title 落库）；reason=rate_limit/timeout/e'
             'mpty_model_title/gate_* 归因'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'persisted': FieldType('bool'),
             'reason': FieldType('str'),
             'title_chars': FieldType('int'),
@@ -407,7 +395,7 @@ EVENTS: list[EventSpec] = [
             '本发零产出回滚硬删失败（助手或 user 行未去掉）；客户端仍可能撤泡，重载以库为准'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'message_id': FieldType('str'),
             'user_message_id': FieldType('str'),
         },
@@ -419,7 +407,7 @@ EVENTS: list[EventSpec] = [
             'ents 留下。error_code 仅观测，不闸'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'error_code': FieldType('str'),
             'message_id': FieldType('str'),
             'user_message_id': FieldType('str'),
@@ -458,7 +446,7 @@ EVENTS: list[EventSpec] = [
         name='compaction.done',
         description='长对话压缩成功（folded/kept/summary_chars）',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'folded': FieldType('int'),
             'kept': FieldType('int'),
             'summary_chars': FieldType('int'),
@@ -471,7 +459,7 @@ EVENTS: list[EventSpec] = [
         name='compaction.failed',
         description='长对话压缩失败（顶层异常；不推水位）',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'error': FieldType('str'),
         },
     ),
@@ -481,7 +469,7 @@ EVENTS: list[EventSpec] = [
         name='compaction.schedule_failed',
         description='压缩调度 due 判定异常',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'error': FieldType('str'),
         },
     ),
@@ -497,7 +485,7 @@ EVENTS: list[EventSpec] = [
         name='compaction.timeout',
         description='长对话压缩 LLM 超时（空摘要；不推水位）',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
         },
     ),
     EventSpec(name='consult.cache_seeded'),
@@ -512,12 +500,12 @@ EVENTS: list[EventSpec] = [
     EventSpec(
         name='conversation.created',
         description=(
-            'POST /v1/conversations 受理一次新建；client_request_id 为空表示该客户端没传幂等键，ide'
+            'POST /v1/agents 受理一次新建；client_request_id 为空表示该客户端没传幂等键，ide'
             'mpotent_hit=true 表示这次重复请求原样返回了首次那条（没新建、没跑回合）'
         ),
         fields={
+            'agent_id': FieldType('str'),
             'client_request_id': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'folder_id': FieldType('str'),
             'idempotent_hit': FieldType('bool'),
             'user_id': FieldType('str'),
@@ -540,7 +528,7 @@ EVENTS: list[EventSpec] = [
         name='conversation_stream.unwatch',
         description='对话级 SSE 断开；duration_ms=连接总长，idle_ms=距上一帧/心跳（含 : ping）',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'duration_ms': FieldType('int'),
             'http_req_id': FieldType('str'),
             'idle_ms': FieldType('int'),
@@ -555,7 +543,7 @@ EVENTS: list[EventSpec] = [
             'ch'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'http_req_id': FieldType('str'),
             'message_id': FieldType('str'),
             'mode': FieldType('str'),
@@ -669,7 +657,6 @@ EVENTS: list[EventSpec] = [
         description='连接归还过慢（持有超过阈值；含 checkout 时上下文）',
         fields={
             'agent_id': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'held_s': FieldType('float'),
             'pool': FieldType('str'),
             'run_id': FieldType('str'),
@@ -717,8 +704,8 @@ EVENTS: list[EventSpec] = [
         name='desktop.mcp_list_cache_hit',
         description='MCP list 命中进程内缓存（含 cache_scope / duration_ms）',
         fields={
+            'agent_id': FieldType('str'),
             'cache_scope': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'degraded': FieldType('bool'),
             'duration_ms': FieldType('int'),
             'tool_count': FieldType('int'),
@@ -731,8 +718,8 @@ EVENTS: list[EventSpec] = [
             'rvest 行）'
         ),
         fields={
+            'agent_id': FieldType('str'),
             'cache_scope': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'detail': FieldType('str'),
             'duration_ms': FieldType('int'),
             'origin': FieldType('str'),
@@ -743,8 +730,8 @@ EVENTS: list[EventSpec] = [
         name='desktop.mcp_list_cache_seed',
         description='MCP list 结果写入进程内缓存（非回合暖）',
         fields={
+            'agent_id': FieldType('str'),
             'cache_scope': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'degraded': FieldType('bool'),
             'tool_count': FieldType('int'),
         },
@@ -904,11 +891,11 @@ EVENTS: list[EventSpec] = [
     EventSpec(
         name='event_sink.attach',
         description=(
-            'SSE 消费者 subscribe（连上）；mode=attach|follow|turn，与同 conversation_id+message_id'
+            'SSE 消费者 subscribe（连上）；mode=attach|follow|turn，与同 agent_id+message_id'
             ' 的 event_sink.detach 对表'
         ),
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'http_req_id': FieldType('str'),
             'label': FieldType('str'),
             'message_id': FieldType('str'),
@@ -920,7 +907,7 @@ EVENTS: list[EventSpec] = [
         name='event_sink.backpressure_drop',
         description='SSE 慢消费者弃最旧帧：首丢立刻一条，之后心跳，订阅结束冲余数',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'dropped_delta': FieldType('int'),
             'dropped_total': FieldType('int'),
             'label': FieldType('str'),
@@ -932,7 +919,7 @@ EVENTS: list[EventSpec] = [
         name='event_sink.close',
         description='EventSink 真 close（开→关仅一条）；was_detached 区分先前仅断线 vs 仍附着收口',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'message_id': FieldType('str'),
             'reason': FieldType('str'),
             'was_detached': FieldType('bool'),
@@ -946,8 +933,8 @@ EVENTS: list[EventSpec] = [
             '_req_id 与后续 attach 配对'
         ),
         fields={
+            'agent_id': FieldType('str'),
             'already_detached': FieldType('bool'),
-            'conversation_id': FieldType('str'),
             'duration_ms': FieldType('int'),
             'http_req_id': FieldType('str'),
             'idle_ms': FieldType('int'),
@@ -997,8 +984,8 @@ EVENTS: list[EventSpec] = [
         name='fulfill.grace_expired',
         description='重连宽限到点设备仍没回来：按当下真实状态重派一次，仍落空则结算原有 typed 失败',
         fields={
+            'agent_id': FieldType('str'),
             'channel': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'request_id': FieldType('str'),
             'user': FieldType('str'),
         },
@@ -1012,8 +999,8 @@ EVENTS: list[EventSpec] = [
             '未结算'
         ),
         fields={
+            'agent_id': FieldType('str'),
             'channel': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'devices': FieldType('int'),
             'origin_device': FieldType('str'),
             'reason': FieldType('str'),
@@ -1034,8 +1021,8 @@ EVENTS: list[EventSpec] = [
             'econds 为本次上限（已卡在该 op 自身 deadline 之内）'
         ),
         fields={
+            'agent_id': FieldType('str'),
             'channel': FieldType('str'),
-            'conversation_id': FieldType('str'),
             'grace_seconds': FieldType('float'),
             'origin_device': FieldType('str'),
             'request_id': FieldType('str'),
@@ -1160,7 +1147,7 @@ EVENTS: list[EventSpec] = [
         name='journal.failure_pack_skipped',
         description='失败回合本应写 journal-only 包但跳过（missing_trace / invalid_trace）',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'finish_reason': FieldType('str'),
             'message_id': FieldType('str'),
             'reason': FieldType('str'),
@@ -1170,7 +1157,7 @@ EVENTS: list[EventSpec] = [
         name='journal.failure_pack_written',
         description='失败回合 persist 成功后写出 journal-only 包（meta + redacted jsonl；无原文）',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'finish_reason': FieldType('str'),
             'message_id': FieldType('str'),
             'path': FieldType('str'),
@@ -1668,9 +1655,9 @@ EVENTS: list[EventSpec] = [
     ),
     EventSpec(
         name='sandbox.desk_process_started',
-        description='云桌 guest 内已短 exec 拉起按对话记账的长驻进程',
+        description='云桌 guest 内已短 exec 拉起按 Agent 记账的长驻进程',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'process_id': FieldType('str'),
             'workspace': FieldType('str'),
         },
@@ -1679,7 +1666,7 @@ EVENTS: list[EventSpec] = [
         name='sandbox.desk_process_stopped',
         description='云桌 guest 内已短 exec 结束一条长驻进程',
         fields={
-            'conversation_id': FieldType('str'),
+            'agent_id': FieldType('str'),
             'process_id': FieldType('str'),
         },
     ),
@@ -1770,42 +1757,6 @@ EVENTS: list[EventSpec] = [
         },
     ),
     EventSpec(name='sandboxd.peer_denied'),
-    EventSpec(
-        name='sandboxd.preview_proxy_failed',
-        description='sandboxd 启动用户预览 HTTP/WS 反代失败（仍监听 socket）',
-        fields={
-            'error': FieldType('str'),
-        },
-    ),
-    EventSpec(
-        name='sandboxd.preview_proxy_started',
-        description='sandboxd 用户预览 HTTP/WS 反代已监听',
-        fields={
-            'host': FieldType('str'),
-            'port': FieldType('int'),
-        },
-    ),
-    EventSpec(
-        name='sandboxd.preview_proxy_stopped',
-        description='sandboxd 用户预览 HTTP/WS 反代已停止',
-    ),
-    EventSpec(
-        name='sandboxd.preview_registered',
-        description='sandboxd 已登记一条用户预览上游（guest bridge）',
-        fields={
-            'app_port': FieldType('int'),
-            'conversation_id': FieldType('str'),
-            'process_id': FieldType('str'),
-        },
-    ),
-    EventSpec(
-        name='sandboxd.preview_unregistered',
-        description='sandboxd 已去掉一条用户预览上游',
-        fields={
-            'conversation_id': FieldType('str'),
-            'process_id': FieldType('str'),
-        },
-    ),
     EventSpec(name='sandboxd.ready'),
     EventSpec(name='sandboxd.rpc_denied'),
     EventSpec(name='sandboxd.rpc_error'),
@@ -1832,13 +1783,11 @@ EVENTS: list[EventSpec] = [
     EventSpec(name='search.key_decrypt_failed'),
     EventSpec(name='search.key_malformed'),
     EventSpec(name='search.phase_duration'),
-    EventSpec(name='search.quota_exceeded'),
-    EventSpec(name='search.quota_record_failed'),
     EventSpec(
         name='search_cache.conversation_evicted',
         description=(
-            '空闲 TTL 清掉另一会话的检索缓存；victim 记 evicted_conversation_id，不写 canonical con'
-            'versation_id（本行发生在驱逐方请求的 contextvars 里）'
+            '空闲 TTL 清掉另一 Agent 的检索缓存；victim 记 evicted_conversation_id，不写 canonical ag'
+            'ent_id（本行发生在驱逐方请求的 contextvars 里）'
         ),
         fields={
             'evicted_conversation_id': FieldType('str'),
@@ -2268,8 +2217,8 @@ EVENTS: list[EventSpec] = [
     EventSpec(
         name='url_cache.conversation_evicted',
         description=(
-            '空闲 TTL 清掉另一会话的 URL 缓存；victim 记 evicted_conversation_id，不写 canonical co'
-            'nversation_id（本行发生在驱逐方请求的 contextvars 里）'
+            '空闲 TTL 清掉另一 Agent 的 URL 缓存；victim 记 evicted_conversation_id，不写 canonical ag'
+            'ent_id（本行发生在驱逐方请求的 contextvars 里）'
         ),
         fields={
             'evicted_conversation_id': FieldType('str'),

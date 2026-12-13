@@ -9,12 +9,11 @@ dependency; this service owns the rules that the route must not bypass:
   platform always retains at least one active admin.
 
 Schema ↔ ORM mapping stays in the API layer; this service speaks in domain
-objects (``User``) and the repository's quota sentinel convention.
+objects (``User``) and the repository's sentinel convention.
 """
 
 from datetime import datetime
 
-from agentcore.billing.allowance import invalidate_allowance
 from agentcore.core.errors import NotFoundError, ValidationError
 from agentcore.db.models import User
 from agentcore.db.repositories import UserRepository
@@ -69,14 +68,13 @@ class AdminService:
         user_id: str,
         role: str | None = None,
         status: str | None = None,
-        quota: dict[str, object] | None = None,
+        is_unlimited: bool | None = None,
     ) -> User:
-        """Apply a partial role / status / quota change and return the fresh record.
+        """Apply a partial role / status / platform-key flag change.
 
-        ``role``/``status`` ``None`` = leave unchanged. ``quota`` (already resolved
-        by the route from the request's set-fields) is forwarded verbatim to
-        ``UserRepository.set_quota`` (its keys carry the clear-vs-set semantics);
-        a falsy ``quota`` leaves all quota fields untouched.
+        ``None`` = leave unchanged. ``is_unlimited`` marks an operator/trusted
+        account that may draw on the deployment's own key; the spend caps it used
+        to skip were retired (成本配额与计费.md §〇·八).
         """
         target = await self._users.get_by_id(user_id)
         if target is None:
@@ -94,12 +92,8 @@ class AdminService:
             await self._users.set_role(user_id, role)
         if status is not None:
             await self._users.set_status(user_id, status)
-        if quota:
-            await self._users.set_quota(user_id, **quota)
-            # Raising a cap is the operator's answer to「额度用完了」: background work
-            # that cached an upstream refusal must stop obeying it immediately, not
-            # after the cooldown it armed against the old allowance runs out.
-            invalidate_allowance(user_id, reason="quota_changed")
+        if is_unlimited is not None:
+            await self._users.set_account_flags(user_id, is_unlimited=is_unlimited)
 
         refreshed = await self._users.get_by_id(user_id)
         if refreshed is None:  # pragma: no cover - row was just read above

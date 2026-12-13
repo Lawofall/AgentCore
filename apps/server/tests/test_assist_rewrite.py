@@ -146,7 +146,6 @@ async def test_resolve_assist_credentials_platform_fills_key(monkeypatch):
     creds = await rewrite_mod._resolve_assist_credentials(
         session=object(),  # unused by fakes
         user=_User(),  # type: ignore[arg-type]
-        cost_repo=object(),  # type: ignore[arg-type]
     )
     assert creds is platform_creds
 
@@ -176,18 +175,17 @@ async def test_resolve_assist_credentials_platform_missing_key_raises(monkeypatc
         await rewrite_mod._resolve_assist_credentials(
             session=object(),  # type: ignore[arg-type]
             user=_User(),  # type: ignore[arg-type]
-            cost_repo=object(),  # type: ignore[arg-type]
-        )
+            )
 
 
-# --- log context (per-call quota gate reads user_id off contextvars) ---
+# --- log context (the call meter reads user_id off contextvars) ---
 
 
 async def test_rewrite_for_user_binds_billing_context(monkeypatch):
     """The whole billing envelope this path has, bound around the call (STD-A2).
 
-    ``user_id`` — without it ``billing.call_quota`` skips the leaf gate entirely,
-    so the brake never braked an AI rewrite. ``cost_role`` / ``persona`` — the
+    ``user_id`` — without it the ledger row loses its owner, so the spend would
+    never land in the account window. ``cost_role`` / ``persona`` — the
     call meter reads them off contextvars, and they are what make the resulting
     ledger row an account-level ``assist`` line instead of a bogus captain run.
     """
@@ -217,7 +215,6 @@ async def test_rewrite_for_user_binds_billing_context(monkeypatch):
     out = await rewrite_mod.rewrite_selection_for_user(
         session=object(),  # type: ignore[arg-type]
         user=_User(),  # type: ignore[arg-type]
-        cost_repo=object(),  # type: ignore[arg-type]
         data=RewriteInput(selection="原文", instruction="改"),
     )
     assert out == "改写后"

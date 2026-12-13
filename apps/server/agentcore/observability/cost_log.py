@@ -3,7 +3,7 @@
 The event lives in ``observability.catalog``; this module is the shared emit
 path (cloud finalize, handoff persist, interrupt reconcile). Keep it out of
 ``agentcore.costing`` (stdlib-only shape; ``db`` depends on it) and out of
-``conversation.common`` (runtime must not import that helpers module).
+``agent.common`` (runtime must not import that helpers module).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from agentcore.core.logging import get_logger
 logger = get_logger(__name__)
 
 
-def log_cost_recorded(conversation_id: str, message_id: str | None, cost_runs: list[dict]) -> None:
+def log_cost_recorded(agent_id: str, message_id: str | None, cost_runs: list[dict]) -> None:
     """Emit ``cost.recorded`` after a turn's ledger rows persist successfully.
 
     ``by_role`` breaks spend by structural role (captain / member / vision / …)
@@ -32,7 +32,7 @@ def log_cost_recorded(conversation_id: str, message_id: str | None, cost_runs: l
         bucket["output"] += int(tokens.get("output", 0) or 0)
     logger.info(
         "cost.recorded",
-        conversation_id=conversation_id,
+        agent_id=agent_id,
         message_id=message_id,
         runs=len(cost_runs),
         total_nano=total_nano,

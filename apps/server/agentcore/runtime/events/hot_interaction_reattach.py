@@ -38,19 +38,19 @@ def build_hot_interaction_required(req: InteractionRequest) -> SSEEvent | None:
     arguments = payload.get("arguments")
     return approval_required(
         approval_id=req.id,
-        conversation_id=req.conversation_id,
+        agent_id=req.agent_id,
         tool_call_id=tool_call_id,
         tool_name=str(payload.get("tool_name") or ""),
         arguments=dict(arguments) if isinstance(arguments, dict) else {},
     )
 
 
-def pending_hot_interaction_events(conversation_id: str) -> list[SSEEvent]:
-    """Open hot-path ``*_required`` frames for one conversation (attach re-hang)."""
+def pending_hot_interaction_events(agent_id: str) -> list[SSEEvent]:
+    """Open hot-path ``*_required`` frames for one agent (attach re-hang)."""
     from agentcore.runtime.interaction import default_interaction_registry
 
     out: list[SSEEvent] = []
-    for req in default_interaction_registry().list_pending(conversation_id):
+    for req in default_interaction_registry().list_pending(agent_id):
         event = build_hot_interaction_required(req)
         if event is not None:
             out.append(event)
@@ -58,20 +58,20 @@ def pending_hot_interaction_events(conversation_id: str) -> list[SSEEvent]:
 
 
 def registry_hot_pending(
-    conversation_id: str,
+    agent_id: str,
     *,
     message_id: str = "",
 ) -> list[PendingInteraction]:
     """Still-open hot cards from the in-process registry (recovery merge source).
 
     Payload matches the wire ``*_required`` body (approval fills
-    ``approval_id`` / ``conversation_id``). ``message_id`` is the live-run sink
+    ``approval_id`` / ``agent_id``). ``message_id`` is the live-run sink
     id when known, else ``""``.
     """
     from agentcore.runtime.interaction import default_interaction_registry
 
     out: list[PendingInteraction] = []
-    for req in default_interaction_registry().list_pending(conversation_id):
+    for req in default_interaction_registry().list_pending(agent_id):
         event = build_hot_interaction_required(req)
         if event is None:
             continue

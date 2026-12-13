@@ -13,18 +13,8 @@ from agentcore.search.connection import (
     SearchConnectionService,
     record_provider_search_failure,
 )
-from agentcore.tools.builtin.web.search_quota import SearchQuotaSnapshot
 
 pytestmark = pytest.mark.anyio
-
-QUOTA = SearchQuotaSnapshot(
-    daily_used=1,
-    daily_limit=40,
-    monthly_used=2,
-    monthly_limit=400,
-    daily_reset_at="2026-10-17T00:00:00Z",
-    monthly_reset_at="2026-11-01T00:00:00Z",
-)
 
 
 @pytest.fixture
@@ -96,10 +86,6 @@ async def test_connect_from_provider_saves_without_pasted_key(service):
         patch(
             "agentcore.search.connection.DeepSeekBackend",
             _Ok,
-        ),
-        patch(
-            "agentcore.search.connection.search_quota_snapshot",
-            AsyncMock(return_value=QUOTA),
         ),
         patch(
             "agentcore.search.connection.official_deepseek_provider_label",

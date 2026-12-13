@@ -8,6 +8,12 @@ The EventSink decouples execution from delivery (backpressure-safe).
 
 from __future__ import annotations
 
+from agentcore.runtime.events.agent_hub import (
+    AgentStreamHub,
+    AgentWatcher,
+    agent_streams,
+    publish_agent_signal,
+)
 from agentcore.runtime.events.browser import browser_live_frame, browser_live_status
 from agentcore.runtime.events.chat import (
     citations_event,
@@ -26,12 +32,6 @@ from agentcore.runtime.events.chat import (
     turn_saved,
     turn_warning,
     window_prompt,
-)
-from agentcore.runtime.events.conversation_hub import (
-    ConversationStreamHub,
-    ConversationWatcher,
-    conversation_streams,
-    publish_conversation_signal,
 )
 from agentcore.runtime.events.desktop import (
     external_mount_required,
@@ -72,10 +72,10 @@ __all__ = [
     "SSEEvent",
     "EventSink",
     "SinkSubscription",
-    "ConversationStreamHub",
-    "ConversationWatcher",
-    "conversation_streams",
-    "publish_conversation_signal",
+    "AgentStreamHub",
+    "AgentWatcher",
+    "agent_streams",
+    "publish_agent_signal",
     "_JOURNAL_EVENT_TYPES",
     "_JOURNAL_SURFACE_TYPES",
     "message_start",

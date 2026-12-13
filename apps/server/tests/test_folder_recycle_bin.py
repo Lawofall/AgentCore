@@ -1,15 +1,11 @@
-"""最近删除（项目回收站）：软删打标、恢复解档、过期不给恢复。
+"""最近删除（项目回收站）：软删打标、恢复、过期不给恢复。
 
-软删曾是单程票，这一层给它一条回头路。四条人定死的约束钉在这里：
+软删曾是单程票，这一层给它一条回头路。三条人定死的约束钉在这里：
 
-  * **软删不许改写成员对话的 ``updated_at``**——对话「最近活动」只由回合
-    ``touch_activity`` 推进；批量误写会把每条成员刷成删除时刻，侧栏最近活动排序
-    当场作废且事后追不回。自赋值
-    ``updated_at=Conversation.updated_at`` 钉住位次——这是编译期性质，
-    所以直接断言编译出来的 SQL。
-  * **只给「删除时尚未归档」的行打标**——已打 ``archived_by_folder_delete`` 与文件夹
-    所有者 ``conversation_preferences.archived`` 都算已归档；无脑全解档会把用户
-    自己归档的帖拽回侧栏。
+  * **删项目只删项目**——归档概念已随对话列表拆掉（``conversation_preferences`` /
+    ``archived_by_folder_delete`` 已删列删表），所以软删与恢复都不许写
+    ``conversations`` 行：成员对话的「最近活动」只由回合 ``touch_activity`` 推进，
+    一次批量改写就会把每条成员刷成删除时刻，事后追不回。
   * **回收站只列用户删的**——``reclaim_orphan_auto_desk_folder`` 调同一个
     ``soft_delete``，而它铸的文件夹名字来自对话标题、看起来像正常项目。
   * **过了保留期返 409**——工作区文件可能已经没了，不许静默成功。
@@ -117,24 +113,16 @@ def _fake_folder(**overrides: Any) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-class _StubDesk:
-    """Direct route calls skip FastAPI injection; restore still asks for counts."""
-
-    async def collaborator_counts(self, _ids: object) -> dict[str, int]:
-        return {}
-
-
 def _soft_delete_session(folder: Any) -> _RecordingSession:
     """``soft_delete`` 读两次文件夹：自己一次，``list_live_subtree_ids`` 一次。"""
     return _RecordingSession([_Result(scalar=folder), _Result(scalar=folder)])
 
 
 def _restore_session(*, rowcount: int, restored: Any = None) -> _RecordingSession:
-    """``restore``：先读待恢复行，再条件 UPDATE，成功后解档并回读。"""
+    """``restore``：先读待恢复行，再条件 UPDATE，成功后回读。"""
     results = [_Result(scalar=_fake_folder(deleted_at=datetime(2026, 2, 2, tzinfo=UTC)))]
     results.append(_Result(rowcount=rowcount))
     if rowcount == 1:
-        results.append(_Result())
         results.append(_Result(scalar=restored or _fake_folder()))
     return _RecordingSession(results)
 
@@ -176,66 +164,20 @@ def _selects(session: _RecordingSession) -> list[str]:
     return [_sql(s) for s in session.statements if isinstance(s, Select)]
 
 
-def _member_archive_sql(session: _RecordingSession) -> str:
-    """The one UPDATE that flips ``conversations.archived`` (not the pointer clears)."""
-    matches = [sql for sql in _updates(session, "conversations") if "SET archived" in sql]
-    assert len(matches) == 1, [_sql(s) for s in session.statements]
-    return matches[0]
+# --- 软删：只碰文件夹本身 ---------------------------------------------------------
 
 
-# --- 软删：不许碰 updated_at ------------------------------------------------------
-
-
-async def test_soft_delete_does_not_restamp_member_updated_at():
-    """自赋值保持位次：SET 里必须是 updated_at=conversations.updated_at。"""
+async def test_soft_delete_never_restamps_conversation_rows():
+    """删项目不许顺手改成员对话的位次（归档已拆；唯一的对话侧写入是自动桌指针清理）。"""
     session = _soft_delete_session(_fake_folder())
 
     assert await FolderRepository(session).soft_delete(FOLDER_ID, user_id=USER_ID)
 
-    sql = _member_archive_sql(session)
-    set_clause = sql.split("WHERE")[0]
-    assert "updated_at=conversations.updated_at" in set_clause
-    # 若误写成绑定值（编译期渲染成 <ts:…>/NULL）而不是列自赋值，就会把成员顶到侧栏最前。
-    assert "<ts:" not in set_clause
-    assert "updated_at=NULL" not in set_clause
-
-
-async def test_restore_does_not_restamp_member_updated_at():
-    """解档同理——恢复也不该把整批对话顶到列表最前面。"""
-    session = _restore_session(rowcount=1)
-
-    await FolderRepository(session).restore(
-        FOLDER_ID, user_id=USER_ID, not_before=datetime(2026, 1, 1, tzinfo=UTC)
-    )
-
-    sql = _member_archive_sql(session)
-    assert "updated_at=conversations.updated_at" in sql.split("WHERE")[0]
-
-
-# --- 软删：打标范围 ---------------------------------------------------------------
-
-
-async def test_soft_delete_marks_only_unarchived_visible_live_rows():
-    """只打未归档行；已软删对话与隐藏基础设施行一并排除（对齐其它读路径）。"""
-    session = _soft_delete_session(_fake_folder())
-
-    await FolderRepository(session).soft_delete(FOLDER_ID, user_id=USER_ID)
-
-    sql = _member_archive_sql(session)
-    set_clause, where_clause = sql.split("WHERE", 1)
-    assert "archived_by_folder_delete=true" in set_clause
-    # 用户自己归档的对话不打标 ⇒ 恢复时不会被拽回侧栏。
-    assert "conversations.archived_by_folder_delete IS false" in where_clause
-    assert "conversation_preferences.archived IS true" in where_clause
-    assert f"conversation_preferences.user_id = '{USER_ID}'" in where_clause
-    assert "conversations.id NOT IN" in where_clause
-    assert "conversations.deleted_at IS NULL" in where_clause
-    assert "conversations.mode NOT IN ('handoff', 'standing')" in where_clause
-    # Desk archive is every thread on the folder (incl. members' Conversation.user_id),
-    # not owner-scoped. Prefs exclusion is keyed on conversation_preferences.user_id.
-    assert "conversations.user_id" not in where_clause
-    # ``IN`` 而非 ``=``：软删连带整棵子树（UUID 列渲染带 ``::UUID`` 后缀，故不比整段）。
-    assert f"conversations.folder_id IN ('{FOLDER_ID}'" in where_clause
+    writes = _updates(session, "conversations")
+    for sql in writes:
+        assert "updated_at" not in sql
+    # 留下的只允许是「裸聊自动云桌指针」这一条软指针清理。
+    assert all("auto_desk_folder_id" in sql for sql in writes)
 
 
 def _folder_delete_stamp(session: _RecordingSession) -> dict[str, Any]:
@@ -329,19 +271,15 @@ async def test_deleted_id_list_is_the_whole_window():
 # --- 恢复：条件 UPDATE + rowcount --------------------------------------------------
 
 
-async def test_restore_unarchives_only_marked_conversations():
+async def test_restore_never_writes_conversation_rows():
+    """恢复也不碰成员对话：它们从未被归档，也就不需要解档。"""
     session = _restore_session(rowcount=1)
 
     await FolderRepository(session).restore(
         FOLDER_ID, user_id=USER_ID, not_before=datetime(2026, 1, 1, tzinfo=UTC)
     )
 
-    set_clause, where_clause = _member_archive_sql(session).split("WHERE", 1)
-    assert "archived_by_folder_delete=false" in set_clause
-    # 打过标的那批，仅此而已——用户自己归档的对话没有标，留在归档里。
-    assert "conversations.archived_by_folder_delete IS true" in where_clause
-    assert f"conversations.folder_id IN ('{FOLDER_ID}'" in where_clause
-
+    assert not _updates(session, "conversations")
 
 async def test_restore_folder_update_carries_retention_and_origin_predicates():
     """条件 UPDATE 自带保留期与归属判据 ⇒ 这一行的恢复自身是原子的。"""
@@ -502,13 +440,12 @@ async def test_restore_returns_the_live_project(monkeypatch: pytest.MonkeyPatch)
     _spy_on_tree_restore(monkeypatch, restored=_fake_folder(name="报告"))
 
     summary = await restore_deleted_folder(
-        FOLDER_ID, _user(), repo=repo, session=object(), desk=_StubDesk()
+        FOLDER_ID, _user(), repo=repo, session=object()
     )
 
     assert summary.id == FOLDER_ID
     assert summary.name == "报告"
     assert summary.mode == "cloud"
-    assert summary.collaborator_count == 0
 
 
 async def test_trash_list_computes_purge_moment_server_side(

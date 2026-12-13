@@ -15,7 +15,6 @@ from .usage import (
     CostBreakdown,
     DailyCost,
     ModelCostLine,
-    QuotaStatus,
     UsageWindow,
 )
 
@@ -41,14 +40,6 @@ class AdminUserResponse(BaseModel):
     role: Literal["user", "admin"]
     status: Literal["active", "disabled"]
     is_unlimited: bool
-    quota_daily_tokens: int | None
-    quota_monthly_cost_cny: float | None
-    quota_daily_cost_cny: float | None
-    quota_search_daily: int | None = None
-    quota_search_monthly: int | None = None
-    seat_plan: Literal["starter", "plus", "flagship"] | None = None
-    seat_until: datetime | None = None
-    seat_pending_plan: Literal["starter", "plus", "flagship"] | None = None
     created_at: datetime
     # Client IP at registration (加强可查). NULL for pre-column / seeded rows.
     registration_ip: str | None = None
@@ -77,28 +68,22 @@ class AdminUserListResponse(BaseModel):
 
 
 class AdminUpdateUserRequest(BaseModel):
-    """Partial update of a user's role / status / quota (admin console).
+    """Partial update of a user's role / status / platform-key flag (admin console).
 
     Tri-state semantics key off which fields are *present* in the request body
-    (Pydantic ``model_fields_set``), not their value:
-    - field absent        → leave unchanged
-    - quota field = null  → clear the override (inherit the global config)
-    - quota field = value → set the override (0 = unlimited for that dimension)
+    (Pydantic ``model_fields_set``), not their value: a field absent leaves it
+    unchanged.
 
-    ``is_unlimited`` short-circuits all quota dimensions for trusted accounts.
-    Sending ``role``/``status`` that targets the caller's own account in a way that
-    would revoke their own admin access is refused at the service layer (no
-    self-lockout — the platform always keeps ≥1 active admin).
+    ``is_unlimited`` marks an operator/trusted account that may draw on the
+    deployment's own key; account-level spend caps were retired (成本配额与计费
+    §〇·八). Sending ``role``/``status`` that targets the caller's own account in a
+    way that would revoke their own admin access is refused at the service layer
+    (no self-lockout — the platform always keeps ≥1 active admin).
     """
 
     role: Literal["user", "admin"] | None = None
     status: Literal["active", "disabled"] | None = None
     is_unlimited: bool | None = None
-    quota_daily_tokens: int | None = Field(None, ge=0)
-    quota_monthly_cost_cny: float | None = Field(None, ge=0)
-    quota_daily_cost_cny: float | None = Field(None, ge=0)
-    quota_search_daily: int | None = Field(None, ge=0)
-    quota_search_monthly: int | None = Field(None, ge=0)
 
 
 class AdminResetPasswordResponse(BaseModel):
@@ -126,7 +111,7 @@ class AdminSetPasswordRequest(BaseModel):
 # --- Admin: 全站用量看板 (P1) + 系统状态 (P2) ---
 # The cross-user counterparts of the per-user usage schemas above, plus a
 # read-only deployment-status snapshot. Both endpoints are admin-gated
-# (管理员后台.md); they reuse UsageWindow / DailyCost / QuotaStatus defined above.
+# (管理员后台.md); they reuse UsageWindow / DailyCost defined above.
 
 
 class AdminUserCostLine(BaseModel):
@@ -311,15 +296,14 @@ class UpdatePlatformCredentialRequest(BaseModel):
 class AdminSystemStatus(BaseModel):
     """Read-only platform status for the admin console (``GET /v1/admin/system``).
 
-    A deployment sanity-check at a glance (管理员后台 P2): the billing mode + global
-    quota defaults (deploy-time ``config``, not editable here), database reachability,
-    build provenance, and account tallies. Everything is read-only — config changes
-    go through env + redeploy, not the console. API no longer ships an FX rate.
+    A deployment sanity-check at a glance (管理员后台 P2): the billing mode,
+    database reachability, build provenance, and account tallies. Everything is
+    read-only — config changes go through env + redeploy, not the console. API no
+    longer ships an FX rate or platform quota defaults (those caps were retired —
+    成本配额与计费.md §〇·八).
     """
 
     billing_mode: str
-    # Global quota defaults (config); per-user overrides live on the user record.
-    quota: QuotaStatus
     # A live ``SELECT 1`` round-trip succeeded within the probe timeout.
     database_ok: bool
     version: str
@@ -503,7 +487,6 @@ class AdminConversationListItem(BaseModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
-    archived: bool
     messages: int
     turns: int
     errors: int

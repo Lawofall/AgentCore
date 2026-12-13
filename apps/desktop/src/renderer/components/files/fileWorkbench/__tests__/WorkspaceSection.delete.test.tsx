@@ -26,7 +26,6 @@ const mocks = vi.hoisted(() => ({
   deleteFolder: vi.fn(),
   notifyInfo: vi.fn(),
   navigate: vi.fn(),
-  folderRole: "owner" as "owner" | "editor" | "viewer",
   folderName: "季度报告",
 }));
 
@@ -60,7 +59,6 @@ vi.mock("@/hooks/useFolders", () => ({
       mode: "cloud",
       localRootId: null,
       localSubpath: null,
-      myRole: mocks.folderRole,
     },
   ],
   releaseFolderConversations: vi.fn(),
@@ -157,7 +155,6 @@ beforeEach(() => {
   mocks.deleteFolder.mockReset().mockResolvedValue(undefined);
   mocks.notifyInfo.mockReset();
   mocks.navigate.mockReset();
-  mocks.folderRole = "owner";
   mocks.folderName = "季度报告";
   useFoldersStore.setState({
     pendingRevealFolderId: null,
@@ -207,17 +204,6 @@ describe("工作区轨删除", () => {
       expect.objectContaining({ description: "季度报告" }),
     );
     expect(mocks.deleteConversation).not.toHaveBeenCalled();
-  });
-
-  it("协作者右键文件夹根没有删除文件夹", async () => {
-    mocks.folderRole = "editor";
-    renderSection();
-
-    fireEvent.contextMenu(screen.getByText("季度报告"));
-    await screen.findByText("新建文件");
-    expect(screen.queryByText("在此新建文件夹")).toBeNull();
-    expect(screen.queryByText("删除文件夹…")).toBeNull();
-    expect(mocks.deleteFolder).not.toHaveBeenCalled();
   });
 
   it("第一次改名 Esc 且仍是占位名则软删空桌，不走确认框", async () => {

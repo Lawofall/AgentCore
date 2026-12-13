@@ -2010,9 +2010,6 @@ describe("ToolLine · git 执行相位", () => {
   // trip. Those waits name the leg. Ordinary local execution stays unlabeled: the
   // title sheen already says the row is in flight.
   it.each([
-    ["git_queued", "Waiting for repo"],
-    ["git_credentials", "Checking credentials"],
-    ["git_remote", "Contacting remote"],
   ] as const)("shows %s as「%s」while the call is in flight", (phase, text) => {
     render(
       <ToolLine

@@ -7,9 +7,7 @@ import { cn } from "@/lib/utils";
 import { getLegalDoc } from "@/pages/legal/content";
 import {
   Box,
-  CreditCard,
   Gauge,
-  GitBranch,
   Globe,
   Info,
   KeyRound,
@@ -32,7 +30,7 @@ interface NavGroup {
   items: NavItem[];
 }
 
-// Settings are grouped by intent: 账户（含 Git 凭据 / 用量 / 订阅）、能力、模型（名单 / 服务商 / 联网搜索）、偏好（含关于）。
+// Settings are grouped by intent: 账户（含用量 / 订阅）、能力、模型（名单 / 服务商 / 联网搜索）、偏好（含关于）。
 // 宽屏能力在工具箱，侧栏不放「能力」，模型组是「模型」「服务商」和「联网搜索」。窄屏没有工具箱，设置里保留「能力」。
 // 旧 /more/feedback 书签见 router 重定向。
 // 「外观」→「通用」（主题 / 字号 / 缩放 / 发送 / 系统通知 + 原本藏在关于页的诊断类开关）；旧路径见 router 重定向。
@@ -45,9 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "账户",
     items: [
       { icon: UserCog, label: "账户设置", path: "/more/account" },
-      { icon: GitBranch, label: "Git 凭据", path: "/more/git" },
       { icon: Gauge, label: "用量", path: "/more/usage" },
-      { icon: CreditCard, label: "订阅", path: "/more/subscription" },
     ],
   },
   {
@@ -177,7 +173,7 @@ export function MorePage() {
         <div
           className={cn(
             "w-full px-6 py-6",
-            pathname === "/more/subscription" ? "max-w-4xl" : "max-w-3xl",
+            "max-w-3xl",
           )}
         >
           <Outlet />

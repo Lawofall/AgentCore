@@ -319,17 +319,3 @@ class CreateDirRequest(BaseModel):
     """Create a workspace directory (workspace-relative, parents created)."""
 
     path: str = Field(..., min_length=1, max_length=1000)
-
-
-class CloneRepoRequest(BaseModel):
-    """Clone an http(s) git repository into the conversation's workspace (G3)."""
-
-    repo_url: str = Field(..., min_length=1, max_length=2000)
-    # Optional workspace-relative target dir; defaults to the repo name.
-    dest: str | None = Field(None, max_length=500)
-
-
-class CloneRepoResponse(BaseModel):
-    """Result of a workspace clone — the relative dir the repo landed in."""
-
-    path: str

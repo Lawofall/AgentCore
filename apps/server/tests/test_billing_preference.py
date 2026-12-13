@@ -15,14 +15,8 @@ from agentcore.llm.credentials import LLMCredentials
 from agentcore.llm.resolve import resolve_account_default_model, resolve_model_config
 
 
-def _user(**quota):
-    return SimpleNamespace(
-        user_id="u1",
-        is_unlimited=False,
-        quota_daily_tokens=quota.get("daily_tokens"),
-        quota_monthly_cost_cny=quota.get("monthly_cost_cny"),
-        quota_daily_cost_cny=quota.get("daily_cost_cny"),
-    )
+def _user(*, is_unlimited: bool = False):
+    return SimpleNamespace(user_id="u1", is_unlimited=is_unlimited)
 
 
 def test_is_platform_available_requires_operator_key(monkeypatch):
@@ -229,14 +223,13 @@ async def test_gate_byok_origin_requires_key():
         await preflight_llm_credentials(
             session=MagicMock(),
             user=_user(),
-            cost_repo=MagicMock(),
             byok_missing_message="missing",
             model_origin="byok",
         )
 
 
 @pytest.mark.asyncio
-async def test_gate_byok_origin_skips_quota(monkeypatch):
+async def test_gate_byok_origin_skips_the_gate(monkeypatch):
     creds = LLMCredentials(api_key="sk-user", base_url="u", default_model="flash")
     with patch(
         "agentcore.billing.gate.resolve_user_llm_credentials",
@@ -245,7 +238,6 @@ async def test_gate_byok_origin_skips_quota(monkeypatch):
         result = await preflight_llm_credentials(
             session=MagicMock(),
             user=_user(),
-            cost_repo=MagicMock(),
             byok_missing_message="missing",
             model_origin="byok",
         )
@@ -253,23 +245,22 @@ async def test_gate_byok_origin_skips_quota(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_gate_platform_origin_enforces_quota(monkeypatch):
+async def test_gate_platform_origin_admits_on_platform_key(monkeypatch):
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
     monkeypatch.setattr(settings, "billing_mode", "platform")
-    with patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce:
-        result = await preflight_llm_credentials(
-            session=MagicMock(),
-            user=_user(),
-            cost_repo=MagicMock(),
-            byok_missing_message="missing",
-            model_origin="platform",
-        )
+    result = await preflight_llm_credentials(
+        session=MagicMock(),
+        user=_user(),
+        byok_missing_message="missing",
+        model_origin="platform",
+    )
+    # Platform origin returns None (build_provider resolves the key itself); there
+    # is no spend gate to hit any more (§〇·八).
     assert result is None
-    enforce.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_resolve_and_gate_background_platform_enforces_quota(monkeypatch):
+async def test_resolve_and_gate_background_platform_returns_creds(monkeypatch):
     from agentcore.billing.gate import resolve_and_gate_background
     from agentcore.llm.resolve import ModelConfig
 
@@ -287,73 +278,15 @@ async def test_resolve_and_gate_background_platform_enforces_quota(monkeypatch):
             AsyncMock(return_value=cfg),
         ),
         patch("agentcore.billing.gate.platform_catalog_visible", return_value=True),
-        patch(
-            "agentcore.billing.gate.UserRepository",
-            lambda _s: SimpleNamespace(get_by_id=AsyncMock(return_value=_user())),
-        ),
-        patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce,
     ):
         result = await resolve_and_gate_background(MagicMock(), "u1", purpose="title")
     assert result.credentials is not None
     assert result.credentials.source == "platform"
     assert result.credentials.api_key == "sk-platform"
-    enforce.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_resolve_and_gate_background_quota_exceeded_returns_none(monkeypatch):
-    from agentcore.billing.gate import resolve_and_gate_background
-    from agentcore.core.errors import QuotaExceededError
-    from agentcore.llm.resolve import ModelConfig
-
-    monkeypatch.setattr(settings, "billing_mode", "platform")
-    cfg = ModelConfig(
-        model="flash",
-        base_url="https://p.example/v1",
-        api_key="sk-platform",
-        source="platform",
-        purpose="title",
-    )
-    with (
-        patch(
-            "agentcore.billing.gate.resolve_model_config",
-            AsyncMock(return_value=cfg),
-        ),
-        patch("agentcore.billing.gate.platform_catalog_visible", return_value=True),
-        patch(
-            "agentcore.billing.gate.UserRepository",
-            lambda _s: SimpleNamespace(get_by_id=AsyncMock(return_value=_user())),
-        ),
-        patch(
-            "agentcore.billing.gate.enforce_quota",
-            AsyncMock(side_effect=QuotaExceededError("exhausted")),
-        ),
-    ):
-        result = await resolve_and_gate_background(MagicMock(), "u1", purpose="title")
-    assert result.credentials is None
-    assert result.quota_skipped_at_admission is True
-
-
-@pytest.mark.asyncio
-async def test_run_background_llm_admission_quota_skip_is_quota_exceeded(monkeypatch):
-    from agentcore.billing.gate import (
-        BackgroundGateResolve,
-        BackgroundLlmSkip,
-        BackgroundSkipReason,
-        run_background_llm,
-    )
-
-    async def _resolve(*_args, **_kwargs):
-        return BackgroundGateResolve(quota_skipped_at_admission=True)
-
-    monkeypatch.setattr("agentcore.billing.gate.resolve_and_gate_background", _resolve)
-
-    outcome = await run_background_llm("u1", purpose="title", runner=AsyncMock())
-    assert outcome == BackgroundLlmSkip(reason=BackgroundSkipReason.QUOTA_EXCEEDED)
-
-
-@pytest.mark.asyncio
-async def test_resolve_and_gate_background_byok_fallback_skips_quota(monkeypatch):
+async def test_resolve_and_gate_background_byok_fallback_skips_gate(monkeypatch):
     from agentcore.billing.gate import resolve_and_gate_background
     from agentcore.llm.resolve import ModelConfig
 
@@ -370,13 +303,11 @@ async def test_resolve_and_gate_background_byok_fallback_skips_quota(monkeypatch
             "agentcore.billing.gate.resolve_model_config",
             AsyncMock(return_value=cfg),
         ),
-        patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce,
     ):
         result = await resolve_and_gate_background(MagicMock(), "u1", purpose="title")
     assert result.credentials is not None
     assert result.credentials.source == "user"
     assert result.credentials.api_key == "sk-user"
-    enforce.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -627,7 +558,7 @@ async def test_run_background_llm_byok_balance_skips_without_raising(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_resolve_and_gate_background_user_fallback_skips_quota(monkeypatch):
+async def test_resolve_and_gate_background_user_fallback_skips_the_gate(monkeypatch):
     from agentcore.billing.gate import resolve_and_gate_background_user_fallback
     from agentcore.llm.resolve import ModelConfig
 
@@ -644,14 +575,12 @@ async def test_resolve_and_gate_background_user_fallback_skips_quota(monkeypatch
             "agentcore.billing.gate.resolve_background_user_fallback",
             AsyncMock(return_value=cfg),
         ),
-        patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce,
     ):
         result = await resolve_and_gate_background_user_fallback(
             MagicMock(), "u1", purpose="title"
         )
     assert result is not None
     assert result.source == "user"
-    enforce.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -664,7 +593,6 @@ async def test_gate_platform_origin_dormant_refuses(monkeypatch):
         await preflight_llm_credentials(
             session=MagicMock(),
             user=_user(),
-            cost_repo=MagicMock(),
             byok_missing_message="missing",
             model_origin="platform",
         )
@@ -700,12 +628,10 @@ async def test_resolve_and_gate_background_dormant_falls_to_byok(monkeypatch):
             "agentcore.billing.gate.resolve_and_gate_background_user_fallback",
             AsyncMock(return_value=byok),
         ) as fallback,
-        patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce,
     ):
         result = await resolve_and_gate_background(MagicMock(), "u1", purpose="title")
     assert result.credentials is byok
     fallback.assert_awaited_once()
-    enforce.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -757,43 +683,8 @@ async def test_resolve_and_gate_compaction_follows_conversation_byok():
             "agentcore.billing.gate.preflight_resolved_llm_credentials",
             AsyncMock(return_value=byok),
         ),
-        patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce,
     ):
         result = await resolve_and_gate_compaction(MagicMock(), "u1", "c1")
     assert result.credentials is byok
-    assert result.quota_skipped_at_admission is False
-    enforce.assert_not_awaited()
 
-
-@pytest.mark.asyncio
-async def test_resolve_and_gate_compaction_platform_quota_skips():
-    from agentcore.billing.gate import resolve_and_gate_compaction
-    from agentcore.core.errors import QuotaExceededError
-
-    selection = SimpleNamespace(origin="platform", provider_id=None, model="flash")
-    with (
-        patch(
-            "agentcore.billing.gate.ConversationRepository",
-            lambda _s: SimpleNamespace(
-                get_by_id_unscoped=AsyncMock(
-                    return_value=SimpleNamespace(id="c1", user_id="u1")
-                )
-            ),
-        ),
-        patch(
-            "agentcore.billing.gate.resolve_conversation_model_selection",
-            AsyncMock(return_value=selection),
-        ),
-        patch(
-            "agentcore.billing.gate.UserRepository",
-            lambda _s: SimpleNamespace(get_by_id=AsyncMock(return_value=_user())),
-        ),
-        patch(
-            "agentcore.billing.gate.preflight_resolved_llm_credentials",
-            AsyncMock(side_effect=QuotaExceededError("exhausted")),
-        ),
-    ):
-        result = await resolve_and_gate_compaction(MagicMock(), "u1", "c1")
-    assert result.credentials is None
-    assert result.quota_skipped_at_admission is True
 

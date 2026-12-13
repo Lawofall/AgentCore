@@ -7,7 +7,7 @@ otherwise drag workflows → engine while ``tool_exec`` is still loading.
 
 from agentcore.db.base import Base, async_session_factory, get_session, telemetry_session_factory
 from agentcore.db.models import (
-    Conversation,
+    Agent,
     Credentials,
     Message,
     RefreshToken,
@@ -15,8 +15,8 @@ from agentcore.db.models import (
 )
 
 __all__ = [
+    "Agent",
     "Base",
-    "Conversation",
     "Credentials",
     "Message",
     "RefreshToken",

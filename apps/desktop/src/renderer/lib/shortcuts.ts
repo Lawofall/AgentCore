@@ -2,7 +2,6 @@ import { focusOtherConversationPane } from "@/lib/conversationSplitActions";
 import { cycleActiveSchemeGroup } from "@/lib/devSchemes";
 import { startNewConversation } from "@/lib/newConversation";
 import { isMac } from "@/lib/platform";
-import { switchRailConversationByDigit } from "@/lib/railHotkeys";
 import { readNarrowViewport } from "@/lib/useNarrowLayout";
 import { openCurrentConversationTerminal } from "@/services/terminalActions";
 import { useSidebarStore } from "@/stores/sidebar";
@@ -73,14 +72,8 @@ export function shouldRunGlobalShortcut(
   return !isEditableKeyboardTarget(target);
 }
 
-/**
- * Canonical key for AppShell matching. Digit chords prefer `e.code` (`Digit1`)
- * so AZERTY / similar layouts still map Ctrl+physical-1 to slot 1; Shift is
- * left to the host (`e.key` of `"!"` must not steal Ctrl+Shift+1).
- */
+/** Canonical key for AppShell matching: lowercased `e.key`. */
 export function resolveShortcutKey(e: KeyboardEvent): string {
-  const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
-  if (digit && !e.shiftKey) return digit;
   return e.key.toLowerCase();
 }
 
@@ -107,8 +100,6 @@ export interface GlobalShortcut {
   run: (navigate: NavigateFunction, key?: string) => boolean | undefined;
   /** Fire even when focus is in an input / textarea / contenteditable. */
   allowInEditable?: boolean;
-  /** Settings page: show first…last as one chord (`Ctrl+1 … Ctrl+9`). */
-  compactRange?: boolean;
 }
 
 /**
@@ -130,14 +121,6 @@ export const GLOBAL_SHORTCUTS: GlobalShortcut[] = [
       useUIStore.getState().toggleSearch();
       return undefined;
     },
-  },
-  {
-    id: "switch-rail-conversation",
-    label: "切换左侧第 1–9 个对话",
-    keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
-    allowInEditable: true,
-    compactRange: true,
-    run: (navigate, key) => switchRailConversationByDigit(key ?? "", navigate),
   },
   {
     id: "new-conversation",
@@ -223,10 +206,5 @@ export const GLOBAL_SHORTCUTS: GlobalShortcut[] = [
 
 /** Display chords for a shortcut (canonical first, then any alternates). */
 export function shortcutChords(s: GlobalShortcut): string[] {
-  const first = s.keys[0];
-  const last = s.keys[s.keys.length - 1];
-  if (s.compactRange && first && last && s.keys.length >= 2) {
-    return [`${chord(first)} … ${chord(last)}`];
-  }
   return s.keys.map(chord);
 }

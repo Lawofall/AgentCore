@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 用量额度行答「还剩」；将尽走 primary；日帽仅更紧时占据额度行。
+ * 用量页只报「已用」，不报「还剩」：本月/今日两行、趋势、明细、活动表。
  */
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -90,20 +90,15 @@ function costBd(total = 0) {
 function makeSummary(
   over: {
     monthCost?: number;
-    monthLimit?: number;
     dayCost?: number;
-    dayCostLimit?: number;
     dayTokens?: number;
-    dayTokenLimit?: number;
     dayRequests?: number;
     cacheHit?: number;
     cacheMiss?: number;
     billingMode?: UsageSummary["billing_mode"];
-    seatPlan?: UsageSummary["seat"]["plan"];
   } = {},
 ): UsageSummary {
   const monthCost = over.monthCost ?? 1_000_000_000;
-  const monthLimit = over.monthLimit ?? 10_000_000_000;
   const input = over.dayTokens ?? 100;
   return {
     today: {
@@ -118,24 +113,7 @@ function makeSummary(
     },
     recent_daily_cost: [],
     month_by_model: [],
-    search: {
-      daily_used: 0,
-      daily_limit: 40,
-      monthly_used: 0,
-      monthly_limit: 400,
-    },
-    quota: {
-      daily_tokens: over.dayTokenLimit ?? 1_000_000,
-      monthly_cost_nano: monthLimit,
-      daily_cost_nano: over.dayCostLimit ?? 0,
-    },
     billing_mode: over.billingMode ?? "platform",
-    seat: {
-      plan: over.seatPlan ?? "basic",
-      until: null,
-      pending_plan: null,
-      store_url: "",
-    },
   };
 }
 
@@ -165,64 +143,28 @@ afterEach(() => {
   cleanup();
 });
 
-describe("UsageSettings 将尽 tone", () => {
-  it("near copy and meter use primary, not destructive", async () => {
+describe("UsageSettings 本月与今日已用", () => {
+  it("shows the month and today as plain spend rows, with no 还剩 anywhere", async () => {
     mockGet.mockResolvedValue(
-      makeSummary({ monthCost: 8_000_000_000, monthLimit: 10_000_000_000 }),
+      makeSummary({ monthCost: 8_000_000_000, dayCost: 2_000_000_000 }),
     );
     renderPage();
 
-    const hint = await screen.findByText(/接近本月积分/);
-    expect(hint.className).toContain("text-primary");
-    expect(
-      screen.getByRole("link", { name: "去订阅" }).getAttribute("href"),
-    ).toBe("/more/subscription");
-    expect(hint.className).not.toContain("destructive");
+    expect(await screen.findByText("本月已用")).toBeTruthy();
+    expect(screen.getByText("8.00 积分")).toBeTruthy();
+    expect(screen.getByText("今日已用")).toBeTruthy();
     expect(screen.getByText("2.00 积分")).toBeTruthy();
-
-    const pct = screen.getByText("80%");
-    expect(pct.className).toContain("text-primary");
-    expect(pct.className).not.toContain("destructive");
-
-    const fill = screen.getByRole("meter", {
-      name: "本月积分还剩",
-    }).firstElementChild;
-    expect(fill?.className).toContain("bg-primary");
-    expect(fill?.className).not.toContain("destructive");
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByText(/还剩/)).toBeNull();
+    expect(screen.queryByText(/接近/)).toBeNull();
   });
 
-  it("flagship near monthly omits 开通更高档", async () => {
-    mockGet.mockResolvedValue(
-      makeSummary({
-        monthCost: 80_000_000_000,
-        monthLimit: 100_000_000_000,
-        seatPlan: "flagship",
-      }),
-    );
+  it("frames BYOK with the 自带 Key note instead of spend rows", async () => {
+    mockGet.mockResolvedValue(makeSummary({ billingMode: "byok" }));
     renderPage();
 
-    const hint = await screen.findByText(/接近本月积分/);
-    expect(hint.textContent).not.toContain("开通更高档");
-    expect(screen.queryByRole("link", { name: "去订阅" })).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "接入自己的 Key" }).getAttribute("href"),
-    ).toBe("/more/providers");
-  });
-
-  it("below the near threshold stays muted and hides 将尽 copy", async () => {
-    mockGet.mockResolvedValue(
-      makeSummary({ monthCost: 1_000_000_000, monthLimit: 10_000_000_000 }),
-    );
-    renderPage();
-
-    await waitFor(() => expect(screen.getByText("本月积分还剩")).toBeTruthy());
-    expect(screen.queryByText(/接近本月积分/)).toBeNull();
-    expect(screen.getByText("9.00 积分")).toBeTruthy();
-
-    const pct = screen.getByText("10%");
-    expect(pct.className).toContain("text-muted-foreground");
-    expect(pct.className).not.toContain("text-primary");
-    expect(pct.className).not.toContain("destructive");
+    expect(await screen.findByText(/当前为「自带 Key」模式/)).toBeTruthy();
+    expect(screen.queryByText("本月已用")).toBeNull();
   });
 
   it("refresh failure banner stays muted, not destructive", async () => {
@@ -243,86 +185,24 @@ describe("UsageSettings 将尽 tone", () => {
   });
 });
 
-describe("UsageSettings 额度行与分层", () => {
-  it("collapses unlimited quota to a settings row without a meter", async () => {
-    mockGet.mockResolvedValue({
-      ...makeSummary({
-        monthCost: 30_000_000,
-        monthLimit: 0,
-        dayCostLimit: 0,
-      }),
-      search: {
-        daily_used: 0,
-        daily_limit: 0,
-        monthly_used: 0,
-        monthly_limit: 0,
-      },
-    });
+describe("UsageSettings 明细", () => {
+  it("surfaces 今日缓存 only when billing treats hits as misses", async () => {
+    mockGet.mockResolvedValue(makeSummary({ dayTokens: 100, cacheMiss: 100 }));
     renderPage();
 
     await screen.findByText("本月已用");
-    expect(screen.getByText("0.03 积分 · 不限")).toBeTruthy();
-    expect(screen.queryByRole("meter")).toBeNull();
-    expect(screen.queryByText("本月积分还剩")).toBeNull();
-    expect(screen.getByRole("link", { name: "当前席位" })).toBeTruthy();
-    expect(screen.getByText("免费版")).toBeTruthy();
-  });
-
-  it("uses the daily cap as the hero when it is the tighter remainder", async () => {
-    mockGet.mockResolvedValue(
-      makeSummary({
-        monthCost: 40_000_000_000,
-        monthLimit: 50_000_000_000,
-        dayCost: 8_000_000_000,
-        dayCostLimit: 10_000_000_000,
-      }),
-    );
-    renderPage();
-
-    await screen.findByText("今日积分还剩");
-    expect(screen.getByText("2.00 积分")).toBeTruthy();
-    expect(screen.getByText(/本月还剩 10.00 积分/)).toBeTruthy();
-    expect(screen.queryByText("本月积分还剩")).toBeNull();
-    expect(screen.getByText(/接近今日积分/)).toBeTruthy();
-  });
-
-  it("keeps the monthly hero when daily remaining is not tighter", async () => {
-    mockGet.mockResolvedValue(
-      makeSummary({
-        monthCost: 360_000_000,
-        monthLimit: 50_000_000_000,
-        dayCost: 10_000_000,
-        dayCostLimit: 50_000_000_000,
-      }),
-    );
-    renderPage();
-
-    await screen.findByText("本月积分还剩");
-    expect(screen.getByText("49.64 积分")).toBeTruthy();
-    expect(screen.queryByText("今日积分还剩")).toBeNull();
-    expect(screen.queryByRole("meter", { name: "今日积分还剩" })).toBeNull();
-  });
-
-  it("does not draw an unlimited token meter or repeat cost rows", async () => {
-    mockGet.mockResolvedValue(
-      makeSummary({
-        dayTokenLimit: 0,
-        cacheHit: 0,
-        cacheMiss: 50,
-      }),
-    );
-    renderPage();
-
-    await screen.findByText("本月积分还剩");
+    expect(screen.getByText("今日缓存")).toBeTruthy();
+    expect(screen.getByText(/按未命中计价/)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "今日" })).toBeNull();
-    expect(screen.queryByText("不限")).toBeNull();
-    expect(screen.queryByRole("meter", { name: "今日 tokens" })).toBeNull();
     expect(screen.queryByText("今日成本")).toBeNull();
-    expect(screen.queryByText("本月成本")).toBeNull();
     expect(screen.queryByText("请求数")).toBeNull();
-    expect(screen.queryByText("花费")).toBeNull();
-    expect(screen.getByText(/搜索 0 \/ 40/)).toBeTruthy();
-    expect(screen.queryByText("输入 / 输出")).toBeNull();
+  });
+
+  it("lists 本月 tokens for BYOK", async () => {
+    mockGet.mockResolvedValue(makeSummary({ billingMode: "byok" }));
+    renderPage();
+
+    expect(await screen.findByText("本月 tokens")).toBeTruthy();
   });
 
   it("shows cache hit rate on the activity summary when there was a hit", async () => {
@@ -341,28 +221,6 @@ describe("UsageSettings 额度行与分层", () => {
     expect(screen.queryByText(/↓ 100 ↑ 0/)).toBeNull();
     expect(screen.queryByText("今日缓存命中率")).toBeNull();
     expect(screen.queryByRole("heading", { name: "今日" })).toBeNull();
-  });
-
-  it("puts the token-near meter on the remaining card", async () => {
-    mockGet.mockResolvedValue(
-      makeSummary({ dayTokens: 800_000, dayTokenLimit: 1_000_000 }),
-    );
-    renderPage();
-
-    await screen.findByText("本月积分还剩");
-    expect(screen.getByRole("meter", { name: "今日 tokens" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "今日" })).toBeNull();
-  });
-
-  it("shows the published seat on the remaining card", async () => {
-    mockGet.mockResolvedValue(makeSummary());
-    renderPage();
-
-    await screen.findByText("本月积分还剩");
-    expect(
-      screen.getByRole("link", { name: "当前席位" }).getAttribute("href"),
-    ).toBe("/more/subscription");
-    expect(screen.getByText("免费版")).toBeTruthy();
   });
 });
 
@@ -404,12 +262,12 @@ describe("UsageSettings 近 30 日趋势", () => {
     });
     renderPage();
 
-    await screen.findByText("本月积分还剩");
+    await screen.findByText("本月已用");
     expect(screen.queryByText("近 30 日成本")).toBeNull();
     expect(screen.queryByTestId("cost-trend-line")).toBeNull();
   });
 
-  it("hides the billed trend in BYOK even if daily points are non-zero", async () => {
+  it("keeps the trend in BYOK — spend is still observable there", async () => {
     mockGet.mockResolvedValue({
       ...makeSummary({ billingMode: "byok" }),
       recent_daily_cost: TREND_WEEK,
@@ -417,7 +275,7 @@ describe("UsageSettings 近 30 日趋势", () => {
     renderPage();
 
     await screen.findByText(/当前为「自带 Key」模式/);
-    expect(screen.queryByText("近 30 日成本")).toBeNull();
+    expect(screen.getByText("近 30 日成本")).toBeTruthy();
   });
 });
 

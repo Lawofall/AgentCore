@@ -482,7 +482,6 @@ async def resolve_drain_credentials(
     from agentcore.db.base import async_session_factory
     from agentcore.db.repositories import (
         ConversationRepository,
-        CostEventRepository,
         UserRepository,
     )
     from agentcore.db.repositories.auth import UserLlmProviderRepository
@@ -509,7 +508,6 @@ async def resolve_drain_credentials(
         credentials = await preflight_llm_credentials(
             session=session,
             user=user,
-            cost_repo=CostEventRepository(session),
             byok_missing_message=BYOK_KEY_REQUIRED_MESSAGE,
             model_origin=selection.origin,
             provider_id=selection.provider_id,

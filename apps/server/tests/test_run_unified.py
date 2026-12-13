@@ -7,17 +7,26 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from agentcore.tools.builtin import build_builtin_registry
+from agentcore.tools.builtin.command_shape import (
+    classify_command_shape,
+    is_pnpm_filter_verify_argv,
+)
 from agentcore.tools.builtin.run import (
     RunTool,
-    _is_verify_command,
-    _wants_background,
     run_description,
     run_op_timeout_seconds,
 )
-from agentcore.tools.builtin.run_verify import _is_pnpm_filter_verify_argv
 from agentcore.tools.builtin.test_parsers import parse_vitest_output
 from agentcore.tools.protocol import ToolContext, ToolResult
 from agentcore.tools.sandbox.protocol import ExecutionRequest, ExecutionResult
+
+
+def _is_verify_command(command: str) -> bool:
+    return classify_command_shape({"command": command}).shape == "verify"
+
+
+def _wants_background(arguments: dict[str, Any]) -> bool:
+    return classify_command_shape(arguments).shape == "background"
 
 
 def test_registry_exposes_run_not_old_names():
@@ -61,13 +70,13 @@ def test_classify_verify_and_long_running():
 
 
 def test_pnpm_filter_is_allowed_verify():
-    assert _is_pnpm_filter_verify_argv(
+    assert is_pnpm_filter_verify_argv(
         ["pnpm", "--filter", "@whiteboard/core", "test"]
     )
-    assert _is_pnpm_filter_verify_argv(
+    assert is_pnpm_filter_verify_argv(
         ["pnpm", "--filter", "@whiteboard/core", "typecheck"]
     )
-    assert not _is_pnpm_filter_verify_argv(["pnpm", "--filter", "x", "dev"])
+    assert not is_pnpm_filter_verify_argv(["pnpm", "--filter", "x", "dev"])
 
 
 def test_vitest_parser_keeps_assertion_and_strips_ansi():

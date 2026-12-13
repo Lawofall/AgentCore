@@ -41,7 +41,6 @@ def test_git_capability_probe_does_not_load_password_or_jwt_stack() -> None:
             "jose",
             "agentcore.security.passwords",
             "agentcore.security.tokens",
-            "agentcore.workspace.git_credentials",
         )
         hit = [name for name in blocked if name in sys.modules]
         assert not hit, hit
@@ -56,39 +55,6 @@ def test_security_keys_import_does_not_load_passwords_or_tokens() -> None:
         from agentcore.security.keys import KeyEncryptor
 
         assert KeyEncryptor is not None
-        blocked = (
-            "pwdlib",
-            "jose",
-            "agentcore.security.passwords",
-            "agentcore.security.tokens",
-        )
-        hit = [name for name in blocked if name in sys.modules]
-        assert not hit, hit
-        """
-    )
-
-
-def test_workspace_git_url_helpers_do_not_load_git_credentials() -> None:
-    _assert_subprocess(
-        """
-        import sys
-        from agentcore.workspace.git import _validate_url
-
-        _validate_url("https://github.com/acme/demo.git")
-        assert "agentcore.workspace.git_credentials" not in sys.modules
-        assert "pwdlib" not in sys.modules
-        """
-    )
-
-
-def test_git_auth_import_does_not_load_password_or_jwt_stack() -> None:
-    """Cloud run's git auth helper must not pull pwdlib/jose."""
-    _assert_subprocess(
-        """
-        import sys
-        from agentcore.tools.builtin.git_ops.spawn import cloud_git_auth_env
-
-        assert cloud_git_auth_env is not None
         blocked = (
             "pwdlib",
             "jose",

@@ -10,7 +10,7 @@ class DatabaseSettings(BaseModel):
     # SQLAlchemy statement echo — deliberately DECOUPLED from `debug`. Turning on
     # app-level DEBUG logging should NOT also dump every SQL statement + bound
     # parameters to stdout: that回显 drowns the AI turn logs (产品AI日志) and makes a
-    # conversation impossible to follow. Flip this on only when diagnosing a query;
+    # agent turn impossible to follow. Flip this on only when diagnosing a query;
     # it stays off even in dev by default.
     db_echo: bool = False
 

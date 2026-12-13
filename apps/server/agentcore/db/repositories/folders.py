@@ -10,7 +10,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.core.types import new_id
-from agentcore.db.models import Conversation, ConversationPreference, Folder
+from agentcore.db.models import Folder
 from agentcore.db.repositories._desk_visibility import folder_accessible_clause
 from agentcore.folders.unbind import clear_folder_session_pointers
 from agentcore.workspace.cloud_tree import (
@@ -28,13 +28,13 @@ from agentcore.workspace.cloud_tree import (
     parent_rel_path as parent_rel_path_of,
 )
 
-from ._base import HIDDEN_CONVERSATION_MODES, _ilike_pattern
+from ._base import _ilike_pattern
 
 # ``Folder.delete_origin`` values — who asked for the soft-delete.
 #
 # The recycle bin (最近删除) lists and restores ONLY ``USER`` rows. The auto-desk
 # reclaim path calls the very same :meth:`FolderRepository.soft_delete`, and its
-# folders are named after a conversation title, so without this discriminator a
+# folders are named after an agent name, so without this discriminator a
 # fresh recycle bin would fill up with machine litter that looks like real projects.
 FOLDER_DELETE_ORIGIN_USER = "user"
 FOLDER_DELETE_ORIGIN_AUTO_DESK_RECLAIM = "auto_desk_reclaim"
@@ -204,8 +204,8 @@ class FolderRepository:
         return list(result.scalars().all())
 
     async def get_by_id_unscoped(self, folder_id: str) -> Folder | None:
-        """Cross-owner fetch for trusted internal callers resolving a conversation's own
-        folder (already authorized via that conversation). The explicit name keeps the
+        """Cross-owner fetch for trusted internal callers resolving an agent's own
+        folder (already authorized via that agent). The explicit name keeps the
         unscoped surface greppable (SEC-002)."""
         result = await self._session.execute(
             select(Folder).where(Folder.id == folder_id, Folder.deleted_at.is_(None))
@@ -378,10 +378,11 @@ class FolderRepository:
         user_id: str,
         origin: str = FOLDER_DELETE_ORIGIN_USER,
     ) -> bool:
-        """Soft-delete a project; archive its conversations (keep ``folder_id``).
+        """Soft-delete a project (keep each agent's ``folder_id``).
 
-        Conversations are archived in place — not ungrouped — so project membership
-        survives soft-delete. Soft-pointers (bare-chat auto desk) NULL out via
+        Project membership survives soft-delete: agents keep pointing at the folder
+        instead of being ungrouped, so restoring the project puts them back where
+        they were. Soft-pointers (bare-agent auto desk) NULL out via
         :func:`clear_folder_session_pointers`; those are deliberately **not** restored
         (see :meth:`restore`).
 
@@ -390,18 +391,7 @@ class FolderRepository:
         folders go down with the parent and are marked ``CASCADE`` so the bin shows
         one entry, matching the one directory that moved to the tombstone.
 
-        The member-archive UPDATE is deliberately narrow:
-
-        * ``updated_at`` self-assigns. Conversation recency is turn-stamped only
-          (``touch_activity``); restamping members here would still destroy the
-          sidebar「最近活动」order — unrecoverable after the fact.
-        * Already-soft-deleted chats and hidden ``handoff``/``standing`` infrastructure
-          rows are excluded, matching every user-facing read path.
-        * Only rows that are still un-archived get ``archived_by_folder_delete``, so
-          restore can put back exactly what this delete took away and leave chats the
-          user archived themselves alone. Un-archived means not already marked
-          ``archived_by_folder_delete`` and not in the folder owner's
-          ``conversation_preferences.archived`` row.
+        删项目只删项目本身，不顺手改所属 Agent 状态。
         """
         folder = await self.get_by_id(folder_id, user_id=user_id)
         if not folder:
@@ -426,24 +416,6 @@ class FolderRepository:
                 .values(deleted_at=now, delete_origin=FOLDER_DELETE_ORIGIN_CASCADE)
                 .execution_options(synchronize_session=False)
             )
-        owner_archived = select(ConversationPreference.conversation_id).where(
-            ConversationPreference.user_id == user_id,
-            ConversationPreference.archived.is_(True),
-        )
-        await self._session.execute(
-            update(Conversation)
-            .where(
-                Conversation.folder_id.in_(subtree_ids),
-                Conversation.deleted_at.is_(None),
-                Conversation.mode.notin_(HIDDEN_CONVERSATION_MODES),
-                Conversation.archived_by_folder_delete.is_(False),
-                Conversation.id.not_in(owner_archived),
-            )
-            .values(
-                archived_by_folder_delete=True,
-                updated_at=Conversation.updated_at,
-            )
-        )
         for member_id in subtree_ids:
             await clear_folder_session_pointers(
                 self._session, folder_id=member_id, user_id=user_id
@@ -545,14 +517,14 @@ class FolderRepository:
         race against the purge sweeper simply restores nothing and surfaces as a failure
         — no reconciliation, no retry.
 
-        Only conversations this project's delete archived are un-archived, and their
-        ``updated_at`` self-assigns for the same reason the delete's does.         Soft-pointers
-        cleared on delete (bare-chat ``auto_desk_folder_id``) stay
-        cleared: re-pointing a bare chat
+        Only the folder tree comes back; its agents were never archived or moved, so
+        they reappear simply by ``folder_id`` still matching. Soft-pointers
+        cleared on delete (bare-agent ``auto_desk_folder_id``) stay
+        cleared: re-pointing a bare agent
         at a resurrected desk is the ghost-workspace bug
         ``tests/integration/test_folder_unbind_auto_desk.py`` exists to prevent.
         Public 文档 share links revoked at delete stay dead — a stale snapshot
-        must not outlive the delete, same as conversation restore.
+        must not outlive the delete, same as agent restore.
 
         The tree slot is re-allocated rather than assumed: while the folder sat in
         the tombstone its name was free, so a live sibling may hold it now (and
@@ -602,26 +574,14 @@ class FolderRepository:
         )
         if cast("CursorResult[Any]", result).rowcount != 1:
             return None
-        restored_ids = [folder_id]
         if stored_rel and stored_deleted_at is not None:
-            restored_ids += await self._restore_subtree_slots(
+            await self._restore_subtree_slots(
                 folder_id,
                 user_id=user_id,
                 stored_rel=stored_rel,
                 new_rel=new_rel,
                 deleted_at=stored_deleted_at,
             )
-        await self._session.execute(
-            update(Conversation)
-            .where(
-                Conversation.folder_id.in_(restored_ids),
-                Conversation.archived_by_folder_delete.is_(True),
-            )
-            .values(
-                archived_by_folder_delete=False,
-                updated_at=Conversation.updated_at,
-            )
-        )
         await self._session.commit()
         # populate_existing: the pre-check may already hold this row in the identity
         # map, and ``expire_on_commit=False`` would otherwise hand back a stale copy.
@@ -707,9 +667,8 @@ class FolderRepository:
         one outcome 彻底删除 must not produce: the child would survive as a live folder
         whose directory was already purged with the parent's.
 
-        Membership, creation drafts, and desk settings go with each folder row
-        (``fk_folder_members_folder_id``, ``fk_docs_folder_id``,
-        ``fk_documents_folder_id``).
+        Creation drafts and desk settings go with each folder row
+        (``fk_docs_folder_id``, ``fk_documents_folder_id``).
         """
         if not folder_ids:
             return

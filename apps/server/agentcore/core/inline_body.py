@@ -7,7 +7,7 @@ text, materials, and role mentions. Indices address ``attachments[]`` /
 Token: ``\\uFFFC`` + ``A``|``M`` + decimal index + ``\\uFFFC``.
 
 Canonical home is ``core.inline_body`` so ``runtime`` can weave pills without
-importing ``conversation``. Desktop mirror: ``apps/desktop/src/renderer/lib/inlineBody.ts``.
+importing ``agent``. Desktop mirror: ``apps/desktop/src/renderer/lib/inlineBody.ts``.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ def _role_of(mention: Mapping[str, object] | object, fallback: str) -> str:
     return str(raw).strip() or fallback
 
 
-_KIND_LABEL = {"file": "文件", "dir": "文件夹", "conversation": "对话"}
+_KIND_LABEL = {"file": "文件", "dir": "文件夹", "agent": "Agent"}
 
 
 def render_inline_labels(

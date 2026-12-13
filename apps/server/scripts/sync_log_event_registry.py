@@ -629,14 +629,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "error": "str",
         "declared_recovery_sec": "float",
     },
-    "billing.call_quota_refused": {
-        "user_id": "str",
-        "dimension": "str",
-        "used": "int",
-        "limit": "int",
-        "model": "str",
-        "scenario": "str",
-    },
     "server.started": {
         "host": "str",
         "port": "int",
@@ -867,46 +859,6 @@ KEY_FIELDS: dict[str, dict[str, str]] = {
         "pruned": "int",
         "failed": "int",
     },
-    "seat.redeemed": {
-        "user_id": "str",
-        "sku": "str",
-        "kind": "str",
-        "code_id": "str",
-    },
-    "seat.tick": {
-        "user_id": "str",
-        "kind": "str",
-        "plan": "str",
-    },
-    "seat.codes_issued": {
-        "sku": "str",
-        "count": "int",
-        "batch_id": "str",
-        "actor_id": "str",
-    },
-    "seat.code_voided": {
-        "code_id": "str",
-        "sku": "str",
-    },
-    "seat.reminded": {
-        "user_id": "str",
-    },
-    "seat.mail_failed": {
-        "purpose": "str",
-        "error": "str",
-    },
-    "seat.sweep_user_failed": {
-        "user_id": "str",
-        "error": "str",
-    },
-    "seat.swept": {
-        "expired": "int",
-        "pending": "int",
-        "reminded": "int",
-    },
-    "seat.sweep_failed": {
-        "error": "str",
-    },
 }
 
 # Retired names stay here so old JSONL still validated / catalog --check does
@@ -915,18 +867,18 @@ HISTORICAL_COMPAT: dict[str, str] = {
     "engine.delivery_idle_narrow_apply": (
         "Retired delivery-idle tool-narrow apply; emit site removed."
     ),
+    "seat.redeemed": "Paid-seat redemption retired with the seat layer (2026-12, §〇·八 P0).",
+    "seat.tick": "Seat expiry sweep retired with the seat layer (2026-12, §〇·八 P0).",
+    "seat.codes_issued": "Redemption-code admin retired (2026-12, §〇·八 P0).",
+    "seat.code_voided": "Redemption-code admin retired (2026-12, §〇·八 P0).",
+    "seat.reminded": "Seat expiry reminder retired (2026-12, §〇·八 P0).",
+    "seat.mail_failed": "Seat receipt / reminder mail retired (2026-12, §〇·八 P0).",
+    "seat.sweep_user_failed": "Seat expiry sweep retired (2026-12, §〇·八 P0).",
+    "seat.swept": "Seat expiry sweep retired (2026-12, §〇·八 P0).",
+    "seat.sweep_failed": "Seat expiry sweep retired (2026-12, §〇·八 P0).",
 }
 
 KEY_DESC: dict[str, str] = {
-    "seat.redeemed": "付费席位兑码成功。kind = activate / renew / upgrade / defer_downgrade",
-    "seat.tick": "到期扫描对单账号执行 apply_pending 或 expire",
-    "seat.codes_issued": "admin 批量生成兑换码；明文只在该次响应返回",
-    "seat.code_voided": "admin 作废一张未使用兑换码",
-    "seat.reminded": "到期前 3 天已向登录邮箱发出提醒",
-    "seat.mail_failed": "席位回执 / 提醒邮件发送失败；兑码本身已提交",
-    "seat.sweep_user_failed": "到期扫描处理单账号失败，其余账号继续",
-    "seat.swept": "本轮到期扫描有实际变更（expired / pending / reminded）",
-    "seat.sweep_failed": "本轮到期扫描整体失败，循环继续",
     "checkpoint.finalized": (
         "ask_user 挂起已落帧。n_questions / n_options 为 normalize 后卡面结构"
         "（空 choice 已降为 text；题上误写的 label 已收进 options）"
@@ -1100,9 +1052,6 @@ KEY_DESC: dict[str, str] = {
     "billing.background_quota_skip": (
         "后台 chrome 平台额度用尽而跳过（静默降级，不冒泡用户面）；"
         "declared_recovery_sec = 上游自己申报的恢复秒数，空表示这次拒绝没给日期"
-    ),
-    "billing.call_quota_refused": (
-        "逐调用配额闸拒绝一次平台代付上游调用（云内联与 sidecar 代理同粒度）"
     ),
     "compaction.done": "长对话压缩成功（folded/kept/summary_chars）",
     "compaction.failed": "长对话压缩失败（顶层异常；不推水位）",

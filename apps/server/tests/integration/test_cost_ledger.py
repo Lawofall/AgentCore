@@ -8,9 +8,11 @@ never double-bills.
 
 Also pins the **account-level** row shape (AI 改写): a ledger
 row that belongs to no conversation must persist, SUM into the account windows
-(用量页 / 仪表盘 / 配额), and stay out of every conversation- or message-scoped
+(用量页 / 仪表盘), and stay out of every conversation- or message-scoped
 read — those are SQL-level properties, so only a real database can prove them.
 """
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -516,16 +518,15 @@ async def test_account_level_row_stays_out_of_conversation_reads(session_factory
     assert by_message == {msg_id: turn_call.cost_total_nano}
 
 
-async def test_account_level_spend_counts_against_quota(session_factory):
-    """额度数字会涨: ``enforce_quota`` SUMs the same account window.
+async def test_account_level_spend_counts_in_account_window(session_factory):
+    """账户级花销进账户窗口 SUM：用量页与台账同口径（钱就是钱）。
 
-    A cap below the account-level spend must refuse the next turn (money is
-    money).
+    Retargeted from the retired quota gate (§〇·八): the property worth pinning is
+    that an AI-改写 row (no conversation) still shows up in the account window the
+    用量页 reads.
     """
     from dataclasses import asdict
 
-    from agentcore.conversation.quota import QuotaLimits, enforce_quota
-    from agentcore.core.errors import QuotaExceededError
     from agentcore.llm.provider.protocol import TokenUsage
     from agentcore.runtime.costing import PERSONA_REWRITE, ROLE_ASSIST, priced_call_cost
 
@@ -551,17 +552,10 @@ async def test_account_level_spend_counts_against_quota(session_factory):
 
     async with session_factory() as session:
         repo = CostEventRepository(session)
-        with pytest.raises(QuotaExceededError) as excinfo:
-            await enforce_quota(
-                repo,
-                user_id,
-                limits=QuotaLimits(
-                    daily_tokens=0,
-                    monthly_cost_nano=0,
-                    daily_cost_nano=assist_call.cost_total_nano,
-                ),
-            )
-        assert excinfo.value.dimension == "daily_cost"
+        window = await repo.aggregate_for_window(
+            user_id=user_id, since=datetime.now(UTC) - timedelta(minutes=5)
+        )
+        assert window["cost"]["total"] == assist_call.cost_total_nano
 
 
 async def test_materialize_message_runs_upserts_worker_role_and_run(session_factory):

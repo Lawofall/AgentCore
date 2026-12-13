@@ -1,7 +1,7 @@
 """The ProjectedTurn oracle: fold an SSE event vector → the normalized judge state.
 
 This is the backend-authoritative twin of the frontend folds (mobile
-``src/protocol/fold.ts``; desktop ``stores/execution.ts`` + ``streamConversation``).
+``src/protocol/fold.ts``; desktop ``stores/execution.ts`` + ``streamAgent``).
 Its output IS the golden every端 must match (前端技术与架构 §十 SSE 与协议一致性).
 
 Semantics are deliberately a port of the PROVEN frontend/runtime projections, so

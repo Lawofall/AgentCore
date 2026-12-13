@@ -10,7 +10,6 @@ from agentcore.config.engine import EngineSettings
 from agentcore.config.paths import ENV_FILE  # AGENTCORE_ENV → see paths.resolve_env_file
 from agentcore.config.persistence import PersistenceSettings
 from agentcore.config.platform import PlatformSettings
-from agentcore.config.quota import QuotaSettings
 from agentcore.config.search import SearchSettings
 from agentcore.config.server import ServerSettings
 from agentcore.config.workspace import WorkspaceSettings
@@ -25,7 +24,6 @@ class Settings(
     CheckpointSettings,
     EngineSettings,
     PersistenceSettings,
-    QuotaSettings,
     ServerSettings,
     WorkspaceSettings,
     BaseSettings,

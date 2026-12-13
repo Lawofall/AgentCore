@@ -12,7 +12,6 @@ import {
 import {
   LocalFoldersRailHeader,
   MyFilesRailHeader,
-  SharedWithMeRailHeader,
 } from "@/components/files/fileWorkbench/RailHeaders";
 import { WorkspaceSection } from "@/components/files/fileWorkbench/WorkspaceSection";
 import {
@@ -24,7 +23,6 @@ import {
   type Tab,
   WS_TRASH_PATH,
   clampRail,
-  folderIdOf,
   loadExpandedWs,
   loadFileSort,
   loadRailWidth,
@@ -34,7 +32,6 @@ import {
   tabKey,
 } from "@/components/files/fileWorkbench/storage";
 import { EmptyHint, InlineError } from "@/components/files/parts";
-import { PendingFolderInvites } from "@/components/folders/PendingFolderInvites";
 import { NarrowBackHeader } from "@/components/layout/NarrowBackHeader";
 import { NarrowMenuButton } from "@/components/layout/NarrowMenuButton";
 import { Button, SearchField } from "@/components/ui";
@@ -48,17 +45,10 @@ import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import { useReadOnlyOffline } from "@/lib/offlineMode";
 import { notifyError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import {
-  canWriteFolder,
-  dedupeFoldersByLocalBinding,
-  isSharedWithMeFolder,
-} from "@/services/folders";
+import { dedupeFoldersByLocalBinding } from "@/services/folders";
 import { createDocumentSource } from "@/services/sources/documentSource";
 import { asReadOnlyFileSource } from "@/services/sources/readOnlyFileSource";
-import {
-  createCloudWorkspaceSource,
-  resolveWorkspaceSource,
-} from "@/services/sources/workspaceSource";
+import { resolveWorkspaceSource } from "@/services/sources/workspaceSource";
 import type { WorkspaceInfo } from "@/services/workspaces";
 import { useFoldersStore } from "@/stores/folders";
 import { UNSAVED_CLOSE_COPY } from "@/stores/sidePanel";
@@ -385,19 +375,9 @@ export function FileWorkbench({
   // N4-A：离线时本地源只读包装；云源仍解析但 UI 灰显（不隐藏）。
   const sourceByWs = useMemo(() => {
     const m = new Map<string, FileSource | null>();
-    const folderById = new Map(folders.map((f) => [f.id, f]));
     for (const w of railWorkspaces) {
-      const folderId = folderIdOf(w.wsId);
-      const folder = folderId ? folderById.get(folderId) : undefined;
       if (offline && w.location === "cloud") {
         m.set(w.wsId, null);
-        continue;
-      }
-      if (folder?.mode === "cloud" && !canWriteFolder(folder)) {
-        m.set(
-          w.wsId,
-          createCloudWorkspaceSource(w.wsId, w.name, { readonly: true }),
-        );
         continue;
       }
       const src = resolveWorkspaceSource(w, fsAvailable);
@@ -408,7 +388,7 @@ export function FileWorkbench({
       }
     }
     return m;
-  }, [railWorkspaces, folders, fsAvailable, offline]);
+  }, [railWorkspaces, fsAvailable, offline]);
 
   // 规则叶子的路径感知单一源（tab path 即文档 id；与工作区源同构，故复用 FileDetail/编辑器）。
   const documentSource = useMemo(() => createDocumentSource(), []);
@@ -427,7 +407,7 @@ export function FileWorkbench({
   /** 我的文件 = 云端文件夹平铺列表。 */
   const cloudFolders = useMemo(() => {
     return folders
-      .filter((f) => f.mode === "cloud" && !isSharedWithMeFolder(f))
+      .filter((f) => f.mode === "cloud")
       .filter((f) => matchesFilter(f.name, `folder:${f.id}`))
       .sort((a, b) => a.name.localeCompare(b.name, "zh"));
   }, [folders, matchesFilter]);
@@ -451,13 +431,6 @@ export function FileWorkbench({
     () => mixLocalRailItems(localFolders, visibleLocalConvDesks, conversations),
     [localFolders, visibleLocalConvDesks, conversations],
   );
-
-  const sharedWithMeFolders = useMemo(() => {
-    return sortFoldersByRecentActivity(
-      folders.filter(isSharedWithMeFolder),
-      conversations,
-    ).filter((f) => matchesFilter(f.name, `folder:${f.id}`));
-  }, [folders, conversations, matchesFilter]);
 
   const treeFilterQuery = filter.trim();
 
@@ -594,15 +567,6 @@ export function FileWorkbench({
           />
         </div>
 
-        <PendingFolderInvites
-          onAccepted={(folder) => {
-            const wsId = `folder:${folder.id}`;
-            expandWs(wsId);
-            setFlashWsId(wsId);
-            window.setTimeout(() => setFlashWsId(null), 1500);
-          }}
-        />
-
         {isLoading ? (
           <div className="flex flex-1 items-center justify-center">
             <Loader2
@@ -616,8 +580,7 @@ export function FileWorkbench({
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 py-1">
             {filter.trim() &&
             cloudFolders.length === 0 &&
-            localRailItems.length === 0 &&
-            sharedWithMeFolders.length === 0 ? (
+            localRailItems.length === 0 ? (
               <p className="px-2 py-6 text-center text-xs text-muted-foreground">
                 没有匹配「{filter.trim()}」的文件夹或已展开树中的文件
               </p>
@@ -699,19 +662,6 @@ export function FileWorkbench({
                       ),
                     )
                   ))}
-
-                {sharedWithMeFolders.length > 0 && (
-                  <>
-                    <SharedWithMeRailHeader />
-                    {sharedWithMeFolders.map((folder) => (
-                      <FolderRailRow
-                        key={folder.id}
-                        folder={folder}
-                        host={railHost}
-                      />
-                    ))}
-                  </>
-                )}
               </>
             )}
           </div>

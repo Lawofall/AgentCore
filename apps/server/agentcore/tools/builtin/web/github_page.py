@@ -6,13 +6,12 @@ login chrome. The REST API is smaller and exposes ``private`` / ``visibility``
 so the model need not guess. Match failure or any API error returns ``None``
 so the caller falls back to the existing HTML fetch.
 
-Account PAT (G3 ``load_git_auth_for_user``) is attached when ``user_id`` has
-credentials; never log the token. Unauthenticated API is still attempted.
+The API is called unauthenticated: GitHub public pages are the whole target,
+and no account token is attached.
 """
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 import re
@@ -70,7 +69,6 @@ _RESERVED_OWNERS = frozenset(
 # Profile homepage and the repositories tab; other ?tab= values stay on HTML.
 _OWNER_LISTING_TABS = frozenset({"", "overview", "repositories"})
 _OWNER_REPO_LIMIT = 30
-_PAT_LOOKUP_TIMEOUT = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,40 +159,16 @@ def parse_github_page_url(url: str) -> GithubPage | None:
     return None
 
 
-def _api_headers(*, token: str | None = None) -> dict[str, str]:
-    headers = {
+def _api_headers() -> dict[str, str]:
+    return {
         "User-Agent": "AgentCore/1.0 (+https://agentcore.dev)",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    return headers
 
 
-async def _load_account_pat(user_id: str | None) -> str | None:
-    """G3 account PAT or ``None``. Never log the return value."""
-    if not user_id:
-        return None
-    from agentcore.workspace.git_credentials import load_git_auth_for_user
-
-    try:
-        auth = await asyncio.wait_for(
-            load_git_auth_for_user(user_id), _PAT_LOOKUP_TIMEOUT
-        )
-    except Exception:  # noqa: BLE001 — fail-soft; unauthenticated API still runs
-        return None
-    if auth is None:
-        return None
-    token = (auth.token or "").strip()
-    return token or None
-
-
-def _fallback_detail(exc: BaseException, token: str | None) -> str:
-    detail = str(exc)[:200]
-    if token:
-        detail = detail.replace(token, "***")
-    return detail
+def _fallback_detail(exc: BaseException) -> str:
+    return str(exc)[:200]
 
 
 def _decode_github_content(payload: dict[str, Any]) -> str | None:
@@ -306,20 +280,16 @@ async def try_fetch_github_page(
     max_chars: int,
     *,
     safe_request: Any,
-    user_id: str | None = None,
 ) -> tuple[str, str, str] | None:
     """Fetch via api.github.com when ``url`` is an owner / repo / tree / blob page.
 
     Returns ``(title, text, description)`` on success, else ``None`` (fall back
     to HTML). ``safe_request`` is ``web_fetch._safe_request`` (SSRF + breaker).
-    Account PAT is used when ``user_id`` has G3 credentials; missing PAT still
-    tries the unauthenticated API.
     """
     page = parse_github_page_url(url)
     if page is None:
         return None
-    token = await _load_account_pat(user_id)
-    headers = _api_headers(token=token)
+    headers = _api_headers()
     try:
         if isinstance(page, _GithubOwnerPage):
             return await _fetch_owner(client, page, max_chars, safe_request, headers)
@@ -331,7 +301,7 @@ async def try_fetch_github_page(
             "tool.web_fetch_github_api_fallback",
             url=url[:200],
             error=type(e).__name__,
-            detail=_fallback_detail(e, token),
+            detail=_fallback_detail(e),
         )
         return None
 

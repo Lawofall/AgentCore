@@ -4,16 +4,9 @@ import {
   SettingsSection,
   SettingsStack,
 } from "@/components/settings";
-import { Badge, Button, Card, IconButton, PageHeader } from "@/components/ui";
+import { Button, Card, IconButton, PageHeader } from "@/components/ui";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import {
-  formatCompact,
-  formatCost,
-  formatDisplayCost,
-  formatQuotaRemaining,
-} from "@/lib/format";
-import { SUBSCRIPTION_PLANS, formatSeatUntil } from "@/lib/subscriptionPlans";
-import { cn } from "@/lib/utils";
+import { formatCompact, formatCost, formatDisplayCost } from "@/lib/format";
 import { UsageActivity } from "@/pages/more/usage/UsageActivity";
 import { useUsageStore } from "@/stores/usage";
 import {
@@ -22,16 +15,13 @@ import {
 } from "@agentcore/protocol-fold-kit";
 import { KeyRound, RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import { Link } from "react-router-dom";
 
 /**
- * Account usage — 大众面先答「还能用多久」。
+ * Account usage — 花的钱，不是剩下的额度。
  *
- * 平台代付：额度行是积分还剩（日/月取更紧的一窗，不并排两条钱条）；搜索次数
- * 和 tokens 将尽并进同一张卡；不限的维不画空槽、不撑仪表盘卡；近 30 日趋势次
- * 之；活动表按对话一行，列头筛模型，汇总跟筛选走同一窗。明细只留缓存计价口
- * 径与 BYOK 月面。BYOK：说明卡 + token 面 + 有产品价目再出 ¥（不扣积分）。数字
- * 来自 `GET /usage/summary`。
+ * 账户级消费上限已退役（成本配额与计费 §〇·八），这一页只剩**观察**：本月/今日
+ * 已用、近 30 日趋势、按对话一行的活动表（列头筛模型，汇总跟筛选走同一窗）。
+ * 明细留缓存计价口径与 BYOK 月面。数字来自 `GET /usage/summary`。
  */
 export function UsageSettings() {
   const summary = useUsageStore((s) => s.summary);
@@ -113,22 +103,6 @@ type Summary = NonNullable<
   ReturnType<typeof useUsageStore.getState>["summary"]
 >;
 
-const NEAR_RATIO = 0.8;
-
-function remainingNano(used: number, limit: number): number | null {
-  if (limit <= 0) return null;
-  return Math.max(0, limit - used);
-}
-
-function usedPct(used: number, limit: number): number {
-  if (limit <= 0) return 0;
-  return Math.min(Math.round((used / limit) * 100), 100);
-}
-
-function isNear(used: number, limit: number): boolean {
-  return limit > 0 && used / limit >= NEAR_RATIO;
-}
-
 function Dashboard({
   summary,
   byok,
@@ -138,57 +112,31 @@ function Dashboard({
   byok: boolean;
   banner: ReactNode;
 }) {
-  const { today, month, quota } = summary;
-  const monthLimit = quota.monthly_cost_nano;
-  const monthUsed = month.cost.total;
-  const dayCostLimit = quota.daily_cost_nano;
-  const dayCostUsed = today.cost.total;
-  const dayTokenLimit = quota.daily_tokens;
-  const dayTokensUsed = today.usage.input + today.usage.output;
+  const { today, month } = summary;
   const moneyCurrency = month.cost.currency ?? today.cost.currency;
-
-  const monthRemaining = remainingNano(monthUsed, monthLimit);
-  const dayRemaining = remainingNano(dayCostUsed, dayCostLimit);
-  const dayIsHero =
-    dayRemaining != null &&
-    (monthRemaining == null || dayRemaining < monthRemaining);
-
-  const { dailyResetText, monthlyResetText } = resetTexts();
-  const searchLine = searchCaption(summary.search);
-  const tokenNear =
-    !byok && isNear(dayTokensUsed, dayTokenLimit)
-      ? { used: dayTokensUsed, limit: dayTokenLimit }
-      : null;
 
   return (
     <SettingsStack>
       {banner}
       {byok ? (
-        <ByokNote
-          searchText={searchLine?.text ?? null}
-          searchNear={searchLine?.near ?? false}
-        />
+        <ByokNote />
       ) : (
-        <QuotaRow
-          dayIsHero={dayIsHero}
-          monthUsed={monthUsed}
-          monthLimit={monthLimit}
-          monthRemaining={monthRemaining}
-          dayCostUsed={dayCostUsed}
-          dayCostLimit={dayCostLimit}
-          dayRemaining={dayRemaining}
-          currency={moneyCurrency}
-          dailyResetText={dailyResetText}
-          monthlyResetText={monthlyResetText}
-          seatPlan={summary.seat.plan}
-          seatUntil={summary.seat.until}
-          searchText={searchLine?.text ?? null}
-          searchNear={searchLine?.near ?? false}
-          tokenNear={tokenNear}
-        />
+        <Card>
+          <SettingRow
+            surface="list"
+            label="本月已用"
+            value={formatCost(month.cost.total, moneyCurrency)}
+          />
+          <SettingRow
+            surface="list"
+            divider
+            label="今日已用"
+            value={formatCost(today.cost.total, moneyCurrency)}
+          />
+        </Card>
       )}
 
-      {summary.recent_daily_cost.some((p) => p.cost_total > 0) && !byok && (
+      {summary.recent_daily_cost.some((p) => p.cost_total > 0) && (
         <CostTrend
           points={summary.recent_daily_cost}
           currency={moneyCurrency}
@@ -202,316 +150,17 @@ function Dashboard({
   );
 }
 
-function searchCaption(
-  search: Summary["search"],
-): { text: string; near: boolean } | null {
-  const dailyCap = search.daily_limit > 0;
-  const monthlyCap = search.monthly_limit > 0;
-  if (!dailyCap && !monthlyCap) return null;
-  if (dailyCap) {
-    return {
-      text: monthlyCap
-        ? `搜索 ${search.daily_used} / ${search.daily_limit} · 本月 ${search.monthly_used}/${search.monthly_limit}`
-        : `搜索 ${search.daily_used} / ${search.daily_limit}`,
-      near: isNear(search.daily_used, search.daily_limit),
-    };
-  }
-  return {
-    text: `搜索 ${search.monthly_used} / ${search.monthly_limit}`,
-    near: isNear(search.monthly_used, search.monthly_limit),
-  };
-}
-
-function QuotaRow({
-  dayIsHero,
-  monthUsed,
-  monthLimit,
-  monthRemaining,
-  dayCostUsed,
-  dayCostLimit,
-  dayRemaining,
-  currency,
-  dailyResetText,
-  monthlyResetText,
-  seatPlan,
-  seatUntil,
-  searchText,
-  searchNear,
-  tokenNear,
-}: {
-  dayIsHero: boolean;
-  monthUsed: number;
-  monthLimit: number;
-  monthRemaining: number | null;
-  dayCostUsed: number;
-  dayCostLimit: number;
-  dayRemaining: number | null;
-  currency?: string | null;
-  dailyResetText: string;
-  monthlyResetText: string;
-  seatPlan: Summary["seat"]["plan"];
-  seatUntil: Summary["seat"]["until"];
-  searchText: string | null;
-  searchNear: boolean;
-  tokenNear: { used: number; limit: number } | null;
-}) {
-  const unlimited = monthRemaining == null && dayRemaining == null;
-  const used = dayIsHero ? dayCostUsed : monthUsed;
-  const limit = dayIsHero ? dayCostLimit : monthLimit;
-  const remaining = dayIsHero ? dayRemaining : monthRemaining;
-  const label = unlimited
-    ? "本月已用"
-    : dayIsHero
-      ? "今日积分还剩"
-      : "本月积分还剩";
-  const pct = unlimited ? 0 : usedPct(used, limit);
-  const near = !unlimited && isNear(used, limit);
-  const resetText = dayIsHero ? dailyResetText : monthlyResetText;
-  const until = seatUntil ? ` · ${formatSeatUntil(seatUntil)}到期` : "";
-  const value = unlimited
-    ? `${formatCost(monthUsed, currency)} · 不限${until}`
-    : formatQuotaRemaining(remaining ?? 0, currency);
-  const extras = (
-    <QuotaExtras
-      searchText={searchText}
-      searchNear={searchNear}
-      tokenNear={tokenNear}
-      dailyResetText={dailyResetText}
-    />
-  );
-  const hasBody = !unlimited || Boolean(searchText || tokenNear);
-
-  return (
-    <Card>
-      <SettingRow
-        surface="list"
-        label={label}
-        value={value}
-        control={<SeatChip plan={seatPlan} />}
-      />
-      {hasBody ? (
-        <div className="space-y-2 px-4 pb-3">
-          {unlimited ? null : (
-            <>
-              <QuotaBar label={label} pct={pct} />
-              <p className="text-xs text-muted-foreground">
-                已用 {formatCost(used, currency)} /{" "}
-                {formatCost(limit, currency)} ·{" "}
-                <span
-                  className={near ? "text-primary" : "text-muted-foreground"}
-                >
-                  {pct}%
-                </span>
-                {" · "}
-                {resetText}
-                {until}
-              </p>
-              {dayIsHero && monthRemaining != null ? (
-                <p className="text-xs text-muted-foreground">
-                  本月还剩 {formatQuotaRemaining(monthRemaining, currency)} ·{" "}
-                  {monthlyResetText}
-                </p>
-              ) : null}
-              {near ? (
-                <NearLimitHint
-                  daily={dayIsHero}
-                  canUpgrade={seatPlan !== "flagship"}
-                />
-              ) : null}
-            </>
-          )}
-          {extras}
-        </div>
-      ) : null}
-    </Card>
-  );
-}
-
-function QuotaExtras({
-  searchText,
-  searchNear,
-  tokenNear,
-  dailyResetText,
-}: {
-  searchText: string | null;
-  searchNear: boolean;
-  tokenNear: { used: number; limit: number } | null;
-  dailyResetText: string;
-}) {
-  return (
-    <>
-      {searchText ? (
-        <p
-          className={
-            searchNear
-              ? "text-xs text-primary"
-              : "text-xs text-muted-foreground"
-          }
-        >
-          {searchText}
-        </p>
-      ) : null}
-      {tokenNear ? (
-        <QuotaMeter
-          label="今日 tokens"
-          used={tokenNear.used}
-          limit={tokenNear.limit}
-          caption={`${formatCompact(tokenNear.used)} / ${formatCompact(tokenNear.limit)} · ${dailyResetText}`}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function SeatChip({ plan }: { plan: Summary["seat"]["plan"] }) {
-  return (
-    <Link to="/more/subscription" className="shrink-0" aria-label="当前席位">
-      <Badge pill>{SUBSCRIPTION_PLANS[plan].name}</Badge>
-    </Link>
-  );
-}
-
-function NearLimitHint({
-  daily,
-  canUpgrade,
-}: {
-  daily: boolean;
-  canUpgrade: boolean;
-}) {
-  const window = daily ? "接近今日积分" : "接近本月积分";
-  if (canUpgrade) {
-    return (
-      <p className="text-xs text-primary">
-        {window}，用完可
-        <Link
-          to="/more/subscription"
-          className="underline-offset-2 hover:underline"
-        >
-          去订阅
-        </Link>
-        开通更高档，或
-        <Link
-          to="/more/providers"
-          className="underline-offset-2 hover:underline"
-        >
-          接入自己的 Key
-        </Link>
-        继续。
-      </p>
-    );
-  }
-  return (
-    <p className="text-xs text-primary">
-      {window}，用完后额度重置可继续，或
-      <Link to="/more/providers" className="underline-offset-2 hover:underline">
-        接入自己的 Key
-      </Link>
-      继续。
-    </p>
-  );
-}
-
-function QuotaBar({
-  label,
-  pct,
-  className,
-}: {
-  label: string;
-  pct: number;
-  className?: string;
-}) {
-  return (
-    <div
-      role="meter"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-      className={cn(
-        "h-2 w-full overflow-hidden rounded-full bg-muted",
-        className,
-      )}
-    >
-      <div
-        className="h-full rounded-full bg-primary"
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  );
-}
-
-function ByokNote({
-  searchText,
-  searchNear,
-}: {
-  searchText: string | null;
-  searchNear: boolean;
-}) {
+function ByokNote() {
   return (
     <Card variant="muted" className="flex items-start gap-2.5 px-4 py-3">
       <KeyRound size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">
-          当前为「自带 Key」模式：对话走你配置的模型与端点，平台不设上限。下方以
-          token 为主；有产品价目的模型按官网价写成人民币，不扣积分。
+          当前为「自带 Key」模式：对话走你配置的模型与端点。下方以 token
+          为主；有产品价目的模型按官网价写成人民币。
         </p>
-        {searchText ? (
-          <p
-            className={
-              searchNear
-                ? "mt-2 text-xs text-primary"
-                : "mt-2 text-xs text-muted-foreground"
-            }
-          >
-            {searchText}
-          </p>
-        ) : null}
       </div>
     </Card>
-  );
-}
-
-function resetTexts(): { dailyResetText: string; monthlyResetText: string } {
-  const now = new Date();
-  const dailyReset = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
-  );
-  const monthlyReset = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
-  );
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const hhmm = `${pad(dailyReset.getHours())}:${pad(dailyReset.getMinutes())}`;
-  return {
-    dailyResetText: `每日 ${hhmm} 重置`,
-    monthlyResetText: `${monthlyReset.getMonth() + 1} 月 ${monthlyReset.getDate()} 日 ${hhmm} 重置`,
-  };
-}
-
-function QuotaMeter({
-  label,
-  used,
-  limit,
-  caption,
-}: {
-  label: string;
-  used: number;
-  limit: number;
-  caption: string;
-}) {
-  const pct = usedPct(used, limit);
-  const near = isNear(used, limit);
-
-  return (
-    <div>
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-foreground">{label}</span>
-        <span className={near ? "text-primary" : "text-muted-foreground"}>
-          {pct}%
-        </span>
-      </div>
-      <QuotaBar label={label} pct={pct} className="mt-1.5" />
-      <p className="mt-1 text-xs text-muted-foreground">{caption}</p>
-    </div>
   );
 }
 

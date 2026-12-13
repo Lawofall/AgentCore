@@ -13,9 +13,9 @@ cross-NATS trace stitching).
 
 Canonical keys (bound where they first become known):
   - ``trace_id``        one user interaction, end to end (minted at turn start)
-  - ``conversation_id`` / ``attempt_id`` / ``user_id``
+  - ``agent_id`` / ``attempt_id`` / ``user_id``  (``agent_id`` is the owning Agent UUID)
   - ``message_id``      assistant message (= durable journal/audit turn_id)
-  - ``agent_id``        current agent (turn start; re-scoped per delegation run)
+  - ``actor_id``        runtime executor label (re-scoped per delegation run)
   - ``run_id`` / ``depth``  delegation / DAG sub-node (scoped via ``log_context``)
   - ``http_method`` / ``http_path`` / ``http_req_id``  request identity
     (``RequestAttributionMiddleware``; request-scoped)
@@ -69,7 +69,7 @@ def log_context(**ids: Any) -> Any:
     """Scoped bind that auto-restores prior values on exit.
 
     Use around a single delegation / DAG sub-run so its logs (and its nested
-    tools') carry ``run_id`` / ``depth`` / ``agent_id`` without leaking those
+    tools') carry ``run_id`` / ``depth`` / ``actor_id`` without leaking those
     keys back to the parent once the run finishes.
     """
     cleaned = {k: v for k, v in ids.items() if v}

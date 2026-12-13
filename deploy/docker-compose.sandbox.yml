@@ -7,8 +7,7 @@
 # deploy-server.sh / finish-server.sh 默认叠加本文件。
 #
 # 切流替换：不把 sandboxd 叠进 api，不留 in-API guest 回落。
-# 预览 HTTP：本文件发 127.0.0.1:8787（勿 0.0.0.0）；宿主 nginx 独立 origin 反代。
-# API 不提供预览字节。
+# 云端用户预览（第二刀）已卸：不再发布 8787、不再有独立 preview origin。
 #
 # 手动用法（服务器）：
 #   docker compose \
@@ -47,10 +46,6 @@ services:
       DATA_DIR: /data
       GVISOR_RUNTIME_ROOT: /data/sandbox
       SANDBOXD_SOCKET: /run/agentcore/sandboxd.sock
-      # Container must bind 0.0.0.0 to receive the published port. Host publish
-      # stays 127.0.0.1:8787 (not 0.0.0.0). Code default 127.0.0.1 is for non-container.
-      PREVIEW_BIND_HOST: "0.0.0.0"
-      PREVIEW_BIND_PORT: "8787"
     volumes:
       - appdata:/data
       - sandbox-run:/run/agentcore
@@ -65,10 +60,6 @@ services:
       timeout: 3s
       retries: 12
       start_period: 5s
-    # Preview HTTP: host nginx (separate preview origin) → this bind. Not 0.0.0.0.
-    # API does not serve preview bytes; RPC stays on the Unix socket.
-    ports:
-      - "127.0.0.1:8787:8787"
 
   api:
     environment:

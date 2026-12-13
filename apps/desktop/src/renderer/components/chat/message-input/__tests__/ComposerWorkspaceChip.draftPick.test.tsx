@@ -9,10 +9,8 @@
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { pickLocalFolderRoot } from "@/lib/bindLocalFolder";
-import { isBorrowActive, set } from "@/lib/borrowOriginalPreference";
 import { setComposerChannelPreference } from "@/lib/composerChannelPreference";
 import { openLocalFolderFromRoot } from "@/lib/openLocalFolder";
-import { uiSet } from "@/lib/uiStorage";
 import type { FolderMeta } from "@/services/folders";
 import { useFoldersStore } from "@/stores/folders";
 import {
@@ -45,17 +43,9 @@ const grouped = vi.hoisted(() => ({
   },
 }));
 
-const sharedWithMe = vi.hoisted(() => ({
-  value: [] as FolderMeta[],
-}));
-
 vi.mock("@/hooks/useConversations", () => ({
   useGroupedConversations: () => ({ data: grouped.value }),
   getConversations: () => grouped.value.conversations,
-}));
-
-vi.mock("@/hooks/useFolderSharing", () => ({
-  useSharedWithMeFolders: () => ({ data: sharedWithMe.value }),
 }));
 
 vi.mock("@/hooks/useExternalGrants", () => ({
@@ -175,7 +165,6 @@ function precedes(a: Element, b: Element): boolean {
 
 beforeEach(() => {
   grouped.value = { folders: [], conversations: [] };
-  sharedWithMe.value = [];
   setHasLocalDisk(true);
   setComposerChannelPreference("cloud");
   useFoldersStore.setState({ draftWorkspaceIntent: { kind: "quick_cloud" } });
@@ -186,7 +175,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setHasLocalDisk(false);
-  uiSet("borrow-original", undefined);
 });
 
 describe("DraftChip pick view · 选地方", () => {
@@ -201,7 +189,6 @@ describe("DraftChip pick view · 选地方", () => {
 
     for (const buried of [
       "云上做完再写入",
-      "从 Git 克隆",
       "打开本机文件夹",
       "新建文件夹",
       "从本机加入",
@@ -265,14 +252,13 @@ describe("DraftChip pick view · 选地方", () => {
     expect(precedes(separator, menu.getByText("新建或加入…"))).toBe(true);
   });
 
-  it("新建或加入展开新建、Git、从本机加入", () => {
+  it("新建或加入展开新建、从本机加入", () => {
     const menu = within(openPicker());
     fireEvent.click(menu.getByRole("button", { name: "新建或加入…" }));
     expect(menu.getByRole("button", { name: "返回" })).toBeTruthy();
     expect(menu.getByText("新建或加入")).toBeTruthy();
     expect(menu.queryByText("在哪工作")).toBeNull();
     expect(menu.getByRole("button", { name: "新建文件夹" })).toBeTruthy();
-    expect(menu.getByRole("button", { name: "从 Git 克隆" })).toBeTruthy();
     expect(menu.getByRole("button", { name: "从本机加入" })).toBeTruthy();
     expect(menu.queryByRole("button", { name: /云端对话/ })).toBeNull();
     expect(menu.queryByRole("button", { name: /本地对话/ })).toBeNull();
@@ -298,30 +284,6 @@ describe("DraftChip pick view · 选地方", () => {
     );
   });
 
-  it("草稿落到借用中的云文件夹时标明原件尚未改动", () => {
-    grouped.value = {
-      folders: [cloudFolder("f1", "Demo")],
-      conversations: [],
-    };
-    set("f1", {
-      rootId: "root-1",
-      originalName: "Repo",
-      promoted: false,
-    });
-    useFoldersStore.setState({
-      draftWorkspaceIntent: { kind: "folder", folderId: "f1" },
-    });
-    render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <ComposerWorkspaceChip conversationId={null} />
-        </TooltipProvider>
-      </MemoryRouter>,
-    );
-    expect(screen.getByText("Demo")).toBeTruthy();
-    expect(screen.getByText("原件尚未改动")).toBeTruthy();
-  });
-
   it("无本机盘：第一屏直接新建文件夹，没有本机两选", () => {
     setHasLocalDisk(false);
     const content = openPicker();
@@ -335,7 +297,6 @@ describe("DraftChip pick view · 选地方", () => {
     expect(menu.queryByText("新建或加入…")).toBeNull();
     expect(menu.queryByText("从本机加入")).toBeNull();
     expect(menu.queryByText("云上做完再写入")).toBeNull();
-    expect(menu.queryByText("从 Git 克隆")).toBeNull();
     expect(menu.queryByText("打开本机文件夹")).toBeNull();
     expect(rules(content)).toHaveLength(1);
   });
@@ -372,88 +333,14 @@ describe("DraftChip pick view · 选地方", () => {
     expect(menu.queryByText("直接改这个文件夹")).toBeNull();
   });
 
-  it("成员桌出现在与我共享分区", () => {
+  it("项目列表按名称分两区：我的文件 / 本机文件夹", () => {
     grouped.value = {
       folders: [cloudFolder("f-own", "我的项目")],
       conversations: [],
     };
-    sharedWithMe.value = [
-      {
-        ...cloudFolder("f-shared", "队友桌"),
-        myRole: "editor",
-      },
-    ];
     const menu = within(openPicker());
     expect(menu.getByText("我的文件")).toBeTruthy();
-    expect(menu.getByText("与我共享")).toBeTruthy();
     expect(menu.getByRole("button", { name: /我的项目/ })).toBeTruthy();
-    expect(menu.getByRole("button", { name: /队友桌/ })).toBeTruthy();
-    expect(
-      within(menu.getByRole("button", { name: /队友桌/ })).getByTitle(
-        "与我共享",
-      ),
-    ).toBeTruthy();
-  });
-});
-
-describe("BoundChip · 借用原件", () => {
-  function renderBound() {
-    render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <ComposerWorkspaceChip conversationId="c1" />
-        </TooltipProvider>
-      </MemoryRouter>,
-    );
-  }
-
-  it("读到 folderId 且借用中时标明原件尚未改动", () => {
-    grouped.value = {
-      folders: [],
-      conversations: [
-        { id: "c1", folderId: "f1", updatedAt: "2026-01-01T00:00:00Z" },
-      ],
-    };
-    set("f1", {
-      rootId: "root-1",
-      originalName: "Repo",
-      promoted: false,
-    });
-    expect(isBorrowActive("f1")).toBe(true);
-    renderBound();
-    expect(screen.getByText("原件尚未改动")).toBeTruthy();
-    expect(screen.getByLabelText(/原件尚未改动/)).toBeTruthy();
-  });
-
-  it("无 folderId 或已升格不标", () => {
-    grouped.value = {
-      folders: [],
-      conversations: [
-        { id: "c1", folderId: null, updatedAt: "2026-01-01T00:00:00Z" },
-      ],
-    };
-    set("f1", {
-      rootId: "root-1",
-      originalName: "Repo",
-      promoted: false,
-    });
-    renderBound();
-    expect(screen.queryByText("原件尚未改动")).toBeNull();
-
-    cleanup();
-    grouped.value = {
-      folders: [],
-      conversations: [
-        { id: "c1", folderId: "f1", updatedAt: "2026-01-01T00:00:00Z" },
-      ],
-    };
-    set("f1", {
-      rootId: "root-1",
-      originalName: "Repo",
-      promoted: true,
-    });
-    renderBound();
-    expect(screen.queryByText("原件尚未改动")).toBeNull();
   });
 });
 

@@ -1,10 +1,10 @@
-"""Conversation-page ``agent_mentions`` helpers (soft prompt, not attachments).
+"""Agent-page ``agent_mentions`` helpers (soft prompt, not attachments).
 
 Display-only chips stored beside ``messages.attachments``. Never mixed into
 ``MessageAttachment.kind``; never used as hard-route / force-delegate.
 
 Canonical home is ``core.mentions`` so ``runtime`` can format / sanitize without
-importing ``conversation``.
+importing ``agent``.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ _ROLE_MAX = 200
 
 
 def format_agent_mention_prompt(agent_mentions: list[dict] | None) -> str | None:
-    """Render conversation-page Agent soft mentions into a prompt block.
+    """Render agent-page Agent soft mentions into a prompt block.
 
     Soft hint only — does not force delegate / hard-route. Empty / missing → None
     so the turn stays byte-identical to today's no-mention assembly.

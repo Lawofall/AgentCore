@@ -15,7 +15,7 @@ never gates a call. Two halves:
 registers its section fingerprints (:func:`record_prompt_sections`). Layers nest (shared base →
 CEO chat → per-turn tail), so :func:`flatten_sections` splices a container section back into the
 leaves it was rendered from — matched by digest, exactly, never by name — giving one leaf list in
-render order. Diffing consecutive turns of a conversation names the first leaf that moved.
+render order. Diffing consecutive turns of an agent names the first leaf that moved.
 
 **Call side** — :func:`observe_prefix_cache` (called from the single ``llm.call`` emit point)
 compares this request with the previous call on the same chain in provider render order
@@ -30,7 +30,7 @@ compact copy (``prefix_breach`` / ``prefix_breach_section`` / ``tools_changed`` 
   whether the provider spoke about caching at all (a silent provider is NOT a 0% hit).
 - **跨对话开头** — ``opening_vs_prev`` compares this request's tools digest and first
   message digest with the previous request of the same user, model, and scenario,
-  including a new conversation. ``cold_chain`` stays per conversation and does not
+  including a new agent. ``cold_chain`` stays per agent and does not
   answer that. The memory dies with the process: after a restart the next call is
   ``cold`` even when the provider disk cache is still warm.
 - **被什么击穿** — ``breach`` classifies the first divergence (tools table / system prompt /
@@ -40,7 +40,7 @@ compact copy (``prefix_breach`` / ``prefix_breach_section`` / ``tools_changed`` 
   ``attachment_context`` = 变尾段本身). ``folder_catalog`` slot is kept;
   production no longer assembles that section.
 - **随对话长度的差异** — ``prompt_messages`` / ``prompt_chars`` / ``input_tokens`` /
-  ``chain_calls`` let the analyzer bucket by conversation size.
+  ``chain_calls`` let the analyzer bucket by agent history size.
 
 Honesty limits (do not read past them): ``reusable_tokens`` is EXACT only when this request is a
 pure append of the previous one (then it is the previous request's own measured
@@ -68,12 +68,12 @@ from agentcore.costing.ledger import ROLE_CAPTAIN
 logger = get_logger(__name__)
 
 # Truncated sha256: collision risk is irrelevant for "did this text change" and keeps the
-# per-chain state (one digest per message) small enough to hold hundreds of conversations.
+# per-chain state (one digest per message) small enough to hold hundreds of agents.
 _DIGEST_CHARS = 16
-# Bounded LRUs. A chain entry is one digest+chars pair per message (~40B), a conversation
+# Bounded LRUs. A chain entry is one digest+chars pair per message (~40B), an agent
 # entry two leaf lists (~1KB) — a few hundred of each stays well under a megabyte.
 _MAX_CHAINS = 512
-_MAX_CONVERSATIONS = 256
+_MAX_AGENTS = 256
 # Cap the reported change list so one wholesale prompt rewrite cannot blow up a log line.
 _MAX_CHANGED_REPORTED = 8
 
@@ -87,7 +87,7 @@ BREACH_HEAD_REWRITE = "head_rewrite"  # first message changed but it is not a sy
 BREACH_HISTORY_REWRITE = "history_rewrite"  # a mid-history message changed (compaction / edit)
 
 # ``opening_vs_prev`` — tools + first message vs the previous request for this user.
-# Independent of the conversation chain: a new chat is still ``cold_chain`` there.
+# Independent of the agent chain: a new chat is still ``cold_chain`` there.
 OPENING_COLD = "cold"  # no earlier request for this user+model+scenario in-process
 OPENING_SAME = "same"  # tools and first message match; a provider miss is not our bytes
 OPENING_TOOLS = "tools"  # tools[] differs; DeepSeek matches from token 0, so the hit is 0
@@ -157,13 +157,13 @@ _EMPTY_DELTA = SectionDelta(comparable=False, first_changed="", changed=())
 
 
 @dataclass
-class _ConversationSections:
+class _AgentSections:
     turn_id: str
     scopes: OrderedDict[str, ScopeRecord]
     previous_leaves: tuple[SectionFingerprint, ...]
 
 
-_conversation_sections: OrderedDict[str, _ConversationSections] = OrderedDict()
+_agent_sections: OrderedDict[str, _AgentSections] = OrderedDict()
 
 
 def _lru_put(store: OrderedDict, key: str, value: object, limit: int) -> None:
@@ -177,7 +177,7 @@ def record_prompt_sections(
     *,
     scope: str,
     sections: Sequence[tuple[str, str]],
-    conversation_id: str | None = None,
+    agent_id: str | None = None,
     turn_id: str | None = None,
 ) -> None:
     """Register one assembler layer's rendered sections for this turn.
@@ -185,9 +185,9 @@ def record_prompt_sections(
     ``sections`` is ``(key, text)`` in RENDER order — the caller (the assembler) already
     sorted them, and this must stay a read: nothing here may reorder or trim.
 
-    Conversation / turn identity comes from the ambient log context by default
-    (``conversation_id`` groups turns, ``trace_id`` marks one turn); an explicit value is
-    for tests. With no conversation identity there is nothing to compare across turns, so
+    Agent / turn identity comes from the ambient log context by default
+    (``agent_id`` groups turns, ``trace_id`` marks one turn); an explicit value is
+    for tests. With no agent identity there is nothing to compare across turns, so
     the call is a no-op. Seeing a new turn rolls the finished turn's leaves into
     ``previous_leaves`` — that snapshot is what :func:`prompt_section_delta` diffs against.
 
@@ -196,8 +196,8 @@ def record_prompt_sections(
     later overwrite would leave the CEO's outer layer holding a container digest that no
     longer resolves, silently coarsening every later turn's attribution.
     """
-    conv = conversation_id if conversation_id is not None else get_log_value("conversation_id")
-    if not conv:
+    aid = agent_id if agent_id is not None else get_log_value("agent_id")
+    if not aid:
         return
     turn = turn_id if turn_id is not None else get_log_value("trace_id")
     record = ScopeRecord(
@@ -208,9 +208,9 @@ def record_prompt_sections(
         ),
         render_digest=digest_text("\n".join(text for _, text in sections)),
     )
-    entry = _conversation_sections.get(conv)
+    entry = _agent_sections.get(aid)
     if entry is None:
-        entry = _ConversationSections(turn_id=turn, scopes=OrderedDict(), previous_leaves=())
+        entry = _AgentSections(turn_id=turn, scopes=OrderedDict(), previous_leaves=())
     elif entry.turn_id != turn:
         # Empty vs labelled is the same turn (tests bind trace_id after a layer
         # already recorded, or an inner assemble ran before bind). Only wipe when
@@ -222,7 +222,7 @@ def record_prompt_sections(
             entry.scopes = OrderedDict()
             entry.turn_id = turn
     entry.scopes.setdefault(scope, record)
-    _lru_put(_conversation_sections, conv, entry, _MAX_CONVERSATIONS)
+    _lru_put(_agent_sections, aid, entry, _MAX_AGENTS)
 
 
 def flatten_sections(scopes: Mapping[str, ScopeRecord]) -> tuple[SectionFingerprint, ...]:
@@ -234,7 +234,7 @@ def flatten_sections(scopes: Mapping[str, ScopeRecord]) -> tuple[SectionFingerpr
     layer degrades to reporting the container section (coarser attribution, never a wrong one).
 
     Assumes ONE prompt chain per turn (today: the CEO's). With two unrelated roots recorded
-    under the same conversation, the larger one wins deterministically.
+    under the same agent, the larger one wins deterministically.
     """
     if not scopes:
         return ()
@@ -263,15 +263,15 @@ def flatten_sections(scopes: Mapping[str, ScopeRecord]) -> tuple[SectionFingerpr
     return tuple(expand(root, frozenset({root.scope})))
 
 
-def prompt_section_delta(conversation_id: str) -> SectionDelta:
+def prompt_section_delta(agent_id: str) -> SectionDelta:
     """Diff this turn's prompt leaves against the previous turn's.
 
     ``first_changed`` is the earliest leaf where the two render sequences diverge — the one
     that actually breaks the byte prefix; ``changed`` lists every leaf that moved (added,
     dropped, or edited) so a turn that churns several sections is still readable.
-    ``comparable`` is False until a conversation has two tracked turns.
+    ``comparable`` is False until an agent has two tracked turns.
     """
-    entry = _conversation_sections.get(conversation_id)
+    entry = _agent_sections.get(agent_id)
     if entry is None or not entry.previous_leaves:
         return _EMPTY_DELTA
     current = flatten_sections(entry.scopes)
@@ -329,33 +329,33 @@ class OpeningState:
 _openings: OrderedDict[str, OpeningState] = OrderedDict()
 
 # The chain scope of every ``cost_role=captain`` call. A constant, because the CEO's
-# transcript belongs to the CONVERSATION and outlives the run that carries any one turn.
+# transcript belongs to the AGENT and outlives the run that carries any one turn.
 _CAPTAIN_CHAIN_SCOPE = "captain"
 
 
 def _chain_scope() -> str:
     """Which continuously growing message list this call appends to.
 
-    The CEO is conversation-scoped: its transcript spans user turns while the run that
+    The CEO is agent-scoped: its transcript spans user turns while the run that
     carries a turn does not (``runtime/pipeline/run.py`` mints a fresh captain run per
-    turn, with ``agent_id == run_id == captain_run_id``, and a resumed turn mints another
+    turn, with ``actor_id == run_id == captain_run_id``, and a resumed turn mints another
     one). Scoping it to a run made every CEO turn its own chain, so turn N's opening call
     — the one whose whole ``system + history`` prefix the provider should have been
     holding — could only ever report ``cold_chain``.
 
     Everything else is run-scoped: a worker / 辩手 / 续写 transcript dies with its run and
-    several of them run concurrently under one conversation, so they keep diffing only
+    several of them run concurrently under one agent, so they keep diffing only
     against themselves. ``cost_role`` is the discriminator because it is bound on every
     run path (``member`` / ``arena`` by default, ``captain`` only by the captain executor
     and the CEO turn entry points) — no run may inherit ``captain`` by omission.
 
-    Honesty limit of the merge: two CEO turns overlapping in one conversation (a supersede)
+    Honesty limit of the merge: two CEO turns overlapping in one agent (a supersede)
     now interleave on one chain and read as mutual rewrites. That is rare, and the
     alternative — a chain that can never span turns — measures nothing at all.
     """
     if get_log_value("cost_role") == ROLE_CAPTAIN:
         return _CAPTAIN_CHAIN_SCOPE
-    return "|".join((get_log_value("agent_id"), get_log_value("run_id")))
+    return "|".join((get_log_value("actor_id"), get_log_value("run_id")))
 
 
 @dataclass(frozen=True, slots=True)
@@ -626,26 +626,26 @@ def observe_prefix_cache(
 ) -> PrefixCacheProbe | None:
     """Probe this call against the previous one on the same chain and emit ``cost.prefix_cache``.
 
-    A "chain" is one continuously growing message list: the CEO's turns in a conversation,
+    A "chain" is one continuously growing message list: the CEO's turns in an agent,
     or one delegated run's ReAct rounds. :func:`_chain_scope` decides which of the two this
     call is, and ``scenario`` joins the key on both — a title / compaction / memory call
-    rides the same conversation but is a different prompt shape and comparing it against the
+    rides the same agent but is a different prompt shape and comparing it against the
     chat transcript would report a breach on every line.
 
     ``tools`` is the opening function-calling table on this request (``LLMRequest.tools``),
     not ``llm.call.tool_names`` (those are invocations). Missing/empty is an empty table.
 
-    Calls with no conversation identity (catalog probes, evals) have no chain to compare
+    Calls with no agent identity (catalog probes, evals) have no chain to compare
     against and are skipped rather than logged as permanent misses.
 
     Returns the probe (tests / callers), or ``None`` when nothing was measurable.
     """
     if not messages or input_tokens <= 0:
         return None
-    conversation_id = get_log_value("conversation_id")
-    if not conversation_id:
+    agent_id = get_log_value("agent_id")
+    if not agent_id:
         return None
-    chain_key = "|".join((conversation_id, scenario, _chain_scope()))
+    chain_key = "|".join((agent_id, scenario, _chain_scope()))
     digests, sizes = message_fingerprints(messages)
     tools_digest, tools_count = tools_fingerprint(tools)
     system_fp = digests[0] if digests else ""
@@ -660,7 +660,7 @@ def observe_prefix_cache(
         cache_hit_tokens=cache_hit_tokens,
         cache_miss_tokens=cache_miss_tokens,
         previous=_chains.get(chain_key),
-        section_delta=prompt_section_delta(conversation_id),
+        section_delta=prompt_section_delta(agent_id),
         tools_digest=tools_digest,
         tools_count=tools_count,
         tools_fp=tools_digest,
@@ -701,4 +701,4 @@ def reset_prefix_cache_state() -> None:
     """Drop all in-process probe state (test isolation)."""
     _chains.clear()
     _openings.clear()
-    _conversation_sections.clear()
+    _agent_sections.clear()

@@ -1,8 +1,8 @@
 """GitHub-only structured pull-request create (G4).
 
-Calls ``api.github.com`` with an account PAT (G3) or local ``gh`` / env token.
-Never shells out to ``gh pr create`` as the primary path; tools never accept
-password parameters.
+Calls ``api.github.com`` with ``GH_TOKEN`` / ``GITHUB_TOKEN`` or a local
+``gh auth`` token. Never shells out to ``gh pr create`` as the primary path;
+tools never accept password parameters.
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ _SSH_SCP = re.compile(
     re.IGNORECASE,
 )
 _AUTH_HINT = (
-    "需要 GitHub 凭据：请到「设置 → Git 凭据」配置账户级 PAT（需 repo 权限），"
-    "或在本机完成 gh auth login / 设置 GH_TOKEN 后再试。"
+    "需要 GitHub 凭据：请设置 GH_TOKEN / GITHUB_TOKEN，"
+    "或在本机完成 gh auth login 后再试。"
 )
 
 
@@ -93,19 +93,11 @@ def parse_github_remote_url(url: str) -> GithubRepoRef | None:
     return GithubRepoRef(owner=owner, repo=repo)
 
 
-async def resolve_github_token(*, user_id: str | None) -> str | None:
-    """Resolve a GitHub token: account PAT → env → ``gh auth token``.
+async def resolve_github_token() -> str | None:
+    """Resolve a GitHub token: ``GH_TOKEN`` / ``GITHUB_TOKEN`` → ``gh auth token``.
 
-    Cloud and Local both prefer the account PAT (G3). Local may fall back to
-    process env / installed ``gh``; never log the token.
+    Never log the token.
     """
-    if user_id:
-        from agentcore.workspace.git_credentials import load_git_auth_for_user
-
-        auth = await load_git_auth_for_user(user_id)
-        if auth is not None and auth.token.strip():
-            return auth.token.strip()
-
     for key in ("GH_TOKEN", "GITHUB_TOKEN"):
         env_tok = (os.environ.get(key) or "").strip()
         if env_tok:

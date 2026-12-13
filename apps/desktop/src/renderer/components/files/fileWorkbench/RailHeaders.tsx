@@ -7,9 +7,9 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
 /**
- * A rail zone title (我的文件 / 本机文件夹 / 与我共享) plus the one header
- * action that belongs on that zone. Cloud desks are created here (untitled then
- * rename); Composer still names a desk when you are about to chat.
+ * A rail zone title (我的文件 / 本机文件夹) plus the one header action that belongs
+ * on that zone. Cloud folders are created here (untitled then rename); Composer
+ * still names a folder when you are about to chat.
  */
 export function RailSectionHeader({
   label,
@@ -72,7 +72,4 @@ export function LocalFoldersRailHeader() {
   );
 }
 
-/** 与我共享 — cloud desks this user joined. Invite lives on the owner's folder. */
-export function SharedWithMeRailHeader() {
-  return <RailSectionHeader label="与我共享" />;
-}
+/** 本机文件夹 — disk folders opened before, newest activity first (VS Code 语义). */

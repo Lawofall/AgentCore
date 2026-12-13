@@ -4,7 +4,7 @@
 on-demand documents the user wrote. Official HOW bodies stay in code — the
 ``slots`` rows are a name/summary roster.
 
-``folder_id`` still selects a desk for ``writable`` (members may read).
+``folder_id`` still selects a project's skill catalog (owner-only).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentcore.api.dependencies import AuthUser, get_db
 from agentcore.db.models import Document
 from agentcore.db.repositories import DocumentRepository
-from agentcore.folders.desk import resolve_desk_access
+from agentcore.folders.desk import resolve_folder_access
 from agentcore.memory.rules_injection import rule_consult_name
 from agentcore.runtime.skills import build_system_skill_registry
 
@@ -59,19 +59,15 @@ def _doc_repo(session: AsyncSession = Depends(get_db)) -> DocumentRepository:
 
 
 async def _require_scope(
-    session: AsyncSession, user_id: str, folder_id: str | None, *, write: bool
+    session: AsyncSession, user_id: str, folder_id: str | None
 ) -> tuple[str, str | None, bool]:
-    """Return ``(owner_user_id, folder_id, writable)``. 404 if the desk is missing."""
+    """Return ``(owner_user_id, folder_id, writable)``. 404 if the project is missing."""
     if not folder_id:
         return user_id, None, True
-    access = await resolve_desk_access(session, folder_id=folder_id, user_id=user_id)
+    access = await resolve_folder_access(session, folder_id=folder_id, user_id=user_id)
     if access is None:
         raise HTTPException(status_code=404, detail={"message": "找不到这个文件夹"})
-    if write and not access.is_owner:
-        raise HTTPException(
-            status_code=403, detail={"message": "只有桌主能改这张桌的技能目录"}
-        )
-    return access.owner_user_id, folder_id, access.is_owner
+    return access.owner_user_id, folder_id, True
 
 
 @router.get("", response_model=SkillCatalogView)
@@ -83,7 +79,7 @@ async def get_skill_catalog(
 ) -> SkillCatalogView:
     """Official slot roster + this account's global on-demand skills."""
     _owner_id, scope, writable = await _require_scope(
-        session, user.user_id, folder_id, write=False
+        session, user.user_id, folder_id
     )
     return await _catalog_view(
         user, session=session, docs=docs, folder_id=scope, writable=writable

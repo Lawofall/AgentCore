@@ -60,10 +60,8 @@ TS_EXPORTS: tuple[TsExport, ...] = (
         doc=(
             "A running tool's coarse EXECUTION phase (工具执行阶段进度). Known values:\n"
             "web_search → queued / querying / fallback; web_fetch → fetching / reading /\n"
-            "blocked; code_execute / test_run → executing; git → git_queued (waiting behind\n"
-            "another write on the same repo) / git_credentials (PAT / gh token lookup) /\n"
-            "git_remote (push·pull·fetch network leg, create_pr's GitHub REST) / executing\n"
-            "(local git command). Kept as a widened `string` on the wire so the backend can\n"
+            "blocked; code_execute / test_run → executing / executing (local git command).\n"
+            "Kept as a widened `string` on the wire so the backend can\n"
             "add phases without a client bump — an unknown value maps to a generic「处理中」."
         ),
     ),

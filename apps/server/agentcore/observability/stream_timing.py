@@ -3,7 +3,7 @@
 Client stall watchdogs look at *idle* (time since the last byte, including
 ``: ping`` heartbeats), not connection age. Emit sites share this clock so
 ``duration_ms`` / ``idle_ms`` / ``started_at`` stay comparable across
-``event_sink.detach`` and ``conversation_stream.unwatch``.
+``event_sink.detach`` and ``agent_stream.unwatch``.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def current_http_req_id() -> str | None:
 _MODE_BY_LABEL = {
     "attach": "attach",
     "resume_settled_join": "attach",
-    "conversation_stream": "follow",
+    "agent_stream": "follow",
     "turn_stream": "turn",
 }
 

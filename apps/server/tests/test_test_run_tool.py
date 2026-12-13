@@ -14,23 +14,26 @@ import pytest
 
 from agentcore.core.errors import SandboxError
 from agentcore.runtime.context.workspace_profile import WorkspaceProfile
+from agentcore.tools.builtin.command_shape import (
+    ALLOWED_PREFIXES,
+    allowed_command,
+)
 from agentcore.tools.builtin.package_install import is_install_shaped_argv
 from agentcore.tools.builtin.run_verify import (
-    _ALLOWED_PREFIXES,
     _base_command,
     _command_looks_like_test,
     _detect_framework,
     _format_test_output,
-    _is_allowed_command,
     _is_allowed_verify_argv,
     _profile_test_argv,
-    _python_argv_runner,
     _resolve_test_argv,
-    _shell_command_runner,
     _test_not_passed_error,
     execute_verify,
     resolve_verify_timeouts,
-    verify_coalesce_fingerprint,
+)
+from agentcore.tools.builtin.shell_launcher import (
+    python_argv_runner,
+    shell_command_runner,
 )
 from agentcore.tools.protocol import ToolContext
 from agentcore.tools.sandbox.exec_env import (
@@ -121,7 +124,7 @@ def test_verify_timeouts_disaster_only():
 
 
 def test_allowed_prefixes_cover_supported_runners():
-    prefixes = set(_ALLOWED_PREFIXES)
+    prefixes = set(ALLOWED_PREFIXES)
     assert ("pytest",) in prefixes
     assert ("python", "-m", "pytest") in prefixes
     assert ("uv", "run", "pytest") in prefixes
@@ -170,7 +173,7 @@ def test_allowed_prefixes_cover_supported_runners():
     ],
 )
 def test_is_allowed_command_accepts_whitelisted_prefixes(argv: list[str]):
-    assert _is_allowed_command(argv) is True
+    assert allowed_command(argv) is True
     assert _is_allowed_verify_argv(argv) is True
 
 
@@ -198,14 +201,14 @@ def test_is_allowed_command_accepts_whitelisted_prefixes(argv: list[str]):
     ],
 )
 def test_is_allowed_command_rejects_non_whitelisted(argv: list[str]):
-    assert _is_allowed_command(argv) is False
+    assert allowed_command(argv) is False
 
 
 def test_npm_prefix_test_is_not_install_shaped():
     """``--prefix`` + test must not be classified as the install channel."""
     argv = ["npm", "--prefix", "_verify/repo", "test"]
     assert is_install_shaped_argv(argv) is False
-    assert _is_allowed_command(argv) is True
+    assert allowed_command(argv) is True
     assert _is_allowed_verify_argv(argv) is True
 
 
@@ -218,7 +221,7 @@ def test_npm_prefix_test_is_not_install_shaped():
     ],
 )
 def test_node_and_prefix_test_still_reject_unsafe(argv: list[str]):
-    assert _is_allowed_command(argv) is False
+    assert allowed_command(argv) is False
     assert _is_allowed_verify_argv(argv) is False
 
 
@@ -226,18 +229,18 @@ def test_base_command_always_produces_allowed_argv():
     for framework in ("pytest", "vitest", "jest"):
         for pm in ([], ["uv"], ["npm"]):
             argv = _base_command(framework, _make_profile(package_managers=pm))  # type: ignore[arg-type]
-            assert _is_allowed_command(argv), (framework, pm, argv)
+            assert allowed_command(argv), (framework, pm, argv)
 
 
 def test_python_argv_runner_embeds_argv_without_bash():
-    code = _python_argv_runner(["npx", "tsc", "--noEmit"])
+    code = python_argv_runner(["npx", "tsc", "--noEmit"])
     assert "bash" not in code
     assert "npx" in code
     assert "subprocess.run" in code
 
 
 def test_python_argv_runner_does_not_shell_whole_argv():
-    code = _python_argv_runner(["pnpm", "add", "vitest"])
+    code = python_argv_runner(["pnpm", "add", "vitest"])
     assert "shell=True" not in code
     assert "list2cmdline(argv)" not in code
     assert "list2cmdline" not in code
@@ -246,7 +249,7 @@ def test_python_argv_runner_does_not_shell_whole_argv():
 
 
 def test_shell_command_runner_is_bash_or_powershell_not_cmd():
-    code = _shell_command_runner("pnpm test")
+    code = shell_command_runner("pnpm test")
     assert "-lc" in code
     assert "-NoProfile" in code
     assert "-NonInteractive" in code
@@ -257,6 +260,10 @@ def test_shell_command_runner_is_bash_or_powershell_not_cmd():
     assert "/c" not in code
     assert "system32" in code
     assert "Git" in code
+    # The generated program must compile: win32 path escapes are the drift-prone
+    # part of moving this builder between modules.
+    compile(code, "<launcher>", "exec")
+    assert "path.replace('/', '\\\\')" in code
 
 
 async def test_execute_rejects_when_command_leaves_whitelist(
@@ -1235,14 +1242,6 @@ async def test_build_whitelist_unaffected_by_install_rules(
     result = await execute_verify({"check": "build"}, _ctx(backend))
     assert result.success is True
     assert backend.requests[0].network_mode == "none"
-
-
-def test_verify_coalesce_fingerprint_stable_on_resolved_argv():
-    a = verify_coalesce_fingerprint("typecheck", ["npx", "tsc", "--noEmit"], None)
-    b = verify_coalesce_fingerprint("typecheck", ["npx", "tsc", "--noEmit"], "")
-    c = verify_coalesce_fingerprint("typecheck", ["npx", "tsc", "--noEmit"], "apps/web")
-    assert a == b
-    assert a != c
 
 
 async def test_test_run_cloud_desk_down_is_not_contract_failure(

@@ -127,7 +127,7 @@ class UserLlmProviderRepository:
 
     async def get_unscoped(self, provider_id: str) -> UserLlmProvider | None:
         """Fetch by id without an owner check — resolution layer only (already scoped
-        by the account whose pointer / conversation referenced this id)."""
+        by the account whose pointer / agent referenced this id)."""
         result = await self._session.execute(
             select(UserLlmProvider).where(UserLlmProvider.id == provider_id)
         )

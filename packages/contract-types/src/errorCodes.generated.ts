@@ -43,7 +43,6 @@ export const ERROR_CODES = [
   "TOOL_NOT_FOUND",
   "SANDBOX_ERROR",
   "SANDBOX_TIMEOUT",
-  "PREVIEW_UNAVAILABLE",
 ] as const;
 
 /** A backend error code: SSE `error` event or REST `{error:{code}}`. */

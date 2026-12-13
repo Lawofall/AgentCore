@@ -87,9 +87,9 @@ function resolveTimeoutMs(args: Record<string, unknown>): number {
  *
  * Empty / ``"."`` → root itself (open-folder). Non-empty → project subpath.
  * ``create`` (default true) mkdir so a missing project subpath can still run
- * git (clone dest lives under cwd); UI SCM passes ``create: false`` and treats
- * a missing desk as no repo. Never fall back to the container root when a
- * subpath is set.
+ * git (``git init`` creates the repo in place); UI SCM passes ``create: false``
+ * and treats a missing desk as no repo. Never fall back to the container root
+ * when a subpath is set.
  */
 export async function resolveGitRunCwd(
   root: StoredRoot,

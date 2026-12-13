@@ -1,4 +1,3 @@
-import { QuotaDialog } from "@/components/QuotaDialog";
 import { UserSectionTabs } from "@/components/SectionTabs";
 import { UserDetail } from "@/components/UserDetail";
 import { Badge } from "@/components/ui/Badge";
@@ -23,7 +22,7 @@ import {
   Td,
   Th,
 } from "@/components/ui/Table";
-import { cn, fmtCny, fmtCount, fmtInt, nanoToYuan } from "@/lib/utils";
+import { cn, fmtCny, fmtCount, nanoToYuan } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
 import {
   type AdminUser,
@@ -102,45 +101,6 @@ function fmtDateUtc(iso: string): string {
   if (Number.isNaN(d.getTime())) return "—";
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
-}
-
-/** The dimensions a per-account override can pin; `null` = 用全局默认值. */
-type QuotaOverrides = Pick<
-  AdminUserListItem,
-  | "is_unlimited"
-  | "quota_daily_tokens"
-  | "quota_daily_cost_cny"
-  | "quota_monthly_cost_cny"
-  | "quota_search_daily"
-  | "quota_search_monthly"
->;
-
-/**
- * 配额列：只列这个账号自己覆盖掉的维度，剩下的用一句「其余继承」带过。
- *
- * 逐维打印继承值会把「继承」重复多遍、还把上限写成裸数字。
- */
-function quotaSummary(u: QuotaOverrides): string {
-  if (u.is_unlimited) return "无限额";
-  const parts: string[] = [];
-  if (u.quota_daily_tokens !== null) {
-    parts.push(`日 ${fmtInt(u.quota_daily_tokens)} token`);
-  }
-  if (u.quota_daily_cost_cny !== null) {
-    parts.push(`日 ${fmtCny(u.quota_daily_cost_cny)}`);
-  }
-  if (u.quota_monthly_cost_cny !== null) {
-    parts.push(`月 ${fmtCny(u.quota_monthly_cost_cny)}`);
-  }
-  if (u.quota_search_daily != null) {
-    parts.push(`日搜索 ${fmtInt(u.quota_search_daily)}`);
-  }
-  if (u.quota_search_monthly != null) {
-    parts.push(`月搜索 ${fmtInt(u.quota_search_monthly)}`);
-  }
-  if (parts.length === 0) return "继承默认";
-  if (parts.length === 5) return parts.join(" · ");
-  return `${parts.join(" · ")} · 其余继承`;
 }
 
 const ROLE_FILTER_OPTIONS = [
@@ -227,7 +187,6 @@ export function UsersPage() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
-  const [editing, setEditing] = useState<AdminUser | null>(null);
   // The account the operator is about to 注销 (null = no dialog open).
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   // Debounced filter + page clamp can fire two loads; only the latest response wins.
@@ -496,7 +455,6 @@ export function UsersPage() {
               <Th className="w-[240px]">用户</Th>
               <Th className="whitespace-nowrap">角色</Th>
               <Th className="whitespace-nowrap">状态</Th>
-              <Th>配额</Th>
               <Th className="whitespace-nowrap">
                 <SortHeader
                   label="注册时间"
@@ -548,7 +506,7 @@ export function UsersPage() {
                 const isSelf = u.id === selfId;
                 const busy = pending.has(u.id);
                 // 注销 accounts are anonymized tombstones: surfaced for audit, but
-                // their role/quota/status controls are meaningless (and re-enabling a
+                // their role/status controls are meaningless (and re-enabling a
                 // `deleted_<id>` account would be wrong), so the row is read-only.
                 const isDeleted = !!u.deleted_at;
                 const name = u.display_name || u.username;
@@ -617,11 +575,6 @@ export function UsersPage() {
                         <Badge tone="destructive">已停用</Badge>
                       )}
                     </Td>
-                    <Td className="text-muted-foreground text-xs">
-                      <div className="max-w-[280px]">
-                        {isDeleted ? "—" : quotaSummary(u)}
-                      </div>
-                    </Td>
                     <Td className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
                       {fmtDateUtc(u.created_at)}
                     </Td>
@@ -640,14 +593,6 @@ export function UsersPage() {
                         <span className="text-muted-foreground text-xs">—</span>
                       ) : (
                         <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditing(u)}
-                            disabled={busy}
-                          >
-                            配额
-                          </Button>
                           {u.status === "active" ? (
                             <Button
                               variant="outline"
@@ -710,19 +655,6 @@ export function UsersPage() {
             disabled={loading}
           />
         </Refreshing>
-      )}
-
-      {editing && (
-        <QuotaDialog
-          user={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(updated) => {
-            setUsers((prev) =>
-              prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)),
-            );
-            setEditing(null);
-          }}
-        />
       )}
 
       {deleting && (
@@ -808,7 +740,7 @@ function DeleteUserDialog({
             </span>
             ，全部登录会话失效。
           </li>
-          <li>其对话与分享链接一并清理，BYOK 密钥删除。</li>
+          <li>其对话一并清理，BYOK 密钥删除。</li>
           <li>
             账单与审计记录
             <span className="font-medium text-foreground">保留</span>

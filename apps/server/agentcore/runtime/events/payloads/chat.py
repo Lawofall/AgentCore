@@ -13,7 +13,7 @@ from agentcore.runtime.events.types import FinishReason
 
 class MessageStartPayload(WirePayload):
     message_id: str
-    conversation_id: str
+    agent_id: str
     trace_id: str | None = absent(
         "The turn's log correlation id (32-hex), for one-step log lookup. Omitted when the "
         "turn ran without a trace context (e.g. conformance vectors built outside a turn)."
@@ -101,9 +101,7 @@ class ToolProgressPayload(WirePayload):
 
 # A running tool's coarse EXECUTION phase (工具执行阶段进度). Known values:
 # web_search → queued / querying / fallback; web_fetch → fetching / reading / blocked;
-# code_execute / test_run → executing; git → git_queued (waiting behind another write on
-# the same repo) / git_credentials (PAT / gh token lookup) / git_remote (push·pull·fetch
-# network leg, create_pr's GitHub REST) / executing (local git command). Kept as a widened
+# code_execute / test_run → executing / executing (local git command). Kept as a widened
 # `string` on the wire so the backend can add phases without a client bump — an unknown
 # value maps to a generic「处理中」.
 ToolPhase = Literal[
@@ -114,9 +112,6 @@ ToolPhase = Literal[
     "reading",
     "executing",
     "blocked",
-    "git_queued",
-    "git_credentials",
-    "git_remote",
 ]
 
 
@@ -194,7 +189,7 @@ class ToolUseEndPayload(WirePayload):
 
 
 class TitleGeneratedPayload(WirePayload):
-    conversation_id: str
+    agent_id: str
     title: str
 
 

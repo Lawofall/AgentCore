@@ -10,7 +10,7 @@ from agentcore.runtime.events.types import EventType, SSEEvent
 def workspace_op_required(
     *,
     request_id: str,
-    conversation_id: str,
+    agent_id: str,
     root_id: str,
     op: str,
     args: dict[str, Any],
@@ -18,7 +18,7 @@ def workspace_op_required(
 ) -> SSEEvent:
     payload: dict[str, Any] = {
         "request_id": request_id,
-        "conversation_id": conversation_id,
+        "agent_id": agent_id,
         "root_id": root_id,
         "op": op,
         "args": args,

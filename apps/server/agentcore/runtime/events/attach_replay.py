@@ -226,7 +226,7 @@ def _incremental_verdict(
        cursor at all (``lastEventIds.get(id) ?? "0"``), so ``0`` cannot be read as「我有
        seq 0 之前的一切」. Seq 0 is one row anyway; refusing it costs nothing.
     2. **The cursor names THIS turn.** Seq is numbered per turn from 0 while the clients
-       keep one cursor per CONVERSATION, so a cursor carried over from the previous turn
+       keep one cursor per AGENT, so a cursor carried over from the previous turn
        lands on a seq this turn also has — 「命中本回合某个 stamped 行」cannot separate
        foreign from own, it only ever agreed with both. The turn id rides in the SSE
        ``id:`` itself (``<turn_id>:<seq>``) so the cursor answers the question directly;
@@ -375,7 +375,7 @@ def synthesize_segment_deltas(
 def replay_open_event(
     *,
     turn_id: str,
-    conversation_id: str,
+    agent_id: str,
     full_replay: bool = True,
     user_message_id: str | None = None,
     content: str | None = None,
@@ -392,7 +392,7 @@ def replay_open_event(
     so an attaching client kept its client-side bubble id (or, cross-turn, the PREVIOUS
     turn's id). A turn that then stopped at ask_user painted
     no resume card at all (the durable-card surface refuses an unstamped bubble) or one
-    bound to a stale id whose submit 404s — the user had to leave the conversation and
+    bound to a stale id whose submit 404s — the user had to leave the agent and
     come back.
 
     ``full_replay=True`` is the segment's own instruction: everything after this frame is
@@ -411,7 +411,7 @@ def replay_open_event(
     """
     return message_start(
         turn_id,
-        conversation_id=conversation_id,
+        agent_id=agent_id,
         trace_id="",
         full_replay=full_replay,
         user_message_id=user_message_id,
@@ -422,7 +422,7 @@ def replay_open_event(
 
 
 def mark_full_replay_segment(
-    events: list[SSEEvent], *, turn_id: str | None, conversation_id: str
+    events: list[SSEEvent], *, turn_id: str | None, agent_id: str
 ) -> list[SSEEvent]:
     """Put the ``full_replay`` instruction on the head of a sink-history replay segment.
 
@@ -470,7 +470,7 @@ def mark_full_replay_segment(
             0,
             replay_open_event(
                 turn_id=turn_id,
-                conversation_id=conversation_id,
+                agent_id=agent_id,
                 **reused_user_row_from_events(events),
             ),
         )
@@ -548,7 +548,7 @@ def _turn_end_close_event(rows: list[dict[str, Any]]) -> SSEEvent | None:
 async def build_cursor_replay(
     *,
     turn_id: str,
-    conversation_id: str,
+    agent_id: str,
     after_seq: int,
     cursor_turn_id: str | None = None,
     memory_channels: dict[str, str],
@@ -577,7 +577,7 @@ async def build_cursor_replay(
     from agentcore.core.logging import get_logger
     from agentcore.db.base import telemetry_session_factory
     from agentcore.db.repositories.runs import TurnJournalRepository
-    from agentcore.runtime.conversation_store import get_conversation_store
+    from agentcore.runtime.agent_store import get_agent_store
 
     async with telemetry_session_factory() as db:
         # Full turn from seq 0 (``seq > -1``) — the判定 needs every row.
@@ -617,7 +617,7 @@ async def build_cursor_replay(
     events = [
         replay_open_event(
             turn_id=turn_id,
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             full_replay=not incremental,
             user_message_id=user_message_id,
             content=content,
@@ -629,7 +629,7 @@ async def build_cursor_replay(
 
     by_channel = dict(memory_channels)
     if not by_channel:
-        store = get_conversation_store()
+        store = get_agent_store()
         segments = await store.list_stream_segments(turn_id=turn_id)
         by_channel = {
             str(s["channel"]): str(s.get("text") or "")

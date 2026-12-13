@@ -1,4 +1,4 @@
-"""Assistant deliverable prose prep (leaf; db + conversation + runtime).
+"""Assistant deliverable prose prep (leaf; db + agent + runtime).
 
 Strip vendor / DSML tool-protocol residue and apply the persistence length ceiling
 **before** assistant rows land in the DB. Pure text helpers — no runtime / tool

@@ -48,7 +48,6 @@ function conv(
   p: Partial<AdminConversationListItem> & { id: string; title: string },
 ): AdminConversationListItem {
   return {
-    archived: false,
     cost_total: 0,
     created_at: "2026-08-01T00:00:00Z",
     delegated_turns: 0,

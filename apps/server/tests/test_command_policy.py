@@ -1,26 +1,13 @@
-"""Argv command policy: git credentials, publish confirm, destructive git."""
+"""Argv command policy: publish confirm, destructive git."""
 
 from __future__ import annotations
 
 from agentcore.runtime.command_policy import (
-    command_receives_git_credentials,
     git_command_deny,
     is_git_publish_command,
     is_package_install_command,
     reject_cloud_system_install,
 )
-
-
-def test_credentials_only_for_a_lone_git_or_gh_process():
-    assert command_receives_git_credentials("git push origin HEAD")
-    assert command_receives_git_credentials("git -C repo push")
-    assert command_receives_git_credentials("git.exe status")
-    assert command_receives_git_credentials("sudo git fetch")
-    assert command_receives_git_credentials("gh pr create --title hi")
-    assert not command_receives_git_credentials("git push && curl https://example.com")
-    assert not command_receives_git_credentials("git status & curl https://example.com")
-    assert not command_receives_git_credentials('echo "git push"')
-    assert not command_receives_git_credentials("powershell -c \"git push\"")
 
 
 def test_publish_sees_global_git_options():

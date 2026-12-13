@@ -11,7 +11,7 @@ from agentcore.runtime.events.types import EventType, SSEEvent
 def approval_required(
     *,
     approval_id: str,
-    conversation_id: str,
+    agent_id: str,
     tool_call_id: str,
     tool_name: str,
     arguments: dict[str, Any],
@@ -20,7 +20,7 @@ def approval_required(
         type=EventType.APPROVAL_REQUIRED,
         payload={
             "approval_id": approval_id,
-            "conversation_id": conversation_id,
+            "agent_id": agent_id,
             "tool_call_id": tool_call_id,
             "tool_name": tool_name,
             "arguments": arguments,
@@ -42,14 +42,14 @@ def approval_resolved(*, approval_id: str, tool_call_id: str, decision: str) -> 
 def checkpoint_required(
     *,
     checkpoint_id: str,
-    conversation_id: str,
+    agent_id: str,
     question: str,
     questions: list[dict[str, Any]] | None = None,
     intent: AskCheckpointIntent | None = None,
 ) -> SSEEvent:
     payload: dict[str, Any] = {
         "checkpoint_id": checkpoint_id,
-        "conversation_id": conversation_id,
+        "agent_id": agent_id,
         "question": question,
         "questions": questions or [],
     }

@@ -1120,9 +1120,6 @@ async def test_patch_conversation_persists_assembly_id(monkeypatch):
         async def get_by_id(self, _cid, *, user_id):
             return conv
 
-        async def preference_flags_for(self, _user_id, _ids):
-            return {}
-
         async def set_model_profile(self, _cid, assembly_id, *, user_id):
             written["assembly_id"] = assembly_id
             conv.assembly_id = assembly_id
@@ -1173,9 +1170,6 @@ async def test_patch_conversation_persists_model_override(monkeypatch):
 
         async def get_by_id(self, _cid, *, user_id):
             return conv
-
-        async def preference_flags_for(self, _user_id, _ids):
-            return {}
 
         async def set_model_override(self, _cid, model_override, *, user_id):
             written["model_override"] = model_override
@@ -1231,9 +1225,6 @@ async def test_patch_conversation_null_repins_account_default(monkeypatch):
 
         async def get_by_id(self, _cid, *, user_id):
             return conv
-
-        async def preference_flags_for(self, _user_id, _ids):
-            return {}
 
         async def set_model_profile(self, _cid, assembly_id, *, user_id):
             written["assembly_id"] = assembly_id
@@ -1350,7 +1341,6 @@ async def test_inference_proxy_uses_conversation_profile(monkeypatch):
 
     monkeypatch.setattr("agentcore.db.repositories.ConversationRepository", _ConvRepo)
     cfg = await inference._resolve_inference_credentials(
-        None,
         None,
         SimpleNamespace(user_id="u1"),
         conversation_id="c1",

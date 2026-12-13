@@ -85,15 +85,6 @@ export function WorkspaceMode() {
 
   const isCloudWorkspace = ws?.location === "cloud";
   const localRootId = ws?.location === "local" ? ws.rootId : null;
-  const onCloneGit = isCloudWorkspace
-    ? () => {
-        const conv = getConversations().find((c) => c.id === conversationId);
-        const wsId = conv?.folderId
-          ? `folder:${conv.folderId}`
-          : `conv:${conversationId}`;
-        useFoldersStore.getState().openConnectGit(wsId);
-      }
-    : undefined;
 
   return (
     <div className="relative flex h-full flex-col">
@@ -104,7 +95,6 @@ export function WorkspaceMode() {
           <FilesSection
             source={source}
             emptyTreeHint={emptyTreeHint}
-            onCloneGit={onCloneGit}
             leading={<WorkspaceModeBar conversationId={conversationId} />}
             trailing={
               <>

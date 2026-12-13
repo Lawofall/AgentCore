@@ -29,7 +29,7 @@ skip_if:
 三条硬理由：
 
 1. **网络效应为零且不会变正**：内测规模下社交图是空房间，比没有入口更伤人。
-2. **真需求已被别的原语覆盖**：「把这对话 / 文件给同事看」走 `sharing`（公开链接快照）与 `folder_members`（协作桌，邀请制、精确找人）；协作桌从来不需要好友图（旧文档自己写着「非好友仍可搜邀」）。
+2. **真需求已被别的原语覆盖**：「把这对话 / 文件给同事看」走导出与工作区文件，产品不需要人↔人共享面，更不需要好友图。
 3. **持续收费**：反滥用、审核、IDOR 面、`多 worker 实时`、手机跟版，以及「通用建群 / 人+AI 混合群」两个永远在路上的提案。已落地不是保留理由。
 
 ## 二、拆的时候顺带纠正了什么
@@ -38,13 +38,12 @@ skip_if:
 |---|---|
 | 公告 publish 一次写两处（`product_notices` + 官方号 `system_card`） | 只写 `product_notices`，三面各读各的（违反「呈现一处」） |
 | 实时总线住在 `messaging/hub.py`，`presence` 依赖 `chat_members` | 抽成 `agentcore/realtime/`；`EventHub` 只管账号可达性，`presence` 随 IM 删除 |
-| 协作桌邀请要好友建议 + 隐私档 + 拉黑挡邀请 | 精确用户名 / ID（`GET /v1/users/search`）+ 所有者移除成员 |
 | 注册 / `/me` 兜底「自动入群 / 官方号」 | 已去掉，注册只建账号 |
 
 ## 三、数据
 
-迁移 `e4c9b2d7f1a6_drop_im_layer` 直接 `DROP TABLE`：`chat_messages` / `chat_members` / `chats` / `friend_requests` / `friendships` / `user_blocks` / `user_directory_settings`。开发阶段决策，**聊天历史与好友关系不保留**；账号、对话、文件、`folder_members` 不受影响。`downgrade` 刻意抛错——恢复 IM 是改代码，不是跑迁移。
+迁移 `e4c9b2d7f1a6_drop_im_layer` 直接 `DROP TABLE`：`chat_messages` / `chat_members` / `chats` / `friend_requests` / `friendships` / `user_blocks` / `user_directory_settings`。开发阶段决策，**聊天历史与好友关系不保留**；账号、对话、文件不受影响。`downgrade` 刻意抛错——恢复 IM 是改代码，不是跑迁移。
 
 ## 四、别让它长回去
 
-要加回任何社交原语，先回答三问：服务哪一拍 / 谁用 / 现有原语（`sharing`、`folder_members`、`users/search`、Notice）为什么盖不住。只回答「别人都有」不算。
+要加回任何社交原语，先回答三问：服务哪一拍 / 谁用 / 现有原语（导出、工作区文件、Notice）为什么盖不住。只回答「别人都有」不算。

@@ -1,4 +1,4 @@
-"""Postgres / offline-export conversation stores for log timeline joins."""
+"""Postgres / offline-export agent stores for log timeline joins."""
 
 from __future__ import annotations
 
@@ -20,19 +20,19 @@ def resolve_database_url() -> str:
 
 
 @runtime_checkable
-class ConversationStore(Protocol):
+class AgentStore(Protocol):
     """Join target for message bodies + turn_metrics / cost_events (Postgres or export)."""
 
-    async def get_conversation(self, conversation_id: str) -> dict[str, Any] | None: ...
+    async def get_agent(self, agent_id: str) -> dict[str, Any] | None: ...
 
-    async def get_messages(self, conversation_id: str) -> list[dict[str, Any]]: ...
+    async def get_messages(self, agent_id: str) -> list[dict[str, Any]]: ...
 
     async def list_recent(self, n: int = 5) -> list[dict[str, Any]]: ...
 
     async def get_turn_metrics_by_trace(self, trace_id: str) -> dict[str, Any] | None: ...
 
-    async def get_turn_metrics_for_conversation(
-        self, conversation_id: str
+    async def get_turn_metrics_for_agent(
+        self, agent_id: str
     ) -> list[dict[str, Any]]: ...
 
     async def get_cost_by_trace(self, trace_id: str) -> dict[str, Any] | None: ...
@@ -45,9 +45,9 @@ class ConversationStore(Protocol):
 _TURN_METRICS_KEYS = (
     "id",
     "turn_id",
-    "conversation_id",
-    "user_id",
     "agent_id",
+    "user_id",
+    "actor_id",
     "trace_id",
     "kind",
     "mode",
@@ -168,7 +168,7 @@ _JOURNAL_KEYS = (
     "kind",
     "payload",
     "ts",
-    "conversation_id",
+    "agent_id",
     "trace_id",
     "created_at",
 )
@@ -203,34 +203,33 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-class ExportConversationStore:
+class ExportAgentStore:
     """Offline store over ``pnpm sync:logs`` export directory."""
 
     def __init__(self, export_dir: Path) -> None:
         self.export_dir = export_dir
 
-    async def get_conversation(self, conversation_id: str) -> dict[str, Any] | None:
-        for conv in _read_jsonl(self.export_dir / "conversations.jsonl"):
-            if str(conv.get("id")) == conversation_id:
+    async def get_agent(self, agent_id: str) -> dict[str, Any] | None:
+        for agent in _read_jsonl(self.export_dir / "agents.jsonl"):
+            if str(agent.get("id")) == agent_id:
                 return {
-                    "id": str(conv["id"]),
-                    "title": conv.get("title"),
-                    "agent_id": conv.get("agent_id"),
-                    "created_at": str(conv.get("created_at", "")),
+                    "id": str(agent["id"]),
+                    "name": agent.get("name"),
+                    "created_at": str(agent.get("created_at", "")),
                 }
         return None
 
-    async def get_messages(self, conversation_id: str) -> list[dict[str, Any]]:
+    async def get_messages(self, agent_id: str) -> list[dict[str, Any]]:
         journal_counts: dict[str, int] = {}
         for entry in _read_jsonl(self.export_dir / "turn_journal.jsonl"):
-            if str(entry.get("conversation_id")) != conversation_id:
+            if str(entry.get("agent_id")) != agent_id:
                 continue
             turn_id = str(entry.get("turn_id", ""))
             journal_counts[turn_id] = journal_counts.get(turn_id, 0) + 1
 
         messages: list[dict[str, Any]] = []
         for row in _read_jsonl(self.export_dir / "messages.jsonl"):
-            if str(row.get("conversation_id")) != conversation_id:
+            if str(row.get("agent_id")) != agent_id:
                 continue
             content = row.get("content") or ""
             tool_calls = row.get("tool_calls")
@@ -256,14 +255,14 @@ class ExportConversationStore:
 
     async def list_recent(self, n: int = 5) -> list[dict[str, Any]]:
         rows = sorted(
-            _read_jsonl(self.export_dir / "conversations.jsonl"),
-            key=lambda c: str(c.get("created_at", "")),
+            _read_jsonl(self.export_dir / "agents.jsonl"),
+            key=lambda a: str(a.get("created_at", "")),
             reverse=True,
         )[:n]
         return [
             {
                 "id": str(r.get("id", "")),
-                "title": r.get("title"),
+                "name": r.get("name"),
                 "created_at": str(r.get("created_at", "")),
             }
             for r in rows
@@ -275,13 +274,13 @@ class ExportConversationStore:
                 return _project_turn_metrics_row(row)
         return None
 
-    async def get_turn_metrics_for_conversation(
-        self, conversation_id: str
+    async def get_turn_metrics_for_agent(
+        self, agent_id: str
     ) -> list[dict[str, Any]]:
         rows = [
             _project_turn_metrics_row(row)
             for row in _read_jsonl(self.export_dir / "turn_metrics.jsonl")
-            if str(row.get("conversation_id") or "") == conversation_id
+            if str(row.get("agent_id") or "") == agent_id
         ]
         rows.sort(key=lambda r: str(r.get("created_at") or ""))
         return rows
@@ -313,8 +312,8 @@ class ExportConversationStore:
         return None
 
 
-class PostgresConversationStore:
-    """Live store over ``messages`` / ``conversations`` / ``turn_journal``."""
+class PostgresAgentStore:
+    """Live store over ``messages`` / ``agents`` / ``turn_journal``."""
 
     def __init__(self, database_url: str | None = None) -> None:
         from sqlalchemy.ext.asyncio import create_async_engine
@@ -322,29 +321,28 @@ class PostgresConversationStore:
         url = database_url or resolve_database_url()
         self._engine = create_async_engine(url, pool_size=2, max_overflow=0)
 
-    async def get_conversation(self, conversation_id: str) -> dict[str, Any] | None:
+    async def get_agent(self, agent_id: str) -> dict[str, Any] | None:
         from sqlalchemy import text
 
         async with self._engine.connect() as conn:
             row = (
                 await conn.execute(
                     text(
-                        "SELECT id, title, agent_id, created_at "
-                        "FROM conversations WHERE id = :cid"
+                        "SELECT id, name, created_at "
+                        "FROM agents WHERE id = :aid"
                     ),
-                    {"cid": conversation_id},
+                    {"aid": agent_id},
                 )
             ).first()
         if not row:
             return None
         return {
             "id": row[0],
-            "title": row[1],
-            "agent_id": row[2],
-            "created_at": str(row[3]),
+            "name": row[1],
+            "created_at": str(row[2]),
         }
 
-    async def get_messages(self, conversation_id: str) -> list[dict[str, Any]]:
+    async def get_messages(self, agent_id: str) -> list[dict[str, Any]]:
         from sqlalchemy import text
 
         async with self._engine.connect() as conn:
@@ -353,9 +351,9 @@ class PostgresConversationStore:
                     text(
                         "SELECT id, role, content, reasoning_content, usage, created_at, "
                         "trace_id "
-                        "FROM messages WHERE conversation_id = :cid ORDER BY created_at"
+                        "FROM messages WHERE agent_id = :aid ORDER BY created_at"
                     ),
-                    {"cid": conversation_id},
+                    {"aid": agent_id},
                 )
             ).all()
             journal_counts: dict[str, int] = {}
@@ -363,9 +361,9 @@ class PostgresConversationStore:
                 await conn.execute(
                     text(
                         "SELECT turn_id, count(*) FROM turn_journal "
-                        "WHERE conversation_id = :cid GROUP BY turn_id"
+                        "WHERE agent_id = :aid GROUP BY turn_id"
                     ),
-                    {"cid": conversation_id},
+                    {"aid": agent_id},
                 )
             ).all():
                 journal_counts[jr[0]] = jr[1]
@@ -399,14 +397,14 @@ class PostgresConversationStore:
             rows = (
                 await conn.execute(
                     text(
-                        "SELECT id, title, created_at FROM conversations "
+                        "SELECT id, name, created_at FROM agents "
                         "WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT :n"
                     ),
                     {"n": n},
                 )
             ).all()
         return [
-            {"id": r[0], "title": r[1], "created_at": str(r[2])} for r in rows
+            {"id": r[0], "name": r[1], "created_at": str(r[2])} for r in rows
         ]
 
     async def get_turn_metrics_by_trace(self, trace_id: str) -> dict[str, Any] | None:
@@ -427,8 +425,8 @@ class PostgresConversationStore:
             return None
         return _project_turn_metrics_row(dict(row))
 
-    async def get_turn_metrics_for_conversation(
-        self, conversation_id: str
+    async def get_turn_metrics_for_agent(
+        self, agent_id: str
     ) -> list[dict[str, Any]]:
         from sqlalchemy import text
 
@@ -438,9 +436,9 @@ class PostgresConversationStore:
                 await conn.execute(
                     text(
                         f"SELECT {cols} FROM turn_metrics "
-                        "WHERE conversation_id = :cid ORDER BY created_at ASC"
+                        "WHERE agent_id = :aid ORDER BY created_at ASC"
                     ),
-                    {"cid": conversation_id},
+                    {"aid": agent_id},
                 )
             ).mappings().all()
         return [_project_turn_metrics_row(dict(r)) for r in rows]
@@ -482,12 +480,12 @@ class PostgresConversationStore:
         await self._engine.dispose()
 
 
-def open_conversation_store(
+def open_agent_store(
     *,
     export_dir: Path | None = None,
     database_url: str | None = None,
-) -> ConversationStore:
+) -> AgentStore:
     """Factory: export dir wins when provided, else Postgres."""
     if export_dir is not None:
-        return ExportConversationStore(export_dir)
-    return PostgresConversationStore(database_url=database_url)
+        return ExportAgentStore(export_dir)
+    return PostgresAgentStore(database_url=database_url)

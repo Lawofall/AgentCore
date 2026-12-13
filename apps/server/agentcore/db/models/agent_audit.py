@@ -47,7 +47,7 @@ class AgentAuditEvent(Base):
         ),
         # At-least-once drain / retry dedupe (as-built: 安全权限 §八).
         UniqueConstraint("turn_id", "seq", name="uq_agent_audit_events_turn_seq"),
-        Index("ix_agent_audit_events_conversation_created", "conversation_id", "created_at"),
+        Index("ix_agent_audit_events_agent_created", "agent_id", "created_at"),
         Index("ix_agent_audit_events_created_category_action", "created_at", "category", "action"),
         Index(
             "ix_agent_audit_events_target_file",
@@ -59,11 +59,11 @@ class AgentAuditEvent(Base):
 
     id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid)
     user_id: Mapped[str] = mapped_column(String(64), index=True)
-    conversation_id: Mapped[str] = mapped_column(
+    agent_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False),
         ForeignKey(
-            "conversations.id",
-            name="fk_agent_audit_events_conversation_id",
+            "agents.id",
+            name="fk_agent_audit_events_agent_id",
             ondelete="CASCADE",
         ),
         index=True,

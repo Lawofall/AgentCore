@@ -1,7 +1,7 @@
 """Sidebar list preview: last visible assistant sentence (never a user turn).
 
-Leaf helper — ``db`` and ``conversation`` both consume this. Writers do not
-store a conversations column: a later empty stop / running placeholder must
+Leaf helper — ``db`` and ``agent`` both consume this. Writers do not
+store an agents column: a later empty stop / running placeholder must
 not freeze a stale sentence, and housekeeping must not invent one.
 
 Interrupt face strings are copied from ``runtime.turn.interrupt`` so this
@@ -15,7 +15,7 @@ from typing import Any
 
 from agentcore.core.message_merge import MESSAGE_STATUS_RUNNING
 
-# Align with desktop ``PREVIEW_SLICE`` / ConversationItem ``PREVIEW_MAX_CHARS``.
+# Align with desktop ``PREVIEW_SLICE`` / AgentItem ``PREVIEW_MAX_CHARS``.
 PREVIEW_MAX_CHARS = 80
 
 # SQL window after dropping empty / chrome-only rows. Walk-back still applies

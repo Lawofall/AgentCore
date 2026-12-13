@@ -12,12 +12,10 @@ import {
 } from "@/components/workspace/WorkspaceModeControl";
 import { useGroupedConversations } from "@/hooks/useConversations";
 import { useExternalGrants } from "@/hooks/useExternalGrants";
-import { useSharedWithMeFolders } from "@/hooks/useFolderSharing";
 import {
   notifyLocalPickerFailure,
   pickLocalFolderRoot,
 } from "@/lib/bindLocalFolder";
-import { isBorrowActive } from "@/lib/borrowOriginalPreference";
 import { hasLocalFiles } from "@/lib/capabilities";
 import { setComposerChannelPreference } from "@/lib/composerChannelPreference";
 import { visibleDraftFolders } from "@/lib/draftWorkspaceFolders";
@@ -26,8 +24,6 @@ import { formatWorkspaceChipTitle } from "@/lib/workspaceEffectiveMode";
 import {
   type FolderMeta,
   dedupeFoldersByLocalBinding,
-  isSharedWithMeFolder,
-  mergeAccessibleFolders,
 } from "@/services/folders";
 import { type DraftWorkspaceIntent, useFoldersStore } from "@/stores/folders";
 import {
@@ -37,7 +33,6 @@ import {
   ChevronUp,
   Cloud,
   FolderOpen,
-  GitBranch,
   HardDrive,
   Loader2,
   Plus,
@@ -66,14 +61,8 @@ function BoundChip({ conversationId }: { conversationId: string }) {
   const plus = useComposerPlusRow("workspace");
   const state = useWorkspaceModeState(conversationId);
   const [pop, setPop] = useState(false);
-  const grouped = useGroupedConversations().data;
   const grants = useExternalGrants(conversationId);
   const working = (grants.data ?? []).find((g) => g.working_root);
-  const folderId =
-    grouped?.conversations
-      ?.find((c) => c.id === conversationId)
-      ?.folderId?.trim() ?? "";
-  const borrowActive = folderId ? isBorrowActive(folderId) : false;
 
   if (plus.mode === "hidden") return null;
 
@@ -85,10 +74,9 @@ function BoundChip({ conversationId }: { conversationId: string }) {
     );
   }
 
-  const boundTitle = working
+  const title = working
     ? `正在用 ${working.label}`
     : formatWorkspaceChipTitle(state.effective);
-  const title = borrowActive ? `${boundTitle} · 原件尚未改动` : boundTitle;
 
   const trigger = (
     <button
@@ -108,11 +96,6 @@ function BoundChip({ conversationId }: { conversationId: string }) {
       ) : (
         <WorkspaceModeTrigger effective={state.effective} className="text-sm" />
       )}
-      {borrowActive ? (
-        <span className="shrink-0 rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-          原件尚未改动
-        </span>
-      ) : null}
     </button>
   );
 
@@ -184,11 +167,7 @@ function folderLocationHint(f: FolderMeta): string | undefined {
 }
 
 function FolderChannelIcon({ folder }: { folder: FolderMeta }) {
-  const title = isSharedWithMeFolder(folder)
-    ? "与我共享"
-    : folder.mode === "local"
-      ? "本机文件夹"
-      : "我的文件";
+  const title = folder.mode === "local" ? "本机文件夹" : "我的文件";
   return (
     <span title={title} aria-hidden>
       {folder.mode === "local" ? <HardDrive size={14} /> : <Cloud size={14} />}
@@ -212,23 +191,12 @@ function DraftChip() {
   const isDesktop = hasLocalFiles();
 
   const grouped = useGroupedConversations().data;
-  const sharedWithMe = useSharedWithMeFolders().data ?? [];
   const folders = useMemo(() => {
     const owned = dedupeFoldersByLocalBinding(grouped?.folders ?? []);
-    const list = mergeAccessibleFolders(owned, sharedWithMe);
-    return isDesktop ? list : list.filter((f) => f.mode === "cloud");
-  }, [grouped?.folders, sharedWithMe, isDesktop]);
+    return isDesktop ? owned : owned.filter((f) => f.mode === "cloud");
+  }, [grouped?.folders, isDesktop]);
 
   const selectedFolderId = intent.kind === "folder" ? intent.folderId : null;
-
-  const ownedFolders = useMemo(
-    () => folders.filter((f) => !isSharedWithMeFolder(f)),
-    [folders],
-  );
-  const sharedFolders = useMemo(
-    () => folders.filter(isSharedWithMeFolder),
-    [folders],
-  );
 
   const {
     visible: folderRows,
@@ -238,37 +206,16 @@ function DraftChip() {
   } = useMemo(
     () =>
       visibleDraftFolders({
-        folders: ownedFolders,
+        folders,
         conversations: grouped?.conversations ?? [],
         query,
         expanded: foldersExpanded,
         selectedFolderId,
       }),
-    [
-      ownedFolders,
-      grouped?.conversations,
-      query,
-      foldersExpanded,
-      selectedFolderId,
-    ],
-  );
-
-  const { visible: sharedRows, matchCount: sharedMatchCount } = useMemo(
-    () =>
-      visibleDraftFolders({
-        folders: sharedFolders,
-        conversations: grouped?.conversations ?? [],
-        query,
-        expanded: true,
-        selectedFolderId,
-      }),
-    [sharedFolders, grouped?.conversations, query, selectedFolderId],
+    [folders, grouped?.conversations, query, foldersExpanded, selectedFolderId],
   );
 
   const { icon, text } = draftLabel(intent, folders);
-  const borrowActiveDraft =
-    intent.kind === "folder" && isBorrowActive(intent.folderId);
-  const draftTitle = borrowActiveDraft ? `${text} · 原件尚未改动` : text;
 
   const resetPickChrome = () => {
     setQuery("");
@@ -304,12 +251,6 @@ function DraftChip() {
     setComposerChannelPreference("cloud");
     setIntent({ kind: "folder", folderId: folder.id });
     closePick();
-  };
-
-  const connectGit = () => {
-    setComposerChannelPreference("cloud");
-    closePick();
-    useFoldersStore.getState().openConnectGit();
   };
 
   const joinFromLocal = async () => {
@@ -370,24 +311,7 @@ function DraftChip() {
           onClick={() => pickFolder(f)}
         />
       ))}
-      {sharedMatchCount > 0 && (
-        <>
-          <p className="mx-2.5 mb-1 mt-1 text-xs text-muted-foreground">
-            与我共享
-          </p>
-          {sharedRows.map((f) => (
-            <DraftRow
-              key={f.id}
-              icon={<FolderChannelIcon folder={f} />}
-              label={f.name}
-              hint={folderLocationHint(f)}
-              selected={intent.kind === "folder" && intent.folderId === f.id}
-              onClick={() => pickFolder(f)}
-            />
-          ))}
-        </>
-      )}
-      {matchCount === 0 && sharedMatchCount === 0 && (
+      {matchCount === 0 && (
         <p className="px-2.5 py-2 text-xs text-muted-foreground">
           {query.trim() ? "没有匹配的文件夹" : "还没有文件夹"}
         </p>
@@ -413,7 +337,7 @@ function DraftChip() {
     <button
       type="button"
       aria-label="在哪工作"
-      title={draftTitle}
+      title={text}
       onClick={plus.mode === "row" ? plus.drill : undefined}
       className="inline-flex h-8 max-w-[280px] items-center gap-1 rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
     >
@@ -425,11 +349,6 @@ function DraftChip() {
         <FolderOpen size={13} className="shrink-0" />
       )}
       <span className="min-w-0 truncate">{text}</span>
-      {borrowActiveDraft ? (
-        <span className="shrink-0 rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-          原件尚未改动
-        </span>
-      ) : null}
     </button>
   );
 
@@ -450,11 +369,6 @@ function DraftChip() {
             icon={<Plus size={14} />}
             label="新建文件夹"
             onClick={openCreateCloud}
-          />
-          <DraftRow
-            icon={<GitBranch size={14} />}
-            label="从 Git 克隆"
-            onClick={connectGit}
           />
           <DraftRow
             icon={

@@ -107,14 +107,10 @@ async def mint_account_token(user: AuthUser) -> AccountTokenResponse:
 
 
 class ConversationSearchRequest(BaseModel):
-    """Sidecar / account-ticket search.
-
-    Log tool always sends archived, never hours / global-only.
-    """
+    """Sidecar / account-ticket search."""
 
     query: str = ""
     folder_id: str | None = None
-    include_archived: bool = True
     global_chats_only: bool = False
     exclude_conversation_id: str | None = None
     limit: int = Field(default=SEARCH_DEFAULT_LIMIT, ge=1, le=SEARCH_HARD_CAP)
@@ -131,7 +127,6 @@ class ConversationSearchRow(BaseModel):
     folder_name: str | None = None
     updated_at: str | None = None
     message_count: int = 0
-    archived: bool = False
     snippet: str | None = None
     hit_index: int | None = None
 
@@ -164,7 +159,6 @@ async def search_account_conversations(
         (body.query or "").strip(),
         limit=body.limit,
         folder_id=body.folder_id,
-        include_archived=body.include_archived,
         global_chats_only=body.global_chats_only,
         exclude_conversation_id=body.exclude_conversation_id or None,
         updated_after=updated_after,
@@ -191,7 +185,6 @@ async def search_account_conversations(
                 folder_name=row.get("folder_name"),
                 updated_at=row.get("updated_at"),
                 message_count=int(row.get("message_count") or 0),
-                archived=bool(row.get("archived")),
                 snippet=snippet,
                 hit_index=hit_index,
             )

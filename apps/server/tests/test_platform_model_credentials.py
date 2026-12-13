@@ -35,14 +35,8 @@ _OVERRIDE = (
 
 
 def _user():
-    """A quota-bearing user (all override columns None → inherit deployment defaults)."""
-    return SimpleNamespace(
-        user_id="u1",
-        is_unlimited=False,
-        quota_daily_tokens=None,
-        quota_monthly_cost_cny=None,
-        quota_daily_cost_cny=None,
-    )
+    """A plain account (no platform-key allowlist entry)."""
+    return SimpleNamespace(user_id="u1", is_unlimited=False)
 
 
 # --- parse_platform_model_credentials ----------------------------------------
@@ -194,7 +188,6 @@ async def test_gate_platform_unavailable_when_no_key_anywhere(monkeypatch):
         await preflight_llm_credentials(
             session=MagicMock(),
             user=SimpleNamespace(user_id="u1"),
-            cost_repo=MagicMock(),
             byok_missing_message="missing",
             model_origin="platform",
         )
@@ -202,20 +195,17 @@ async def test_gate_platform_unavailable_when_no_key_anywhere(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_gate_platform_available_via_override_key(monkeypatch):
-    """Default key empty but an override carries a key → gate proceeds to quota (no 503)."""
+    """Default key empty but an override carries a key → gate admits (no 503)."""
     monkeypatch.setattr(settings, "platform_api_key", "")
     monkeypatch.setattr(settings, "platform_model_credentials", _OVERRIDE)
     monkeypatch.setattr(settings, "billing_mode", "platform")
-    with patch("agentcore.billing.gate.enforce_quota", AsyncMock()) as enforce:
-        result = await preflight_llm_credentials(
-            session=MagicMock(),
-            user=_user(),
-            cost_repo=MagicMock(),
-            byok_missing_message="missing",
-            model_origin="platform",
-        )
+    result = await preflight_llm_credentials(
+        session=MagicMock(),
+        user=_user(),
+        byok_missing_message="missing",
+        model_origin="platform",
+    )
     assert result is None  # platform path (per-model creds resolved at the call site)
-    enforce.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -224,14 +214,12 @@ async def test_preflight_resolved_platform_returns_per_model_creds(monkeypatch):
     monkeypatch.setattr(settings, "platform_api_key", "")
     monkeypatch.setattr(settings, "platform_model_credentials", _OVERRIDE)
     monkeypatch.setattr(settings, "billing_mode", "platform")
-    with patch("agentcore.billing.gate.enforce_quota", AsyncMock()):
-        result = await preflight_resolved_llm_credentials(
-            session=MagicMock(),
-            user=_user(),
-            cost_repo=MagicMock(),
-            byok_missing_message="missing",
-            selection=ModelSelection(model="relay-b", origin="platform", provider_id=None),
-        )
+    result = await preflight_resolved_llm_credentials(
+        session=MagicMock(),
+        user=_user(),
+        byok_missing_message="missing",
+        selection=ModelSelection(model="relay-b", origin="platform", provider_id=None),
+    )
     assert result is not None
     assert result.source == "platform"
     assert result.api_key == "sk-relay-b-key"
@@ -254,7 +242,6 @@ async def test_preflight_resolved_byok_returns_gate_creds(monkeypatch):
         result = await preflight_resolved_llm_credentials(
             session=MagicMock(),
             user=_user(),
-            cost_repo=MagicMock(),
             byok_missing_message="missing",
             selection=ModelSelection(
                 model="gpt-test", origin="byok", provider_id="prov-1"

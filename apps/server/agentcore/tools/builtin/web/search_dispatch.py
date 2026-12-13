@@ -1,4 +1,4 @@
-"""Run one resolved search target. Platform calls are admitted and counted here."""
+"""Run one resolved search target in-process."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from agentcore.tools.builtin.web.search_backend import (
     SearchResult,
     get_search_backend,
 )
-from agentcore.tools.builtin.web.search_quota import admit_platform_search, note_platform_search
 
 
 @dataclass
@@ -28,16 +27,13 @@ async def dispatch_search(
     max_results: int,
     on_phase,
     language: str | None,
-    user_id: str,
 ) -> SearchDispatch:
     """Execute ``target`` in this process. Proxy targets belong on the inference hop."""
     if target.kind == "platform":
-        await admit_platform_search(user_id)
         backend = get_search_backend()
         results = await backend.search(
             query, max_results=max_results, on_phase=on_phase, language=language
         )
-        await note_platform_search(user_id)
         return SearchDispatch(results, backend)
 
     if target.protocol != DEEPSEEK or not target.api_key:

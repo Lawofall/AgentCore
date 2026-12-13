@@ -86,10 +86,6 @@ import {
   MAX_AGENT_MENTIONS,
   composerHasSendableDraft,
 } from "./composerAttachments";
-import {
-  COMPOSER_FOLDER_READ_ONLY_HINT,
-  isCurrentComposerFolderWriteBlocked,
-} from "./composerFolderWrite";
 import { settleAttachments } from "./settleAttachments";
 
 export type ComposerSendOpts = {
@@ -286,14 +282,7 @@ export function useComposerSend({
         return;
       }
 
-      // 只读协作桌（viewer）：按钮已 disabled；此处兜底防键盘/程序化触发。
-      if (isCurrentComposerFolderWriteBlocked(activeConvId)) {
-        notifyError(COMPOSER_FOLDER_READ_ONLY_HINT);
-        return;
-      }
-
       const draftKey = draftKeyFor(activeConvId);
-
 
       // 挂起弱提示：有待确认卡时先二次确认（同会话确认一次后不再弹）；正规续跑/
       // 提交卡不受影响。本机还在写 / 生成中再发走 mid-flight，不套本确认。

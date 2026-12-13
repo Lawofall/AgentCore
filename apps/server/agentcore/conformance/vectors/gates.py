@@ -22,16 +22,16 @@ from agentcore.runtime.events import (
     tool_use_start,
 )
 
-from ._common import _CONV, _COST
+from ._common import _AGENT, _COST
 
 
 def _approval_paused() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("我需要运行代码。"),
         approval_required(
             approval_id="tc1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="tc1",
             tool_name="code_execute",
             arguments={"code": "print(1)"},
@@ -40,11 +40,11 @@ def _approval_paused() -> list[SSEEvent]:
 
 def _approval_resolved_continue() -> list[SSEEvent]:
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("我需要运行代码。"),
         approval_required(
             approval_id="tc1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="tc1",
             tool_name="code_execute",
             arguments={"code": "print(1)"},
@@ -63,12 +63,12 @@ def _single_agent_checkpoint() -> list[SSEEvent]:
     checkpoint_required（无 message_end）→ pendingInteraction=checkpoint、status=paused。
     验「检查点不再压到气泡底部、而是回到它真实发生的时序位」。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         reasoning_delta("这个需求有歧义，先问清楚。"),
         content_delta("开始前我确认一下方向："),
         checkpoint_required(
             checkpoint_id="cp1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question="先做 A 还是 B？\n两条路线各有取舍。",
             intent="decision",
         ),
@@ -103,11 +103,11 @@ def _single_agent_checkpoint_resolved() -> list[SSEEvent]:
 def _proposal_choice_checkpoint() -> list[SSEEvent]:
     """单聊·方案挑选走普通 ask_user（intent=decision）：单选 choice，权衡写进 label。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("有三条可行路线，请挑一条："),
         checkpoint_required(
             checkpoint_id="cp_pick",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question="选哪条方案推进？",
             questions=[
                 {
@@ -132,11 +132,11 @@ def _proposal_choice_checkpoint() -> list[SSEEvent]:
 def _risk_choice_checkpoint() -> list[SSEEvent]:
     """单聊·风险勾选走普通 ask_user（intent=decision）：多选 choice，权衡写进 label。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("落地前请勾选要一并处理的风险："),
         checkpoint_required(
             checkpoint_id="cp_risk",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question="哪些风险要在本轮处理？",
             questions=[
                 {
@@ -163,14 +163,14 @@ def _carrier_means_consult_smartart_boundary() -> list[SSEEvent]:
     图形 SmartArt，再短 ask 推荐可交替代（交互 HTML / PPT / Word 文本层级）并保留「仍要 Word
     文字版」；禁先答笼统「可以」再缩水。对照 ``proposal_choice_checkpoint``（选项名带「（推荐）」）。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta(
             "Word 里做不出带框连线的图形 SmartArt 组织架构图；"
             "我这边能交的是文本层级 docx、PPT 连线版，或可折叠交互 HTML。"
         ),
         checkpoint_required(
             checkpoint_id="cp_carrier_smartart",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question=(
                 "组织架构图用哪种可交形态？\n"
                 "能力边界前置：图形 SmartArt 做不到；推荐更适合的载体，"
@@ -210,14 +210,14 @@ def _carrier_means_consult_html_org_tree() -> list[SSEEvent]:
     → 短对齐提示静态 1:1 难看全，推荐折叠/分区等更好呈现，并保留「仍按原样 HTML」；非盲跟开做。
     对照 ``carrier_means_consult_smartart_boundary``（能力边界）与 ``proposal_choice_checkpoint``。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta(
             "这棵组织树很宽，静态 HTML 1:1 照搬几乎看不全；"
             "更适合可折叠树或按部门分区，也可仍按原样 HTML。"
         ),
         checkpoint_required(
             checkpoint_id="cp_carrier_html_tree",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question=(
                 "组织树 HTML 用哪种呈现？\n"
                 "次优载体短对齐：框架可保，呈现建议改；坚持原样静态 HTML 亦可。"

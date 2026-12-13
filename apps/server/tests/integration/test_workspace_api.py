@@ -9,9 +9,6 @@ never write under the real ./data tree; the lru-cached storage factory is
 cleared around each test so the redirect takes effect.
 """
 
-import os
-import shutil
-import subprocess
 from pathlib import Path
 
 import httpx
@@ -20,22 +17,6 @@ import pytest
 from agentcore.config import settings
 from agentcore.storage.factory import build_storage_provider
 from tests.integration.conftest import register_and_login
-
-
-def _init_source_repo(path: Path) -> None:
-    """Create a one-commit git repo at ``path`` (cloneable over file://)."""
-    path.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-
-    def run(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=path, check=True, capture_output=True, env=env)
-
-    run("init")
-    run("config", "user.email", "tester@example.com")
-    run("config", "user.name", "Tester")
-    (path / "README.md").write_text("hello clone\n", encoding="utf-8")
-    run("add", "README.md")
-    run("commit", "-m", "init")
 
 
 @pytest.fixture
@@ -279,41 +260,6 @@ async def test_workspace_root_archive_download(client, _fs_data_dir):
     assert r.status_code == 200
     assert r.content[:2] == b"PK"
     assert r.headers["content-type"] == "application/zip"
-
-
-async def test_clone_repo_into_workspace(client, _fs_data_dir, tmp_path, monkeypatch):
-    if shutil.which("git") is None:
-        pytest.skip("git not installed")
-    src = tmp_path / "source-repo"
-    _init_source_repo(src)
-
-    # URL policy (http-only) is unit-tested; stub it so the local file:// source
-    # can drive the route end-to-end without a network repo.
-    from agentcore.workspace import git as gitmod
-
-    monkeypatch.setattr(gitmod, "_validate_url", lambda url: None)
-
-    await register_and_login(client, "wscloner")
-    conv_id = await _new_conversation(client)
-
-    r = await client.post(
-        f"/v1/conversations/{conv_id}/workspace/clone",
-        json={"repo_url": src.as_uri(), "dest": "i"},
-    )
-    assert r.status_code == 200, r.text
-    assert r.json()["path"] == "i"
-
-    r = await client.get(f"/v1/conversations/{conv_id}/workspace/files/i/README.md")
-    assert r.status_code == 200
-    # Normalize EOL: git on Windows may apply autocrlf on checkout.
-    assert r.content.replace(b"\r\n", b"\n") == b"hello clone\n"
-
-    # Cloning again into the same non-empty dest is refused (422).
-    r = await client.post(
-        f"/v1/conversations/{conv_id}/workspace/clone",
-        json={"repo_url": src.as_uri(), "dest": "i"},
-    )
-    assert r.status_code == 422, r.text
 
 
 async def test_other_user_cannot_touch_workspace(client, new_client, _fs_data_dir):

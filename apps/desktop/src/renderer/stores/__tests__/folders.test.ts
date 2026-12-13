@@ -25,10 +25,6 @@ beforeEach(() => {
     pendingUntitledCreate: null,
     untitledCreateBusy: false,
     draftWorkspaceIntent: defaultDraftWorkspaceIntent(),
-    borrowToCloudOpen: false,
-    borrowToCloudPrefill: null,
-    connectGitOpen: false,
-    connectGitWsId: null,
   });
 });
 
@@ -104,39 +100,5 @@ describe("defaultDraftWorkspaceIntent", () => {
     vi.mocked(hasLocalFiles).mockReturnValue(true);
     getComposerChannelPreference.mockReturnValue("cloud");
     expect(defaultDraftWorkspaceIntent()).toEqual({ kind: "quick_cloud" });
-  });
-});
-
-describe("borrow / connect git dialog flags", () => {
-  it("openBorrowToCloud toggles independently of connectGit", () => {
-    store().openBorrowToCloud();
-    expect(store().borrowToCloudOpen).toBe(true);
-    expect(store().connectGitOpen).toBe(false);
-    store().closeBorrowToCloud();
-    expect(store().borrowToCloudOpen).toBe(false);
-
-    store().openConnectGit("folder:x");
-    expect(store().connectGitOpen).toBe(true);
-    expect(store().connectGitWsId).toBe("folder:x");
-    store().closeConnectGit();
-    expect(store().connectGitOpen).toBe(false);
-    expect(store().connectGitWsId).toBeNull();
-  });
-
-  it("openBorrowToCloud accepts path prefill and clears on close", () => {
-    store().openBorrowToCloud({
-      rootId: "root-1",
-      folderName: "MyRepo",
-      ownsRoot: true,
-    });
-    expect(store().borrowToCloudOpen).toBe(true);
-    expect(store().borrowToCloudPrefill).toEqual({
-      rootId: "root-1",
-      folderName: "MyRepo",
-      ownsRoot: true,
-    });
-    store().closeBorrowToCloud();
-    expect(store().borrowToCloudOpen).toBe(false);
-    expect(store().borrowToCloudPrefill).toBeNull();
   });
 });

@@ -36,14 +36,8 @@ import { ArrowLeft, ExternalLink, KeyRound, MessageSquare, Monitor, RefreshCw } 
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-function quotaSummary(u: AdminUserDetail["user"]): string {
-  if (u.is_unlimited) return "无限额";
-  const tokens = u.quota_daily_tokens ?? "继承";
-  const monthCost = u.quota_monthly_cost_cny ?? "继承";
-  const dayCost = u.quota_daily_cost_cny ?? "继承";
-  const searchDay = u.quota_search_daily ?? "继承";
-  const searchMonth = u.quota_search_monthly ?? "继承";
-  return `日 ${tokens} token · 日 ${typeof dayCost === "number" ? `¥${dayCost}` : dayCost} · 月 ${typeof monthCost === "number" ? `¥${monthCost}` : monthCost} · 日搜索 ${searchDay} · 月搜索 ${searchMonth}`;
+function platformKeyLabel(u: AdminUserDetail["user"]): string {
+  return u.is_unlimited ? "可用（平台出资）" : "未开通（仅自备 Key）";
 }
 
 export function UserDetail({
@@ -175,7 +169,7 @@ export function UserDetail({
               {user.registration_ip || "—"}
             </p>
             <p className="mt-3 text-muted-foreground text-xs">
-              配额：{quotaSummary(user)}
+              平台 Key：{platformKeyLabel(user)}
             </p>
             <p className="mt-1.5 text-muted-foreground text-xs">
               已配服务商：{fmtInt(data.provider_count ?? 0)}

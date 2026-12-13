@@ -1,4 +1,4 @@
-"""Last successful CEO chat LLM header per conversation — compaction reuses it.
+"""Last successful CEO chat LLM header per agent — compaction reuses it.
 
 Window compact reuses the live ReAct ``tools`` + ``role: system`` + window.
 Chat compact reuses the last ``chat`` header (system + tools + model) so the
@@ -32,7 +32,7 @@ from agentcore.observability.prefix_cache import tools_fingerprint
 from agentcore.runtime.resolve.prompt.in_history import in_history_system_delta
 
 _MAX_HEADERS = 256
-# Conversation compact reuses the CEO chat prefix. Worker ``agent`` calls must
+# Agent compact reuses the CEO chat prefix. Worker ``agent`` calls must
 # not overwrite it — otherwise the fold request ships the last worker's
 # system+tools against chat history.
 _PRODUCT_SCENARIOS = frozenset({"chat"})
@@ -46,7 +46,7 @@ _LOAD_RECENT = 64
 
 @dataclass(frozen=True, slots=True)
 class SessionLlmHeader:
-    """Wire prefix of the last product call on this conversation."""
+    """Wire prefix of the last product call on this agent."""
 
     system: str
     tools: tuple[Any, ...]
@@ -58,15 +58,15 @@ _HEADERS: OrderedDict[str, SessionLlmHeader] = OrderedDict()
 
 def record_session_header(
     *,
-    conversation_id: str,
+    agent_id: str,
     scenario: str,
     model: str,
     messages: list[Any] | None,
     tools: list[dict[str, Any]] | None,
 ) -> None:
     """Keep the last CEO ``chat`` header. No-op for workers / background one-shots."""
-    cid = (conversation_id or "").strip()
-    if not cid or scenario not in _PRODUCT_SCENARIOS:
+    aid = (agent_id or "").strip()
+    if not aid or scenario not in _PRODUCT_SCENARIOS:
         return
     if not messages:
         return
@@ -81,26 +81,26 @@ def record_session_header(
         tools=tuple(tools or ()),
         model=(model or "").strip(),
     )
-    _HEADERS.pop(cid, None)
-    _HEADERS[cid] = header
+    _HEADERS.pop(aid, None)
+    _HEADERS[aid] = header
     while len(_HEADERS) > _MAX_HEADERS:
         _HEADERS.popitem(last=False)
 
 
-def get_session_header(conversation_id: str) -> SessionLlmHeader | None:
-    cid = (conversation_id or "").strip()
-    if not cid:
+def get_session_header(agent_id: str) -> SessionLlmHeader | None:
+    aid = (agent_id or "").strip()
+    if not aid:
         return None
-    return _HEADERS.get(cid)
+    return _HEADERS.get(aid)
 
 
-def restore_session_header(conversation_id: str, header: SessionLlmHeader) -> None:
+def restore_session_header(agent_id: str, header: SessionLlmHeader) -> None:
     """Put a loaded stamp back into the LRU. No-op on empty system."""
-    cid = (conversation_id or "").strip()
-    if not cid or not (header.system or "").strip():
+    aid = (agent_id or "").strip()
+    if not aid or not (header.system or "").strip():
         return
-    _HEADERS.pop(cid, None)
-    _HEADERS[cid] = header
+    _HEADERS.pop(aid, None)
+    _HEADERS[aid] = header
     while len(_HEADERS) > _MAX_HEADERS:
         _HEADERS.popitem(last=False)
 
@@ -130,7 +130,7 @@ def header_to_usage(header: SessionLlmHeader) -> dict[str, Any]:
     }
 
 
-def pin_chat_system(conversation_id: str, current: str) -> tuple[str, str]:
+def pin_chat_system(agent_id: str, current: str) -> tuple[str, str]:
     """DeepSeek ``systemPromptUpdate: 'in-history'``.
 
     Return ``(messages[0] frozen system, extra system or empty)``. Never rewrite
@@ -139,7 +139,7 @@ def pin_chat_system(conversation_id: str, current: str) -> tuple[str, str]:
     hydrate from the user-row stamp before this when the process LRU is cold.
     """
     text = (current or "").strip()
-    header = get_session_header(conversation_id)
+    header = get_session_header(agent_id)
     frozen = (header.system if header is not None else "") or text
     if not text or frozen == text:
         return frozen, ""
@@ -160,7 +160,7 @@ def _openai_tool_names(tools: Sequence[Any]) -> tuple[str, ...]:
 
 
 def pin_chat_tools(
-    conversation_id: str,
+    agent_id: str,
     current: Sequence[dict[str, Any]] | None,
     *,
     allow_header_change: bool = True,
@@ -173,7 +173,7 @@ def pin_chat_tools(
     ``False`` so a paused turn does not rewrite the wire table.
     """
     live = [item for item in (current or ()) if isinstance(item, dict)]
-    header = get_session_header(conversation_id)
+    header = get_session_header(agent_id)
     frozen = [
         item
         for item in (header.tools if header is not None else ())
@@ -192,17 +192,17 @@ def pin_chat_tools(
     return frozen
 
 
-async def load_stamped_session_header(conversation_id: str) -> SessionLlmHeader | None:
-    """Newest prompting-user stamp for this conversation (own session)."""
-    cid = (conversation_id or "").strip()
-    if not cid:
+async def load_stamped_session_header(agent_id: str) -> SessionLlmHeader | None:
+    """Newest prompting-user stamp for this agent (own session)."""
+    aid = (agent_id or "").strip()
+    if not aid:
         return None
     from agentcore.conversation.failure_visible import usage_of
     from agentcore.db.base import async_session_factory
     from agentcore.db.repositories import MessageRepository
 
     async with async_session_factory() as session:
-        rows = await MessageRepository(session).list_recent(cid, limit=_LOAD_RECENT)
+        rows = await MessageRepository(session).list_recent(aid, limit=_LOAD_RECENT)
     for msg in reversed(list(rows)):
         if getattr(msg, "role", None) != "user":
             continue
@@ -215,17 +215,17 @@ async def load_stamped_session_header(conversation_id: str) -> SessionLlmHeader 
     return None
 
 
-async def hydrate_session_header(conversation_id: str) -> SessionLlmHeader | None:
+async def hydrate_session_header(agent_id: str) -> SessionLlmHeader | None:
     """LRU hit, else reload the user-row stamp. Never raises into the turn path."""
-    existing = get_session_header(conversation_id)
+    existing = get_session_header(agent_id)
     if existing is not None:
         return existing
     try:
-        loaded = await load_stamped_session_header(conversation_id)
+        loaded = await load_stamped_session_header(agent_id)
     except Exception:  # noqa: BLE001 — prefix-cache hydrate must never break the turn
         return None
     if loaded is not None:
-        restore_session_header(conversation_id, loaded)
+        restore_session_header(agent_id, loaded)
     return loaded
 
 

@@ -1,6 +1,6 @@
 """L3 团队浏览器 M1 直播事件工厂（内置浏览器与Agent浏览器提案.md · D13–D14）.
 
-These build the two EPHEMERAL events that ride the per-conversation live SSE bypass
+These build the two EPHEMERAL events that ride the per-agent live SSE bypass
 (``GET …/browser/live``): base64 jpeg frames and coarse channel status. They NEVER touch
 the turn journal — the live hub emits them onto standalone per-viewer ``EventSink``s.
 """

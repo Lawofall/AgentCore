@@ -170,37 +170,10 @@ async def test_usage_summary_windows_and_quota(client, session_factory):
     assert trend[-1]["cost_total"] == 2500
     assert sum(p["cost_total"] for p in trend) == 2500
     assert body["month_by_model"] == []
-    assert body["search"]["daily_used"] == 0
-    assert "daily_limit" in body["search"]
-    # Quota defaults (决策④ / F2) are surfaced. Read from settings so the
-    # assertion tracks the config group instead of hard-coding numbers.
-    from agentcore.config import settings
-
-    assert body["quota"]["daily_tokens"] == settings.quota_daily_tokens
-    assert body["quota"]["monthly_cost_nano"] == int(
-        settings.quota_monthly_cost_cny * 1_000_000_000
-    )
-    assert body["quota"]["daily_cost_nano"] == int(settings.quota_daily_cost_cny * 1_000_000_000)
-    assert "daily_requests" not in body["quota"]
+    # Spend caps were retired (§〇·八): the summary carries spend, not limits.
+    assert "quota" not in body
+    assert "search" not in body
     assert "cny_per_usd" not in body
-    assert body["seat"]["plan"] == "basic"
-    assert body["seat"]["until"] is None
-
-
-async def test_usage_summary_quota_shows_global_limits(client):
-    # Every account sees the same global quota_* caps (per-user override absent).
-    from agentcore.config import settings
-
-    await register_and_login(client, "summaryquota")
-
-    r = await client.get("/v1/usage/summary")
-
-    assert r.status_code == 200, r.text
-    quota = r.json()["quota"]
-    assert quota["daily_tokens"] == settings.quota_daily_tokens
-    assert quota["monthly_cost_nano"] == int(settings.quota_monthly_cost_cny * 1_000_000_000)
-    assert quota["daily_cost_nano"] == int(settings.quota_daily_cost_cny * 1_000_000_000)
-    assert "daily_requests" not in quota
 
 
 async def test_usage_summary_recent_daily_cost_buckets_by_utc_day(
@@ -265,7 +238,7 @@ async def test_usage_summary_empty_is_zero(client):
     # The trend is still a fixed 30-point series, all zero.
     assert [p["cost_total"] for p in body["recent_daily_cost"]] == [0] * 30
     assert body["month_by_model"] == []
-    assert body["search"]["daily_used"] == 0
+    assert "search" not in body and "quota" not in body
 
 
 def _call(

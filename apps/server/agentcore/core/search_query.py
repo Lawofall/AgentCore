@@ -1,6 +1,6 @@
-"""Conversation-log search query: AND keywords, quoted phrases (Cursor-shaped).
+"""Agent-log search query: AND keywords, quoted phrases (Cursor-shaped).
 
-Shared leaf so ``db`` can parse without importing ``conversation``.
+Shared leaf so ``db`` can parse without importing ``agent``.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ _QUOTE_PAIRS: dict[str, str] = {
 }
 
 
-def parse_conversation_search_terms(query: str) -> list[str]:
+def parse_agent_search_terms(query: str) -> list[str]:
     """Split ``query`` into AND terms: unquoted whitespace tokens + quoted phrases.
 
     Unbalanced openers stay literal. Empty / whitespace / quotes-only → no terms.

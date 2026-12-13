@@ -1,5 +1,5 @@
 /**
- * 合回 Diff 评审弹层会话（§7.6）——与 ImportToCloud 同构：store 开关 + Host。
+ * 合回 Diff 评审弹层会话（§7.6）——store 开关 + Host。
  */
 
 import type { ReviewRow } from "@/lib/handoff-review";
@@ -34,7 +34,7 @@ export const useMergeLandingReviewStore = create<State>((set, get) => ({
   session: null,
   _waiter: null,
   openSession: (session) => {
-    // C1：已有会话则硬拒，禁止顶掉旧 waiter / 换 session（对标 importToCloudJob.begin）。
+    // C1：已有会话则硬拒，禁止顶掉旧 waiter / 换 session。
     const { session: cur, _waiter } = get();
     if (cur || _waiter) {
       return Promise.resolve({ applied: false, reason: "busy" as const });

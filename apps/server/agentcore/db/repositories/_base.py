@@ -27,12 +27,9 @@ from sqlalchemy.sql.elements import ColumnElement
 # None (which clears a nullable column).
 _UNSET: object = object()
 
-# Infrastructure conversations that never belong in a user-facing list: ``handoff``
-# hosts a local→云 job run (双模式 P2e/e2). ``standing`` is a retired product mode
-# kept here so leftover rows stay hidden. Every user-scoped read filters them
-# out; so must every user-triggered bulk write, or a project delete would archive
-# rows the user can neither see nor un-archive.
-HIDDEN_CONVERSATION_MODES: tuple[str, ...] = ("handoff", "standing")
+# Infrastructure agents that never belong in a user-facing list: ``handoff``
+# hosts a local→云 job run. ``standing`` is a retired product mode.
+HIDDEN_AGENT_MODES: tuple[str, ...] = ("handoff", "standing")
 
 
 async def commit_or_flush(session: AsyncSession, *, commit: bool) -> None:

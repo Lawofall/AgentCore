@@ -1,6 +1,6 @@
 """L3 团队浏览器 M1 直播 SSE payload wire models（内置浏览器与Agent浏览器提案.md · D13–D14）.
 
-The live-frame bypass (D13) rides a per-conversation SSE side-channel — NOT the turn
+The live-frame bypass (D13) rides a per-agent SSE side-channel — NOT the turn
 journal. Both events are EPHEMERAL (see ``events/disposition.py``): base64 jpeg frames and
 coarse status never persist. Contract is co-owned with the desktop 直播 tab block and is
 pinned: envelope stays the standard ``{type, payload}``.
@@ -32,7 +32,7 @@ class BrowserLiveStatusPayload(WirePayload):
     """Live channel status on ``browser_live_status`` (D14).
 
     ``started`` — a live browser session exists and screencast is now flowing to viewers;
-    ``no_session`` — the viewer attached but the conversation has no live browser session;
+    ``no_session`` — the viewer attached but the agent has no live browser session;
     ``session_closed`` — the watched session was recycled / closed (idle only when unwatched,
     or max-lifetime).
     """

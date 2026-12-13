@@ -7,7 +7,7 @@
   :data:`DURABLE_EVENT_TYPES` 即由此**派生**（取所有 DURABLE），
   ``journal_config._JOURNAL_EVENT_TYPES`` 复用它，不再手维护第二份清单。
 - ``DERIVED``   —— 信息经**专用列 / 其它投影**持久化（非 journal allow-list），reload 时重建
-  （如 content_delta→Message.content、title_generated→Conversation.title）。
+  （如 content_delta→Message.content、title_generated→Agent.title）。
 - ``EPHEMERAL`` —— **有意不持久化**，reload 后按设计丢失（传输控制帧 / 进度心跳 /
   客户端工具请求 / 进程内交互态）。这不是「漏」，而是被显式记录的取舍。
 
@@ -107,7 +107,7 @@ EVENT_DISPOSITION: dict[EventType, tuple[Disposition, str]] = {
         Disposition.DERIVED,
         "回合错误——落 journal turn_end + usage.status=failed（不完整回合持久化）",
     ),
-    EventType.TITLE_GENERATED: (Disposition.DERIVED, "回合后标题——回写 Conversation.title 列"),
+    EventType.TITLE_GENERATED: (Disposition.DERIVED, "回合后标题——回写 Agent.title 列"),
     # ---- EPHEMERAL：有意不持久化，reload 后按设计丢失（显式取舍，非漏） ----
     EventType.MESSAGE_START: (Disposition.EPHEMERAL, "回合起始控制帧——reload 即已开始，无需重放"),
     EventType.CONTENT_RESET: (Disposition.EPHEMERAL, "流内纠正（丢弃已流内容重来）——重载以最终列为准"),

@@ -44,10 +44,7 @@ function healthyLocalState(
 }
 
 beforeEach(() => {
-  useFoldersStore.setState({
-    connectGitOpen: false,
-    connectGitWsId: null,
-  });
+  useFoldersStore.setState({});
 });
 
 afterEach(() => {
@@ -61,7 +58,6 @@ describe("WorkspaceModeMenu · local traditional status", () => {
 
     expect(screen.getByText("文件夹 · 本机项目")).toBeTruthy();
     expect(screen.getByText("本机路径 · my-app")).toBeTruthy();
-    expect(screen.queryByText("从 Git 克隆")).toBeNull();
     expect(screen.queryByText("迁移到云")).toBeNull();
     expect(screen.queryByText("遗留：先改云拷贝再合回")).toBeNull();
     expect(screen.queryByText("备份到云")).toBeNull();
@@ -69,7 +65,7 @@ describe("WorkspaceModeMenu · local traditional status", () => {
     expect(screen.queryByText(/请迁移到云后再继续/)).toBeNull();
   });
 
-  it("root-stale local: relocate copy, not Git clone", () => {
+  it("root-stale local: relocate copy", () => {
     const state = healthyLocalState({
       roots: [{ id: "root-1", name: "my-app", missing: true }],
       effective: {
@@ -90,7 +86,6 @@ describe("WorkspaceModeMenu · local traditional status", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText("重新选择文件夹")).toBeTruthy();
-    expect(screen.queryByText("从 Git 克隆")).toBeNull();
     expect(screen.queryByText("迁移到云")).toBeNull();
   });
 
@@ -114,7 +109,6 @@ describe("WorkspaceModeMenu · local traditional status", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText("重新选择文件夹")).toBeTruthy();
-    expect(screen.queryByText("从 Git 克隆")).toBeNull();
     expect(screen.queryByText("迁移到云")).toBeNull();
     expect(screen.queryByText("遗留：先改云拷贝再合回")).toBeNull();
     expect(screen.queryByText("备份到云")).toBeNull();

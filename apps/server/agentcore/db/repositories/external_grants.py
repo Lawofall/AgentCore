@@ -1,4 +1,4 @@
-"""Data access for conversation-scoped external directory grants (W3)."""
+"""Data access for agent-scoped external directory grants (W3)."""
 
 from __future__ import annotations
 
@@ -9,45 +9,45 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.core.types import new_id
-from agentcore.db.models import Conversation, ConversationExternalGrant
+from agentcore.db.models import Agent, AgentExternalGrant
 
 
 class ExternalGrantRepository:
-    """CRUD for ``conversation_external_grants`` (``ON DELETE CASCADE`` from the conversation)."""
+    """CRUD for ``agent_external_grants`` (``ON DELETE CASCADE`` from the agent)."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def list_for_conversation(
-        self, conversation_id: str
-    ) -> Sequence[ConversationExternalGrant]:
+    async def list_for_agent(
+        self, agent_id: str
+    ) -> Sequence[AgentExternalGrant]:
         result = await self._session.execute(
-            select(ConversationExternalGrant)
-            .where(ConversationExternalGrant.conversation_id == conversation_id)
-            .order_by(ConversationExternalGrant.created_at.asc())
+            select(AgentExternalGrant)
+            .where(AgentExternalGrant.agent_id == agent_id)
+            .order_by(AgentExternalGrant.created_at.asc())
         )
         return result.scalars().all()
 
     async def list_root_ids_for_device(
         self, *, user_id: str, device_id: str
     ) -> list[str]:
-        """Root ids this device registered, across the user's live conversations.
+        """Root ids this device registered, across the user's live agents.
 
         Read on fulfill (re)connect to rebuild that session's declared roots. The
         join scopes by owner so a device id guessed by another account cannot
-        widen its own routing, and skips soft-deleted conversations whose grants
+        widen its own routing, and skips soft-deleted agents whose grants
         are on their way out anyway.
         """
         result = await self._session.execute(
-            select(ConversationExternalGrant.root_id)
+            select(AgentExternalGrant.root_id)
             .join(
-                Conversation,
-                Conversation.id == ConversationExternalGrant.conversation_id,
+                Agent,
+                Agent.id == AgentExternalGrant.agent_id,
             )
             .where(
-                ConversationExternalGrant.device_id == device_id,
-                Conversation.user_id == user_id,
-                Conversation.deleted_at.is_(None),
+                AgentExternalGrant.device_id == device_id,
+                Agent.user_id == user_id,
+                Agent.deleted_at.is_(None),
             )
             .distinct()
         )
@@ -56,14 +56,14 @@ class ExternalGrantRepository:
     async def upsert(
         self,
         *,
-        conversation_id: str,
+        agent_id: str,
         root_id: str,
         alias: str,
         label: str,
         mode: str,
         device_id: str | None = None,
         working_root: bool = False,
-    ) -> ConversationExternalGrant:
+    ) -> AgentExternalGrant:
         """Insert or refresh by ``root_id`` (alias stable on same root).
 
         A re-registration from another install moves the binding: the folder is
@@ -73,9 +73,9 @@ class ExternalGrantRepository:
         on a refresh only turns on (never off) so a re-POST cannot drop cwd.
         """
         result = await self._session.execute(
-            select(ConversationExternalGrant).where(
-                ConversationExternalGrant.conversation_id == conversation_id,
-                ConversationExternalGrant.root_id == root_id,
+            select(AgentExternalGrant).where(
+                AgentExternalGrant.agent_id == agent_id,
+                AgentExternalGrant.root_id == root_id,
             )
         )
         row = result.scalar_one_or_none()
@@ -92,9 +92,9 @@ class ExternalGrantRepository:
             await self._session.refresh(row)
             return row
 
-        row = ConversationExternalGrant(
+        row = AgentExternalGrant(
             id=new_id(),
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             alias=alias,
             root_id=root_id,
             label=label or alias,
@@ -111,27 +111,27 @@ class ExternalGrantRepository:
 
     async def delete_one(
         self,
-        conversation_id: str,
+        agent_id: str,
         *,
         alias: str | None = None,
         root_id: str | None = None,
     ) -> int:
         """Delete matching rows; return number removed."""
-        stmt = delete(ConversationExternalGrant).where(
-            ConversationExternalGrant.conversation_id == conversation_id
+        stmt = delete(AgentExternalGrant).where(
+            AgentExternalGrant.agent_id == agent_id
         )
         if alias is not None:
-            stmt = stmt.where(ConversationExternalGrant.alias == alias)
+            stmt = stmt.where(AgentExternalGrant.alias == alias)
         if root_id is not None:
-            stmt = stmt.where(ConversationExternalGrant.root_id == root_id)
+            stmt = stmt.where(AgentExternalGrant.root_id == root_id)
         result = await self._session.execute(stmt)
         await self._session.commit()
         return int(getattr(result, "rowcount", 0) or 0)
 
-    async def clear_conversation(self, conversation_id: str) -> None:
+    async def clear_agent(self, agent_id: str) -> None:
         await self._session.execute(
-            delete(ConversationExternalGrant).where(
-                ConversationExternalGrant.conversation_id == conversation_id
+            delete(AgentExternalGrant).where(
+                AgentExternalGrant.agent_id == agent_id
             )
         )
         await self._session.commit()

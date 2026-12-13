@@ -15,7 +15,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 from agentcore.core.citation_tier import citation_tier_for_url, stamp_citation_tier
-from agentcore.core.errors import QuotaExceededError
 from agentcore.core.logging import get_logger
 from agentcore.core.net import EgressError, site_of
 from agentcore.core.types import ToolApproval, ToolFace
@@ -48,10 +47,6 @@ from agentcore.tools.builtin.web.search_backend import (
 from agentcore.tools.builtin.web.search_cache import (
     SearchCacheEntry,
     default_search_cache_registry,
-)
-from agentcore.tools.builtin.web.search_quota import (
-    admit_platform_search,
-    note_platform_search,
 )
 from agentcore.tools.builtin.web.source_domains import default_source_domain_registry
 from agentcore.tools.protocol import ToolContext, ToolResult, ToolSchema
@@ -681,7 +676,6 @@ class WebSearchTool:
                     on_phase=on_phase,
                 )
             elif target.kind == "platform":
-                await admit_platform_search(context.user_id)
                 backend = get_search_backend()
                 results = await backend.search(
                     query,
@@ -689,7 +683,6 @@ class WebSearchTool:
                     on_phase=on_phase,
                     language=language,
                 )
-                await note_platform_search(context.user_id)
             else:
                 if target.protocol != DEEPSEEK or not target.api_key:
                     raise EgressError("DeepSeek 搜索未配置 API Key")
@@ -703,15 +696,6 @@ class WebSearchTool:
                     )
                 finally:
                     await backend.aclose()
-        except QuotaExceededError as exc:
-            finish_phases()
-            return ToolResult(
-                tool_call_id="",
-                success=False,
-                output="",
-                error=str(exc),
-                duration_ms=int((time.monotonic() - start) * 1000),
-            )
         except Exception as e:
             finish_phases()
             reason = describe_search_error(e, backend)

@@ -16,7 +16,6 @@ export const NARROW_HIDDEN_PALETTE_IDS = new Set([
   "toggle-sidebar",
   "open-workspace-terminal",
   "connect-git",
-  "borrow-to-cloud",
   "open-local-project",
   "grant-readonly-folder",
   "nav-toolbox",

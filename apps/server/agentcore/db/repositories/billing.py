@@ -17,7 +17,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from agentcore.core.types import new_id
 from agentcore.costing import run_cost_from_calls
-from agentcore.db.models import Conversation, CostCall, CostEvent, User
+from agentcore.db.models import Agent, CostCall, CostEvent, User
 from agentcore.llm.pricing import CURRENCY_CNY
 
 from ._base import _json_int, _sum_int
@@ -25,23 +25,23 @@ from ._base import _json_int, _sum_int
 CredentialSourceApi = Literal["user", "platform"]
 
 _ASSIST_TITLE = "AI 改写"
-_UNTITLED_CONVERSATION = "未命名对话"
-_DELETED_CONVERSATION = "已删除的对话"
+_UNNAMED_AGENT = "未命名 Agent"
+_DELETED_AGENT = "已删除的 Agent"
 
 
 def _activity_title(
     *,
-    conversation_id: str | None,
-    stored_title: str | None,
+    agent_id: str | None,
+    stored_name: str | None,
     persona: str | None,
 ) -> str:
-    if conversation_id is None:
+    if agent_id is None:
         label = (persona or "").strip()
         return label or _ASSIST_TITLE
-    if stored_title is None:
-        return _DELETED_CONVERSATION
-    title = stored_title.strip()
-    return title or _UNTITLED_CONVERSATION
+    if stored_name is None:
+        return _DELETED_AGENT
+    name = stored_name.strip()
+    return name or _UNNAMED_AGENT
 
 
 def _platform_prepaid_call() -> ColumnElement:
@@ -84,7 +84,7 @@ def _fold_call_models_and_source(
 def _run_row_values(
     *,
     user_id: str,
-    conversation_id: str | None,
+    agent_id: str | None,
     message_id: str | None,
     runs: Sequence[dict],
     trace_id: str | None,
@@ -93,11 +93,11 @@ def _run_row_values(
         {
             "id": new_id(),
             "user_id": user_id,
-            "conversation_id": conversation_id or None,
+            "agent_id": agent_id or None,
             "message_id": message_id,
             "run_id": r["run_id"],
             "parent_run_id": r.get("parent_run_id"),
-            "agent_id": r.get("agent_id"),
+            "actor_id": r.get("actor_id"),
             "role": r.get("role", "member"),
             "persona": (str(r["persona"]).strip() if r.get("persona") else None),
             "model": r.get("model", ""),
@@ -121,11 +121,11 @@ class CostEventRepository:
     live in ``cost_calls`` and are the authority for proxy metering; per-run rows
     may be dual-written at finalize or materialized from calls.
 
-    ``conversation_id`` is optional on every write: an account-level chrome call
-    (AI 改写, ``role=assist``) belongs to no conversation and is
+    ``agent_id`` is optional on every write: an account-level chrome call
+    (AI 改写, ``role=assist``) belongs to no agent and is
     written with NULL. The account-window reads below (which is what 用量页 /
-    仪表盘 / ``enforce_quota`` use) therefore include it, while the
-    conversation-scoped and per-message reads exclude it by construction.
+    仪表盘 use) therefore include it, while the
+    agent-scoped and per-message reads exclude it by construction.
     """
 
     def __init__(self, session: AsyncSession):
@@ -135,7 +135,7 @@ class CostEventRepository:
         self,
         *,
         user_id: str,
-        conversation_id: str | None,
+        agent_id: str | None,
         message_id: str | None,
         runs: Sequence[dict],
         trace_id: str | None = None,
@@ -150,7 +150,7 @@ class CostEventRepository:
             return 0
         rows = _run_row_values(
             user_id=user_id,
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             message_id=message_id,
             runs=runs,
             trace_id=trace_id,
@@ -164,7 +164,7 @@ class CostEventRepository:
         self,
         *,
         user_id: str,
-        conversation_id: str | None,
+        agent_id: str | None,
         message_id: str | None,
         calls: Sequence[dict],
         trace_id: str | None = None,
@@ -182,12 +182,12 @@ class CostEventRepository:
             {
                 "id": new_id(),
                 "user_id": user_id,
-                "conversation_id": conversation_id or None,
+                "agent_id": agent_id or None,
                 "message_id": message_id,
                 "call_id": c["call_id"],
                 "run_id": c["run_id"],
                 "parent_run_id": c.get("parent_run_id"),
-                "agent_id": c.get("agent_id"),
+                "actor_id": c.get("actor_id"),
                 "role": c.get("role", "member"),
                 "persona": (str(c["persona"]).strip() if c.get("persona") else None),
                 "model": c.get("model", ""),
@@ -213,7 +213,7 @@ class CostEventRepository:
             run_ids = sorted({str(c["run_id"]) for c in calls if c.get("run_id")})
             await self._materialize_runs_for(
                 user_id=user_id,
-                conversation_id=conversation_id,
+                agent_id=agent_id,
                 message_id=message_id,
                 run_ids=run_ids,
                 trace_id=trace_id,
@@ -225,7 +225,7 @@ class CostEventRepository:
         self,
         *,
         user_id: str,
-        conversation_id: str | None,
+        agent_id: str | None,
         message_id: str | None,
         run_ids: Sequence[str],
         trace_id: str | None,
@@ -255,7 +255,7 @@ class CostEventRepository:
                     "call_id": r.call_id,
                     "run_id": r.run_id,
                     "parent_run_id": r.parent_run_id,
-                    "agent_id": r.agent_id,
+                    "actor_id": r.actor_id,
                     "role": r.role,
                     "persona": r.persona,
                     "model": r.model,
@@ -275,7 +275,7 @@ class CostEventRepository:
                 {
                     "run_id": agg.run_id,
                     "parent_run_id": agg.parent_run_id,
-                    "agent_id": agg.agent_id,
+                    "actor_id": agg.actor_id,
                     "role": agg.role,
                     "persona": agg.persona,
                     "model": agg.model,
@@ -292,7 +292,7 @@ class CostEventRepository:
             return
         rows = _run_row_values(
             user_id=user_id,
-            conversation_id=conversation_id,
+            agent_id=agent_id,
             message_id=message_id,
             runs=aggregates,
             trace_id=trace_id,
@@ -302,7 +302,7 @@ class CostEventRepository:
             index_elements=["run_id"],
             set_={
                 "parent_run_id": insert_stmt.excluded.parent_run_id,
-                "agent_id": insert_stmt.excluded.agent_id,
+                "actor_id": insert_stmt.excluded.actor_id,
                 "role": insert_stmt.excluded.role,
                 "persona": insert_stmt.excluded.persona,
                 "model": insert_stmt.excluded.model,
@@ -323,7 +323,7 @@ class CostEventRepository:
         self,
         *,
         user_id: str,
-        conversation_id: str | None,
+        agent_id: str | None,
         message_id: str,
         trace_id: str | None = None,
     ) -> set[str]:
@@ -375,7 +375,7 @@ class CostEventRepository:
                     "call_id": r.call_id,
                     "run_id": r.run_id,
                     "parent_run_id": r.parent_run_id,
-                    "agent_id": r.agent_id,
+                    "actor_id": r.actor_id,
                     "role": r.role,
                     "persona": r.persona,
                     "model": r.model,
@@ -395,7 +395,7 @@ class CostEventRepository:
                 {
                     "run_id": agg.run_id,
                     "parent_run_id": agg.parent_run_id,
-                    "agent_id": agg.agent_id,
+                    "actor_id": agg.actor_id,
                     "role": agg.role,
                     "persona": agg.persona,
                     "model": agg.model,
@@ -411,7 +411,7 @@ class CostEventRepository:
         if aggregates:
             rows = _run_row_values(
                 user_id=user_id,
-                conversation_id=conversation_id,
+                agent_id=agent_id,
                 message_id=message_id,
                 runs=aggregates,
                 trace_id=trace_id,
@@ -421,7 +421,7 @@ class CostEventRepository:
                 index_elements=["run_id"],
                 set_={
                     "parent_run_id": insert_stmt.excluded.parent_run_id,
-                    "agent_id": insert_stmt.excluded.agent_id,
+                    "actor_id": insert_stmt.excluded.actor_id,
                     "role": insert_stmt.excluded.role,
                     "persona": insert_stmt.excluded.persona,
                     "model": insert_stmt.excluded.model,
@@ -528,15 +528,15 @@ class CostEventRepository:
             "turns": int(row.turns),
         }
 
-    async def aggregate_for_conversation(self, conversation_id: str, *, user_id: str) -> dict:
-        """Cumulative spend for one conversation (对话累计).
+    async def aggregate_for_agent(self, agent_id: str, *, user_id: str) -> dict:
+        """Cumulative spend for one agent (Agent 累计).
 
-        Account-level rows (NULL conversation) are excluded by the equality
-        filter — they belong to no conversation, so no conversation may claim
+        Account-level rows (NULL agent) are excluded by the equality
+        filter — they belong to no agent, so no agent may claim
         them. Their money shows on the account windows below instead.
         """
         return await self._aggregate(
-            CostEvent.conversation_id == conversation_id,
+            CostEvent.agent_id == agent_id,
             CostEvent.user_id == user_id,
         )
 
@@ -545,10 +545,10 @@ class CostEventRepository:
         today / month window, hits ``ix_cost_events_user_created``); ``None``
         aggregates platform-wide (admin 全站用量看板 — every account).
 
-        Deliberately unfiltered on ``conversation_id``: this is the account's
+        Deliberately unfiltered on ``agent_id``: this is the account's
         total, so it must include account-level rows (AI 改写)
-        as well as every conversation's. Same query backs ``enforce_quota``, so
-        that spend counts against the cap it was billed under.
+        as well as every agent's. Same query backs the 用量页 window, so
+        the meter and the ledger never diverge.
         """
         conditions: list[ColumnElement] = [CostEvent.created_at >= since]
         if user_id is not None:
@@ -610,13 +610,13 @@ class CostEventRepository:
         limit: int = 20,
         offset: int = 0,
     ) -> dict:
-        """Conversation-level spend in a window — the account usage activity list.
+        """Agent-level spend in a window — the account usage activity list.
 
-        One row per ``conversation_id`` (NULL = account-level AI 改写, grouped
+        One row per ``agent_id`` (NULL = account-level AI 改写, grouped
         together). Default money/tokens come from ``cost_events`` so a multi-agent
-        turn stays one line. ``model`` filters to conversations that used that
+        turn stays one line. ``model`` filters to agents that used that
         model and slices tokens/cost from ``cost_calls`` (the call-level authority).
-        Ordered by last spend descending. Titles join ``conversations`` on
+        Ordered by last spend descending. Names join ``agents`` on
         ``(id, user_id)`` so a stray id cannot leak another account's name.
         """
         table = CostCall if model else CostEvent
@@ -631,7 +631,7 @@ class CostEventRepository:
         estimated = table.cost_estimated_nano > 0
         grouped = (
             select(
-                table.conversation_id.label("conversation_id"),
+                table.agent_id.label("agent_id"),
                 _sum_int(_json_int(table.tokens, "input")).label("t_input"),
                 _sum_int(_json_int(table.tokens, "output")).label("t_output"),
                 _sum_int(_json_int(table.tokens, "reasoning")).label("t_reasoning"),
@@ -664,7 +664,7 @@ class CostEventRepository:
                 func.max(table.persona).label("persona"),
             )
             .where(*conditions)
-            .group_by(table.conversation_id)
+            .group_by(table.agent_id)
         )
         grouped_sq = grouped.subquery()
         totals_row = (
@@ -693,36 +693,36 @@ class CostEventRepository:
         page_stmt = (
             grouped.order_by(
                 func.max(table.created_at).desc(),
-                table.conversation_id.desc().nulls_last(),
+                table.agent_id.desc().nulls_last(),
             )
             .limit(limit)
             .offset(offset)
         )
         page = (await self._session.execute(page_stmt)).all()
-        titles = await self._activity_titles(
-            user_id, [row.conversation_id for row in page]
+        names = await self._activity_names(
+            user_id, [row.agent_id for row in page]
         )
-        models_by_conv = (
-            {row.conversation_id: [model] for row in page}
+        models_by_agent = (
+            {row.agent_id: [model] for row in page}
             if model
             else await self._activity_models(
-                user_id, since, [row.conversation_id for row in page]
+                user_id, since, [row.agent_id for row in page]
             )
         )
         items = [
             {
-                "conversation_id": row.conversation_id,
-                "kind": "assist" if row.conversation_id is None else "conversation",
+                "agent_id": row.agent_id,
+                "kind": "assist" if row.agent_id is None else "agent",
                 "title": _activity_title(
-                    conversation_id=row.conversation_id,
-                    stored_title=titles.get(row.conversation_id),
+                    agent_id=row.agent_id,
+                    stored_name=names.get(row.agent_id),
                     persona=row.persona,
                 ),
                 "deleted": bool(
-                    row.conversation_id is not None
-                    and row.conversation_id not in titles
+                    row.agent_id is not None
+                    and row.agent_id not in names
                 ),
-                "models": models_by_conv.get(row.conversation_id, []),
+                "models": models_by_agent.get(row.agent_id, []),
                 "usage": {
                     "input": int(row.t_input),
                     "output": int(row.t_output),
@@ -779,43 +779,43 @@ class CostEventRepository:
             },
         }
 
-    async def _activity_titles(
-        self, user_id: str, conversation_ids: list[str | None]
+    async def _activity_names(
+        self, user_id: str, agent_ids: list[str | None]
     ) -> dict[str, str]:
-        ids = [cid for cid in conversation_ids if cid]
+        ids = [aid for aid in agent_ids if aid]
         if not ids:
             return {}
         rows = (
             await self._session.execute(
-                select(Conversation.id, Conversation.title).where(
-                    Conversation.user_id == user_id,
-                    Conversation.id.in_(ids),
+                select(Agent.id, Agent.name).where(
+                    Agent.user_id == user_id,
+                    Agent.id.in_(ids),
                 )
             )
         ).all()
-        return {row.id: str(row.title or "") for row in rows}
+        return {row.id: str(row.name or "") for row in rows}
 
     async def _activity_models(
         self,
         user_id: str,
         since: datetime,
-        conversation_ids: list[str | None],
+        agent_ids: list[str | None],
     ) -> dict[str | None, list[str]]:
-        if not conversation_ids:
+        if not agent_ids:
             return {}
-        ids = [cid for cid in conversation_ids if cid]
-        want_assist = any(cid is None for cid in conversation_ids)
+        ids = [aid for aid in agent_ids if aid]
+        want_assist = any(aid is None for aid in agent_ids)
         id_cond: list[ColumnElement] = []
         if ids:
-            id_cond.append(CostCall.conversation_id.in_(ids))
+            id_cond.append(CostCall.agent_id.in_(ids))
         if want_assist:
-            id_cond.append(CostCall.conversation_id.is_(None))
+            id_cond.append(CostCall.agent_id.is_(None))
         if not id_cond:
             return {}
         rows = (
             await self._session.execute(
                 select(
-                    CostCall.conversation_id,
+                    CostCall.agent_id,
                     CostCall.model,
                     func.min(CostCall.created_at).label("first_at"),
                 )
@@ -824,17 +824,17 @@ class CostEventRepository:
                     CostCall.created_at >= since,
                     or_(*id_cond),
                 )
-                .group_by(CostCall.conversation_id, CostCall.model)
+                .group_by(CostCall.agent_id, CostCall.model)
                 .order_by(func.min(CostCall.created_at).asc())
             )
         ).all()
-        by_conv: dict[str | None, list[str]] = {}
+        by_agent: dict[str | None, list[str]] = {}
         for row in rows:
             model = (row.model or "").strip()
             if not model:
                 continue
-            by_conv.setdefault(row.conversation_id, []).append(model)
-        return by_conv
+            by_agent.setdefault(row.agent_id, []).append(model)
+        return by_agent
 
     async def aggregate_daily_for_window(
         self, *, user_id: str | None = None, since: datetime
@@ -905,12 +905,12 @@ class CostEventRepository:
             for row in rows
         ]
 
-    async def aggregate_cost_by_message_for_conversation(
-        self, conversation_id: str
+    async def aggregate_cost_by_message_for_agent(
+        self, agent_id: str
     ) -> dict[str, int]:
-        """Per-turn spend for one conversation, keyed by ``message_id`` (会话复盘).
+        """Per-turn spend for one agent, keyed by ``message_id`` (会话复盘).
 
-        Groups the conversation's ledger rows by the assistant turn they belong to
+        Groups the agent's ledger rows by the assistant turn they belong to
         (``message_id``) and SUMs the scalar ``cost_total_nano``. Off-turn rows
         (标题/记忆, ``message_id`` NULL) are excluded — they belong to no turn. The
         admin 复盘 view attaches each turn's ¥ from this map (``nano / 1e9``; no FX).
@@ -921,7 +921,7 @@ class CostEventRepository:
                 _sum_int(CostEvent.cost_total_nano).label("c_total"),
             )
             .where(
-                CostEvent.conversation_id == conversation_id,
+                CostEvent.agent_id == agent_id,
                 CostEvent.message_id.is_not(None),
             )
             .group_by(CostEvent.message_id)
@@ -929,8 +929,8 @@ class CostEventRepository:
         rows = (await self._session.execute(stmt)).all()
         return {row.message_id: int(row.c_total) for row in rows}
 
-    async def models_and_source_by_message_for_conversation(
-        self, conversation_id: str
+    async def models_and_source_by_message_for_agent(
+        self, agent_id: str
     ) -> dict[str, tuple[list[str], CredentialSourceApi | None]]:
         """Per-message models + credential_source from ``cost_calls`` (会话复盘).
 
@@ -940,7 +940,7 @@ class CostEventRepository:
         result = await self._session.execute(
             select(CostCall)
             .where(
-                CostCall.conversation_id == conversation_id,
+                CostCall.agent_id == agent_id,
                 CostCall.message_id.is_not(None),
             )
             .order_by(CostCall.created_at.asc())
@@ -974,27 +974,27 @@ class CostEventRepository:
             by_trace.setdefault(tid, []).append(row)
         return {tid: _fold_call_models_and_source(calls) for tid, calls in by_trace.items()}
 
-    async def aggregate_cost_by_conversations(
-        self, conversation_ids: Sequence[str]
+    async def aggregate_cost_by_agents(
+        self, agent_ids: Sequence[str]
     ) -> dict[str, int]:
-        """All-time spend per conversation, keyed by ``conversation_id`` (admin roster).
+        """All-time spend per agent, keyed by ``agent_id`` (admin roster).
 
-        One GROUP BY over the given ids so the 对话 page enriches each row without
+        One GROUP BY over the given ids so the admin roster enriches each row without
         an N+1. Ids with no ledger rows are absent (callers default to 0).
-        Account-level rows (NULL conversation) can never match an id in the list.
+        Account-level rows (NULL agent) can never match an id in the list.
         """
-        if not conversation_ids:
+        if not agent_ids:
             return {}
         stmt = (
             select(
-                CostEvent.conversation_id.label("conversation_id"),
+                CostEvent.agent_id.label("agent_id"),
                 _sum_int(CostEvent.cost_total_nano).label("c_total"),
             )
-            .where(CostEvent.conversation_id.in_(conversation_ids))
-            .group_by(CostEvent.conversation_id)
+            .where(CostEvent.agent_id.in_(agent_ids))
+            .group_by(CostEvent.agent_id)
         )
         rows = (await self._session.execute(stmt)).all()
-        return {row.conversation_id: int(row.c_total) for row in rows}
+        return {row.agent_id: int(row.c_total) for row in rows}
 
     async def list_platform_prepaid_call_spend(
         self, *, platform_credential_ids: Collection[str]

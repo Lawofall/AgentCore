@@ -5,7 +5,7 @@
 conversation". This router is that surface: enumerate a user's workspaces, then
 read/CRUD/snapshot any one by id.
 
-Addressing is the only thing new here — the actual file/snapshot/clone logic stays
+Addressing is the only thing new here — the actual file/snapshot logic stays
 single-sourced in the ``workspace.*`` service layer that the per-conversation
 routes also call (those remain the thin per-conversation alias). Every route is
 owner-scoped: the ``ident`` in a ws id is resolved against the user's own folders,
@@ -13,13 +13,13 @@ so a non-owner (or a bad id) gets 404 — never another user's data.
 
 Cloud vs local (§五 边界): a **local** workspace's files live on the user's
 machine and are reached over desktop IPC, not here; its server-side dir is not the
-truth. So file/dir/move/copy/clone and snapshot create/restore reject local ids with
+truth. So file/dir/move/copy and snapshot create/restore reject local ids with
 409 — the hub routes those to the desktop. Read-only snapshot list/download stay
 open (snapshots are object-store backed, keyed by ws, even for local).
 
 File CRUD (list/index/upload/download/edit/delete/move/copy/dirs) accepts an
 access session **or** a ``type=workspaces`` narrow ticket so the desktop sidecar
-can reach the cloud volume. Snapshots / clone / subtree zip / trash restore /
+can reach the cloud volume. Snapshots / subtree zip / trash restore /
 workspace enumeration stay access-session only. Mint: ``POST /token``.
 """
 
@@ -41,8 +41,6 @@ from agentcore.api.dependencies import (
 )
 from agentcore.api.download_headers import download_headers
 from agentcore.api.schemas import (
-    CloneRepoRequest,
-    CloneRepoResponse,
     ConvertMdToDocxRequest,
     ConvertMdToDocxResponse,
     ConvertMdToPdfRequest,
@@ -67,7 +65,7 @@ from agentcore.api.schemas import (
     WorkspaceWriteResult,
 )
 from agentcore.config import settings
-from agentcore.core.errors import AuthorizationError, ConflictError, NotFoundError, ValidationError
+from agentcore.core.errors import ConflictError, NotFoundError, ValidationError
 from agentcore.db.repositories import ConversationRepository, FolderRepository
 from agentcore.docs_export.md_to_docx import (
     convert_markdown_to_docx,
@@ -82,7 +80,7 @@ from agentcore.docs_export.workspace_export import (
     export_markdown_path,
     export_markdown_to_pdf_path,
 )
-from agentcore.folders.desk import resolve_desk_access
+from agentcore.folders.desk import resolve_folder_access
 from agentcore.security.tokens import create_workspaces_token
 from agentcore.storage._archive import ArchiveLimitError
 from agentcore.workspace.files import (
@@ -101,7 +99,6 @@ from agentcore.workspace.files import (
     write_file_text,
     zip_subtree_for_download,
 )
-from agentcore.workspace.git import CloneError, clone_repo
 from agentcore.workspace.locate import (
     WorkspaceCoords,
     bare_chat_local_subpath,
@@ -135,7 +132,7 @@ router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
 @dataclass(frozen=True)
 class _WsTarget:
-    """A resolved workspace — folder/conv (owner-scope or desk membership)."""
+    """A resolved workspace — a project or a scratch chat, owner-scoped."""
 
     ws_id: str
     folder_id: str | None
@@ -149,7 +146,6 @@ class _WsTarget:
     # comes back empty silently demotes the request to the conversation scratch.
     rel_path: str | None = None
     owner_user_id: str | None = None
-    folder_role: str | None = None
 
 
 async def _resolve_owned_workspace(
@@ -158,7 +154,7 @@ async def _resolve_owned_workspace(
     conv_repo: ConversationRepository,
     folder_repo: FolderRepository,
 ) -> _WsTarget:
-    """Resolve a ws id to an owned or desk-member project/scratch, or 404."""
+    """Resolve a ws id to the caller's project/scratch, or 404."""
     try:
         parsed = parse_workspace_id(ws_id)
     except ValueError as e:
@@ -171,7 +167,7 @@ async def _resolve_owned_workspace(
         # Project chats address via folder:<id>; a bare conv: id that somehow
         # carries folder_id still resolves to the conversation row for alias paths.
         if conv.folder_id:
-            access = await resolve_desk_access(
+            access = await resolve_folder_access(
                 folder_repo._session, folder_id=conv.folder_id, user_id=user_id
             )
             if access is None:
@@ -186,7 +182,6 @@ async def _resolve_owned_workspace(
                 root_id=folder.local_root_id,
                 rel_path=folder.rel_path,
                 owner_user_id=access.owner_user_id,
-                folder_role=access.role,
             )
         return _WsTarget(
             ws_id=ws_id,
@@ -196,10 +191,9 @@ async def _resolve_owned_workspace(
             location="local" if conv.local_root_id else "cloud",
             root_id=conv.local_root_id,
             owner_user_id=conv.user_id,
-            folder_role="owner",
         )
 
-    access = await resolve_desk_access(
+    access = await resolve_folder_access(
         folder_repo._session, folder_id=parsed.ident, user_id=user_id
     )
     if access is None:
@@ -214,7 +208,6 @@ async def _resolve_owned_workspace(
         root_id=folder.local_root_id,
         rel_path=folder.rel_path,
         owner_user_id=access.owner_user_id,
-        folder_role=access.role,
     )
 
 
@@ -227,11 +220,6 @@ def _require_cloud(target: _WsTarget) -> None:
     """
     if target.location == "local":
         raise ConflictError("本地工作区的文件请在桌面端访问")
-
-
-def _require_desk_write(target: _WsTarget) -> None:
-    if target.folder_role == "viewer":
-        raise AuthorizationError("只读成员不能写入工作区")
 
 
 def _workspace_coords(user_id: str, target: _WsTarget) -> WorkspaceCoords:
@@ -409,7 +397,6 @@ async def upload_workspace_file(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
 
     max_bytes = settings.workspace_upload_max_bytes
     declared = request.headers.get("content-length")
@@ -476,7 +463,6 @@ async def export_workspace_docx(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
 
     try:
         backend = build_server_workspace(**_workspace_coords(user.user_id, target))
@@ -527,7 +513,6 @@ async def export_workspace_pdf(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
 
     try:
         backend = build_server_workspace(**_workspace_coords(user.user_id, target))
@@ -592,7 +577,6 @@ async def write_workspace_file_text(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
 
     max_bytes = settings.workspace_upload_max_bytes
     encoded = body.content.encode("utf-8")
@@ -749,7 +733,6 @@ async def delete_workspace_file(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
     try:
         await delete_file(
             **_workspace_coords(user.user_id, target),
@@ -777,7 +760,6 @@ async def move_workspace_file(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
     try:
         await move_file(
             **_workspace_coords(user.user_id, target),
@@ -806,7 +788,6 @@ async def copy_workspace_file(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
     try:
         await copy_file(
             **_workspace_coords(user.user_id, target),
@@ -837,7 +818,6 @@ async def create_workspace_dir(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
     try:
         await create_dir(
             **_workspace_coords(user.user_id, target),
@@ -848,43 +828,6 @@ async def create_workspace_dir(
     except AlreadyExists as e:
         raise ValidationError("已存在同名文件或文件夹") from e
     return StatusResponse()
-
-
-@router.post("/{ws_id}/clone", response_model=CloneRepoResponse)
-async def clone_repo_into_workspace(
-    ws_id: str,
-    body: CloneRepoRequest,
-    user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    folder_repo: FolderRepository = Depends(get_folder_repo),
-):
-    """Clone a public git repository into a cloud workspace (决策⑤ · G3)."""
-    target = await _resolve_owned_workspace(
-        ws_id, user.user_id, conv_repo, folder_repo
-    )
-    _require_cloud(target)
-    _require_desk_write(target)
-    from agentcore.db.base import async_session_factory
-    from agentcore.workspace.git_credentials import load_git_auth
-
-    auth = None
-    try:
-        async with async_session_factory() as session:
-            auth = await load_git_auth(session, user.user_id)
-    except Exception:  # noqa: BLE001 — public clone still works without PAT table
-        auth = None
-    try:
-        dest = await clone_repo(
-            **_workspace_coords(user.user_id, target),
-            repo_url=body.repo_url,
-            dest=body.dest,
-            auth=auth,
-        )
-    except ValueError as e:
-        raise ValidationError(str(e)) from e
-    except CloneError as e:
-        raise ValidationError(f"克隆失败：{e}") from e
-    return CloneRepoResponse(path=dest)
 
 
 # --- AgentCore/trash (soft-delete list + one-click restore; not OS recycle bin) ---
@@ -954,7 +897,6 @@ async def restore_workspace_trash(
         ws_id, user.user_id, conv_repo, folder_repo
     )
     _require_cloud(target)
-    _require_desk_write(target)
     disk_user = target.owner_user_id or user.user_id
     root = workspace_root_path(
         user_id=disk_user,

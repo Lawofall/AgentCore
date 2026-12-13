@@ -1,9 +1,8 @@
 """Folder CRUD routes (项目 = 工作区).
 
-``GET /{id}`` is accepted-member (owner / editor / viewer); outsiders 404
-(IDOR-safe). Rename / delete remain owner-only (members 403). Soft-deleting a
-folder archives its conversations in place (keeps ``folder_id``); workspace
-binding is set at create and is immutable thereafter.
+Owner-only: every read/write resolves ``Folder.user_id``; other accounts 404
+(IDOR-safe). Soft-deleting a folder archives its conversations in place (keeps
+``folder_id``); workspace binding is set at create and is immutable thereafter.
 
 List / create / get-by-id / soft-delete accept either an access session or a
 folders narrow ticket (sidecar cloud roster) — the sidecar asks the same
@@ -12,7 +11,6 @@ Permanent delete / rename / 最近删除 remain access-session only: 彻底删
 只由用户确认（删除弹窗勾选，或「最近删除」里再确认），恢复是用户的补救面。
 """
 
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -24,37 +22,30 @@ from agentcore.api.dependencies import (
     AuthUser,
     FoldersApiUser,
     get_db,
-    get_folder_desk_service,
     get_folder_repo,
 )
 from agentcore.api.schemas import (
     CreateFolderRequest,
     DeletedFolderListResponse,
     DeletedFolderSummary,
-    FolderMemberListResponse,
-    FolderMemberSummary,
     FolderSummary,
-    InviteFolderMemberRequest,
     StatusResponse,
     TrashEmptyResponse,
-    UpdateFolderMemberRequest,
     UpdateFolderRequest,
 )
 from agentcore.config import settings
 from agentcore.core.errors import (
-    AuthorizationError,
     ConflictError,
     NotFoundError,
     ValidationError,
 )
 from agentcore.core.logging import get_logger
 from agentcore.db.repositories import FolderRepository
-from agentcore.folders.desk import resolve_desk_access
+from agentcore.folders.desk import FolderAccess, resolve_folder_access
 from agentcore.folders.permanent_delete import (
     permanent_delete_folder,
     purge_trashed_folder,
 )
-from agentcore.folders.service import FolderDeskService, FolderDeskView, FolderMemberView
 from agentcore.folders.tree_ops import (
     FolderTreeError,
     rename_folder,
@@ -80,46 +71,10 @@ def _purge_at(folder) -> datetime:
     return folder.deleted_at + timedelta(days=settings.workspace_retention_days)
 
 
-def _summary_from_desk(
-    view: FolderDeskView, *, collaborator_count: int = 0
-) -> FolderSummary:
-    from agentcore.workspace.cloud_tree import parent_rel_path
-
-    rel_path = view.rel_path or None
-    return FolderSummary(
-        id=view.id,
-        name=view.name,
-        mode="local" if view.local_root_id else "cloud",
-        local_root_id=view.local_root_id,
-        local_subpath=view.local_subpath,
-        rel_path=rel_path,
-        parent_rel_path=(parent_rel_path(rel_path) or None) if rel_path else None,
-        owner_user_id=view.owner_user_id,
-        my_role=view.my_role,
-        my_state=view.my_state,
-        collaborator_count=collaborator_count,
-        created_at=view.created_at,
-        updated_at=view.updated_at,
-    )
-
-
-async def _summaries_from_desk(
-    desk: FolderDeskService, views: Sequence[FolderDeskView]
-) -> list[FolderSummary]:
-    counts = await desk.collaborator_counts([v.id for v in views])
-    return [
-        _summary_from_desk(v, collaborator_count=counts.get(v.id, 0)) for v in views
-    ]
-
-
-async def _summary_from_owned(desk: FolderDeskService, folder) -> FolderSummary:
-    n = (await desk.collaborator_counts([folder.id])).get(folder.id, 0)
-    return FolderSummary.from_folder(folder, collaborator_count=n)
-
-
 async def _attach_desk_maps(
     summaries: list[FolderSummary],
     *,
+    user_id: str,
     density: Literal["outline", "map"] | None,
 ) -> list[FolderSummary]:
     """Best-effort orientation. Missing density leaves ``desk_map`` unset (UI lists)."""
@@ -128,7 +83,9 @@ async def _attach_desk_maps(
     from agentcore.api.schemas.conversations import DeskMapView
     from agentcore.workspace.desk_map import desk_map_to_wire, peek_folder_desk_maps
 
-    maps = await peek_folder_desk_maps(summaries, density=density)
+    maps = await peek_folder_desk_maps(
+        summaries, owner_user_id=user_id, density=density
+    )
     for summary in summaries:
         peeked = maps.get(summary.id)
         if peeked is None:
@@ -137,25 +94,13 @@ async def _attach_desk_maps(
     return summaries
 
 
-def _member_summary(view: FolderMemberView) -> FolderMemberSummary:
-    return FolderMemberSummary(
-        user_id=view.user_id,
-        role=view.role,
-        state=view.state,
-        invited_by=view.invited_by,
-        joined_at=view.joined_at,
-        display_name=view.display_name,
-        username=view.username,
-    )
-
-
-async def _require_folder_owner(session: AsyncSession, folder_id: str, user_id: str):
-    """Owner-only mutate: members get 403; outsiders 404 (no existence leak)."""
-    access = await resolve_desk_access(session, folder_id=folder_id, user_id=user_id)
+async def _require_folder_owner(
+    session: AsyncSession, folder_id: str, user_id: str
+) -> FolderAccess:
+    """Owner-only mutate; anyone else gets 404 (no existence leak)."""
+    access = await resolve_folder_access(session, folder_id=folder_id, user_id=user_id)
     if access is None:
         raise NotFoundError("文件夹不存在")
-    if not access.is_owner:
-        raise AuthorizationError("仅所有者可修改此文件夹")
     return access
 
 
@@ -219,18 +164,13 @@ async def create_folder(
 async def list_folders(
     user: FoldersApiUser,
     repo: FolderRepository = Depends(get_folder_repo),
-    desk: FolderDeskService = Depends(get_folder_desk_service),
     desk_map: Literal["outline", "map"] | None = None,
 ):
     folders = await repo.list_by_user(user.user_id)
-    counts = await desk.collaborator_counts([f.id for f in folders])
-    summaries = [
-        FolderSummary.from_folder(f, collaborator_count=counts.get(f.id, 0))
-        for f in folders
-    ]
+    summaries = [FolderSummary.from_folder(f) for f in folders]
     # Collection is the roster: always outline density even if the caller asked map.
     density = "outline" if desk_map else None
-    return await _attach_desk_maps(summaries, density=density)
+    return await _attach_desk_maps(summaries, user_id=user.user_id, density=density)
 
 
 # --- 最近删除 (project recycle bin) ---
@@ -266,9 +206,8 @@ async def restore_deleted_folder(
     user: AuthUser,
     repo: FolderRepository = Depends(get_folder_repo),
     session: AsyncSession = Depends(get_db),
-    desk: FolderDeskService = Depends(get_folder_desk_service),
 ):
-    """恢复一个已删项目：项目行复活，删除时连带归档的对话解档。
+    """恢复一个已删项目：项目行复活，名下的对话重新落回这个分组。
 
     Past retention the answer is 409, never a silent success — the workspace files
     may already be gone. Losing the race with the 6-hour purge sweep between the
@@ -302,7 +241,7 @@ async def restore_deleted_folder(
         folder_id=folder_id,
         user_id=user.user_id,
     )
-    return await _summary_from_owned(desk, restored)
+    return FolderSummary.from_folder(restored)
 
 
 @router.delete("/trash/{folder_id}", response_model=StatusResponse)
@@ -311,9 +250,8 @@ async def purge_deleted_folder(
     user: AuthUser,
     repo: FolderRepository = Depends(get_folder_repo),
 ):
-    """从「最近删除」彻底删除一个项目：成员对话 + 云端文件 + 这张桌的设定。
+    """从「最近删除」彻底删除一个项目：对话 + 云端文件 + 这张桌的设定。
 
-    Same member-chat semantics as ``DELETE /{folder_id}/permanent`` (弹窗勾选).
     Disk is the tombstone path — never the live ``rel_path`` (that slot was
     released at soft-delete and may already host a new folder). Restore that
     wins the race is 409; a busy workspace is the same 409 restore already uses.
@@ -347,10 +285,10 @@ async def empty_deleted_folders(
 ):
     """彻底删除「最近删除」里仍在保留期内的全部项目。
 
-    Each row uses the tombstone purge (member chats + cloud files + desk
-    settings; never the user's OS directory). A workspace a turn still holds
-    stays in the bin and is counted in ``skipped_busy``; the rest continue.
-    A restore that already won is skipped, not a failure of the whole empty.
+    Each row uses the tombstone purge (chats + cloud files + desk settings; never
+    the user's OS directory). A workspace a turn still holds stays in the bin and
+    is counted in ``skipped_busy``; the rest continue. A restore that already won
+    is skipped, not a failure of the whole empty.
     """
     cutoff = retention_cutoff()
     folder_ids = await repo.list_deleted_ids_by_user(user.user_id, not_before=cutoff)
@@ -373,118 +311,21 @@ async def empty_deleted_folders(
     return TrashEmptyResponse(purged=purged, skipped_busy=skipped_busy)
 
 
-@router.get("/shared-with-me", response_model=list[FolderSummary])
-async def list_shared_with_me(
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    """Cloud folders the caller joined as editor/viewer (not owned)."""
-    views = await desk.list_shared_with_me(user_id=user.user_id)
-    return await _summaries_from_desk(desk, views)
-
-
-@router.get("/invites/pending", response_model=list[FolderSummary])
-async def list_pending_folder_invites(
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    views = await desk.list_pending_invites(user_id=user.user_id)
-    return await _summaries_from_desk(desk, views)
-
-
 @router.get("/{folder_id}", response_model=FolderSummary)
 async def get_folder(
     folder_id: str,
     user: FoldersApiUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
+    session: AsyncSession = Depends(get_db),
     desk_map: Literal["outline", "map"] | None = None,
 ):
-    """Accepted desk member fetch (owner or editor/viewer). Outsiders 404."""
-    view = await desk.get_desk(folder_id=folder_id, user_id=user.user_id)
-    summaries = await _summaries_from_desk(desk, [view])
-    return (await _attach_desk_maps(summaries, density=desk_map))[0]
-
-
-@router.post("/{folder_id}/invites", response_model=FolderMemberSummary, status_code=201)
-async def invite_folder_member(
-    folder_id: str,
-    body: InviteFolderMemberRequest,
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    view = await desk.invite(
-        folder_id=folder_id,
-        actor_id=user.user_id,
-        target_user_id=body.user_id,
-        role=body.role,
+    """Owner fetch. Other accounts 404."""
+    access = await _require_folder_owner(session, folder_id, user.user_id)
+    summaries = await _attach_desk_maps(
+        [FolderSummary.from_folder(access.folder)],
+        user_id=user.user_id,
+        density=desk_map,
     )
-    return _member_summary(view)
-
-
-@router.post("/{folder_id}/invites/accept", response_model=FolderSummary)
-async def accept_folder_invite(
-    folder_id: str,
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    view = await desk.accept_invite(folder_id=folder_id, user_id=user.user_id)
-    summaries = await _summaries_from_desk(desk, [view])
     return summaries[0]
-
-
-@router.post("/{folder_id}/invites/reject", response_model=StatusResponse)
-async def reject_folder_invite(
-    folder_id: str,
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    await desk.reject_invite(folder_id=folder_id, user_id=user.user_id)
-    return StatusResponse()
-
-
-@router.get("/{folder_id}/members", response_model=FolderMemberListResponse)
-async def list_folder_members(
-    folder_id: str,
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    views = await desk.list_members(folder_id=folder_id, user_id=user.user_id)
-    return FolderMemberListResponse(
-        data=[_member_summary(v) for v in views], total=len(views)
-    )
-
-
-@router.patch("/{folder_id}/members/{member_user_id}", response_model=FolderMemberSummary)
-async def change_folder_member_role(
-    folder_id: str,
-    member_user_id: str,
-    body: UpdateFolderMemberRequest,
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    view = await desk.change_role(
-        folder_id=folder_id,
-        actor_id=user.user_id,
-        target_user_id=member_user_id,
-        role=body.role,
-    )
-    return _member_summary(view)
-
-
-@router.delete("/{folder_id}/members/{member_user_id}", response_model=StatusResponse)
-async def remove_or_leave_folder_member(
-    folder_id: str,
-    member_user_id: str,
-    user: AuthUser,
-    desk: FolderDeskService = Depends(get_folder_desk_service),
-):
-    if member_user_id == user.user_id:
-        await desk.leave(folder_id=folder_id, user_id=user.user_id)
-    else:
-        await desk.remove_member(
-            folder_id=folder_id, actor_id=user.user_id, target_user_id=member_user_id
-        )
-    return StatusResponse()
 
 
 @router.patch("/{folder_id}", response_model=FolderSummary)
@@ -494,7 +335,6 @@ async def update_folder(
     user: AuthUser,
     repo: FolderRepository = Depends(get_folder_repo),
     session: AsyncSession = Depends(get_db),
-    desk: FolderDeskService = Depends(get_folder_desk_service),
 ):
     """Rename a folder — DB row and the directory move together.
 
@@ -521,7 +361,7 @@ async def update_folder(
         folder = await repo.get_by_id(folder_id, user_id=user.user_id)
     if not folder:
         raise NotFoundError("文件夹不存在")
-    return await _summary_from_owned(desk, folder)
+    return FolderSummary.from_folder(folder)
 
 
 @router.delete("/{folder_id}", response_model=StatusResponse)
@@ -530,7 +370,7 @@ async def delete_folder(
     user: FoldersApiUser,
     session: AsyncSession = Depends(get_db),
 ):
-    """软删项目（对话就地归档；工作区走保留期自动清理）。
+    """软删项目（项目进回收站，名下对话原样留着；工作区走保留期自动清理）。
 
     The directory is parked in the tombstone area so the name is free again
     immediately (双模式工作区 §5.4).
@@ -564,9 +404,9 @@ async def delete_folder_permanent(
     user: AuthUser,
     session: AsyncSession = Depends(get_db),
 ):
-    """彻底删除文件夹：清盘成员对话 + 云端共享工作区/快照，再移除文件夹行.
+    """彻底删除文件夹：清盘对话 + 云端工作区/快照，再移除文件夹行.
 
-    Distinct from ``DELETE /{folder_id}`` (soft-delete + archive members).
+    Distinct from ``DELETE /{folder_id}`` (soft-delete + archive).
     Local-mode OS directories are never touched — only DB + server-side data.
     """
     await _require_folder_owner(session, folder_id, user.user_id)

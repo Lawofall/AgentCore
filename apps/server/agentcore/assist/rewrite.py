@@ -23,7 +23,6 @@ from agentcore.core.log_context import log_context
 from agentcore.core.logging import get_logger
 from agentcore.costing import PERSONA_REWRITE, ROLE_ASSIST
 from agentcore.db.models import User
-from agentcore.db.repositories import CostEventRepository
 from agentcore.llm import LLMMessage, LLMProvider
 from agentcore.llm.factory import build_provider
 from agentcore.llm.model_selection import build_selected_request, select_call
@@ -103,14 +102,14 @@ async def _resolve_assist_credentials(
     *,
     session: AsyncSession,
     user: User,
-    cost_repo: CostEventRepository,
 ):
     """一次性文件辅助调用的计费门禁，与回合 preflight 同决策。
 
-    Platform origin: ``preflight_llm_credentials`` returns ``None`` after quota
-    (same as chat). Resolve per-model platform credentials before ``build_provider``
-    — never pass ``None`` (``MissingLLMCredentialsError`` is now a coded
-    ``ValidationError``, but assist must still resolve platform creds explicitly).
+    Platform origin: ``preflight_llm_credentials`` returns ``None`` when the
+    platform key is the payer (same as chat). Resolve per-model platform
+    credentials before ``build_provider`` — never pass ``None``
+    (``MissingLLMCredentialsError`` is now a coded ``ValidationError``, but assist
+    must still resolve platform creds explicitly).
     """
     from agentcore.core.errors import PlatformBillingUnavailableError
     from agentcore.llm.resolve import (
@@ -122,7 +121,6 @@ async def _resolve_assist_credentials(
     credentials = await preflight_llm_credentials(
         session=session,
         user=user,
-        cost_repo=cost_repo,
         byok_missing_message=(
             "请先填入你的 DeepSeek API Key，再使用 AI 改写。"
         ),
@@ -142,7 +140,6 @@ async def rewrite_selection_for_user(
     *,
     session: AsyncSession,
     user: User,
-    cost_repo: CostEventRepository,
     data: RewriteInput,
 ) -> str:
     """完整的文件辅助改写流程，供 HTTP 路由薄层委托（api ⊥ llm）。
@@ -150,17 +147,15 @@ async def rewrite_selection_for_user(
     计费/凭据 preflight（BYOK vs 平台）+ provider 构建都收在 assist 服务里，路由不碰
     ``llm``——这样 ``api`` 只依赖 ``assist`` 服务，符合 api→service→llm 调用链。
 
-    绑 ``user_id``：叶子围栏的逐调用配额闸（``billing.call_quota``）从日志上下文读付费
-    账号，没绑就整条路静默不查（只剩路由那一次 preflight）。改写不属于任何会话，故
-    ``conversation_id`` 无从绑定——台账已放宽为可空，这笔花销按 ``role=assist`` 的
-    **账户级行**落账（进用量页与额度 SUM，不进任何单回合工资单）。
+    绑 ``user_id``：叶子围栏的日志上下文与台账归属都靠它（``credential_source``
+    决定这笔钱记在谁头上）。改写不属于任何会话，故 ``conversation_id`` 无从绑定——
+    台账已放宽为可空，这笔花销按 ``role=assist`` 的**账户级行**落账（进用量页与
+    账户总额，不进任何单回合工资单）。
     """
     with log_context(
         user_id=user.user_id, cost_role=ROLE_ASSIST, persona=PERSONA_REWRITE
     ):
-        credentials = await _resolve_assist_credentials(
-            session=session, user=user, cost_repo=cost_repo
-        )
+        credentials = await _resolve_assist_credentials(session=session, user=user)
         provider = build_provider(credentials)
         model = resolve_user_model(credentials)
         return await rewrite_selection(provider, data, model=model)

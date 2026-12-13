@@ -4,7 +4,6 @@ from fastapi import APIRouter
 
 from agentcore.api.routes.inference import proxy, token, web_search
 from agentcore.config import settings
-from agentcore.conversation.quota import QuotaLimits, enforce_quota
 from agentcore.db.base import async_session_factory
 from agentcore.db.repositories import CostEventRepository
 from agentcore.llm.resolve import resolve_user_llm_credentials
@@ -33,8 +32,6 @@ __all__ = [
     "async_session_factory",
     "CostEventRepository",
     "resolve_user_llm_credentials",
-    "enforce_quota",
-    "QuotaLimits",
     "ROLE_CAPTAIN",
     "inference_user",
     "_resolve_inference_credentials",

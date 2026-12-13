@@ -2,11 +2,11 @@
 
 Auto-skips (via the shared ``client`` fixture) when no PostgreSQL is reachable.
 Covers ``POST /v1/files/assist/rewrite`` end to end — the one-shot file assist
-shares the *same* preflight decision as a chat turn (成本配额与计费.md §一): BYOK
-mode refuses a keyless call with 402 ``LLM_KEY_REQUIRED``; platform mode enforces
-the usage quota with 429 ``QUOTA_EXCEEDED``. The happy path returns the rewritten
-selection. The LLM provider is stubbed so no real DeepSeek call is made, and the
-over-quota spend is seeded straight into the ledger.
+shares the *same* preflight decision as a chat turn: BYOK mode refuses a keyless
+call with 402 ``LLM_KEY_REQUIRED``; platform mode admits as long as the platform
+catalog is enabled (account-level spend caps were retired — 成本配额与计费.md
+§〇·八). The happy path returns the rewritten selection. The LLM provider is
+stubbed so no real DeepSeek call is made.
 """
 
 import pytest
@@ -22,9 +22,7 @@ from agentcore.llm.provider_service import LlmProviderService
 from tests.integration.conftest import register_and_login
 
 _MASTER_KEY = "a" * 64
-# Above the platform monthly cap (quota_monthly_cost_cny = ¥5) — and
-# also above the ¥5 单日成本 backstop, so a fresh over-quota turn is refused
-# whichever cost window trips first (both raise QUOTA_EXCEEDED).
+# A deliberately large prior spend: with the caps retired this must not refuse.
 _OVER_MONTHLY_NANO = 20_000_000_000
 _REWRITE_PATH = "/v1/files/assist/rewrite"
 _VALID_BODY = {"selection": "今天天气不错", "instruction": "改得更正式"}
@@ -144,16 +142,17 @@ async def test_rewrite_with_byok_key_returns_rewritten(
     assert r.json()["rewritten"] == _REWRITTEN
 
 
-# --- platform preflight: 429 over quota, 200 under ---
+# --- platform preflight: prior spend does not gate ---
 
 
-async def test_rewrite_blocked_when_over_quota_platform(
+async def test_rewrite_ignores_prior_spend_platform(
     client, session_factory, platform, stub_provider
 ):
-    # stub_provider is defensive: the quota gate must refuse *before* a provider is
-    # built, so the stub stays unused on the green path. But if the preflight ever
-    # regressed, the assertion then fails on a canned 200 instead of making — and
-    # billing — a real upstream LLM call.
+    """账户级消费上限已退役：大额历史花销不再拦住改写（§〇·八）。
+
+    Guards the retirement itself — if a spend cap came back, this seeded ledger row
+    would turn into a 429 and the test fails here rather than in production.
+    """
     user_id = await register_and_login(client, "rwuser3")
     conv_id = await _make_conversation(session_factory, user_id=user_id)
     await _seed_spend(
@@ -161,8 +160,8 @@ async def test_rewrite_blocked_when_over_quota_platform(
     )
 
     r = await client.post(_REWRITE_PATH, json=_VALID_BODY)
-    assert r.status_code == 429, r.text
-    assert r.json()["error"]["code"] == "QUOTA_EXCEEDED"
+    assert r.status_code == 200, r.text
+    assert r.json()["rewritten"] == _REWRITTEN
 
 
 async def test_rewrite_under_quota_platform_returns_rewritten(

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentcore.api.dependencies import get_cost_event_repo, get_db
+from agentcore.api.dependencies import get_db
 from agentcore.api.routes.inference.token import inference_user
 from agentcore.api.sse import release_request_db_before_sse
 from agentcore.billing.call_meter import PROXY_LLM_SCENARIO
@@ -19,13 +19,11 @@ from agentcore.core.errors import (
     BYOK_KEY_REQUIRED_MESSAGE,
     BYOKKeyMissingError,
     LLMError,
-    QuotaExceededError,
     ValidationError,
 )
 from agentcore.core.log_context import log_context
 from agentcore.core.logging import get_logger
 from agentcore.db.models import User
-from agentcore.db.repositories import CostEventRepository
 from agentcore.llm.credentials import (
     INFERENCE_CONVERSATION_HEADER,
     INFERENCE_MESSAGE_HEADER,
@@ -116,7 +114,6 @@ def _explicit_selection_from_requested(requested: str | None) -> ModelSelection 
 
 async def _resolve_inference_credentials(
     session: AsyncSession,
-    cost_repo: CostEventRepository,
     user: User,
     *,
     conversation_id: str | None = None,
@@ -170,7 +167,6 @@ async def _resolve_inference_credentials(
     credentials = await preflight_llm_credentials(
         session=session,
         user=user,
-        cost_repo=cost_repo,
         byok_missing_message=BYOK_KEY_REQUIRED_MESSAGE,
         model_origin=selection.origin,
         provider_id=selection.provider_id,
@@ -374,7 +370,6 @@ async def inference_chat_completions(
     request: Request,
     user: User = Depends(inference_user),
     session: AsyncSession = Depends(get_db),
-    cost_repo: CostEventRepository = Depends(get_cost_event_repo),
 ) -> Response:
     payload = await request.json()
     stream = bool(payload.get("stream"))
@@ -410,7 +405,6 @@ async def inference_chat_completions(
         try:
             cfg = await _resolve_inference_credentials(
                 session,
-                cost_repo,
                 user,
                 conversation_id=conversation_id,
                 cost_role=attribution.get("role"),
@@ -421,10 +415,6 @@ async def inference_chat_completions(
         except BYOKKeyMissingError as e:
             return JSONResponse(
                 status_code=402, content={"error": {"code": e.code, "message": e.message}}
-            )
-        except QuotaExceededError as e:
-            return JSONResponse(
-                status_code=429, content={"error": {"code": e.code, "message": e.message}}
             )
         except ValidationError as e:
             return JSONResponse(

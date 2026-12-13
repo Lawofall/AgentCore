@@ -146,17 +146,13 @@ async def run_retention_sweep() -> dict[str, int]:
         async with async_session_factory() as session:
             # Unfile remaining chats before the folder row disappears
             # (``fk_conversations_folder_id`` is RESTRICT). Auto-desk pointers
-            # SET NULL with the row. The archive provenance flag goes with the
-            # unfile: nothing can restore this project now, so a lingering
-            # 「因项目删除而归档」mark would name a folder that is gone.
-            # ``updated_at`` self-assigns — housekeeping must not call ``touch_activity``
-            # and scramble the「已归档」recency order.
+            # SET NULL with the row. ``updated_at`` self-assigns — housekeeping
+            # must not call ``touch_activity`` and scramble the recency order.
             await session.execute(
                 update(Conversation)
                 .where(Conversation.folder_id == folder.id)
                 .values(
                     folder_id=None,
-                    archived_by_folder_delete=False,
                     updated_at=Conversation.updated_at,
                 )
             )

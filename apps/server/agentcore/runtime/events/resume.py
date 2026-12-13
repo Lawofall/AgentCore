@@ -17,7 +17,7 @@ from agentcore.runtime.events.types import EventType, SSEEvent
 def resume_deferred(
     *,
     message_id: str,
-    conversation_id: str,
+    agent_id: str,
     busy_reason: Literal["wrap_up", "live_turn"],
 ) -> SSEEvent:
     """冷 resume × live deferred ack——settlement 已预写；槽空后同连接 claim + 续跑。"""
@@ -25,7 +25,7 @@ def resume_deferred(
         type=EventType.RESUME_DEFERRED,
         payload={
             "message_id": message_id,
-            "conversation_id": conversation_id,
+            "agent_id": agent_id,
             "busy_reason": busy_reason,
         },
     )
@@ -34,7 +34,7 @@ def resume_deferred(
 def resume_settled(
     *,
     message_id: str,
-    conversation_id: str,
+    agent_id: str,
     kind: Literal["ask_user"],
     checkpoint_id: str,
     decision: str,
@@ -46,7 +46,7 @@ def resume_settled(
         type=EventType.RESUME_SETTLED,
         payload={
             "message_id": message_id,
-            "conversation_id": conversation_id,
+            "agent_id": agent_id,
             "kind": kind,
             "checkpoint_id": checkpoint_id,
             "decision": decision,

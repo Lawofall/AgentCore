@@ -1,6 +1,5 @@
 import { CostTrendBars } from "@/components/charts";
 import { GoWindowsCard } from "@/components/GoWindowsCard";
-import { SupplyTabs } from "@/components/SectionTabs";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, Page, PageHeader, SectionHeader } from "@/components/ui/Page";
@@ -85,7 +84,6 @@ export function AnalyticsPage() {
         }
         filters={
           <>
-            <SupplyTabs />
             <form onSubmit={submitReplay} className="flex items-center gap-2">
               <Input
                 value={idInput}

@@ -27,15 +27,15 @@ class TurnQueueItem(Base):
             "user_id",
             "position",
         ),
-        Index("ix_turn_queue_items_conversation", "conversation_id"),
+        Index("ix_turn_queue_items_agent", "agent_id"),
     )
 
     queue_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(
+    agent_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False),
         ForeignKey(
-            "conversations.id",
-            name="fk_turn_queue_items_conversation_id",
+            "agents.id",
+            name="fk_turn_queue_items_agent_id",
             ondelete="CASCADE",
         ),
     )

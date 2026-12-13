@@ -40,7 +40,7 @@ describe("DeleteFolderDialog", () => {
   it("有对话才写归档；本机才写电脑上的文件", () => {
     renderDialog({ liveConvCount: 2, isLocal: true });
     expect(
-      screen.getByText(/其下 2 条对话一并归档，恢复时一起回来/),
+      screen.getByText(/其下 2 条对话一起离开列表，恢复时一起回来/),
     ).toBeTruthy();
     expect(screen.getByText(/电脑上的文件不会被删除/)).toBeTruthy();
   });

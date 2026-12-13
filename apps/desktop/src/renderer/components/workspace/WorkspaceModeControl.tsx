@@ -10,11 +10,6 @@ import {
   WORKSPACE_BINDING_CHANGED,
   localPickerFailureCopy,
 } from "@/lib/bindLocalFolder";
-import {
-  get as getBorrowOriginal,
-  isBorrowActive,
-  markPromoted,
-} from "@/lib/borrowOriginalPreference";
 import { hasLocalFiles } from "@/lib/capabilities";
 import { notifyActionError } from "@/lib/toast";
 import {
@@ -198,7 +193,7 @@ export function WorkspaceModeTrigger({
   );
 }
 
-/** Status + cloud Diff 合回 / borrow 写回（无 mode=local create）。 */
+/** Status + cloud Diff 合回（无 mode=local create）。 */
 export function WorkspaceModeMenu({
   state,
   conversationId,
@@ -213,17 +208,6 @@ export function WorkspaceModeMenu({
   const needsRelocate = localRootNeedsRelocate(effective);
   const desktop = hasLocalFiles();
   const [exitBusy, setExitBusy] = useState(false);
-  const [borrowEpoch, setBorrowEpoch] = useState(0);
-  const folderId = conversationId
-    ? (getConversations().find((c) => c.id === conversationId)?.folderId ??
-      null)
-    : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: borrowEpoch is an intentional re-run key
-  const borrowActive = useMemo(
-    () => Boolean(folderId && isBorrowActive(folderId)),
-    [folderId, borrowEpoch],
-  );
-  const borrowPref = folderId ? getBorrowOriginal(folderId) : null;
 
   const title = viaFolder
     ? folderName
@@ -241,19 +225,14 @@ export function WorkspaceModeMenu({
           ? `本机路径 · ${rootName}`
           : `默认容器 · ${rootName}`
         : "本地对话"
-    : borrowActive
-      ? "原件尚未改动"
-      : viaFolder
-        ? "云端文件夹"
-        : "云端对话";
+    : viaFolder
+      ? "云端文件夹"
+      : "云端对话";
 
   const landing =
     !isLocal && conversationId ? peekMergeLanding(conversationId, roots) : null;
-  const mergeHint = borrowActive
-    ? borrowPref?.originalName
-      ? `Diff 勾选写入「${borrowPref.originalName}」`
-      : "Diff 勾选写入原文件夹"
-    : landing && !landing.missing
+  const mergeHint =
+    landing && !landing.missing
       ? `Diff 勾选写入「${landing.rootName ?? "已登记目录"}」；冲突默认保留本机`
       : landing?.missing
         ? "原目录已失效，合回时会重新询问"
@@ -289,13 +268,6 @@ export function WorkspaceModeMenu({
     void runExit(async () => {
       await mergeBackToLanding(conversationId, roots);
     });
-  };
-
-  const onStayOnCloud = () => {
-    if (!folderId) return;
-    markPromoted(folderId);
-    setBorrowEpoch((n) => n + 1);
-    onActionDone?.();
   };
 
   const onRelocateFolder = () => {
@@ -383,21 +355,12 @@ export function WorkspaceModeMenu({
               {/* §7.6 云桌→本机：芯片只留 Diff 合回；首次询问落点，已登记可更换。 */}
               <ModeAction
                 icon={<FolderInput size={14} />}
-                label={borrowActive ? "写入原文件夹" : "合回到本机"}
+                label="合回到本机"
                 hint={mergeHint}
                 onClick={onMergeBack}
                 disabled={anyBusy}
               />
-              {borrowActive ? (
-                <ModeAction
-                  icon={<Cloud size={14} />}
-                  label="留在云上接着用"
-                  hint="不再提示原件尚未改动"
-                  onClick={onStayOnCloud}
-                  disabled={anyBusy}
-                />
-              ) : null}
-              {!borrowActive && landing && !landing.missing ? (
+              {landing && !landing.missing ? (
                 <ModeAction
                   icon={<MapPin size={14} />}
                   label="更换合回落点"

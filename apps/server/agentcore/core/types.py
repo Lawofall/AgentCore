@@ -47,7 +47,7 @@ class ToolApproval(StrEnum):
 
 
 class WorkspaceBoundary(StrEnum):
-    """What this conversation may do. One value, not three axes.
+    """What this agent may do. One value, not three axes.
 
     ``read`` — look only. ``folder`` — change this folder and run inside it.
     ``computer`` — folder plus the local Host face (factory default; web /

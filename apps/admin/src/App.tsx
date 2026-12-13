@@ -12,8 +12,6 @@ import {
   AuditPage,
   ConversationsPage,
   NoticesPage,
-  PlatformQuotaPage,
-  RedemptionCodesPage,
   UsersPage,
 } from "@/pages/lazyPages";
 import { setUnauthorizedHandler } from "@/services/api";
@@ -134,8 +132,6 @@ export function App() {
           ) : null}
           <Route path="audit" element={<AuditPage />} />
           <Route path="notices" element={<NoticesPage />} />
-          <Route path="quota" element={<PlatformQuotaPage />} />
-          <Route path="redemption-codes" element={<RedemptionCodesPage />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

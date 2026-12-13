@@ -195,16 +195,15 @@ async def test_login_username_case_insensitive(client, mailer):
     assert r.json()["user"]["username"] == "caseuser"
 
 
-async def test_patch_username_claim_and_search(client, mailer):
+async def test_patch_username_claim(client, mailer):
     await client.post(
         "/v1/auth/register/send-code",
         json={"password": _PW, "email": "search@example.com"},
     )
-    r = await client.post(
+    await client.post(
         "/v1/auth/register/verify",
         json={"email": "search@example.com", "code": mailer.last_code},
     )
-    user_id = r.json()["id"]
     await client.post(
         "/v1/auth/login",
         json={"username": "search@example.com", "password": _PW},
@@ -213,14 +212,3 @@ async def test_patch_username_claim_and_search(client, mailer):
     r = await client.patch("/v1/auth/me", json={"username": "searchable"})
     assert r.status_code == 200
     assert r.json()["username"] == "searchable"
-    r = await client.get("/v1/users/search", params={"q": "searchable"})
-    assert r.status_code == 200
-    assert r.json()["total"] == 0
-    await register_and_login(client, "finder")
-    r = await client.get("/v1/users/search", params={"q": "searchable"})
-    assert r.status_code == 200
-    assert r.json()["total"] == 1
-    assert r.json()["data"][0]["username"] == "searchable"
-    r = await client.get("/v1/users/search", params={"q": user_id})
-    assert r.json()["total"] == 1
-    assert r.json()["data"][0]["user_id"] == user_id

@@ -139,22 +139,22 @@ def accumulate_trace(rec: dict[str, Any], event: str, obj: dict[str, Any]) -> No
         rec["ceiling_finalize"] += 1
 
 
-def classify_worker(agent_id: str) -> tuple[str, str]:
-    """Map agent_id → (agg_label, family)."""
-    if not agent_id or agent_id == "?":
+def classify_worker(actor_id: str) -> tuple[str, str]:
+    """Map actor_id → (agg_label, family)."""
+    if not actor_id or actor_id == "?":
         return "?", "?"
-    if agent_id == "CEO":
+    if actor_id == "CEO":
         return "CEO", "CEO"
     for prefix, family in (("del_", "del"), ("add_", "add")):
-        if agent_id.startswith(prefix):
-            rest = agent_id[len(prefix) :]
+        if actor_id.startswith(prefix):
+            rest = actor_id[len(prefix) :]
             m = _UUID_RE.match(rest) or _HEX32_RE.match(rest)
             if m and len(rest) > m.end() and rest[m.end()] == "_":
                 return f"{family} · {rest[m.end() + 1 :]}", family
             return f"{family} · *", family
-    if _UUID_RE.match(agent_id) or _HEX32_RE.match(agent_id):
+    if _UUID_RE.match(actor_id) or _HEX32_RE.match(actor_id):
         return "uuid · *", "uuid"
-    return agent_id, "other"
+    return actor_id, "other"
 
 
 def _avg(xs: Sequence[float]) -> float:
@@ -165,8 +165,8 @@ _STREAM_TIMING_EVENTS = frozenset(
     {
         "event_sink.detach",
         "event_sink.attach",
-        "conversation_stream.unwatch",
-        "conversation_stream.watch",
+        "agent_stream.unwatch",
+        "agent_stream.watch",
     }
 )
 _WATCHDOG_IDLE_MS = 60_000
@@ -260,10 +260,10 @@ def _hit_block(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _prefix_sample_key(row: dict[str, Any]) -> str:
-    """Dedupe samples by conversation, then trace — one row per chat when possible."""
-    cid = str(row.get("conversation_id") or "").strip()
+    """Dedupe samples by agent, then trace — one row per agent when possible."""
+    aid = str(row.get("agent_id") or "").strip()
     tid = str(row.get("trace_id") or "").strip()
-    return cid or tid
+    return aid or tid
 
 
 def _prefix_samples(reported: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
@@ -283,11 +283,11 @@ def _prefix_samples(reported: list[dict[str, Any]]) -> dict[str, list[dict[str, 
         bucket.add(key)
         sample: dict[str, str] = {}
         tid = str(row.get("trace_id") or "").strip()
-        cid = str(row.get("conversation_id") or "").strip()
+        aid = str(row.get("agent_id") or "").strip()
         if tid:
             sample["trace_id"] = tid
-        if cid:
-            sample["conversation_id"] = cid
+        if aid:
+            sample["agent_id"] = aid
         scenario = str(row.get("scenario") or "").strip()
         if scenario:
             sample["scenario"] = scenario
@@ -344,7 +344,7 @@ def prefix_cache_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     (``prefix_breach`` / ``tools_changed``). ``by_breach`` says what a miss cost
     (forfeited tokens per cause; 0 on compact rows — that is ``BASIS_NONE``, not zero
     waste). ``by_section`` names the prompt sections that broke the prefix, ``by_length``
-    shows how the ratio moves with conversation size, ``by_tools`` splits table-changed
+    shows how the ratio moves with agent history size, ``by_tools`` splits table-changed
     vs unchanged, ``by_role`` splits captain vs worker when ``cost_role`` is present.
     ``samples_by_breach`` lists up to eight unusual (not pure-append) calls so a
     reviewer can ``log_timeline --trace``.

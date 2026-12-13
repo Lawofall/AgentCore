@@ -27,16 +27,6 @@ export const AuditPage = lazy(() =>
 export const NoticesPage = lazy(() =>
   import("@/pages/NoticesPage").then((m) => ({ default: m.NoticesPage })),
 );
-export const PlatformQuotaPage = lazy(() =>
-  import("@/pages/PlatformQuotaPage").then((m) => ({
-    default: m.PlatformQuotaPage,
-  })),
-);
-export const RedemptionCodesPage = lazy(() =>
-  import("@/pages/RedemptionCodesPage").then((m) => ({
-    default: m.RedemptionCodesPage,
-  })),
-);
 export const AccountPage = lazy(() =>
   import("@/pages/AccountPage").then((m) => ({ default: m.AccountPage })),
 );

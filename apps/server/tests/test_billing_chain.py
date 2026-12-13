@@ -19,13 +19,11 @@ from agentcore.billing.attribution import (
     parse_attribution_headers,
 )
 from agentcore.billing.cost_ledger_queue import MemoryOutboxBackend
-from agentcore.billing.gate import preflight_llm_credentials
 from agentcore.billing.turn_ledger import (
     drain_cost_ledger_before_reconcile,
     reconcile_turn_cost_ledger,
 )
 from agentcore.config import settings
-from agentcore.core.errors import QuotaExceededError
 from agentcore.core.log_context import log_context
 from agentcore.llm.credentials import (
     INFERENCE_AGENT_HEADER,
@@ -104,37 +102,10 @@ def ledger_queue(monkeypatch, tmp_path):
 
 
 def _user():
-    return SimpleNamespace(
-        user_id="u1",
-        is_unlimited=False,
-        quota_daily_tokens=None,
-        quota_monthly_cost_cny=None,
-        quota_daily_cost_cny=None,
-    )
+    return SimpleNamespace(user_id="u1", is_unlimited=False)
 
 
 # --- gate / preflight ---------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_preflight_platform_quota_exceeded_propagates(monkeypatch):
-    monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
-    monkeypatch.setattr(settings, "billing_mode", "platform")
-    with (
-        patch(
-            "agentcore.billing.gate.enforce_quota",
-            AsyncMock(side_effect=QuotaExceededError("exhausted", dimension="monthly_cost")),
-        ),
-        pytest.raises(QuotaExceededError) as ei,
-    ):
-        await preflight_llm_credentials(
-            session=MagicMock(),
-            user=_user(),
-            cost_repo=MagicMock(),
-            byok_missing_message="missing",
-            model_origin="platform",
-        )
-    assert ei.value.dimension == "monthly_cost"
 
 
 # --- drain / outbox 不双计 ----------------------------------------------------

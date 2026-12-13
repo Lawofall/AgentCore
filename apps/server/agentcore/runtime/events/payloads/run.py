@@ -38,12 +38,12 @@ class RunContextPayload(WirePayload):
 
 
 class WorkspaceLockWaitPayload(WirePayload):
-    conversation_id: str
+    agent_id: str
     waiting: bool
 
 
 class DeskProvisionWaitPayload(WirePayload):
-    conversation_id: str
+    agent_id: str
     waiting: bool
 
 
@@ -81,7 +81,7 @@ class TurnQueuedPayload(WirePayload):
     queue_id: str
     position: int
     queue_depth: int
-    conversation_id: str
+    agent_id: str
     degraded_from: Literal["steer"] | None = absent()
 
 
@@ -92,8 +92,8 @@ class MessageAttachment(WirePayload):
     path: str
     text: str = ""
     truncated: bool = False
-    kind: Literal["file", "dir", "conversation", "document"] = "file"
-    conversation_id: str | None = None
+    kind: Literal["file", "dir", "agent", "document"] = "file"
+    agent_id: str | None = None
     document_id: str | None = None
     binary: bool = False
     workspace_path: str | None = None
@@ -110,7 +110,7 @@ class TurnQueueStartedPayload(WirePayload):
     """FIFO dequeue, early timeline insert for connections that already have this frame."""
 
     queue_id: str
-    conversation_id: str
+    agent_id: str
     remaining_depth: int
     content: str
     user_message_id: str | None = absent()
@@ -122,14 +122,14 @@ class TurnQueueCancelledPayload(WirePayload):
     """Per-item queue cancel ack (multi-client UI clear)."""
 
     queue_id: str
-    conversation_id: str
+    agent_id: str
 
 
 class ResumeDeferredPayload(WirePayload):
     """Cold resume deferred while a live turn holds the slot."""
 
     message_id: str
-    conversation_id: str
+    agent_id: str
     busy_reason: Literal["wrap_up", "live_turn"]
 
 
@@ -137,7 +137,7 @@ class ResumeSettledPayload(WirePayload):
     """Cold resume that found its frame already consumed."""
 
     message_id: str
-    conversation_id: str
+    agent_id: str
     kind: Literal["ask_user"]
     checkpoint_id: str
     decision: str

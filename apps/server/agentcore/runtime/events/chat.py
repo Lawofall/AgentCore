@@ -17,7 +17,7 @@ _DISPLAY_LIST_CAP = 50
 def message_start(
     message_id: str,
     *,
-    conversation_id: str,
+    agent_id: str,
     trace_id: str | None = None,
     full_replay: bool = False,
     user_message_id: str | None = None,
@@ -38,7 +38,7 @@ def message_start(
     """
     payload: dict[str, Any] = {
         "message_id": message_id,
-        "conversation_id": conversation_id,
+        "agent_id": agent_id,
     }
     tid = trace_id if trace_id is not None else get_log_value("trace_id")
     if tid:
@@ -61,7 +61,7 @@ def reused_user_row_from_events(events: list[SSEEvent]) -> dict[str, Any]:
 
     The only source is ``turn_queue_started`` on this sink. Idle, resume, and steer
     never emit that frame, so the dict is empty and ``message_start`` stays bare.
-    Does not look at the conversation's last user row.
+    Does not look at the agent's last user row.
     """
     for event in events:
         if event.type is not EventType.TURN_QUEUE_STARTED:
@@ -360,8 +360,8 @@ def error_event(code: str, message: str, *, context: dict | None = None) -> SSEE
     )
 
 
-def title_generated(title: str, *, conversation_id: str) -> SSEEvent:
-    payload: dict[str, str] = {"conversation_id": conversation_id, "title": title}
+def title_generated(title: str, *, agent_id: str) -> SSEEvent:
+    payload: dict[str, str] = {"agent_id": agent_id, "title": title}
     return SSEEvent(
         type=EventType.TITLE_GENERATED,
         payload=payload,

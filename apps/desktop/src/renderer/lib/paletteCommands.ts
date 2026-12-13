@@ -14,11 +14,8 @@ import { startNewConversation } from "@/lib/newConversation";
 import { pickAndOpenLocalFolder } from "@/lib/openLocalFolder";
 import { chord } from "@/lib/shortcuts";
 import { notifyError } from "@/lib/toast";
-import { exportConversation } from "@/services/conversations";
 import { openCurrentConversationTerminal } from "@/services/terminalActions";
-import { useConversationStore } from "@/stores/conversation";
 import { useFoldersStore } from "@/stores/folders";
-import { useShareStore } from "@/stores/share";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
 import {
@@ -27,22 +24,17 @@ import {
 } from "@shared/window-contract";
 import {
   BarChart3,
-  CloudUpload,
   Cpu,
-  CreditCard,
-  Download,
   Files,
   FlaskConical,
   FolderKey,
   FolderPlus,
-  GitBranch,
   Globe,
   HardDrive,
   Info,
   KeyRound,
   Keyboard,
   type LucideIcon,
-  MessagesSquare,
   Monitor,
   Moon,
   PanelLeft,
@@ -51,7 +43,6 @@ import {
   Scan,
   ScrollText,
   Settings,
-  Share2,
   SlidersHorizontal,
   Sun,
   Terminal,
@@ -194,38 +185,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
       run: () => useUIStore.getState().resetZoom(),
     },
     {
-      // Acts on the open conversation (导出对话). A draft has no server id yet, so
-      // guard with a hint rather than silently no-op'ing.
-      id: "export-conversation",
-      title: "导出当前对话（Markdown）",
-      category: "操作",
-      icon: Download,
-      keywords: ["export", "download", "daochu", "markdown", "md"],
-      run: () => {
-        const id = useConversationStore.getState().currentConversationId;
-        if (!id) {
-          notifyError("请先打开一个对话");
-          return;
-        }
-        void exportConversation(id).catch((e) => notifyError(e, "导出失败"));
-      },
-    },
-    {
-      id: "share-conversation",
-      title: "分享当前对话",
-      category: "操作",
-      icon: Share2,
-      keywords: ["share", "link", "public", "fenxiang", "lianjie"],
-      run: () => {
-        const id = useConversationStore.getState().currentConversationId;
-        if (!id) {
-          notifyError("请先打开一个对话");
-          return;
-        }
-        useShareStore.getState().open(id);
-      },
-    },
-    {
       id: "open-workspace-terminal",
       title: "在终端打开工作区",
       category: "操作",
@@ -245,50 +204,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
     },
     ...(hasLocalFiles()
       ? [
-          {
-            id: "connect-git",
-            title: "从 Git 克隆",
-            category: "操作" as const,
-            icon: GitBranch,
-            keywords: [
-              "git",
-              "clone",
-              "cloud",
-              "connect",
-              "repo",
-              "lianjie",
-              "cangku",
-              "project",
-              "xiangmu",
-              "kelong",
-            ],
-            hint: "推荐 · 云端浅克隆",
-            run: () => {
-              setComposerChannelPreference("cloud");
-              useFoldersStore.getState().openConnectGit();
-            },
-          },
-          {
-            id: "borrow-to-cloud",
-            title: "云上做完再写入",
-            category: "操作" as const,
-            icon: CloudUpload,
-            keywords: [
-              "borrow",
-              "cloud",
-              "writeback",
-              "original",
-              "yunshang",
-              "xieru",
-              "yuanjian",
-              "zuowan",
-            ],
-            hint: "这一单在云上做，原件先不动",
-            run: () => {
-              setComposerChannelPreference("cloud");
-              useFoldersStore.getState().openBorrowToCloud();
-            },
-          },
           {
             // §七：本机传统入口（打开本机文件夹）；履约由 openLocal 并行桶恢复。
             id: "open-local-project",
@@ -340,14 +255,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
       : []),
 
     // ---- 前往 (navigation) ----
-    {
-      id: "nav-conversations",
-      title: "全部对话",
-      category: "前往",
-      icon: MessagesSquare,
-      keywords: ["conversations", "all", "duihua"],
-      run: go("/conversations"),
-    },
     {
       id: "nav-files",
       title: "文件",
@@ -549,23 +456,6 @@ export function buildPaletteCommands(ctx: CommandContext): PaletteCommand[] {
       icon: Info,
       keywords: ["settings", "about", "version", "guanyu"],
       run: go("/more/about"),
-    },
-    {
-      id: "nav-settings-subscription",
-      title: "设置 · 订阅",
-      category: "前往",
-      icon: CreditCard,
-      keywords: [
-        "settings",
-        "subscription",
-        "dingyue",
-        "redeem",
-        "duihuan",
-        "兑换",
-        "赞助",
-        "购买",
-      ],
-      run: go("/more/subscription"),
     },
 
     // ---- 主题 (theme) ----

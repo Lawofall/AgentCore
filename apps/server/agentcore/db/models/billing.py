@@ -50,10 +50,8 @@ class CostEvent(Base):
 
     id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid)
     user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), index=True)
-    # NULL for an account-level call that belongs to no conversation (AI 改写,
-    # ``role=assist``). ``user_id`` stays the only mandatory
-    # owner key — that is what the account windows and 配额 SUM aggregate on.
-    conversation_id: Mapped[str | None] = mapped_column(
+    # NULL for an account-level call that belongs to no agent (AI 改写, ``role=assist``).
+    agent_id: Mapped[str | None] = mapped_column(
         PG_UUID(as_uuid=False), nullable=True, index=True
     )
     # The assistant turn this run belongs to (== the persisted Message.id), or
@@ -73,7 +71,7 @@ class CostEvent(Base):
     # strings, sized like RunSessionRow.
     run_id: Mapped[str] = mapped_column(String(128), unique=True)
     parent_run_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    agent_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    actor_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     role: Mapped[str] = mapped_column(String(20))
     # Human-facing persona label (调研员 / CEO / …). NULL on legacy rows; read
     # side falls back to ``role`` for dashboard grouping.
@@ -87,7 +85,7 @@ class CostEvent(Base):
     # Redundant scalar total so window SUMs run on an integer column (precise +
     # index-friendly), instead of digging into the JSONB each time.
     cost_total_nano: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
-    # BYOK / user-credential estimates — never summed into enforce_quota.
+    # BYOK / user-credential estimates — the operator never paid these.
     cost_estimated_nano: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
     )
@@ -126,14 +124,14 @@ class CostCall(Base):
 
     id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid)
     user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), index=True)
-    conversation_id: Mapped[str | None] = mapped_column(
+    agent_id: Mapped[str | None] = mapped_column(
         PG_UUID(as_uuid=False), nullable=True, index=True
     )
     message_id: Mapped[str | None] = mapped_column(PG_UUID(as_uuid=False), nullable=True)
     call_id: Mapped[str] = mapped_column(String(128), unique=True)
     run_id: Mapped[str] = mapped_column(String(128))
     parent_run_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    agent_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    actor_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     role: Mapped[str] = mapped_column(String(20))
     persona: Mapped[str | None] = mapped_column(String(128), nullable=True)
     model: Mapped[str] = mapped_column(String(50))
@@ -174,7 +172,7 @@ class CostLedgerOutbox(Base):
 
     id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid)
     user_id: Mapped[str] = mapped_column(PG_UUID(as_uuid=False), nullable=False)
-    conversation_id: Mapped[str | None] = mapped_column(PG_UUID(as_uuid=False), nullable=True)
+    agent_id: Mapped[str | None] = mapped_column(PG_UUID(as_uuid=False), nullable=True)
     message_id: Mapped[str | None] = mapped_column(PG_UUID(as_uuid=False), nullable=True)
     trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'turn'"))

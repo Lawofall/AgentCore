@@ -707,10 +707,11 @@ export function errorActionForCode(
   ) {
     return { label: "去服务商", href: "/more/providers" };
   }
-  // 平台额度耗尽 (QUOTA_EXCEEDED, 成本配额与计费 §〇·六 F6): 主文案是等重置；
-  // 低于旗舰才说开通更高档；按钮仍去订阅。BYOK 仍是信封里的次级出口（不查配额）。
+  // QUOTA_EXCEEDED 现在只来自上游 / 平台账号池窗口（成本配额与计费 §〇·八 P1：账户级
+  // 上限已删）：主文案是等窗口恢复；付费席位也已删，没有"开通更高档"出口。按钮指向
+  // 服务商——BYOK 是唯一剩余的路。
   if (code === "QUOTA_EXCEEDED") {
-    return { label: "去订阅", href: "/more/subscription" };
+    return { label: "接入自己的 Key", href: "/more/providers" };
   }
   // Always-entry write gate (常驻用户规则配额闸在写侧): create / promote past the cap —
   // send the user to the file rail to shrink or demote always entries.

@@ -84,7 +84,6 @@ const folderLists = vi.hoisted(() => ({
     mode: "local" | "cloud";
     localRootId: string | null;
     localSubpath: string | null;
-    myRole?: "owner" | "editor" | "viewer" | null;
   }[],
   grouped: [] as {
     id: string;
@@ -92,7 +91,6 @@ const folderLists = vi.hoisted(() => ({
     mode: "local" | "cloud";
     localRootId: string | null;
     localSubpath: string | null;
-    myRole?: "owner" | "editor" | "viewer" | null;
   }[],
   conversations: [] as {
     id: string;
@@ -120,9 +118,6 @@ vi.mock("@/hooks/useConversations", () => ({
     },
   }),
   patchConversationCache: vi.fn(),
-}));
-vi.mock("@/hooks/useFolderSharing", () => ({
-  useSharedWithMeFolders: () => ({ data: [] }),
 }));
 vi.mock("@/hooks/useModels", () => ({
   useModels: () => ({
@@ -309,7 +304,6 @@ import { useFoldersStore } from "@/stores/folders";
 import { useServerHealthStore } from "@/stores/serverHealth";
 import { useUIStore } from "@/stores/ui";
 import { TurnComposer } from "../TurnComposer";
-import { COMPOSER_FOLDER_READ_ONLY_HINT } from "../composerFolderWrite";
 
 const OUTCOME_CID = "conv-composer-outcome";
 const COORD_MID = "a-coord-1";
@@ -432,18 +426,13 @@ function renderNarrowComposer(variant?: "card" | "bar") {
   };
 }
 
-function cloudDesk(
-  id: string,
-  name: string,
-  myRole: "owner" | "editor" | "viewer",
-): FolderMeta {
+function cloudDesk(id: string, name: string): FolderMeta {
   return {
     id,
     name,
     mode: "cloud",
     localRootId: null,
     localSubpath: null,
-    myRole,
   };
 }
 
@@ -1496,63 +1485,12 @@ describe("TurnComposer variants", () => {
     expect(handleSendMock).not.toHaveBeenCalled();
   });
 
-  it("viewer on 与我共享 desk: 发送 disabled + title；Enter 不发", async () => {
-    const { useComposerDraftStore } = await import("@/stores/composer");
-    seedOpenConversation("c-view");
-    folderLists.conversations = [listedConv("c-view", "f-shared")];
-    folderLists.accessible = [cloudDesk("f-shared", "队友桌", "viewer")];
-    folderLists.grouped = [];
-    useComposerDraftStore.getState().setValue("c-view", "想发一条");
-    renderComposer("bar");
-    expect(screen.getByTestId("composer-body")).toBeTruthy();
-    const send = screen.getByRole("button", { name: "发送" });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
-    expect(send.className).toContain("bg-muted");
-    expect(send.getAttribute("title")).toBe(COMPOSER_FOLDER_READ_ONLY_HINT);
-    fireEvent.keyDown(screen.getByTestId("composer-body"), { key: "Enter" });
-    expect(handleSendMock).not.toHaveBeenCalled();
-  });
-
-  it("viewer draft folder intent: 发送 disabled + title", async () => {
-    const { useComposerDraftStore } = await import("@/stores/composer");
-    folderLists.accessible = [cloudDesk("f-view", "只读桌", "viewer")];
-    useFoldersStore.setState({
-      draftWorkspaceIntent: { kind: "folder", folderId: "f-view" },
-    });
-    useComposerDraftStore.getState().setValue("__draft__", "草稿");
-    renderComposer("bar");
-    const send = screen.getByRole("button", { name: "发送" });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
-    expect(send.getAttribute("title")).toBe(COMPOSER_FOLDER_READ_ONLY_HINT);
-  });
-
-  it("viewer generating: 发送 disabled, no 排队；Enter 不发", async () => {
-    genMock.value = true;
-    const { useComposerDraftStore } = await import("@/stores/composer");
-    seedOpenConversation("c-view");
-    folderLists.conversations = [listedConv("c-view", "f-shared")];
-    folderLists.accessible = [cloudDesk("f-shared", "队友桌", "viewer")];
-    useComposerDraftStore.getState().setValue("c-view", "下一句");
-    renderComposer("bar");
-    expect(screen.queryByRole("button", { name: "排队" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "插队" })).toBeNull();
-    const send = screen.getByRole("button", { name: "发送" });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
-    expect(send.getAttribute("title")).toBe(COMPOSER_FOLDER_READ_ONLY_HINT);
-    fireEvent.keyDown(screen.getByTestId("composer-body"), { key: "Enter" });
-    fireEvent.keyDown(screen.getByTestId("composer-body"), {
-      key: "Enter",
-      ctrlKey: true,
-    });
-    expect(handleSendMock).not.toHaveBeenCalled();
-  });
-
-  it("owner / editor / 裸聊 / 找不到 folder: 发送仍可用", async () => {
+  it("folder 对话 / 裸聊 / 找不到 folder: 发送仍可用", async () => {
     const { useComposerDraftStore } = await import("@/stores/composer");
 
     seedOpenConversation("c-own");
     folderLists.conversations = [listedConv("c-own", "f-own")];
-    folderLists.accessible = [cloudDesk("f-own", "我的桌", "owner")];
+    folderLists.accessible = [cloudDesk("f-own", "我的文件")];
     useComposerDraftStore.getState().setValue("c-own", "可发");
     const own = renderComposer("bar");
     expect(
@@ -1563,7 +1501,7 @@ describe("TurnComposer variants", () => {
 
     seedOpenConversation("c-edit");
     folderLists.conversations = [listedConv("c-edit", "f-edit")];
-    folderLists.accessible = [cloudDesk("f-edit", "可编桌", "editor")];
+    folderLists.accessible = [cloudDesk("f-edit", "项目 B")];
     useComposerDraftStore.getState().setValue("c-edit", "可发");
     const edit = renderComposer("bar");
     expect(

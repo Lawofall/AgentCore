@@ -15,7 +15,7 @@ from agentcore.runtime.events.payloads._base import WirePayload, absent
 
 class ApprovalRequiredPayload(WirePayload):
     approval_id: str
-    conversation_id: str
+    agent_id: str
     tool_call_id: str
     tool_name: str
     arguments: dict[str, Any]
@@ -34,7 +34,7 @@ class AskOption(WirePayload):
     `action` marks an option that the desktop client fulfils with a
     native client action instead of a plain text answer (unknown/absent → plain option):
     `open_local_project` / `register_local_project` / `bind_local_folder` are
-    **本机传统** wire enums（桌面默认同通道；云协作是选项：「云上做完再写入」/「从 Git 克隆」；
+    **本机传统** wire enums（桌面默认同通道；云协作是选项：「从 Git 克隆」/ 新建云文件夹；
     ≠离线；
     网页/手机无本机盘；新开云文件夹走「我的文件」）。
     ``review_kind`` / ``body`` / ``slug`` / ``section`` remain on the wire for
@@ -78,7 +78,7 @@ class CheckpointRequiredPayload(WirePayload):
     """The CEO paused the turn on an ask_user checkpoint (blocking)."""
 
     checkpoint_id: str
-    conversation_id: str
+    agent_id: str
     question: str
     questions: list[AskQuestion]
     intent: AskCheckpointIntent | None = absent(ts_type="CheckpointIntent")

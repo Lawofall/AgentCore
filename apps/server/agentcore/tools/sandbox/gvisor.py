@@ -145,19 +145,6 @@ def has_running_desk(workspace: str) -> bool:
     return _desk_key(workspace) in _desks
 
 
-def desk_preview_upstream(workspace: str) -> tuple[str, str] | None:
-    """Sandbox-side IP + guest id for preview dial, or None if this desk is down."""
-    session = _desks.get(_desk_key(workspace))
-    if session is None:
-        return None
-    container_id = getattr(session, "container_id", None)
-    egress = getattr(session, "egress", None)
-    sbx_ip = getattr(egress, "sbx_ip", None) if egress is not None else None
-    if not container_id or not sbx_ip:
-        return None
-    return str(sbx_ip), str(container_id)
-
-
 def _desk_ids(key: str) -> tuple[str, str]:
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
     return f"agentcore-desk-{digest[:16]}", digest[:32]

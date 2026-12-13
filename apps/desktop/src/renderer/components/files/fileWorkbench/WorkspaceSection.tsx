@@ -1,4 +1,3 @@
-import { CloneRepoDialog } from "@/components/files/CloneRepoDialog";
 import { FileTree, type FileTreeHandle } from "@/components/files/FileTree";
 import { isUntitledFolderName } from "@/components/files/dedupeName";
 import {
@@ -8,8 +7,6 @@ import {
 import type { FileSortBy } from "@/components/files/fileTreeTypes";
 import { IconButton } from "@/components/files/parts";
 import { DeleteFolderDialog } from "@/components/folders/DeleteFolderDialog";
-import { FolderCollabMark } from "@/components/folders/FolderCollabMark";
-import { FolderMembersDialog } from "@/components/folders/FolderMembersDialog";
 import { Button, ConfirmDialog } from "@/components/ui";
 import {
   ContextMenu,
@@ -40,13 +37,6 @@ import { queryClient } from "@/lib/queryClient";
 import { workspaceKeys } from "@/lib/queryKeys";
 import { notifyActionError, notifyError, notifyInfo } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import {
-  canShareFolder,
-  folderHasCollaborators,
-  folderMyRole,
-  folderRoleLabel,
-  isFolderOwner,
-} from "@/services/folders";
 import type { WorkspaceInfo } from "@/services/workspaces";
 import {
   useConversationGenerating,
@@ -64,13 +54,11 @@ import {
   FolderPlus,
   FolderSearch,
   FolderUp,
-  GitBranch,
   HardDrive,
   MessageSquare,
   Pencil,
   Trash2,
   Upload,
-  Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -148,12 +136,10 @@ export function WorkspaceSection({
   const [pendingAction, setPendingAction] = useState<TreeAction | null>(null);
   const [clearScratchOpen, setClearScratchOpen] = useState(false);
   const [clearingScratch, setClearingScratch] = useState(false);
-  const [cloneOpen, setCloneOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const pendingRenameFolderId = useFoldersStore((s) => s.pendingRenameFolderId);
   const clearPendingRename = useFoldersStore((s) => s.clearPendingRename);
   const [draft, setDraft] = useState(ws.name);
-  const [membersOpen, setMembersOpen] = useState(false);
   const [deleteFolderOpen, setDeleteFolderOpen] = useState(false);
 
   const deleteMutation = useDeleteConversation();
@@ -170,8 +156,6 @@ export function WorkspaceSection({
   /** Cloud conv scratch only — local/folder roots never get root-level clear. */
   const canClearScratch =
     !!conversationId && !isLocal && !offlineCloud && !!source?.caps.edit;
-  /** Cloud workspace only — clone API requires cloud location. */
-  const canClone = !isLocal && !offlineCloud && !!source?.caps.edit;
   /** 云端软删区走 REST（caps.snapshots）；本机回收站仍是系统轨。 */
   const canTrash = !isLocal && !offlineCloud && !!source?.caps.snapshots;
   const scratchGenerating = useConversationGenerating(conversationId ?? "");
@@ -179,12 +163,8 @@ export function WorkspaceSection({
   const folder = folderId
     ? (getFolders().find((f) => f.id === folderId) ?? null)
     : null;
-  const shareable = folder ? canShareFolder(folder) : false;
-  // Missing cache row is not "I own this" — members would otherwise see owner-only rename.
-  const folderOwner = Boolean(folder && isFolderOwner(folder));
-  const folderRole = folder ? folderMyRole(folder) : "owner";
-  /** 删的是文件夹这个容器，不是树里的一个文件。仅所有者；与侧栏同一道门。 */
-  const canDeleteFolder = Boolean(folder && folderOwner);
+  /** 删的是文件夹这个容器，不是树里的一个文件。 */
+  const canDeleteFolder = Boolean(folder);
   const memberConversations = () =>
     folder ? getConversations().filter((c) => c.folderId === folder.id) : [];
 
@@ -245,7 +225,7 @@ export function WorkspaceSection({
 
   /** Inline rename, for both flavours of root: a `conv:` scratch renames the
    * conversation, a `folder:` row renames the folder itself (§5.4 用户起名). */
-  const canRename = !!conversationId || (!!folderId && folderOwner);
+  const canRename = !!conversationId || !!folderId;
 
   const startEdit = () => {
     if (!canRename) return;
@@ -423,22 +403,7 @@ export function WorkspaceSection({
           <Folder size={14} className="shrink-0 text-muted-foreground" />
         )}
         <span className="min-w-0 flex-1 truncate font-medium">{ws.name}</span>
-        {shareable && !folderOwner && (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
-            {folderRoleLabel(folderRole)}
-          </span>
-        )}
       </Button>
-      {folder && folderHasCollaborators(folder) && (
-        <FolderCollabMark
-          count={folder.collaboratorCount ?? 0}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setMembersOpen(true);
-          }}
-        />
-      )}
       {source?.caps.edit && (
         <div className="hidden shrink-0 items-center group-hover:flex">
           <IconButton
@@ -535,12 +500,6 @@ export function WorkspaceSection({
                     </ContextMenuItem>
                   </>
                 )}
-                {canClone && (
-                  <ContextMenuItem onSelect={() => setCloneOpen(true)}>
-                    <GitBranch size={14} className="shrink-0" />
-                    <span className="flex-1 truncate">克隆仓库</span>
-                  </ContextMenuItem>
-                )}
                 <ContextMenuSeparator />
               </>
             )}
@@ -588,12 +547,6 @@ export function WorkspaceSection({
                 <span className="flex-1 truncate">重命名</span>
               </ContextMenuItem>
             )}
-            {shareable && (
-              <ContextMenuItem onSelect={() => setMembersOpen(true)}>
-                <Users size={14} className="shrink-0" />
-                <span className="flex-1 truncate">成员</span>
-              </ContextMenuItem>
-            )}
             {conversationId && (
               <ContextMenuItem
                 variant="danger"
@@ -619,15 +572,6 @@ export function WorkspaceSection({
         </ContextMenu>
       )}
       {expanded && tree}
-      {shareable && folder && (
-        <FolderMembersDialog
-          open={membersOpen}
-          onClose={() => setMembersOpen(false)}
-          folderId={folder.id}
-          folderName={folder.name}
-          myRole={folderRole}
-        />
-      )}
       {canClearScratch && (
         <ConfirmDialog
           open={clearScratchOpen}
@@ -649,14 +593,6 @@ export function WorkspaceSection({
           isLocal={isLocal}
           onConfirm={() => void confirmDeleteFolder()}
           onPermanentConfirm={confirmPermanentDeleteFolder}
-        />
-      )}
-      {canClone && (
-        <CloneRepoDialog
-          open={cloneOpen}
-          onOpenChange={setCloneOpen}
-          wsId={ws.wsId}
-          onCloned={() => treeRef.current?.refresh()}
         />
       )}
     </div>

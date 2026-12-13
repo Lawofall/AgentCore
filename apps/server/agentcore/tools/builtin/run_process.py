@@ -175,32 +175,22 @@ def _format_process_output(
         matched_flag = False
     else:
         matched_flag = None
-    raw_ports = value.get("http_ports") or ()
-    ports = tuple(int(p) for p in raw_ports if isinstance(p, int) or str(p).isdigit())
     return body + readiness_footer(
         status=status,
         matched=matched_flag,
         had_wait_for=had_wait_for,
         exit_code=exit_code,
         cloud=cloud,
-        http_ports=ports,
     )
 
 
-def _process_display(
-    subcommand: str, value: dict[str, Any], *, cloud: bool = False
-) -> dict[str, Any]:
+def _process_display(subcommand: str, value: dict[str, Any]) -> dict[str, Any]:
     display: dict[str, Any] = {"subcommand": subcommand}
     for key in ("process_id", "status", "output", "matched", "exit_code", "command", "name"):
         if key in value:
             display[key] = value[key]
     if "processes" in value:
         display["processes"] = value["processes"]
-    ports = value.get("http_ports")
-    if ports:
-        display["http_ports"] = ports
-    if cloud and value.get("status") == "running" and ports:
-        display["preview_available"] = True
     return display
 
 
@@ -231,7 +221,7 @@ def _process_result(
         success=True,
         output=output,
         duration_ms=duration_ms,
-        display=_process_display(subcommand, value, cloud=cloud),
+        display=_process_display(subcommand, value),
     )
 
 
@@ -298,8 +288,8 @@ async def process_manage(arguments: dict[str, Any], context: ToolContext) -> Too
     if channel is None:
         return _error(
             "当前没有本机桌面进程通道，无法在用户电脑上托管后台进程。"
-            "需本机终端时：**推荐**引导命令面板「云上做完再写入」"
-            "或诚实说明本回合无法托管；本机 open/bind（≠离线）。",
+            "需本机终端时：诚实说明本回合无法托管；要在云上跑，请人把文件上传到"
+            "云文件夹后新开云端对话；本机 open/bind（≠离线）。",
             start,
             code=_LOCAL_WORKSPACE_REQUIRED,
         )
@@ -378,13 +368,6 @@ async def _cloud_start(
     if not command:
         return _arg_error("start 需要 command 参数", start)
     wait_for = effective_wait_for(command, arguments.get("wait_for"))
-    from agentcore.runtime.command_policy import command_receives_git_credentials
-
-    git_env = None
-    if command_receives_git_credentials(command):
-        from agentcore.tools.builtin.git_ops.spawn import cloud_git_auth_env
-
-        git_env = await cloud_git_auth_env(context)
     value = await start_desk_process(
         context.backend,
         conversation_id=context.conversation_id or "",
@@ -394,7 +377,6 @@ async def _cloud_start(
         wait_for=wait_for,
         wait_timeout_seconds=_DEFAULT_WAIT_TIMEOUT_SECONDS,
         cache_bucket=cache_bucket,
-        env=git_env,
     )
     return _process_result("start", value, start, had_wait_for=bool(wait_for), cloud=True)
 

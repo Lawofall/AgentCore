@@ -295,7 +295,7 @@ class URLBlock(Enum):
 
 
 # Every refusal that means「目标不是公网可达地址」. Callers gate on this set to decide
-# whether to refuse (``workspace.git`` clone guard), so LOOPBACK_HOST belongs here:
+# whether to refuse (``web_fetch`` / the favicon proxy), so LOOPBACK_HOST belongs here:
 # naming the loopback reason separately must not narrow anyone's reject set.
 PRIVATE_IP_BLOCKS = frozenset(
     {URLBlock.PRIVATE_IP, URLBlock.PRIVATE_IP_FAKE_PROXY, URLBlock.LOOPBACK_HOST}

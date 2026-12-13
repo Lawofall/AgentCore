@@ -13,7 +13,6 @@ from agentcore.core.errors import BYOK_KEY_REQUIRED_MESSAGE, AuthorizationError,
 from agentcore.db.models import Conversation, User
 from agentcore.db.repositories import (
     ConversationRepository,
-    CostEventRepository,
     UserLlmProviderRepository,
 )
 from agentcore.llm.resolve import (
@@ -54,7 +53,7 @@ async def _require_owned_conversation(
 async def _get_owned_conversation(
     conversation_id: str, user_id: str, repo: ConversationRepository
 ) -> Conversation:
-    """Return the conversation if the caller may see it (owner or accepted desk member).
+    """Return the conversation if the caller may see it (owner only).
 
     Snapshot routes need ``folder_id`` to resolve the right workspace: a folder's
     conversations share its space; an ungrouped one has its own (workspace.locate).
@@ -68,7 +67,7 @@ async def _get_owned_conversation(
 async def _require_conversation_write(
     conversation_id: str, user_id: str, session: AsyncSession
 ):
-    """404 if invisible; 403 if viewer (read-only desk member)."""
+    """404 if not the owner's."""
     from agentcore.folders.desk import resolve_conversation_access
 
     access = await resolve_conversation_access(
@@ -76,8 +75,6 @@ async def _require_conversation_write(
     )
     if access is None:
         raise NotFoundError("对话不存在")
-    if not access.can_write:
-        raise AuthorizationError("只读成员不能执行此操作")
     return access
 
 
@@ -105,7 +102,6 @@ async def _preflight_turn_llm(
     *,
     session: AsyncSession,
     user: User,
-    cost_repo: CostEventRepository,
     needs_tools: bool = False,
     conv: Conversation | None = None,
 ) -> TurnPreflightResult:
@@ -113,8 +109,8 @@ async def _preflight_turn_llm(
     clean error instead of a half-opened stream.
 
     Credential routing follows the resolved ``model_origin`` for this turn (conversation
-    override when present, else account default). BYOK origin returns the user's key
-    without quota checks; platform origin enforces quota then runs on the global key.
+    override when present, else account default). BYOK origin returns the user's key;
+    platform origin runs on the global key when that catalog is enabled.
 
     When ``needs_tools`` (delegate / debate turn) and probe recorded
     ``supports_tools=False``, a warning is returned — soft gate only, never a 400.
@@ -130,14 +126,13 @@ async def _preflight_turn_llm(
     credentials = await preflight_llm_credentials(
         session=session,
         user=user,
-        cost_repo=cost_repo,
         byok_missing_message=BYOK_KEY_REQUIRED_MESSAGE,
         model_origin=selection.origin,
         provider_id=selection.provider_id,
     )
     if selection.origin == "platform":
-        # Platform path: the gate returns None after enforcing quota / vetting availability.
-        # Resolve the per-model platform credential so ``build_provider`` uses the right
+        # Platform path: the gate returns None after vetting availability. Resolve
+        # the per-model platform credential so ``build_provider`` uses the right
         # upstream key/base_url for this model (source=platform ⇒ 计费仍按 platform 入账).
         credentials = platform_llm_credentials(model=selection.model)
     return TurnPreflightResult(
@@ -169,7 +164,6 @@ async def _preflight_owned_chat_turn(
     is not held for minutes.
     """
     conv_repo = ConversationRepository(session)
-    cost_repo = CostEventRepository(session)
     conv = await conv_repo.get_by_id(conversation_id, user_id=user.user_id)
     if not conv:
         raise NotFoundError("对话不存在")
@@ -177,7 +171,6 @@ async def _preflight_owned_chat_turn(
     return await _preflight_turn_llm(
         session=session,
         user=user,
-        cost_repo=cost_repo,
         needs_tools=needs_tools,
         conv=conv,
     )

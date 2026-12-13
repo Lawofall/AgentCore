@@ -72,17 +72,6 @@ def reject_cloud_system_install(command: str) -> str | None:
     return None
 
 
-def command_receives_git_credentials(command: str) -> bool:
-    """Account PAT only for one lone ``git`` / ``gh`` process.
-
-    ``git -C repo push`` qualifies. ``git push && curl …`` does not.
-    """
-    argvs = iter_command_argvs(command)
-    if len(argvs) != 1:
-        return False
-    return _program_name(argvs[0][0]) in {"git", "gh"}
-
-
 def is_git_publish_command(command: str) -> bool:
     """``git push`` or ``gh pr create`` — always confirm on ``run`` and ``host``."""
     for argv in iter_command_argvs(command):

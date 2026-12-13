@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 设置二级导航：宽屏三组十一项（能力在工具箱，不进侧栏）。订阅在账户组。
+ * 设置二级导航：宽屏三组九项（能力在工具箱，不进侧栏）。
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -26,7 +26,7 @@ describe("MorePage 导航分组", () => {
       (h) => h.textContent,
     );
     expect(groups).toEqual(["账户", "模型", "偏好"]);
-    expect(container.querySelectorAll("nav a")).toHaveLength(10);
+    expect(container.querySelectorAll("nav a")).toHaveLength(9);
     expect(screen.queryByRole("link", { name: "能力" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "模型" }).getAttribute("href"),
@@ -44,14 +44,14 @@ describe("MorePage 导航分组", () => {
     const counts = Array.from(
       container.querySelectorAll("nav > div > div"),
     ).map((group) => group.querySelectorAll("a").length);
-    expect(counts).toEqual([4, 3, 3]);
+    expect(counts).toEqual([3, 3, 3]);
   });
 
-  it("points 账户 at 订阅 and 偏好 at 通用 / 快捷键 / 关于", () => {
+  it("points 账户 at 用量 and 偏好 at 通用 / 快捷键 / 关于", () => {
     renderNav();
     expect(
-      screen.getByRole("link", { name: "订阅" }).getAttribute("href"),
-    ).toBe("/more/subscription");
+      screen.getByRole("link", { name: "用量" }).getAttribute("href"),
+    ).toBe("/more/usage");
     expect(
       screen.getByRole("link", { name: "通用" }).getAttribute("href"),
     ).toBe("/more/general");

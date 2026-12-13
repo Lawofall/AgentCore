@@ -10,7 +10,7 @@ modules (e.g. one place emitting ``"NOT_FOUND"`` and another ``"NotFound"``).
 Single-source discipline:
   - ``core/errors.py`` sets each ``AgentCoreError`` subclass's ``code`` from a
     member here (guarded by ``tests/test_error_codes.py``).
-  - The SSE emitters (pipeline / conversation service / engine / handoff) pass
+  - The SSE emitters (pipeline / agent service / engine / handoff) pass
     members here to ``error_event`` rather than literals.
   - Frontend catalog: ``pnpm gen:types`` dumps this enum into
     ``packages/contract-types/src/errorCodes.generated.ts`` (policy overlays such
@@ -62,7 +62,7 @@ class ErrorCode(StrEnum):
     # do not treat it as transport failure (Base URL / API Key escalation).
     LLM_EMPTY_RESPONSE = "LLM_EMPTY_RESPONSE"
     # Near-ceiling fold did not write — refuse the send (HTTP 413). Not LLM_ERROR:
-    # retry / Base URL / API Key escalation cannot shorten the conversation.
+    # retry / Base URL / API Key escalation cannot shorten the agent context.
     CONTEXT_OVERFLOW = "CONTEXT_OVERFLOW"
     LLM_RATE_LIMIT = "LLM_RATE_LIMIT"
     LLM_TIMEOUT = "LLM_TIMEOUT"
@@ -89,5 +89,3 @@ class ErrorCode(StrEnum):
     TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
     SANDBOX_ERROR = "SANDBOX_ERROR"
     SANDBOX_TIMEOUT = "SANDBOX_TIMEOUT"
-    # Cloud user preview unconfigured or execution-face proxy down (HTTP 503).
-    PREVIEW_UNAVAILABLE = "PREVIEW_UNAVAILABLE"

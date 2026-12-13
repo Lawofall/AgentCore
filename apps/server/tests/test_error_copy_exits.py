@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import pytest
 
-from agentcore.conversation.quota import _BYOK_EXIT
 from agentcore.core.errors import (
     BYOK_KEY_REQUIRED_MESSAGE,
     MAX_RETRY_AFTER,
@@ -70,7 +69,6 @@ _USER_FACING_COPY: dict[str, str] = {
     "byok_key_required": BYOK_KEY_REQUIRED_MESSAGE,
     "llm_key_required": LLMKeyRequiredError().message,
     "quota_exceeded": LLMQuotaExceededError().message,
-    "quota_byok_exit": _BYOK_EXIT,
     "auth_byok": LLMAuthError(provider_name="user").message,
     "auth_platform": LLMAuthError(provider_name="platform").message,
     "balance_byok": LLMInsufficientBalanceError(provider_name="user").message,

@@ -391,23 +391,27 @@ def desk_map_from_wire(raw: object) -> DeskMap | None:
 async def peek_folder_desk_maps(
     folders: Sequence[Any],
     *,
+    owner_user_id: str,
     density: Density,
 ) -> dict[str, DeskMap]:
-    """``folder id → DeskMap``. Local-mode / missing path → unavailable, never raises."""
+    """``folder id → DeskMap``. Local-mode / missing path → unavailable, never raises.
+
+    The folder rows carry no owner (a folder is only ever visible to its owner),
+    so the caller passes the account whose tree the rel paths live under.
+    """
     sem = asyncio.Semaphore(_WALK_CONCURRENCY)
 
     async def _one(folder: Any) -> tuple[str, DeskMap]:
         fid = _folder_id(folder)
         mode = _folder_mode(folder)
         rel = _folder_rel_path(folder)
-        owner = _folder_owner(folder)
         if not fid:
             return "", empty_desk_map(density, unavailable=True)
         if mode == "local" or not rel:
             return fid, empty_desk_map(density, unavailable=True)
         async with sem:
             peeked = await build_folder_desk_map(
-                owner_user_id=owner,
+                owner_user_id=owner_user_id,
                 rel_path=rel,
                 density=density,
             )
@@ -452,10 +456,4 @@ def _folder_rel_path(folder: Any) -> str:
     if isinstance(folder, dict):
         return str(folder.get("rel_path") or "").strip()
     return str(getattr(folder, "rel_path", None) or "").strip()
-
-
-def _folder_owner(folder: Any) -> str:
-    if isinstance(folder, dict):
-        return str(folder.get("owner_user_id") or "").strip()
-    return str(getattr(folder, "owner_user_id", None) or "").strip()
 

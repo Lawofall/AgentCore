@@ -9,16 +9,10 @@ import { queryClient } from "@/lib/queryClient";
 import { conversationKeys, workspaceKeys } from "@/lib/queryKeys";
 import { notifyError } from "@/lib/toast";
 import {
-  type ConversationTrash,
   deleteConversation as apiDeleteConversation,
   duplicateConversation as apiDuplicateConversation,
-  purgeTrashedConversation as apiPurgeTrashedConversation,
   renameConversation as apiRenameConversation,
   restoreConversation as apiRestoreConversation,
-  setConversationArchived as apiSetArchived,
-  setConversationPinned as apiSetPinned,
-  listConversationTrash,
-  listConversations,
   listGrouped,
 } from "@/services/conversations";
 import type { FolderMeta } from "@/services/folders";
@@ -234,10 +228,6 @@ export function applyDeletedConversationLocally(id: string): void {
   // backgroundTasks / processes / terminals / toolOutput).
   purgeConversationRuntimeState(id);
   void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
-  void queryClient.invalidateQueries({ queryKey: conversationKeys.trash });
-  void queryClient.invalidateQueries({
-    queryKey: conversationKeys.archived,
-  });
 }
 
 /** Soft-delete a conversation server-side, then drop it from the cache (delete
@@ -252,31 +242,7 @@ export function useDeleteConversation() {
   });
 }
 
-/** 最近删除 — the recoverable conversations + the retention window they live under.
- * Twin of `useFolderTrash`; the「最近删除」view shows both lists. */
-export function useConversationTrash(enabled: boolean) {
-  return useQuery<ConversationTrash>({
-    queryKey: conversationKeys.trash,
-    queryFn: listConversationTrash,
-    enabled,
-    staleTime: 30_000,
-  });
-}
-
-/**
- * Restore a deleted conversation (撤销删除 /「最近删除」).
- *
- * The lists are invalidated rather than patched: the whole promise is that the chat
- * returns to *its* place — project group, pin, archive side, recency bucket — and only
- * a refetch of the server-ordered list can put it there. Optimistically prepending it
- * would land it at the top, which is exactly what restore must not do.
- *
- * The failure toast belongs to the hook because the usual trigger is the delete
- * toast's 撤销 — by then the row that started this is unmounted, and React Query skips
- * per-call callbacks for a dead observer, so a row-owned handler would swallow the
- * error silently. Success needs no toast: the chat reappearing in the sidebar is the
- * confirmation.
- */
+/** 最近删除列表已拆；保留「撤销删除」这条路（文件页删除后的 toast）。 */
 export function useRestoreConversation() {
   return useMutation({
     mutationFn: (id: string) => apiRestoreConversation(id),
@@ -284,25 +250,6 @@ export function useRestoreConversation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: conversationKeys.grouped,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
-      void queryClient.invalidateQueries({ queryKey: conversationKeys.trash });
-      void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
-    },
-  });
-}
-
-/** 彻底删除一条「最近删除」里的对话。409（过期 / 已被清理）走 hook 级 toast。 */
-export function usePurgeTrashedConversation() {
-  return useMutation({
-    mutationFn: (id: string) => apiPurgeTrashedConversation(id),
-    onError: (err) => notifyError(err, "彻底删除失败"),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: conversationKeys.trash });
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
       });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
     },
@@ -321,81 +268,5 @@ export function useDuplicateConversation() {
       untilMessageId: string;
     }) => apiDuplicateConversation(id, untilMessageId),
     onSuccess: (conv) => upsertConversationFront(conv),
-  });
-}
-
-/** Pin / unpin a conversation (置顶对话), optimistic with rollback on failure.
- * Lists re-sort pinned-first, so the row jumps to / from the top immediately. */
-export function useTogglePin() {
-  return useMutation({
-    mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) =>
-      apiSetPinned(id, pinned),
-    onMutate: ({ id, pinned }) => {
-      const prev = getConversations().find((c) => c.id === id)?.pinned ?? false;
-      patchConversationCache(id, { pinned });
-      return { id, prev };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx) patchConversationCache(ctx.id, { pinned: ctx.prev });
-    },
-  });
-}
-
-/** Archive a conversation (归档对话): hide it from the live list. Server-first
- * (like delete) so a failed call leaves the row in place; on success drop it from
- * the live cache and refresh the「已归档」view. */
-export function useArchiveConversation() {
-  return useMutation({
-    mutationFn: (id: string) => apiSetArchived(id, true),
-    onSuccess: (_data, id) => {
-      removeConversationFromCache(id);
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
-    },
-  });
-}
-
-/** Unarchive a conversation (取消归档): return it to the live list. Optimistically
- * drop it from the「已归档」view so the row leaves at once; on success put the
- * returned (now-live) row back into the grouped cache; on failure refetch the
- * archived list to restore the row. */
-export function useUnarchiveConversation() {
-  return useMutation({
-    mutationFn: (id: string) => apiSetArchived(id, false),
-    onMutate: (id) => {
-      const archived = queryClient.getQueryData<Conversation[]>(
-        conversationKeys.archived,
-      );
-      const preview =
-        archived?.find((c) => c.id === id)?.lastMessagePreview ?? null;
-      queryClient.setQueryData<Conversation[]>(
-        conversationKeys.archived,
-        (old) => (old ? old.filter((c) => c.id !== id) : old),
-      );
-      return { preview };
-    },
-    onSuccess: (conv, _id, ctx) =>
-      upsertConversationFront({
-        ...conv,
-        lastMessagePreview: conv.lastMessagePreview ?? ctx?.preview ?? null,
-      }),
-    onError: () => {
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
-    },
-  });
-}
-
-/** The「已归档」conversation list — a separate on-demand query (not the live
- * grouped cache, which excludes archived rows). Pass `enabled` so it only fetches
- * when the archived view is actually shown. */
-export function useArchivedConversations(enabled: boolean) {
-  return useQuery({
-    queryKey: conversationKeys.archived,
-    queryFn: () => listConversations(true),
-    enabled,
-    staleTime: 30_000,
   });
 }

@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from agentcore.core.types import ToolApproval, ToolFace
 from agentcore.runtime.command_policy import reject_cloud_system_install
-from agentcore.tools.builtin.long_running import long_running_command_match
+from agentcore.tools.builtin.command_shape import classify_command_shape
 from agentcore.tools.builtin.package_install import (
     command_payload_argvs,
     is_install_shaped_argv,
@@ -30,10 +30,9 @@ from agentcore.tools.builtin.run_process import (
 from agentcore.tools.builtin.run_short import execute_short
 from agentcore.tools.builtin.run_verify import (
     _VERIFY_DISASTER_SECONDS,
-    _is_allowed_verify_argv,
-    _shell_command_runner,
     execute_verify,
 )
+from agentcore.tools.builtin.shell_launcher import shell_command_runner
 from agentcore.tools.protocol import ToolContext, ToolResult, ToolSchema
 from agentcore.tools.registration import (
     AUDIENCE_BOTH,
@@ -42,8 +41,6 @@ from agentcore.tools.registration import (
     ToolSurface,
 )
 from agentcore.tools.sandbox.exec_env import _ENGINE_TIMEOUT_SLACK_SECONDS
-
-_PROCESS_ACTIONS = frozenset({"read", "stop", "list"})
 
 
 def run_description(location: Literal["server", "local"] | None = None) -> str:
@@ -61,15 +58,15 @@ def run_op_timeout_seconds(
     *,
     location: Literal["server", "local"] | None = None,
 ) -> float:
-    """Engine wall: process manage / start follow terminal; foreground uses disaster cap.
+    """Engine wall: process manage / background start follow the terminal clock.
 
-    Command-shape classification does not pick this clock. Cloud desk boot lives
-    in prepare / resume, not inside this ``run`` call.
+    Foreground uses the disaster cap. Command-shape classification does not pick
+    this clock, and cloud desk boot lives in prepare / resume, not in ``run``.
     """
     del location
     args = arguments or {}
-    action = str(args.get("action") or "").strip().lower()
-    if action in _PROCESS_ACTIONS or _wants_background(args):
+    shape = classify_command_shape(args)
+    if shape.shape in ("process", "background"):
         return process_op_timeout_seconds(
             {
                 "command": args.get("command"),
@@ -77,28 +74,6 @@ def run_op_timeout_seconds(
             }
         )
     return float(_VERIFY_DISASTER_SECONDS + _ENGINE_TIMEOUT_SLACK_SECONDS)
-
-
-def _wants_background(arguments: dict[str, Any]) -> bool:
-    if arguments.get("background") is True:
-        return True
-    command = str(arguments.get("command") or "")
-    return bool(command and long_running_command_match(command))
-
-
-def _is_verify_command(command: str) -> bool:
-    """True when any payload looks like install / test / typecheck / build.
-
-    Companion segments (echo, rebuild, …) ride the same human command into the
-    verify kernel. Classification picks kernel (parse / pin registry), not the clock.
-    """
-    payloads = command_payload_argvs(command)
-    if not payloads:
-        return False
-    return any(
-        is_install_shaped_argv(argv) or _is_allowed_verify_argv(argv)
-        for argv in payloads
-    )
 
 
 class RunTool:
@@ -162,12 +137,13 @@ class RunTool:
         )
 
     async def execute(self, arguments: dict[str, Any], context: ToolContext) -> ToolResult:
-        action = str(arguments.get("action") or "").strip().lower()
         command = str(arguments.get("command") or "").strip()
+        shape = classify_command_shape(arguments)
 
-        if action in _PROCESS_ACTIONS:
+        if shape.shape == "process":
+            action = str(arguments.get("action") or "").strip().lower()
             return await self._dispatch_process(action, arguments, context)
-        if _wants_background(arguments):
+        if shape.shape == "background":
             if not command:
                 return _arg_error("background 启动需要 command")
             if self._location == "server":
@@ -192,8 +168,8 @@ class RunTool:
         cd_err = reject_workspace_cd(command)
         if cd_err:
             return _arg_error(cd_err)
-        if _is_verify_command(command):
-            return await self._dispatch_verify(arguments, context)
+        if shape.shape == "verify":
+            return await self._dispatch_verify(arguments, context, shape.payloads)
         return await self._dispatch_short(arguments, context)
 
     async def _dispatch_process(
@@ -227,7 +203,10 @@ class RunTool:
         )
 
     async def _dispatch_verify(
-        self, arguments: dict[str, Any], context: ToolContext
+        self,
+        arguments: dict[str, Any],
+        context: ToolContext,
+        payloads: tuple[tuple[str, ...], ...],
     ) -> ToolResult:
         command = str(arguments.get("command") or "").strip()
         cwd = str(arguments.get("cwd") or "").strip() or None
@@ -242,6 +221,7 @@ class RunTool:
         return await execute_verify(
             {k: v for k, v in payload.items() if v is not None},
             context,
+            resolved_payloads=[list(segment) for segment in payloads],
         )
 
     async def _dispatch_short(
@@ -271,20 +251,12 @@ class RunTool:
                     metadata={"code": network_unavailable_code()},
                 )
         short_args: dict[str, Any] = {
-            "code": _shell_command_runner(command, chdir=cwd),
+            "code": shell_command_runner(command, chdir=cwd),
             "language": "python",
             "timeout_seconds": _VERIFY_DISASTER_SECONDS,
         }
         if install_payloads:
             short_args["env"] = registry_pin_env()
-        from agentcore.runtime.command_policy import command_receives_git_credentials
-
-        if command_receives_git_credentials(command):
-            from agentcore.tools.builtin.git_ops.spawn import cloud_git_auth_env
-
-            git_env = await cloud_git_auth_env(context)
-            if git_env:
-                short_args["env"] = {**(short_args.get("env") or {}), **git_env}
         return await execute_short(
             {k: v for k, v in short_args.items() if v is not None},
             context,

@@ -14,7 +14,6 @@ import {
   createFolder,
   deleteFolder,
   listFolderTrash,
-  mergeAccessibleFolders,
   permanentDeleteFolder,
   purgeTrashedFolder,
   restoreFolder,
@@ -22,8 +21,6 @@ import {
 } from "@/services/folders";
 import { scheduleAccountRulesMemoryRefresh } from "@/services/refreshAccountRulesMemory";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { useSharedWithMeFolders } from "./useFolderSharing";
 
 /**
  * Folders as React Query data — folders share the `/grouped` query (and its
@@ -35,12 +32,10 @@ const EMPTY_FOLDERS: FolderMeta[] = [];
 
 /** Imperative read of the cached folder list (for non-React callers). */
 export function getFolders(): FolderMeta[] {
-  const owned =
+  return (
     queryClient.getQueryData<GroupedConversations>(conversationKeys.grouped)
-      ?.folders ?? [];
-  const shared =
-    queryClient.getQueryData<FolderMeta[]>(folderKeys.sharedWithMe) ?? [];
-  return mergeAccessibleFolders(owned, shared);
+      ?.folders ?? EMPTY_FOLDERS
+  );
 }
 
 /** Rewrite the cached folder list, leaving the conversations half untouched. */
@@ -71,11 +66,9 @@ export function removeFolderFromCache(id: string): void {
   writeFolders((list) => list.filter((f) => f.id !== id));
 }
 
-/** Reactive folder list: owned (grouped) ∪ shared-with-me. */
+/** Reactive folder list (the `folders` half of the grouped query). */
 export function useFolders(): FolderMeta[] {
-  const owned = useGroupedConversations().data?.folders ?? EMPTY_FOLDERS;
-  const shared = useSharedWithMeFolders().data ?? EMPTY_FOLDERS;
-  return useMemo(() => mergeAccessibleFolders(owned, shared), [owned, shared]);
+  return useGroupedConversations().data?.folders ?? EMPTY_FOLDERS;
 }
 
 /** Create a folder (= workspace), then add it to the cache. */
@@ -156,9 +149,6 @@ export function useDeleteFolder() {
       void queryClient.invalidateQueries({
         queryKey: conversationKeys.grouped,
       });
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
       void queryClient.invalidateQueries({ queryKey: folderKeys.trash });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
       scheduleAccountRulesMemoryRefresh();
@@ -198,9 +188,6 @@ export function useRestoreFolder() {
       void queryClient.invalidateQueries({
         queryKey: conversationKeys.grouped,
       });
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
       void queryClient.invalidateQueries({ queryKey: folderKeys.trash });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
       scheduleAccountRulesMemoryRefresh();
@@ -222,10 +209,6 @@ export function usePurgeTrashedFolder() {
       void queryClient.invalidateQueries({
         queryKey: conversationKeys.grouped,
       });
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
-      void queryClient.invalidateQueries({ queryKey: conversationKeys.trash });
       void queryClient.invalidateQueries({ queryKey: folderKeys.trash });
       void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
       scheduleAccountRulesMemoryRefresh();
@@ -242,9 +225,6 @@ export function usePermanentDeleteFolder() {
         if (c.folderId === id) removeConversationFromCache(c.id);
       }
       removeFolderFromCache(id);
-      void queryClient.invalidateQueries({
-        queryKey: conversationKeys.archived,
-      });
       scheduleAccountRulesMemoryRefresh();
     },
   });

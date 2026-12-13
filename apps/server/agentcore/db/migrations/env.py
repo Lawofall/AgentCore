@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from agentcore.config import settings
 from agentcore.db.base import Base
 from agentcore.db.models import (  # noqa: F401 - ensure all models are imported
-    Conversation,
+    Agent,
     CostEvent,
     Credentials,
     Message,

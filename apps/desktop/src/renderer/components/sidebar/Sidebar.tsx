@@ -8,7 +8,6 @@ import {
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { isWebClient } from "@/lib/capabilities";
 import { startNewConversation } from "@/lib/newConversation";
-import { RailHotkeySlotsProvider } from "@/lib/railHotkeys";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
@@ -22,13 +21,7 @@ import {
 } from "lucide-react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { PinnedConversations } from "./PinnedConversations";
-import {
-  RecentConversations,
-  ViewAllConversations,
-} from "./RecentConversations";
 import { UserMenu } from "./UserMenu";
-import { WorkspaceGroups } from "./WorkspaceGroups";
 
 const NAV_ITEMS = [
   { icon: MessageSquare, label: "新对话", route: "/" },
@@ -77,12 +70,10 @@ export function Sidebar({
     ? NAV_ITEMS.filter((item) => item.route !== "/toolbox")
     : NAV_ITEMS;
 
-  // 顶栏区段跟路由；对话行选中态也跟路由（`conversationLocationId`），避免非对话页
-  // 与上场会话双高亮。`/` 兼「新建」与对话区段指示：仅空白草稿与「全部对话」页高亮，
-  // 进入 `/conversations/:id` 后让位给列表里那一行。其余导航落在该区段（含子路由）即亮。
+  // 顶栏区段跟路由。`/` 兼「新建」与对话区段指示；其余导航落在该区段（含子路由）即亮。
   const isNavActive = (route: string) =>
     route === "/"
-      ? pathname === "/" || pathname === "/conversations"
+      ? pathname === "/"
       : pathname === route || pathname.startsWith(`${route}/`);
 
   const goNav = (route: string) => {
@@ -219,21 +210,8 @@ export function Sidebar({
         })}
       </nav>
 
-      {/* Divider — nav vs conversation list */}
-      <div className="mx-3 border-t border-sidebar-border" />
-
-      {/* 置顶 (全局) → 文件夹 → 快速对话 (未置顶裸聊); full list on /conversations
-          (前端UX §一 方案C). */}
-      <div className="flex-1 overflow-y-auto">
-        {!collapsed && (
-          <RailHotkeySlotsProvider>
-            <PinnedConversations onActivate={onDismiss} />
-            <WorkspaceGroups onActivate={onDismiss} />
-            <RecentConversations onActivate={onDismiss} />
-            <ViewAllConversations onActivate={onDismiss} />
-          </RailHotkeySlotsProvider>
-        )}
-      </div>
+      {/* 列表区已拆除，留弹性空档把用户区压到底部。 */}
+      <div className="flex-1" />
 
       {/* Footer: User menu */}
       <UserMenu />

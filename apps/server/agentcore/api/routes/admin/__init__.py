@@ -17,7 +17,6 @@ from . import (
     observability,
     overview,
     platform_credentials,
-    redemption_codes,
     system,
     usage,
     users,
@@ -36,6 +35,5 @@ router.include_router(audit_logs.router)
 router.include_router(conversations.router)
 router.include_router(observability.router)
 router.include_router(notices.router)
-router.include_router(redemption_codes.router)
 
 __all__ = ["router"]

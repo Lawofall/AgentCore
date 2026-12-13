@@ -21,7 +21,7 @@ from agentcore.runtime.events import (
     message_start,
 )
 
-from ._common import _CONV, _COST
+from ._common import _AGENT, _COST
 
 
 def _checkpoint_resolved_reload() -> list[SSEEvent]:
@@ -31,11 +31,11 @@ def _checkpoint_resolved_reload() -> list[SSEEvent]:
     status=resolved 的 ask_user，且无假 pending。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("开始前我确认一下方向："),
         checkpoint_required(
             checkpoint_id="cp1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             question="先做 A 还是 B？\n两条路线各有取舍。",
             intent="decision",
         ),
@@ -48,11 +48,11 @@ def _checkpoint_resolved_reload() -> list[SSEEvent]:
 def _approval_orphaned() -> list[SSEEvent]:
     """orphaned：required + interaction_orphaned → fold 出已失效态（重启假卡）。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("我需要运行代码。"),
         approval_required(
             approval_id="tc1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="tc1",
             tool_name="code_execute",
             arguments={"code": "print(1)"},
@@ -68,11 +68,11 @@ def _approval_interrupted_orphans() -> list[SSEEvent]:
     没有 orphan 事实。fold 必须以终态把热卡标 orphaned，否则刷新会画出可点假卡。
     """
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("我需要删一个文件。"),
         approval_required(
             approval_id="tc1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="tc1",
             tool_name="file_delete",
             arguments={"permanent": True},
@@ -89,25 +89,25 @@ def _approval_interrupted_orphans() -> list[SSEEvent]:
 def _approval_sibling_sweep() -> list[SSEEvent]:
     """审批一键放行 sibling 清扫：多个 approval_required + 批量 resolved，fold 无假 pending。"""
     return [
-        message_start("m1", conversation_id=_CONV),
+        message_start("m1", agent_id=_AGENT),
         content_delta("需要写几个文件。"),
         approval_required(
             approval_id="a1",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="a1",
             tool_name="write",
             arguments={"file_path": "a.txt", "content": "1"},
         ),
         approval_required(
             approval_id="a2",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="a2",
             tool_name="write",
             arguments={"file_path": "b.txt", "content": "2"},
         ),
         approval_required(
             approval_id="a3",
-            conversation_id=_CONV,
+            agent_id=_AGENT,
             tool_call_id="a3",
             tool_name="write",
             arguments={"file_path": "c.txt", "content": "3"},

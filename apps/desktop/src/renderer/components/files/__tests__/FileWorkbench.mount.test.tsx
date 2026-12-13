@@ -19,10 +19,6 @@ vi.mock("@/hooks/useFolders", () => ({
   useCreateFolder: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-vi.mock("@/components/folders/PendingFolderInvites", () => ({
-  PendingFolderInvites: () => null,
-}));
-
 describe("FileWorkbench mount", () => {
   afterEach(cleanup);
 

@@ -46,7 +46,7 @@ class AuthSettings(BaseModel):
     # folders narrow JWT (type=folders), reminted per local turn.
     folders_token_expire_minutes: int = 720
 
-    # Same TTL posture: sidecar conversation-log tools (search/read) use an
+    # Same TTL posture: sidecar agent-log tools (search/read) use an
     # account narrow JWT (type=account), reminted per local turn.
     account_token_expire_minutes: int = 720
 
@@ -54,10 +54,6 @@ class AuthSettings(BaseModel):
     # (type=workspaces), reminted per local turn. File CRUD stays off folders /
     # account tickets.
     workspaces_token_expire_minutes: int = 720
-
-    # Cloud user-preview URL ticket (type=preview). Short-lived click-to-open,
-    # not a sidecar remint-per-turn token. Bound to conversation + process + port.
-    preview_token_expire_minutes: int = 15
 
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"

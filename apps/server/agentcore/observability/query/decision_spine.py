@@ -1,7 +1,7 @@
 """Decision spine — compact decision-level evidence for one ``trace_id``.
 
 Product surface for product-AI logs (飞行记录仪证据面). Distinct from
-``turn_spine`` (``load_conversation_spine_events`` / ``spine_events`` = session
+``turn_spine`` (``load_agent_spine_events`` / ``spine_events`` = session
 ``chat.turn_start|complete`` directory).
 
 Summary truth = persisted ``turn_metrics`` (or export ``turn_metrics.jsonl``).
@@ -663,7 +663,7 @@ def build_decision_spine(
     log_events: list[dict[str, Any]],
     *,
     trace_id: str | None = None,
-    conversation_id: str | None = None,
+    agent_id: str | None = None,
     turn_metrics: dict[str, Any] | None = None,
     cost_events: dict[str, Any] | None = None,
     traffic: str | None = None,
@@ -671,13 +671,13 @@ def build_decision_spine(
 ) -> dict[str, Any]:
     """Build the v0 decision_spine dict (human formatter and ``--json`` share this)."""
     resolved_trace = trace_id
-    resolved_cid = conversation_id
+    resolved_aid = agent_id
     for ev in log_events:
         if not resolved_trace and ev.get("trace_id"):
             resolved_trace = str(ev["trace_id"])
-        if not resolved_cid and ev.get("conversation_id"):
-            resolved_cid = str(ev["conversation_id"])
-        if resolved_trace and resolved_cid:
+        if not resolved_aid and ev.get("agent_id"):
+            resolved_aid = str(ev["agent_id"])
+        if resolved_trace and resolved_aid:
             break
 
     start = _start_event(log_events)
@@ -749,7 +749,7 @@ def build_decision_spine(
     spine: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "trace_id": resolved_trace,
-        "conversation_id": resolved_cid,
+        "agent_id": resolved_aid,
         "head": head,
         "decisions": _iter_decisions(log_events),
         "llm": _llm_summary(log_events),
@@ -878,9 +878,9 @@ def format_decision_spine(spine: dict[str, Any]) -> str:
         f"  Decision Spine  ({spine.get('schema_version', SCHEMA_VERSION)})",
         f"  Trace: {spine.get('trace_id') or '?'}",
     ]
-    cid = spine.get("conversation_id")
-    if cid:
-        lines.append(f"  Conversation: {cid}")
+    aid = spine.get("agent_id")
+    if aid:
+        lines.append(f"  Agent: {aid}")
 
     health = spine.get("health") or {}
     if health.get("traffic"):

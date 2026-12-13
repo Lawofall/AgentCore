@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 from agentcore.config import settings
 from agentcore.core.types import DEFAULT_PERMISSION_AXES, WorkspaceBoundary, new_id
 from agentcore.desktop.channel import DesktopClientChannel
-from agentcore.folders.desk import caller_is_desk_member
 from agentcore.llm.profiles import TurnProfiles
 from agentcore.runtime.context import (
     build_workspace_context,
@@ -170,11 +169,7 @@ async def _wire_continuation_toolset(
     sitting_folder_id = folder_id or auto_desk_folder_id
     exec_languages = await resolve_exec_languages(backend)
     # Host / MCP backfill needs a desktop client — orthogonal to workspace location.
-    # Member turns: same client header, but no desktop fulfill (协作桌 · 否决本地共享).
-    member_turn = await caller_is_desk_member(user_id=user_id, folder_id=folder_id)
-    channel = resolve_channel_profile(x_client_platform).for_turn(
-        member_turn=member_turn
-    )
+    channel = resolve_channel_profile(x_client_platform)
     desktop_online = channel.desktop_online
     desktop_channel = (
         DesktopClientChannel(

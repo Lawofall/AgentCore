@@ -35,7 +35,6 @@ from agentcore.core.errors import (
     AuthenticationError,
     BYOKKeyMissingError,
     LLMUpstreamError,
-    QuotaExceededError,
     ValidationError,
 )
 from agentcore.llm.credentials import LLMCredentials
@@ -258,7 +257,7 @@ async def test_resolve_credentials_byok_returns_user_key(monkeypatch):
         ),
     )
     cfg = await inference._resolve_inference_credentials(
-        None, None, SimpleNamespace(user_id="u1")
+        None, SimpleNamespace(user_id="u1")
     )
     assert cfg.api_key == "sk-user"
     assert cfg.source == "byok"
@@ -279,21 +278,18 @@ async def test_resolve_credentials_byok_missing_key_refuses(monkeypatch):
     )
     with pytest.raises(BYOKKeyMissingError):
         await inference._resolve_inference_credentials(
-            None, None, SimpleNamespace(user_id="u1")
+            None, SimpleNamespace(user_id="u1")
         )
 
 
-async def test_resolve_credentials_platform_enforces_quota_then_uses_global(monkeypatch):
+async def test_resolve_credentials_platform_admits_then_uses_global(monkeypatch):
     monkeypatch.setattr(inference.settings, "platform_api_key", "sk-platform")
     monkeypatch.setattr(inference.settings, "platform_base_url", "https://api.deepseek.com/v1")
     monkeypatch.setattr(inference.settings, "platform_model", "deepseek-v4-flash")
     seen: dict = {}
 
-    async def _fake_preflight(
-        *, session, user, cost_repo, byok_missing_message, model_origin, provider_id
-    ):
+    async def _fake_preflight(*, session, user, byok_missing_message, model_origin, provider_id):
         seen["user_id"] = user.user_id
-        seen["cost_repo"] = cost_repo
         seen["model_origin"] = model_origin
         return None
 
@@ -307,30 +303,11 @@ async def test_resolve_credentials_platform_enforces_quota_then_uses_global(monk
         ),
     )
     cfg = await inference._resolve_inference_credentials(
-        None, "COST_REPO", SimpleNamespace(user_id="u1")
+        None, SimpleNamespace(user_id="u1")
     )
     assert cfg.api_key == "sk-platform"
     assert cfg.source == "platform"
-    assert seen == {"user_id": "u1", "cost_repo": "COST_REPO", "model_origin": "platform"}
-
-
-async def test_resolve_credentials_platform_quota_exceeded_propagates(monkeypatch):
-    async def _fake_preflight(**_kwargs):
-        raise QuotaExceededError("over budget")
-
-    monkeypatch.setattr(inference.proxy, "preflight_llm_credentials", _fake_preflight)
-    monkeypatch.setattr(
-        "agentcore.llm.resolve.resolve_account_default_model",
-        AsyncMock(
-            return_value=SimpleNamespace(
-                model="deepseek-v4-flash", origin="platform", provider_id=None
-            )
-        ),
-    )
-    with pytest.raises(QuotaExceededError):
-        await inference._resolve_inference_credentials(
-            None, None, SimpleNamespace(user_id="u1")
-        )
+    assert seen == {"user_id": "u1", "model_origin": "platform"}
 
 
 def test_explicit_selection_from_requested_parses_route_keys():
@@ -359,7 +336,7 @@ async def test_resolve_vision_role_retired():
     """cost_role=vision is retired; the proxy hard-refuses the old eye role."""
     with pytest.raises(ValidationError, match="读图角色已退役"):
         await inference._resolve_inference_credentials(
-            None, None, SimpleNamespace(user_id="u1"), cost_role="vision"
+            None, SimpleNamespace(user_id="u1"), cost_role="vision"
         )
 
 

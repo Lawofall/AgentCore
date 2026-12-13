@@ -28,19 +28,17 @@ from ._base import _UNSET, _ilike_pattern
 from .admin_audit import AdminAuditRepository
 from .admin_mfa import AdminMfaRepository
 from .agent_audit import AgentAuditEventRepository
+from .agents import AgentRepository, bind_agents_removed
 from .auth import (
     CredentialsRepository,
     RefreshTokenRepository,
     UserLlmProviderRepository,
 )
 from .billing import CostEventRepository
-from .conversation_shares import ConversationShareRepository
-from .conversations import ConversationRepository
 from .devices import PushDeviceRepository
 from .documents import DocumentRepository
 from .email_auth import EmailChallengeRepository, PendingRegistrationRepository
 from .external_grants import ExternalGrantRepository
-from .folder_members import FolderMemberRepository
 from .folders import FolderRepository
 from .llm_profiles import LlmModelProfileRepository
 from .mcp_servers import UserMcpOauthPendingRepository, UserMcpServerRepository
@@ -48,7 +46,6 @@ from .memory_updates import MemoryUpdateRepository
 from .messages import MessageRepository
 from .notices import ProductNoticeRepository
 from .platform_credentials import PlatformCredentialRepository
-from .redemption_codes import RedemptionCodeRepository
 from .runs import (
     PausedTurnRepository,
     TurnJournalRepository,
@@ -61,16 +58,14 @@ __all__ = [
     "_UNSET",
     "_ilike_pattern",
     "AdminAuditRepository",
-    "AgentAuditEventRepository",
     "AdminMfaRepository",
-    "ConversationRepository",
-    "ConversationShareRepository",
+    "AgentAuditEventRepository",
+    "AgentRepository",
     "CostEventRepository",
+    "CredentialsRepository",
     "DocumentRepository",
     "EmailChallengeRepository",
-    "CredentialsRepository",
     "ExternalGrantRepository",
-    "FolderMemberRepository",
     "FolderRepository",
     "LlmModelProfileRepository",
     "MemoryUpdateRepository",
@@ -80,7 +75,6 @@ __all__ = [
     "PlatformCredentialRepository",
     "ProductNoticeRepository",
     "PushDeviceRepository",
-    "RedemptionCodeRepository",
     "RefreshTokenRepository",
     "TurnJournalRepository",
     "TurnMetricsRepository",
@@ -89,4 +83,5 @@ __all__ = [
     "UserMcpOauthPendingRepository",
     "UserMcpServerRepository",
     "UserRepository",
+    "bind_agents_removed",
 ]

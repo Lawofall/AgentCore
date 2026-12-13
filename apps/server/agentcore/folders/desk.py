@@ -1,97 +1,56 @@
-"""Collaboration-desk access: Folder.user_id is owner; members via folder_members.
+"""Folder access: ``Folder.user_id`` is the owner and the only reader.
 
-Exported ``resolve_desk_access`` is the single gate for accepted membership
-(双模式工作区 §八). Outsiders get None → routes 404 (no existence leak).
+``resolve_folder_access`` is the single gate; outsiders get ``None`` → routes 404
+(no existence leak).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.core.logging import get_logger
 from agentcore.db.models import Conversation, Folder
-from agentcore.db.repositories.folder_members import FolderMemberRepository
 from agentcore.db.repositories.folders import FolderRepository
 
 logger = get_logger(__name__)
 
-DeskRole = Literal["owner", "editor", "viewer"]
-WRITABLE_ROLES: frozenset[str] = frozenset({"owner", "editor"})
-
 
 @dataclass(frozen=True)
-class DeskAccess:
-    """Accepted access to a live cloud folder desk."""
+class FolderAccess:
+    """A live project owned by the caller."""
 
     folder: Folder
-    role: DeskRole
-    state: Literal["accepted"] = "accepted"
 
     @property
     def owner_user_id(self) -> str:
         return self.folder.user_id
 
-    @property
-    def can_write(self) -> bool:
-        return self.role in WRITABLE_ROLES
-
-    @property
-    def is_owner(self) -> bool:
-        return self.role == "owner"
-
-    @property
-    def is_member_actor(self) -> bool:
-        """True when the caller is not the desk owner (editor/viewer member turn)."""
-        return self.role != "owner"
-
 
 @dataclass(frozen=True)
 class ConversationAccess:
     conversation: Conversation
-    desk: DeskAccess | None
-
-    @property
-    def can_write(self) -> bool:
-        if self.desk is None:
-            return True
-        return self.desk.can_write
 
     @property
     def workspace_user_id(self) -> str:
-        if self.desk is not None:
-            return self.desk.owner_user_id
         return self.conversation.user_id
 
-    @property
-    def is_member_turn(self) -> bool:
-        return self.desk is not None and self.desk.is_member_actor
 
-
-async def resolve_desk_access(
+async def resolve_folder_access(
     session: AsyncSession, *, folder_id: str, user_id: str
-) -> DeskAccess | None:
-    """Accepted member (incl. owner via Folder.user_id) or None → 404."""
+) -> FolderAccess | None:
+    """Owner access to a live project; ``None`` → 404."""
     folder = await FolderRepository(session).get_by_id_unscoped(folder_id)
-    if folder is None:
+    if folder is None or folder.user_id != user_id:
         return None
-    if folder.user_id == user_id:
-        return DeskAccess(folder=folder, role="owner")
-    member = await FolderMemberRepository(session).get_member(folder_id, user_id)
-    if member is None or member.state != "accepted":
-        return None
-    role: DeskRole = member.role  # type: ignore[assignment]
-    if role not in ("editor", "viewer"):
-        return None
-    return DeskAccess(folder=folder, role=role)
+    return FolderAccess(folder=folder)
 
 
 async def resolve_conversation_access(
     session: AsyncSession, *, conversation_id: str, user_id: str
 ) -> ConversationAccess | None:
-    """Bare chat: owner only. Folder chat: accepted desk member."""
+    """Bare chat: owner only. Project chat: the project's owner only."""
     from agentcore.core.types import is_uuid_id
     from agentcore.db.repositories.conversations import ConversationRepository
 
@@ -101,23 +60,15 @@ async def resolve_conversation_access(
     if conv is None:
         return None
     if conv.folder_id:
-        desk = await resolve_desk_access(
+        access = await resolve_folder_access(
             session, folder_id=conv.folder_id, user_id=user_id
         )
-        if desk is None:
+        if access is None:
             return None
-        return ConversationAccess(conversation=conv, desk=desk)
+        return ConversationAccess(conversation=conv)
     if conv.user_id != user_id:
         return None
-    return ConversationAccess(conversation=conv, desk=None)
-
-
-async def caller_is_desk_member(*, user_id: str, folder_id: str | None) -> bool:
-    """True when this turn sits a live folder owned by someone else."""
-    if not folder_id:
-        return False
-    owner = await resolve_folder_owner_user_id(folder_id)
-    return bool(owner) and owner != user_id
+    return ConversationAccess(conversation=conv)
 
 
 async def resolve_folder_owner_user_id(
@@ -128,7 +79,7 @@ async def resolve_folder_owner_user_id(
     Sidecar (folders 窄票 bound, no session) asks cloud ``GET /v1/folders/{id}`` —
     desktop has no local Postgres. Cloud API / explicit ``session`` keep the
     in-process row. Connectivity failure degrades to None (same posture as
-    explore-gate / desk label), never ``PIPELINE_ERROR``.
+    explore-gate), never ``PIPELINE_ERROR``.
     """
     from agentcore.core.types import is_uuid_id
 
@@ -186,13 +137,3 @@ async def _folder_owner_from_db(
             )
             return None
         raise
-
-
-def billing_actor_user_id(*, caller_user_id: str) -> str:
-    """Quota / BYOK / preflight / meter follow the sender, never the desk owner."""
-    return caller_user_id
-
-
-def desk_workspace_user_id(*, folder_owner_user_id: str | None, caller_user_id: str) -> str:
-    """Folder-layer disk/lock key: desk owner when sitting a folder, else caller."""
-    return folder_owner_user_id or caller_user_id

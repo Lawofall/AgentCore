@@ -229,7 +229,7 @@ class UserRepository:
         await self._session.commit()
 
     async def set_autonomy_policy(self, user_id: str, policy: str) -> None:
-        """Set last-picked boundary (安全权限与治理 §二). Seeds new conversations."""
+        """Set last-picked boundary (安全权限与治理 §二). Seeds new agents."""
         await self._session.execute(
             update(User).where(User.user_id == user_id).values(autonomy_policy=policy)
         )
@@ -281,7 +281,7 @@ class UserRepository:
     async def set_default_model_profile(
         self, user_id: str, profile_id: str | None
     ) -> None:
-        """Set the starred assembly. New conversations snapshot this id."""
+        """Set the starred assembly. New agents snapshot this id."""
         await self._session.execute(
             update(User)
             .where(User.user_id == user_id)
@@ -472,106 +472,26 @@ class UserRepository:
         result = await self._session.execute(select(User.user_id))
         return [row[0] for row in result.all()]
 
-    async def set_quota(
+    async def set_account_flags(
         self,
         user_id: str,
         *,
         is_unlimited: bool | object = _UNSET,
-        daily_tokens: int | None | object = _UNSET,
-        monthly_cost_cny: float | None | object = _UNSET,
-        daily_cost_cny: float | None | object = _UNSET,
-        search_daily: int | None | object = _UNSET,
-        search_monthly: int | None | object = _UNSET,
     ) -> None:
-        """Patch a user's per-user quota overrides (成本配额与计费.md §一).
+        """Patch account-level flags the console owns.
 
-        Only the fields actually passed are written, so callers can flip one knob
-        without disturbing the others. For the override dimensions an explicit
-        ``None`` clears the override back to「inherit global config」, while ``0``
-        means「unlimited for this user」(distinct from ``_UNSET`` = leave unchanged).
+        Only ``is_unlimited`` remains: it marks an operator/trusted account that may
+        draw on the deployment's own key regardless of the BYOK default (the spend
+        caps it used to skip were retired — 成本配额与计费.md §〇·八). ``_UNSET``
+        leaves it unchanged.
         """
         values: dict[str, object] = {}
         if is_unlimited is not _UNSET:
             values["is_unlimited"] = is_unlimited
-        if daily_tokens is not _UNSET:
-            values["quota_daily_tokens"] = daily_tokens
-        if monthly_cost_cny is not _UNSET:
-            values["quota_monthly_cost_cny"] = monthly_cost_cny
-        if daily_cost_cny is not _UNSET:
-            values["quota_daily_cost_cny"] = daily_cost_cny
-        if search_daily is not _UNSET:
-            values["quota_search_daily"] = search_daily
-        if search_monthly is not _UNSET:
-            values["quota_search_monthly"] = search_monthly
         if not values:
             return
         await self._session.execute(update(User).where(User.user_id == user_id).values(**values))
         await self._session.commit()
-
-    async def apply_seat(
-        self,
-        user_id: str,
-        *,
-        plan: str | None,
-        until: datetime | None,
-        pending_plan: str | None,
-        reminded_until: datetime | None,
-        monthly_cost_cny: float | None,
-        daily_cost_cny: float | None,
-        search_daily: int | None,
-        search_monthly: int | None,
-        commit: bool = True,
-    ) -> User | None:
-        """Write the paid seat + the SKU quota overrides in one update."""
-        await self._session.execute(
-            update(User)
-            .where(User.user_id == user_id)
-            .values(
-                seat_plan=plan,
-                seat_until=until,
-                seat_pending_plan=pending_plan,
-                seat_reminded_until=reminded_until,
-                quota_monthly_cost_cny=monthly_cost_cny,
-                quota_daily_cost_cny=daily_cost_cny,
-                quota_search_daily=search_daily,
-                quota_search_monthly=search_monthly,
-            )
-        )
-        await commit_or_flush(self._session, commit=commit)
-        return await self.get_by_id(user_id)
-
-    async def list_seated(self, *, until_before: datetime) -> Sequence[User]:
-        """Accounts with a paid seat whose ``seat_until`` is at or before ``until_before``.
-
-        Used by the expiry / reminder sweep. Includes grace / pending rows — the
-        service decides which action applies.
-        """
-        result = await self._session.execute(
-            select(User).where(
-                User.seat_plan.is_not(None),
-                User.seat_until.is_not(None),
-                User.seat_until <= until_before,
-                User.deleted_at.is_(None),
-            )
-        )
-        return result.scalars().all()
-
-    async def list_remindable(self, *, remind_from: datetime, now: datetime) -> Sequence[User]:
-        """Paid seats entering the 3-day reminder window that have not been mailed."""
-        result = await self._session.execute(
-            select(User).where(
-                User.seat_plan.is_not(None),
-                User.seat_until.is_not(None),
-                User.seat_until > now,
-                User.seat_until <= remind_from,
-                User.deleted_at.is_(None),
-                or_(
-                    User.seat_reminded_until.is_(None),
-                    User.seat_reminded_until != User.seat_until,
-                ),
-            )
-        )
-        return result.scalars().all()
 
     async def update(
         self,

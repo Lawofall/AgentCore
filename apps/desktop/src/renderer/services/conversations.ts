@@ -1,8 +1,7 @@
-import { BASE_URL, api } from "@/services/api";
-import { type FolderMeta, toFolder } from "@/services/folders";
+import { api } from "@/services/api";
+import type { FolderMeta } from "@/services/folders";
 import { normalizeAxes } from "@/services/permissionAxes";
 import { trashBareConversationScratch } from "@/services/trashBareScratch";
-import { authedFetch, saveBlob } from "@/services/workspaceHttp";
 import type { Conversation } from "@/stores/conversation";
 import type { components } from "@/types/api.generated";
 
@@ -19,8 +18,6 @@ type BackendConversation = Schemas["ConversationSummary"] & {
   /** Present once OpenAPI includes the field; older generated types omit it. */
   model_override?: Conversation["modelOverride"];
 };
-/** Paginated conversation list (`GET /v1/conversations`). */
-type ConversationListResponse = Schemas["ConversationListResponse"];
 /** Folders + ungrouped conversations in one trip (`/v1/conversations/grouped`). */
 type GroupedConversationsResponse = Schemas["GroupedConversationsResponse"];
 
@@ -68,23 +65,10 @@ function toConversation(c: BackendConversation): Conversation {
   };
 }
 
-/** Load the user's conversations, pinned-first then most-recent (server-ordered).
- * `archived` flips to the「已归档」view (归档对话): the live list excludes archived
- * rows, this returns only them. */
-export async function listConversations(
-  archived = false,
-): Promise<Conversation[]> {
-  const res = await api.get<ConversationListResponse>(
-    `/v1/conversations?page_size=100&archived=${archived}`,
-  );
-  return res.data.map(toConversation);
-}
-
 /**
  * Load folders + every conversation (each tagged with its `folderId`) in one
  * round trip (§七). The flat conversation list stays the store's source of
- * truth; the sidebar shows the recent few and the /conversations page derives
- * the folder groups.
+ * truth; the shell / composer read a conversation's row from it.
  */
 export async function listGrouped(): Promise<{
   folders: FolderMeta[];
@@ -93,32 +77,15 @@ export async function listGrouped(): Promise<{
   const res = await api.get<GroupedConversationsResponse>(
     "/v1/conversations/grouped",
   );
-  const folders = res.folders.map((f) => {
-    const row = f as typeof f & {
-      my_role?: FolderMeta["myRole"];
-      my_state?: FolderMeta["myState"];
-      owner_user_id?: string | null;
-      rel_path?: string | null;
-      parent_rel_path?: string | null;
-      collaborator_count?: number;
-    };
-    return toFolder(
-      {
-        id: f.id,
-        name: f.name,
-        mode: f.mode,
-        local_root_id: f.local_root_id,
-        local_subpath: f.local_subpath,
-        rel_path: row.rel_path,
-        parent_rel_path: row.parent_rel_path,
-        my_role: row.my_role,
-        my_state: row.my_state,
-        owner_user_id: row.owner_user_id,
-        collaborator_count: row.collaborator_count,
-      },
-      { defaultRole: "owner" },
-    );
-  });
+  const folders: FolderMeta[] = res.folders.map((f) => ({
+    id: f.id,
+    name: f.name,
+    mode: f.mode,
+    localRootId: f.local_root_id ?? null,
+    localSubpath: f.local_subpath ?? null,
+    relPath: null,
+    parentRelPath: null,
+  }));
   const conversations = [
     ...res.folders.flatMap((f) => f.conversations.map(toConversation)),
     ...res.ungrouped.map(toConversation),
@@ -127,8 +94,8 @@ export async function listGrouped(): Promise<{
 }
 
 /**
- * Soft-delete a conversation server-side — recoverable from「最近删除」for the
- * retention window (see {@link listConversationTrash}).
+ * Soft-delete a conversation server-side — recoverable for the retention window
+ * (撤销删除 → {@link restoreConversation}).
  *
  * The two side effects below are *not* part of that recovery and never claim to be:
  * a 裸聊's local scratch goes to the OS recycle bin (restore it from there), and this
@@ -142,63 +109,11 @@ export async function deleteConversation(id: string): Promise<void> {
   void window.fsApi?.clearSessionReadonlyRoots?.(id);
 }
 
-/** One recoverable conversation in「最近删除」. */
-export interface DeletedConversationMeta {
-  id: string;
-  title: string;
-  /** The project it will return to (null = 裸聊). */
-  folderId: string | null;
-  messageCount: number;
-  deletedAt: string;
-  /** Earliest moment the retention sweeper may purge it (server-computed). */
-  purgeAt: string;
-}
-
-/** The conversation recycle bin plus the retention window it is governed by. */
-export interface ConversationTrash {
-  items: DeletedConversationMeta[];
-  /** Every recoverable chat in the window. The page may show fewer. */
-  total: number;
-  retentionDays: number;
-}
-
-export interface TrashEmptyResult {
-  purged: number;
-  skippedBusy: number;
-}
-
-type BackendDeletedConversation = Schemas["DeletedConversationSummary"];
-
-function toDeletedConversation(
-  c: BackendDeletedConversation,
-): DeletedConversationMeta {
-  return {
-    id: c.id,
-    title: c.title?.trim() || UNTITLED,
-    folderId: c.folder_id ?? null,
-    messageCount: c.message_count ?? 0,
-    deletedAt: c.deleted_at,
-    purgeAt: c.purge_at,
-  };
-}
-
-/** 最近删除 — conversations the user deleted that are still inside the retention window. */
-export async function listConversationTrash(): Promise<ConversationTrash> {
-  const res = await api.get<Schemas["DeletedConversationListResponse"]>(
-    "/v1/conversations/trash",
-  );
-  return {
-    items: res.data.map(toDeletedConversation),
-    total: res.total,
-    retentionDays: res.retention_days,
-  };
-}
-
 /**
  * Restore a deleted conversation. Past the retention window the server answers 409
  * (「该对话已被清理」) — a real window, not something to retry around.
  *
- * The returned row is the live conversation, back in the project / pin / archive
+ * The returned row is the live conversation, back in the project / permission
  * state it was deleted in.
  */
 export async function restoreConversation(id: string): Promise<Conversation> {
@@ -206,19 +121,6 @@ export async function restoreConversation(id: string): Promise<Conversation> {
     `/v1/conversations/trash/${id}/restore`,
   );
   return toConversation(res);
-}
-
-/** Permanently remove a trash row. Past retention / a restore that won is 409. */
-export async function purgeTrashedConversation(id: string): Promise<void> {
-  await api.delete(`/v1/conversations/trash/${id}`);
-}
-
-/** Permanently remove every in-window trash chat, not just the capped page. */
-export async function emptyConversationTrash(): Promise<TrashEmptyResult> {
-  const res = await api.delete<Schemas["TrashEmptyResponse"]>(
-    "/v1/conversations/trash",
-  );
-  return { purged: res.purged, skippedBusy: res.skipped_busy };
 }
 
 /** Persist a new conversation title. */
@@ -316,65 +218,6 @@ export async function undoContextCut(id: string): Promise<Conversation> {
   const res = await api.post<BackendConversation>(
     `/v1/conversations/${id}/context-cut/undo`,
   );
-  return toConversation(res);
-}
-
-/** Export formats offered by the backend (导出对话): a clean Markdown record or a
- * full-fidelity JSON dump. */
-export type ExportFormat = "md" | "json";
-
-/** Pull the download filename from a Content-Disposition header, preferring the
- * RFC 5987 `filename*=UTF-8''…` form (carries the non-ASCII title) over the ASCII
- * `filename="…"` fallback; returns `fallback` when the header is absent/unreadable
- * (the server must expose the header via CORS for this to be populated). */
-function filenameFromDisposition(res: Response, fallback: string): string {
-  const cd = res.headers.get("Content-Disposition") ?? "";
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-  if (utf8?.[1]) {
-    try {
-      return decodeURIComponent(utf8[1]);
-    } catch {
-      // Malformed percent-encoding — fall through to the ASCII form.
-    }
-  }
-  const ascii = /filename="?([^";]+)"?/i.exec(cd);
-  return ascii?.[1]?.trim() || fallback;
-}
-
-/** Download a conversation's full transcript as a file (导出对话). Streams the
- * attachment via the cookie-authed raw-bytes path (bypassing the JSON `api`
- * helper) and saves it with the server's sanitized filename. */
-export async function exportConversation(
-  id: string,
-  format: ExportFormat = "md",
-): Promise<void> {
-  const res = await authedFetch(
-    `${BASE_URL}/v1/conversations/${id}/export?format=${format}`,
-  );
-  const blob = await res.blob();
-  await saveBlob(blob, filenameFromDisposition(res, `conversation.${format}`));
-}
-
-/** Pin / unpin a conversation (置顶对话). Returns the updated row. */
-export async function setConversationPinned(
-  id: string,
-  pinned: boolean,
-): Promise<Conversation> {
-  const res = await api.patch<BackendConversation>(`/v1/conversations/${id}`, {
-    pinned,
-  });
-  return toConversation(res);
-}
-
-/** Archive / unarchive a conversation (归档对话, reversible). Returns the updated
- * row — unarchive (archived=false) yields a live-list row to put back. */
-export async function setConversationArchived(
-  id: string,
-  archived: boolean,
-): Promise<Conversation> {
-  const res = await api.patch<BackendConversation>(`/v1/conversations/${id}`, {
-    archived,
-  });
   return toConversation(res);
 }
 

@@ -31,7 +31,6 @@ from contextlib import AsyncExitStack
 from agentcore.db.base import async_session_factory
 from agentcore.db.repositories import (
     ConversationRepository,
-    ConversationShareRepository,
     FolderRepository,
 )
 from agentcore.workspace import grant_store
@@ -49,9 +48,7 @@ async def _hard_delete_conversations(conv_ids: list[str]) -> None:
     """Tear down side-state then physically remove each member chat."""
     async with async_session_factory() as session:
         conv_repo = ConversationRepository(session)
-        share_repo = ConversationShareRepository(session)
         for conversation_id in conv_ids:
-            await share_repo.revoke_all_for_conversation(conversation_id)
             await grant_store.clear_conversation(conversation_id)
             from agentcore.runtime.browser import default_browser_session_registry
 

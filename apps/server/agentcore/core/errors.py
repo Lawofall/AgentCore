@@ -237,31 +237,30 @@ class LLMRateLimitError(LLMError):
 
 
 class LLMQuotaExceededError(LLMError):
-    """Our own cloud hop refused the call because a usage quota is exhausted.
+    """The platform's own payer ran out of allowance upstream.
 
-    The sidecar leaf reaches models through ``/inference/``, which answers
-    ``QUOTA_EXCEEDED`` for a fault only the cloud can see: the user's allowance is
-    spent. Distinct from :class:`LLMRateLimitError` — nothing clears on its own, so
+    This is the **upstream wall**, not an account cap: account-level spend windows
+    were retired (成本配额与计费.md §〇·八), so nothing here is a number we chose.
+    Two situations take this face — the platform account pool found no schedulable
+    member, or a platform-funded 429 declared a cooldown longer than
+    :data:`MAX_RETRY_AFTER` (:func:`upstream_rate_limit_error`). To the user both
+    are the same wall: an operator-owned allowance they cannot clear.
+
+    Distinct from :class:`LLMRateLimitError` — nothing clears on its own, so
     retrying only burns a minute of backoff before repeating the same refusal, and
-    the remedy is the ``QUOTA_EXCEEDED`` CTA (wait for reset / bring your own key)
-    rather than「稍后再试」.
+    the remedy is the ``QUOTA_EXCEEDED`` CTA (bring your own key) rather than
+    「稍后再试」.
 
-    Wire twin of :class:`QuotaExceededError` (route preflight, HTTP 429) for the
-    leaf side of that hop: same code, but an ``LLMError`` so the provider retry loop
-    and the turn's error surfacing treat it like any other leaf failure.
-
-    Also the face a *vendor* 429 takes when a platform key draws an upstream-declared
-    cooldown longer than :data:`MAX_RETRY_AFTER` (:func:`upstream_rate_limit_error`):
-    to the user that is the same wall — an operator-owned allowance they cannot clear.
-    A header-less 429 does not qualify, however long our own backoff grew: this face
-    asserts an exhausted allowance, and nothing there proves one.
+    The sidecar leaf reaches models through ``/inference/``; that hop's 429 carries
+    this same code, and the leaf raises this class so the provider retry loop and
+    the turn's error surfacing treat it like any other leaf failure.
 
     ``retry_after_source`` carries the same provenance :class:`LLMRateLimitError`
     does, for the same reason: this face is what a *background* caller meets when a
     dated 429 outruns its budget, and the schedulers reading it (compaction folding,
-    memory consolidation) sit out a wall only when the number is upstream's own. The
-    quota-window face raised by ``billing.call_quota`` dates nothing and leaves it
-    unattested.
+    memory consolidation) sit out a wall only when the number is upstream's own.
+    Faces raised from the platform account pool (no member schedulable) date
+    nothing and leave it unattested.
     """
 
     code = ErrorCode.QUOTA_EXCEEDED
@@ -269,7 +268,7 @@ class LLMQuotaExceededError(LLMError):
     retryable = False
 
     _DEFAULT_MESSAGE = (
-        "额度已用完，本回合无法继续。请等待额度重置，或接入自己的 API Key。"
+        "平台额度已用完，本回合无法继续。请等待上游额度恢复，或接入自己的 API Key 立即继续。"
     )
 
     def __init__(
@@ -445,7 +444,7 @@ class LLMInsufficientBalanceError(LLMError):
 
 
 # Single source for「你还没配 key」across the leaf error and the route preflights
-# (conversations / inference proxy pass it as ``byok_missing_message``). One
+# (agents / inference proxy pass it as ``byok_missing_message``). One
 # constant so the next wording change is one edit. The sentence does not name a
 # client page: the same copy is sent to desktop, mobile, and admin, and their
 # Key-config screens do not share a name. Navigation is each client's CTA.
@@ -722,11 +721,11 @@ class NotFoundError(AgentCoreError):
 class ConflictError(AgentCoreError):
     """Request conflicts with the resource's current state (HTTP 409).
 
-    e.g. moving a *started* conversation between folders: its folder decides which
+    e.g. moving a *started* agent between folders: its folder decides which
     workspace directory it runs in — and whether cloud or local (双模式工作区 §七:
     folder = project = workspace) — so re-filing a chat that has already
     accumulated files would silently re-point it at a different directory. The
-    workspace is fixed once a conversation has any messages, so the move is refused
+    workspace is fixed once an agent has any messages, so the move is refused
     rather than quietly switching it.
     """
 
@@ -742,7 +741,7 @@ class ValidationError(AgentCoreError):
 
 
 class ContextOverflowError(AgentCoreError):
-    """Conversation is near the model window and the fold did not write (HTTP 413).
+    """Agent context is near the model window and the fold did not write (HTTP 413).
 
     Distinct from ``LLMError`` so clients do not offer retry or escalate to
     Base URL / API Key. Distinct from ``PayloadTooLargeError`` (file-byte ceiling).
@@ -785,17 +784,16 @@ class RateLimitedError(AgentCoreError):
 
 
 class QuotaExceededError(AgentCoreError):
-    """A configured usage quota is exhausted; the next turn is refused.
+    """A configured capacity limit is exhausted; the action is refused.
 
-    Three independent dimensions (daily tokens / monthly cost / daily cost),
-    checked before a turn starts (成本配额与计费.md §一). Maps to HTTP 429 so the
-    client can surface a "quota reached" state distinct from auth (401) or
-    validation (422). ``dimension`` / ``used`` / ``limit`` ride along on the
-    exception for logging and tests.
+    Used where a *product* limit is a real ceiling the caller must see. Maps to
+    HTTP 429 so the client can surface a "limit reached" state distinct from auth
+    (401) or validation (422). ``dimension`` / ``used`` / ``limit`` ride along on
+    the exception for logging and tests.
 
-    ``reset_at`` is the ISO-8601 UTC instant the exhausted window rolls over at
-    (:func:`utc_moment_iso`). It rides in the envelope rather than in the sentence
-    for the reason the 429 copy does: the reader's zone is the client's to know.
+    Account-level *spend* caps no longer raise this: they were retired
+    (成本配额与计费.md §〇·八). ``reset_at`` stays for windows that really roll
+    over; callers with no window leave it empty.
 
     Leaf-side twin (same code, inside the LLM family): :class:`LLMQuotaExceededError`.
     """
@@ -888,22 +886,6 @@ class DatabaseUnavailableError(AgentCoreError):
         super().__init__(message, **kwargs)
 
 
-class PreviewUnavailableError(AgentCoreError):
-    """Cloud user-preview is unconfigured or the execution-face proxy is down.
-
-    Empty ``preview_public_base_url`` or a down reverse-proxy bind — not the
-    user's fault. 503 so clients can retry after the operator configures the
-    public origin / the proxy recovers. Distinct from sandbox tool failures
-    (those stay on the turn as ``SANDBOX_ERROR``).
-    """
-
-    code = ErrorCode.PREVIEW_UNAVAILABLE
-    status_code = 503
-
-    def __init__(self, message: str = "云端预览暂不可用，请稍后重试", **kwargs):
-        super().__init__(message, **kwargs)
-
-
 class ClientTooOldError(AgentCoreError):
     """Client build is below its platform floor (HTTP 426).
 
@@ -975,7 +957,7 @@ class LocalDesktopOfflineError(LocalWorkspaceUnavailable, AgentCoreError):
 
 
 class LocalRootNotHeldError(LocalWorkspaceUnavailable, AgentCoreError):
-    """A desktop is online but does not hold this conversation's bound root."""
+    """A desktop is online but does not hold this agent's bound root."""
 
     code = ErrorCode.LOCAL_ROOT_NOT_HELD
     status_code = 503

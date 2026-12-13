@@ -97,7 +97,6 @@ async def test_assemble_cancels_conversation_edits_when_toolset_raises(
         bound_execution_id="e",
         execution_id_token=object(),
         mcp_discover=McpDiscoverResult(),
-        member_turn=False,
     )
     with pytest.raises(_CapturedAssemble):
         await assemble_ceo_turn(

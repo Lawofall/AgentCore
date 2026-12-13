@@ -11,14 +11,10 @@ or the ``stream`` iterator. The vision reader uses the same helper so a failed
 ``vision.read`` emit cannot fail a successful HTTP read. A failed emit is
 ``llm.observation_failed`` only.
 
-Two admission checks run before each upstream call, in the same place and for the
-same reason — this call should not be made:
-
-- the turn's auth/balance death latch (``llm.turn_auth_dead``);
-- the per-call platform quota brake (``billing.call_quota``), which gives cloud
-  in-process turns the granularity the sidecar already gets from its per-call
-  ``/inference/`` route gate. Both refusals raise leaf ``LLMError``s, so they land
-  on the ``llm.call_failed`` path like any other pre-upstream leaf failure.
+One admission check runs before each upstream call — this call should not be
+made while its payer is latched dead: the turn's auth/balance death latch
+(``llm.turn_auth_dead``). The refusal raises a leaf ``LLMError``, so it lands on
+the ``llm.call_failed`` path like any other pre-upstream leaf failure.
 
 Stream interrupt salvage: consumer ``aclose`` / mid-stream exception still emit
 ``llm.call`` (and thus meter) when a chunk already carried billable usage; with
@@ -172,20 +168,6 @@ class ObservingLLMProvider:
         """True when a stream chunk already carried real tokens (no fabrication)."""
         return usage is not None and bool(usage.input_tokens or usage.output_tokens)
 
-    async def _refuse_if_quota_spent(self, request: LLMRequest) -> None:
-        """Raise ``LLMQuotaExceededError`` when this call's payer is out of quota.
-
-        Lazy import: ``billing`` reaches back into ``llm`` for pricing, so a
-        top-level import here would close the cycle at ``build_provider`` time.
-        """
-        from agentcore.billing.call_quota import enforce_call_quota
-
-        await enforce_call_quota(
-            provider_name=self._provider_name(),
-            model=request.model,
-            scenario=request.scenario,
-        )
-
     def _sync_platform_credential_context(self, request: LLMRequest) -> None:
         """Stamp or drop ambient ``platform_credential_id`` for this leaf call.
 
@@ -216,7 +198,6 @@ class ObservingLLMProvider:
         start = time.monotonic()
         try:
             raise_if_turn_auth_dead(self._latch_credential_source())
-            await self._refuse_if_quota_spent(request)
             response = await self._inner.complete(request)
         except Exception as e:
             if request.scenario in TURN_SCALE_SCENARIOS:
@@ -271,7 +252,6 @@ class ObservingLLMProvider:
         interrupt_type = "GeneratorExit"
         try:
             raise_if_turn_auth_dead(self._latch_credential_source())
-            await self._refuse_if_quota_spent(request)
             async for chunk in self._inner.stream(request):
                 if chunk.aborted:
                     aborted = True

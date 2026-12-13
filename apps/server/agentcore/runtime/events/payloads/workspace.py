@@ -19,7 +19,7 @@ class WorkspaceOpRequiredPayload(WirePayload):
     """
 
     request_id: str
-    conversation_id: str
+    agent_id: str
     root_id: str
     op: str
     args: dict[str, Any]
@@ -31,12 +31,12 @@ class ExternalMountRequiredPayload(WirePayload):
     Path transport exception — may carry `path` / `well_known`+`target_name` for
     desktop resolve; success result must not include abs. ``mode`` is omitted
     on readonly; ``organize`` / ``attach_rw`` request a write upgrade.
-    Confirm vs silent is the conversation boundary on desktop. ``root_id``
+    Confirm vs silent is the agent boundary on desktop. ``root_id``
     upgrades an existing session root (no picker).
     NOT journaled."""
 
     request_id: str
-    conversation_id: str
+    agent_id: str
     path: str | None = absent()
     well_known: str | None = absent()
     target_name: str | None = absent()
@@ -49,7 +49,7 @@ class HostOpRequiredPayload(WirePayload):
     (`host_*` tools). NOT journaled."""
 
     request_id: str
-    conversation_id: str
+    agent_id: str
     op: str
     args: dict[str, Any] = Field(default_factory=dict)
 
@@ -59,7 +59,7 @@ class McpOpRequiredPayload(WirePayload):
     desktop (stdio list_tools / call_tool). NOT journaled."""
 
     request_id: str
-    conversation_id: str
+    agent_id: str
     op: str
     args: dict[str, Any] = Field(default_factory=dict)
 

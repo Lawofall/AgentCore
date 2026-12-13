@@ -83,11 +83,10 @@ def _format_search_output(
             if row.get("folder_name")
             else (" · 裸聊" if not row.get("folder_id") else "")
         )
-        arch = " · 已归档" if row.get("archived") else ""
         lines.append(
             f"- `{row['conversation_id']}` · {row['title']} · "
             f"{row.get('message_count', 0)} 条消息 · 更新 {row.get('updated_at') or '—'}"
-            f"{folder_bit}{arch}"
+            f"{folder_bit}"
         )
         if row.get("snippet"):
             hit_idx = row.get("hit_index")
@@ -125,7 +124,6 @@ async def _search_via_cloud(
     payload: dict[str, Any] = {
         "query": query,
         "folder_id": folder_id,
-        "include_archived": True,
         "global_chats_only": False,
         "exclude_conversation_id": exclude_conversation_id,
         "limit": limit,
@@ -168,7 +166,6 @@ async def _search_via_db(
             query,
             limit=limit,
             folder_id=folder_id,
-            include_archived=True,
             global_chats_only=False,
             exclude_conversation_id=exclude_conversation_id,
         )

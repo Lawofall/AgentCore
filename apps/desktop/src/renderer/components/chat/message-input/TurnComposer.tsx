@@ -3,7 +3,6 @@ import { MentionMenu } from "@/components/chat/MentionMenu";
 import { ImageThumbStrip } from "@/components/files/ImageThumbStrip";
 import { IconButton } from "@/components/ui";
 import { useConversationFileSourceState } from "@/hooks/useConversationFileSource";
-import { useConversations } from "@/hooks/useConversations";
 import { useFolders } from "@/hooks/useFolders";
 import { hasLocalFiles, hasNativeMediaCapture } from "@/lib/capabilities";
 import { useChatPaneId, useChatPaneSliceKey } from "@/lib/chatPane";
@@ -27,9 +26,7 @@ import {
 } from "@/lib/inlineBody";
 import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import { notifyError } from "@/lib/toast";
-import {
-  turnOutcomeForAssistant,
-} from "@/lib/turnOutcome";
+import { turnOutcomeForAssistant } from "@/lib/turnOutcome";
 import { selectVisibleColdResumes } from "@/services/resume";
 import { warmLlmHttpOnComposerFocus } from "@/services/warmLlmHttp";
 import { draftKeyFor, useComposerDraftStore } from "@/stores/composer";
@@ -97,10 +94,6 @@ import type {
   PendingAttachment,
 } from "./composerAttachments";
 import { composerHasSendableDraft } from "./composerAttachments";
-import {
-  COMPOSER_FOLDER_READ_ONLY_HINT,
-  isComposerFolderWriteBlocked,
-} from "./composerFolderWrite";
 import { decideDraftFolderAssign } from "./resolveAttachmentFolder";
 import { useComposerDrop } from "./useComposerDrop";
 import { useComposerSend } from "./useComposerSend";
@@ -356,20 +349,9 @@ export function TurnComposer({
   const bodyHostRef = useRef<HTMLDivElement>(null);
   const pendingCaretRef = useRef<number | null>(null);
   const folders = useFolders();
-  const conversations = useConversations();
   const draftIntent = useFoldersStore((s) => s.draftWorkspaceIntent);
-  const folderReadOnly = isComposerFolderWriteBlocked({
-    conversationId,
-    conversations,
-    folders,
-    draftIntent,
-  });
-  const sendBlocked = serverUnhealthy || folderReadOnly;
-  const sendBlockedTitle = serverUnhealthy
-    ? "离线时无法发送"
-    : folderReadOnly
-      ? COMPOSER_FOLDER_READ_ONLY_HINT
-      : undefined;
+  const sendBlocked = serverUnhealthy;
+  const sendBlockedTitle = serverUnhealthy ? "离线时无法发送" : undefined;
   const pendingFolderId =
     draftIntent.kind === "folder" ? draftIntent.folderId : null;
   const dismissedAssignRef = useRef<Set<string>>(new Set());
@@ -822,15 +804,11 @@ export function TurnComposer({
       {stopButton}
     </div>
   );
-  const sendControls = deskOccupied ? (
-    hasDraft ? (
-      classicMidFlightSend
-    ) : (
-      stopButton
-    )
-  ) : (
-    primarySendButton
-  );
+  const sendControls = deskOccupied
+    ? hasDraft
+      ? classicMidFlightSend
+      : stopButton
+    : primarySendButton;
   const voiceControl = voice.isSupported ? (
     <VoiceButton state={voice.state} onClick={voice.toggle} />
   ) : null;

@@ -16,10 +16,6 @@ vi.mock("@/hooks/useConversations", () => ({
 vi.mock("@/hooks/useFolders", () => ({
   useFolders: () => [],
 }));
-vi.mock("@/hooks/useFolderSharing", () => ({
-  useSharedWithMeFolders: () => ({ data: [] }),
-  usePendingFolderInvites: () => ({ data: [] }),
-}));
 vi.mock("@/lib/theme", () => ({
   useApplyTheme: () => undefined,
 }));
@@ -81,15 +77,6 @@ vi.mock("@/components/layout/UpdateAvailableDialog", () => ({
 }));
 vi.mock("@/components/layout/WorkspaceChannelBanner", () => ({
   WorkspaceChannelBanner: () => null,
-}));
-vi.mock("@/components/conversation/ShareConversationDialog", () => ({
-  ShareConversationDialog: () => null,
-}));
-vi.mock("@/components/files/CloneRepoDialog", () => ({
-  ConnectGitDialogHost: () => null,
-}));
-vi.mock("@/components/files/BorrowToCloudDialog", () => ({
-  BorrowToCloudDialogHost: () => null,
 }));
 vi.mock("@/components/workspace/MergeLandingReview", () => ({
   MergeLandingReviewHost: () => null,

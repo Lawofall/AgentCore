@@ -32,9 +32,8 @@ logger = get_logger(__name__)
 # checkout time means that boundary never ran (do not try to recover later).
 _CTX_KEYS = (
     "trace_id",
-    "conversation_id",
-    "run_id",
     "agent_id",
+    "run_id",
     "attempt_id",
     "message_id",
     "user_id",

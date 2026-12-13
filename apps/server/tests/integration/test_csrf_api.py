@@ -44,7 +44,7 @@ async def test_only_the_handshake_hands_out_a_token(naive_client):
     """
     csrf = await _login(naive_client, "csrfrefresh")
 
-    listed = await naive_client.get("/v1/conversations")
+    listed = await naive_client.get("/v1/conversations/grouped")
     assert listed.status_code == 200
     assert CSRF_HEADER not in listed.headers
 

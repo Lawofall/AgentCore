@@ -31,7 +31,6 @@ if TYPE_CHECKING:
         create_folders_token,
         create_inference_token,
         create_mfa_pending_token,
-        create_preview_token,
         create_workspaces_token,
         decode_access_token,
         decode_access_token_claims,
@@ -41,7 +40,6 @@ if TYPE_CHECKING:
         decode_folders_token,
         decode_inference_token,
         decode_mfa_pending_token,
-        decode_preview_token,
         decode_workspaces_token,
     )
 
@@ -54,7 +52,6 @@ __all__ = [
     "create_inference_token",
     "create_workspaces_token",
     "create_mfa_pending_token",
-    "create_preview_token",
     "csrf_reject_reason",
     "decode_access_token",
     "decode_access_token_claims",
@@ -65,7 +62,6 @@ __all__ = [
     "decode_inference_token",
     "decode_workspaces_token",
     "decode_mfa_pending_token",
-    "decode_preview_token",
     "generate_refresh_token",
     "generate_temp_password",
     "hash_password",
@@ -92,7 +88,6 @@ _LAZY: dict[str, tuple[str, str]] = {
     "create_inference_token": ("agentcore.security.tokens", "create_inference_token"),
     "create_workspaces_token": ("agentcore.security.tokens", "create_workspaces_token"),
     "create_mfa_pending_token": ("agentcore.security.tokens", "create_mfa_pending_token"),
-    "create_preview_token": ("agentcore.security.tokens", "create_preview_token"),
     "decode_access_token": ("agentcore.security.tokens", "decode_access_token"),
     "decode_access_token_claims": ("agentcore.security.tokens", "decode_access_token_claims"),
     "decode_access_token_family": ("agentcore.security.tokens", "decode_access_token_family"),
@@ -108,7 +103,6 @@ _LAZY: dict[str, tuple[str, str]] = {
         "decode_workspaces_token",
     ),
     "decode_mfa_pending_token": ("agentcore.security.tokens", "decode_mfa_pending_token"),
-    "decode_preview_token": ("agentcore.security.tokens", "decode_preview_token"),
 }
 
 

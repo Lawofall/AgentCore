@@ -1,15 +1,10 @@
 import { useGroupedConversations } from "@/hooks/useConversations";
-import {
-  usePendingFolderInvites,
-  useSharedWithMeFolders,
-} from "@/hooks/useFolderSharing";
 import { startAndroidUpdates } from "@/lib/androidUpdates";
 import { bindAppNavigate } from "@/lib/appNavigate";
 import { AssemblyMcpBridge } from "@/lib/assemblyMcp";
 import { isWebClient } from "@/lib/capabilities";
 import { NarrowLayoutProvider, useNarrowLayoutState } from "@/lib/narrowLayout";
 import { startShellPresence } from "@/lib/nativeNotification";
-import { isRailHotkeyHintModifier } from "@/lib/railHotkeys";
 import {
   GLOBAL_SHORTCUTS,
   resolveShortcutKey,
@@ -17,6 +12,10 @@ import {
 } from "@/lib/shortcuts";
 import { useApplyTheme } from "@/lib/theme";
 import { useApplyAppearance } from "@/lib/useApplyAppearance";
+import {
+  startAmbientNotifications,
+  startNativeNotificationRouting,
+} from "@/services/ambientNotifications";
 import { primeDeviceId } from "@/services/deviceIdentity";
 import {
   startFulfillStream,
@@ -24,10 +23,6 @@ import {
 } from "@/services/fulfillStream";
 import { startRealtime, stopRealtime } from "@/services/realtime";
 import { startServerHealthMonitor } from "@/services/serverHealth";
-import {
-  startAmbientNotifications,
-  startNativeNotificationRouting,
-} from "@/services/ambientNotifications";
 import { stopAllConversationFollows } from "@/services/turns/conversationFollow";
 import { useProductNoticesStore } from "@/stores/productNotices";
 import { useSidePanelStore } from "@/stores/sidePanel";
@@ -35,9 +30,6 @@ import { startUpdates } from "@/stores/updates";
 import { useUsageStore } from "@/stores/usage";
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ShareConversationDialog } from "../conversation/ShareConversationDialog";
-import { BorrowToCloudDialogHost } from "../files/BorrowToCloudDialog";
-import { ConnectGitDialogHost } from "../files/CloneRepoDialog";
 import { Sidebar } from "../sidebar/Sidebar";
 import { MergeLandingReviewHost } from "../workspace/MergeLandingReview";
 import { CommandPalette } from "./CommandPalette";
@@ -92,8 +84,6 @@ function AppShellFrame() {
   // halves now (folders via useFolders, conversations via useConversations), so
   // there's no store to hydrate here; this call only kicks off the shared fetch.
   useGroupedConversations();
-  useSharedWithMeFolders();
-  usePendingFolderInvites();
 
   // Load the account usage summary once on mount so the 用量 dashboard has a
   // warm snapshot before the user opens it. Best-effort: soft error on failure.
@@ -103,7 +93,7 @@ function AppShellFrame() {
 
   // Open the per-user realtime firehose for the whole authenticated session
   // (通知与实时通道.md §二). It lives at the shell, not on any one page, so
-  // folder invites / ai_attention signals land even while the user is elsewhere;
+  // ai_attention signals land even while the user is elsewhere;
   // it self-manages 401→refresh→reconnect and re-syncs on each (re)connect.
   // Device-level fulfill firehose (`GET /v1/fulfill`) co-lives here: CLIENT_TOOL
   // ops must reach this install even when no conversation SSE is open.
@@ -187,13 +177,6 @@ function AppShellFrame() {
       const match = GLOBAL_SHORTCUTS.find((s) => s.keys.includes(key));
       if (!match) return;
       if (!shouldRunGlobalShortcut(match.id, e.target)) return;
-      // Rail 1–9 uses the same platform-mod as the digit hint (Win Ctrl / Mac Cmd).
-      if (
-        match.id === "switch-rail-conversation" &&
-        !isRailHotkeyHintModifier(e)
-      ) {
-        return;
-      }
       const handled = match.run(navigateRef.current, key);
       if (handled === false) return;
       e.preventDefault();
@@ -237,9 +220,6 @@ function AppShellFrame() {
       <ForceUpdateGate />
       <DevSchemeGate />
       <CommandPalette />
-      <ShareConversationDialog />
-      <ConnectGitDialogHost />
-      <BorrowToCloudDialogHost />
       <MergeLandingReviewHost />
     </div>
   );

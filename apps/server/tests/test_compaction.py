@@ -1796,26 +1796,18 @@ async def test_a_new_key_retires_the_wall_that_belonged_to_the_old_one(monkeypat
         _forget("c1")
 
 
-async def test_quota_change_and_key_change_are_the_two_things_that_retire_it():
-    """两个入口都要真的 bump——否则「立即失效」只是文档里的一句话。"""
+async def test_key_change_is_the_one_thing_that_retires_a_cached_allowance():
+    """换 key 要真的 bump——否则「立即失效」只是文档里的一句话。
+
+    配额改动不再是一条入口（账户级消费上限已退役，§〇·八）。
+    """
     from unittest.mock import AsyncMock, MagicMock
 
-    from agentcore.admin.service import AdminService
     from agentcore.billing.allowance import allowance_epoch, reset_allowance_epochs
     from agentcore.llm.provider_service import LlmProviderService
 
     reset_allowance_epochs()
     try:
-        users = MagicMock()
-        actor = MagicMock(user_id="admin-1")
-        target = MagicMock(user_id="u1")
-        users.get_by_id = AsyncMock(return_value=target)
-        users.set_quota = AsyncMock()
-        await AdminService(users).update_user(
-            actor=actor, user_id="u1", quota={"daily_tokens": 10_000}
-        )
-        assert allowance_epoch("u1") == 1
-
         svc = LlmProviderService(MagicMock())
         svc._repo = MagicMock()
         row = MagicMock(
@@ -1833,12 +1825,12 @@ async def test_quota_change_and_key_change_are_the_two_things_that_retire_it():
         svc._repo.get = AsyncMock(return_value=row)
         # 改标签不是换钥匙：上游会怎么答没变，不该退休一堵仍然成立的墙。
         await svc.update_provider("u1", "p1", label="新名字", fields_set={"label"})
-        assert allowance_epoch("u1") == 1
+        assert allowance_epoch("u1") == 0
 
         await svc.update_provider(
             "u1", "p1", base_url="https://new.example/v1", fields_set={"base_url"}
         )
-        assert allowance_epoch("u1") == 2
+        assert allowance_epoch("u1") == 1
     finally:
         reset_allowance_epochs()
 

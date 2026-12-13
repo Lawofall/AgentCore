@@ -194,7 +194,7 @@ async def test_reads_hand_out_no_token(csrf_enabled):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
-        r = await client.get("/v1/conversations")
+        r = await client.get("/v1/conversations/grouped")
         assert CSRF_HEADER not in r.headers
 
 

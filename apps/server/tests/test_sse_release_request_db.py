@@ -89,7 +89,6 @@ async def test_inference_stream_releases_db_before_first_upstream_token(monkeypa
     """Streaming inference closes the session before waiting on the model stream."""
     session, order = _tracking_session()
     user = SimpleNamespace(user_id="u-inf")
-    cost_repo = AsyncMock()
 
     async def _resolve(*_a, **_k) -> ModelConfig:
         order.append("resolve")
@@ -153,7 +152,6 @@ async def test_inference_stream_releases_db_before_first_upstream_token(monkeypa
         request=request,
         user=user,
         session=session,
-        cost_repo=cost_repo,
     )
     # _forward_stream peeks the first upstream chunk before returning; close must
     # precede that peek so the pool is free during model generation.

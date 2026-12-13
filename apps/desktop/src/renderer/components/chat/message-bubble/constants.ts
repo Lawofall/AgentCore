@@ -246,9 +246,6 @@ const TOOL_PHASE_TEXT: Record<ToolPhase, string> = {
   reading: "Extracting",
   executing: "Running",
   blocked: "Network blocked",
-  git_queued: "Waiting for repo",
-  git_credentials: "Checking credentials",
-  git_remote: "Contacting remote",
 };
 
 /** Waiting-state text for a running tool step's `phase`, or null when it has none yet.

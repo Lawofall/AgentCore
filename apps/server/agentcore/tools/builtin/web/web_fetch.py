@@ -665,7 +665,6 @@ class WebFetchTool:
                     url,
                     max_chars,
                     safe_request=_safe_request,
-                    user_id=context.user_id,
                 )
                 if github_page is not None:
                     title, text, description = github_page

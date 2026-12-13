@@ -1,7 +1,7 @@
 """StreamCheckpointer — single writer for in-flight stream-channel snapshots (P1).
 
 Accumulates four channel families (captain content/reasoning, per-run output/reasoning)
-and flushes via ``ConversationStore.upsert_stream_segments`` on 3s / 4KB / semantic
+and flushes via ``AgentStore.upsert_stream_segments`` on 3s / 4KB / semantic
 boundaries. Segment write failures degrade to memory + log — never interrupt the
 pipeline (流式回复持久化 §3.2).
 """
@@ -151,9 +151,9 @@ class StreamCheckpointer:
         if not dirty:
             return
         try:
-            from agentcore.runtime.conversation_store import get_conversation_store
+            from agentcore.runtime.agent_store import get_agent_store
 
-            await get_conversation_store().upsert_stream_segments(
+            await get_agent_store().upsert_stream_segments(
                 turn_id=self.turn_id,
                 segments=dirty,
             )

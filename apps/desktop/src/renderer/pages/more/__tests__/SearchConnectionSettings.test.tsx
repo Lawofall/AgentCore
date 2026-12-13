@@ -32,12 +32,6 @@ function connection(
 ): SearchConnectionResponse {
   return {
     selected: "platform",
-    quota: {
-      daily_used: 3,
-      daily_limit: 40,
-      monthly_used: 12,
-      monthly_limit: 400,
-    },
     deepseek: null,
     official_deepseek_provider: null,
     ...patch,
@@ -68,8 +62,7 @@ describe("SearchConnectionSettings", () => {
       await screen.findByRole("heading", { name: "联网搜索" }),
     ).toBeTruthy();
     expect(screen.getByRole("img", { name: "当前使用 平台搜索" })).toBeTruthy();
-    expect(screen.getByText(/今日 3\/40/)).toBeTruthy();
-    expect(screen.getByText(/本月 12\/400/)).toBeTruthy();
+    expect(screen.getByText(/平台代付的联网搜索/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "选用平台搜索" })).toBeNull();
     expect(screen.queryByRole("button", { name: "连接 DeepSeek" })).toBeNull();
     expect(screen.queryByLabelText("API Key")).toBeNull();

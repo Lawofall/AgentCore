@@ -313,7 +313,7 @@ async def test_outside_workspace_error_is_actionable(tmp_path: Path):
     assert "open_local_project" not in result.error
     assert "bind_local_folder" not in result.error
     assert "Composer" in result.error
-    assert "云上做完再写入" in result.error
+    assert "上传到云文件夹" in result.error
 
 
 # --- read ---

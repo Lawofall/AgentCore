@@ -5,8 +5,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getConversations } from "@/hooks/useConversations";
-import { getFolders, useFolders } from "@/hooks/useFolders";
+import { useFolders } from "@/hooks/useFolders";
 import { isNativeRuntime } from "@/lib/capabilities";
 import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import {
@@ -15,16 +14,12 @@ import {
   commandMatches,
   paletteCategoryOrder,
 } from "@/lib/paletteCommands";
-import { queryClient } from "@/lib/queryClient";
-import { conversationKeys } from "@/lib/queryKeys";
 import {
   TIME_FILTER_LABELS,
   TIME_FILTER_ORDER,
   type TimeFilter,
   timeFilterSince,
 } from "@/lib/searchFilters";
-import { filesFocusState } from "@/pages/conversations/constants";
-import { folderHitHasNoLiveChat } from "@/pages/conversations/liveFolderCounts";
 import { dedupeFoldersByLocalBinding } from "@/services/folders";
 import { jumpToMessage } from "@/services/messages";
 import {
@@ -48,7 +43,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-/** Per-section cap, and the recent-conversations count for the empty query. */
+/** Per-section cap for entity results. */
 const PER_TYPE_LIMIT = 8;
 /** Wait this long after the last keystroke before hitting the backend. */
 const DEBOUNCE_MS = 300;
@@ -190,16 +185,14 @@ function PaletteFilterBar({
  * Two result kinds share one list. **Commands** (新建对话 / 跳转页面 / 切换主题
  * 等) are matched client-side from a static registry, so they appear instantly
  * with no round-trip. **Entities** (对话 / 消息 / 文件夹) come from the debounced
- * backend keyword search (Tier 1) for a non-empty query, or the recent
- * conversations list (client-side, 决策④) for an empty one.
+ * backend keyword search (Tier 1) for a non-empty query. 空查询不再列最近对话
+ * （对话列表已拆），只剩命令。
  *
- * Ordering: an empty query keeps 最近对话 on top (preserving the quick-switch
- * muscle memory) with commands below; once the user types, matching commands
- * lead and entity hits follow. cmdk owns ↑/↓/Enter navigation and active-item
- * scrolling (its own filtering stays disabled — both kinds are pre-filtered
- * here). Command jumps run the action and close; entity jumps:
- * conversation → open it; message → open + scroll-to-message (load-around for
- * hits outside the window, 命中必达); folder → reveal it on the management page.
+ * Ordering: matching commands lead and entity hits follow. cmdk owns ↑/↓/Enter
+ * navigation and active-item scrolling (its own filtering stays disabled — both
+ * kinds are pre-filtered here). Command jumps run the action and close; entity
+ * jumps: conversation → open it; message → open + scroll-to-message (load-around
+ * for hits outside the window, 命中必达); folder → 打开文件页.
  */
 export function CommandPalette() {
   const open = useUIStore((s) => s.searchOpen);
@@ -262,8 +255,8 @@ export function CommandPalette() {
     if (folderId && !folders.some((f) => f.id === folderId)) setFolderId(null);
   }, [folderId, folders]);
 
-  // Resolve the query to grouped entity results: empty → recent conversations
-  // (local); non-empty → debounced backend search.
+  // Resolve the query to grouped entity results: empty → nothing (列表已拆，
+  // 空查询只剩命令); non-empty → debounced backend search.
   useEffect(() => {
     if (!open) return;
     const q = query.trim();
@@ -271,12 +264,7 @@ export function CommandPalette() {
       seqRef.current++;
       setLoading(false);
       setErrored(false);
-      const recent = getConversations()
-        .slice(0, PER_TYPE_LIMIT)
-        .map((c) => ({ id: c.id, title: c.title }) as SearchItem);
-      setSections(
-        recent.length ? [{ type: "conversation", items: recent }] : [],
-      );
+      setSections([]);
       return;
     }
     setLoading(true);
@@ -348,15 +336,12 @@ export function CommandPalette() {
         .filter((s) => s.items.length > 0)
         .map((s) => ({
           key: `ent:${s.type}`,
-          heading:
-            isEmptyQuery && s.type === "conversation"
-              ? "最近对话"
-              : SECTION_LABEL[s.type],
+          heading: SECTION_LABEL[s.type],
           rows: s.items.map(
             (item) => ({ kind: "entity", type: s.type, item }) as Row,
           ),
         })),
-    [sections, isEmptyQuery],
+    [sections],
   );
 
   // Empty query → recent conversations, then commands;
@@ -405,24 +390,9 @@ export function CommandPalette() {
     }
   };
 
-  const openFolder = (id: string) => {
-    // A folder with live chats opens the conversation filter and flashes that row.
-    // A folder with none is not a filter — open its files. An unloaded grouped
-    // cache is not evidence of emptiness, so that case still lands here.
-    const groupedSettled =
-      queryClient.getQueryData(conversationKeys.grouped) !== undefined;
-    const files = filesFocusState(id);
-    const noLiveChat = folderHitHasNoLiveChat(
-      id,
-      getConversations(),
-      getFolders(),
-      groupedSettled,
-    );
-    if (files && noLiveChat) {
-      navigate("/files", files);
-    } else {
-      navigate("/conversations", { state: { focusFolderId: id } });
-    }
+  const openFolder = () => {
+    // 对话列表已拆：文件夹命中不再有「筛选对话」这一落点，一律进文件页。
+    navigate("/files");
     close();
   };
 
@@ -434,7 +404,7 @@ export function CommandPalette() {
     }
     if (row.type === "conversation") openConversation(row.item.id);
     else if (row.type === "message") openMessage(row.item);
-    else openFolder(row.item.id);
+    else openFolder();
   };
 
   const rowValue = (row: Row) => {

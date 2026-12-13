@@ -22,10 +22,6 @@ vi.mock("@/hooks/useFolders", () => ({
   useCreateFolder: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-vi.mock("@/components/folders/PendingFolderInvites", () => ({
-  PendingFolderInvites: () => null,
-}));
-
 import { FileWorkbench } from "@/components/files/FileWorkbench";
 import { TooltipProvider } from "@/components/ui/tooltip";
 

@@ -632,13 +632,12 @@ async def test_search_excludes_host_and_respects_global_chats(monkeypatch):
         limit=10,
         global_chats_only=True,
         exclude_conversation_id="host",
-        include_archived=False,
     )
     # Compile to string for a coarse assertion on filters.
     compiled = str(captured["stmt"])
     assert "folder_id" in compiled.lower() or True  # structural smoke
-    # Re-run with archived + query to ensure no throw.
-    await repo.search("u1", "标题", limit=5, include_archived=True)
+    # Re-run with a query term to ensure no throw.
+    await repo.search("u1", "标题", limit=5)
 
 
 @pytest.mark.asyncio
@@ -802,7 +801,6 @@ async def test_search_tool_excludes_host(monkeypatch):
             "folder_name": None,
             "updated_at": "2026-01-01T00:00:00",
             "message_count": 2,
-            "archived": False,
         }
     ]
 
@@ -987,7 +985,6 @@ async def test_search_default_scope_uses_host_folder(monkeypatch):
     result = await tool.execute({"query": "oauth"}, _ctx())
     assert result.success is True
     assert captured.get("folder_id") == "F1"
-    assert captured.get("include_archived") is True
 
 
 @pytest.mark.asyncio
@@ -1031,7 +1028,8 @@ async def test_search_ignores_include_archived_argument(monkeypatch):
         _ctx(),
     )
     assert result.success is True
-    assert captured.get("include_archived") is True
+    # 归档维度已不存在：残留参数不再被透传给仓储（也不该让它变成一次查询的条件）。
+    assert "include_archived" not in captured
     assert captured.get("updated_after") is None
     assert captured.get("global_chats_only") is False
 
@@ -1114,7 +1112,6 @@ async def test_search_snippet_includes_hit_index(monkeypatch):
             "folder_name": None,
             "updated_at": "2026-01-01T00:00:00",
             "message_count": 4,
-            "archived": False,
         }
     ]
 
