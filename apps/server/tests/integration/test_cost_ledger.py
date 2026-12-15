@@ -1,10 +1,10 @@
-"""Integration tests for the cost ledger write path (CostEventRepository).
+"""Integration tests for the cost ledger write path (CostLedgerRepository).
 
 Backed by a real PostgreSQL throwaway schema (auto-skips when none is reachable,
 via the ``session_factory`` fixture). Pins the two properties the turn finalize
 step depends on: the service envelope (user / conversation / message) is attached
-to every run row, and the write is idempotent by ``run_id`` so a retried turn
-never double-bills.
+to every call row, the write is idempotent by ``call_id`` so a retried turn never
+double-bills, and the per-run payroll is a fold over those call rows.
 
 Also pins the **account-level** row shape (AI 改写): a ledger
 row that belongs to no conversation must persist, SUM into the account windows
@@ -14,45 +14,26 @@ read — those are SQL-level properties, so only a real database can prove them.
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy import select
 
 from agentcore.core.types import new_id
-from agentcore.db.models import CostCall, CostEvent
-from agentcore.db.repositories import CostEventRepository
+from agentcore.db.models import CostCall
+from agentcore.db.repositories import CostLedgerRepository
 
 
-def _run(
-    run_id: str, *, role: str = "member", parent: str | None = None, total: int = 1000
-) -> dict:
-    """A per-run ledger payload in the runtime's ``asdict(RunCost)`` shape."""
-    return {
-        "run_id": run_id,
-        "parent_run_id": parent,
-        "agent_id": run_id,
-        "role": role,
-        "model": "deepseek-v4-pro",
-        "tokens": {"input": 100, "output": 50, "reasoning": 0, "cache_hit": 60, "cache_miss": 40},
-        "cost": {"input": 800, "cached": 100, "output": 200, "total": total},
-        "cost_total_nano": total,
-        "currency": "USD",
-        "rounds": 1,
-        "duration_ms": 500,
-    }
-
-
-async def test_record_runs_persists_with_envelope(session_factory):
+async def test_record_calls_persists_with_envelope(session_factory):
+    """Every call row carries the service envelope (user / agent / message)."""
     user_id, conv_id, msg_id = new_id(), new_id(), new_id()
     cap_id, mem_id = new_id(), new_id()
 
     async with session_factory() as session:
-        written = await CostEventRepository(session).record_runs(
+        written = await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
-            runs=[
-                _run(cap_id, role="captain", total=300),
-                _run(mem_id, parent=cap_id, total=1200),
+            calls=[
+                _call(f"call_{cap_id}", run_id=cap_id, model="deepseek-v4-flash", total=300),
+                _call(f"call_{mem_id}", run_id=mem_id, model="deepseek-v4-pro", total=1200),
             ],
         )
     assert written == 2
@@ -61,9 +42,9 @@ async def test_record_runs_persists_with_envelope(session_factory):
         rows = (
             (
                 await session.execute(
-                    select(CostEvent)
-                    .where(CostEvent.message_id == msg_id)
-                    .order_by(CostEvent.cost_total_nano)
+                    select(CostCall)
+                    .where(CostCall.message_id == msg_id)
+                    .order_by(CostCall.cost_total_nano)
                 )
             )
             .scalars()
@@ -75,20 +56,17 @@ async def test_record_runs_persists_with_envelope(session_factory):
     # Envelope attached by the repo (the runtime builders stay DB-unaware).
     for row in rows:
         assert row.user_id == user_id
-        assert row.conversation_id == conv_id
+        assert row.agent_id == conv_id
         assert row.message_id == msg_id
         assert row.id  # minted per row (a Core bulk insert skips the ORM default)
-    assert captain.role == "captain"
     assert captain.run_id == cap_id
-    assert captain.parent_run_id is None
-    assert member.role == "member"
-    assert member.parent_run_id == cap_id
+    assert member.run_id == mem_id
     assert member.cost_total_nano == 1200
-    assert member.cost == {"input": 800, "cached": 100, "output": 200, "total": 1200}
-    assert member.tokens["cache_hit"] == 60
+    assert member.cost == {"input": 600, "cached": 0, "output": 600, "total": 1200}
+    assert member.tokens["cache_miss"] == 100
 
 
-async def test_record_runs_persists_namespaced_worker_ids(session_factory):
+async def test_record_calls_persists_namespaced_worker_ids(session_factory):
     # Regression: a real multi-agent turn's member/revision ids are NOT uuids —
     # delegated workers are ``del_<uuid>_N`` and revisions ``<run>_rev2``. The
     # ledger columns were once native uuid, so this single multi-row INSERT aborted
@@ -99,57 +77,43 @@ async def test_record_runs_persists_namespaced_worker_ids(session_factory):
     revision_id = f"{worker_id}_rev2"  # 定向唤回 续写 of that worker
 
     async with session_factory() as session:
-        written = await CostEventRepository(session).record_runs(
+        written = await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
-            runs=[
-                _run(cap_id, role="captain", total=300),
-                _run(worker_id, parent=cap_id, total=1200),
-                _run(revision_id, parent=worker_id, total=400),
+            calls=[
+                _call(f"call_{cap_id}", run_id=cap_id, model="deepseek-v4-flash", total=300),
+                _call(
+                    f"call_{worker_id}",
+                    run_id=worker_id,
+                    model="deepseek-v4-flash",
+                    total=1200,
+                    parent=cap_id,
+                ),
+                _call(
+                    f"call_{revision_id}",
+                    run_id=revision_id,
+                    model="deepseek-v4-flash",
+                    total=400,
+                    parent=worker_id,
+                ),
             ],
         )
     assert written == 3
 
     async with session_factory() as session:
         rows = (
-            (await session.execute(select(CostEvent).where(CostEvent.message_id == msg_id)))
+            (await session.execute(select(CostCall).where(CostCall.message_id == msg_id)))
             .scalars()
             .all()
         )
-    by_id = {r.run_id: r for r in rows}
-    assert set(by_id) == {cap_id, worker_id, revision_id}
+    by_run = {r.run_id: r for r in rows}
+    assert set(by_run) == {cap_id, worker_id, revision_id}
     # the revision row hangs off its original worker (version chain reconstructable)
-    assert by_id[revision_id].parent_run_id == worker_id
-    assert by_id[worker_id].parent_run_id == cap_id
-    assert by_id[revision_id].agent_id == revision_id
+    assert by_run[worker_id].parent_run_id == cap_id
+    assert by_run[revision_id].parent_run_id == worker_id
+    assert by_run[revision_id].agent_id == revision_id
 
-
-async def test_record_runs_is_idempotent_by_run_id(session_factory):
-    # A retried turn re-sends the same run_ids; the second write must insert
-    # nothing so a run is never double-billed (run_id unique, upsert do-nothing).
-    user_id, conv_id, msg_id = new_id(), new_id(), new_id()
-    run = _run(new_id(), role="captain", total=500)
-
-    async with session_factory() as session:
-        first = await CostEventRepository(session).record_runs(
-            user_id=user_id, conversation_id=conv_id, message_id=msg_id, runs=[run]
-        )
-    async with session_factory() as session:
-        second = await CostEventRepository(session).record_runs(
-            user_id=user_id, conversation_id=conv_id, message_id=msg_id, runs=[run]
-        )
-
-    assert first == 1
-    assert second == 0  # conflict on run_id → skipped
-
-    async with session_factory() as session:
-        rows = (
-            (await session.execute(select(CostEvent).where(CostEvent.run_id == run["run_id"])))
-            .scalars()
-            .all()
-        )
-    assert len(rows) == 1
 
 
 async def test_record_calls_is_idempotent_by_call_id(session_factory):
@@ -159,20 +123,18 @@ async def test_record_calls_is_idempotent_by_call_id(session_factory):
     call = _call(f"call_{new_id()}", run_id=run_id, model="deepseek-v4-flash", total=2500)
 
     async with session_factory() as session:
-        first = await CostEventRepository(session).record_calls(
+        first = await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
             calls=[call],
-            materialize_runs=True,
         )
     async with session_factory() as session:
-        second = await CostEventRepository(session).record_calls(
+        second = await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
             calls=[call],
-            materialize_runs=True,
         )
 
     assert first == 1
@@ -184,15 +146,8 @@ async def test_record_calls_is_idempotent_by_call_id(session_factory):
             .scalars()
             .all()
         )
-        events = (
-            (await session.execute(select(CostEvent).where(CostEvent.run_id == run_id)))
-            .scalars()
-            .all()
-        )
     assert len(calls) == 1
     assert calls[0].cost_total_nano == 2500
-    assert len(events) == 1
-    assert events[0].cost_total_nano == 2500
 
 
 async def test_record_calls_persists_platform_credential_id(session_factory):
@@ -223,9 +178,9 @@ async def test_record_calls_persists_platform_credential_id(session_factory):
         platform_credential_id="go-1",  # must be ignored on BYOK
     )
     async with session_factory() as session:
-        await CostEventRepository(session).record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
             calls=[asdict(platform), asdict(byok)],
         )
@@ -244,10 +199,10 @@ async def test_record_calls_persists_platform_credential_id(session_factory):
     assert by_id[byok.call_id].platform_credential_id is None
 
 
-async def test_record_runs_empty_is_noop(session_factory):
+async def test_record_calls_empty_is_noop(session_factory):
     async with session_factory() as session:
-        written = await CostEventRepository(session).record_runs(
-            user_id=new_id(), conversation_id=new_id(), message_id=new_id(), runs=[]
+        written = await CostLedgerRepository(session).record_calls(
+            user_id=new_id(), agent_id=new_id(), message_id=new_id(), calls=[]
         )
     assert written == 0
 
@@ -258,14 +213,14 @@ def _call(
     run_id: str,
     model: str,
     total: int = 1000,
-    estimated: int = 0,
     input_tokens: int = 100,
     output_tokens: int = 50,
+    parent: str | None = None,
 ) -> dict:
     return {
         "call_id": call_id,
         "run_id": run_id,
-        "parent_run_id": None,
+        "parent_run_id": parent,
         "agent_id": run_id,
         "role": "captain",
         "model": model,
@@ -278,7 +233,6 @@ def _call(
         },
         "cost": {"input": total // 2, "cached": 0, "output": total // 2, "total": total},
         "cost_total_nano": total,
-        "cost_estimated_nano": estimated,
         "currency": "USD",
         "duration_ms": 100,
     }
@@ -297,10 +251,10 @@ async def test_aggregate_by_model_groups_cost_calls(session_factory):
     other_user = new_id()
 
     async with session_factory() as session:
-        repo = CostEventRepository(session)
+        repo = CostLedgerRepository(session)
         await repo.record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
             calls=[
                 _call(new_id(), run_id=run_id, model="deepseek-v4-pro", total=5000, input_tokens=200),
@@ -318,14 +272,14 @@ async def test_aggregate_by_model_groups_cost_calls(session_factory):
         # Another account's spend must not leak into a scoped aggregate.
         await repo.record_calls(
             user_id=other_user,
-            conversation_id=new_id(),
+            agent_id=new_id(),
             message_id=new_id(),
             calls=[_call(new_id(), run_id=new_id(), model="deepseek-v4-pro", total=99999)],
         )
 
     since = datetime.now(UTC) - timedelta(days=1)
     async with session_factory() as session:
-        rows = await CostEventRepository(session).aggregate_by_model_for_window(
+        rows = await CostLedgerRepository(session).aggregate_by_model_for_window(
             user_id=user_id, since=since
         )
 
@@ -336,19 +290,17 @@ async def test_aggregate_by_model_groups_cost_calls(session_factory):
         "calls": 2,
         "tokens_total": 400,  # (200+50) + (100+50)
         "cost_total": 8000,
-        "cost_estimated_total": 0,
     }
     assert by_model["deepseek-v4-flash"] == {
         "model": "deepseek-v4-flash",
         "calls": 1,
         "tokens_total": 100,  # 80+20
         "cost_total": 1000,
-        "cost_estimated_total": 0,
     }
 
     # Platform-wide includes the other user's pro spend.
     async with session_factory() as session:
-        platform = await CostEventRepository(session).aggregate_by_model_for_window(since=since)
+        platform = await CostLedgerRepository(session).aggregate_by_model_for_window(since=since)
     platform_by = {r["model"]: r for r in platform}
     assert platform_by["deepseek-v4-pro"]["cost_total"] == 8000 + 99999
     assert platform_by["deepseek-v4-pro"]["calls"] == 3
@@ -397,20 +349,18 @@ async def _seed_turn_and_account_level_spend(session_factory, *, username: str):
     )
 
     async with session_factory() as session:
-        repo = CostEventRepository(session)
+        repo = CostLedgerRepository(session)
         await repo.record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
             calls=[asdict(turn_call)],
-            materialize_runs=True,
         )
         await repo.record_calls(
             user_id=user_id,
-            conversation_id=None,
+            agent_id=None,
             message_id=None,
             calls=[asdict(assist_call)],
-            materialize_runs=True,
         )
     return user_id, conv_id, msg_id, turn_call, assist_call
 
@@ -435,21 +385,13 @@ async def test_account_level_row_persists_without_a_conversation(session_factory
                 select(CostCall).where(CostCall.call_id == assist_call.call_id)
             )
         ).scalar_one()
-        event_row = (
-            await session.execute(
-                select(CostEvent).where(CostEvent.run_id == assist_call.run_id)
-            )
-        ).scalar_one()
 
-    for row in (call_row, event_row):
-        assert row.user_id == user_id
-        assert row.conversation_id is None
-        assert row.message_id is None
-        assert row.role == ROLE_ASSIST
-        assert row.persona == "AI 改写"
+    assert call_row.user_id == user_id
+    assert call_row.agent_id is None
+    assert call_row.message_id is None
+    assert call_row.role == ROLE_ASSIST
+    assert call_row.persona == "AI 改写"
     assert call_row.cost_total_nano == assist_call.cost_total_nano
-    # Materialized per-run aggregate mirrors the authoritative call detail.
-    assert event_row.cost_total_nano == assist_call.cost_total_nano
 
 
 async def test_account_level_row_sums_into_account_reads(session_factory):
@@ -472,7 +414,7 @@ async def test_account_level_row_sums_into_account_reads(session_factory):
     since = datetime.now(UTC) - timedelta(days=1)
 
     async with session_factory() as session:
-        repo = CostEventRepository(session)
+        repo = CostLedgerRepository(session)
         window = await repo.aggregate_for_window(user_id=user_id, since=since)
         daily = await repo.aggregate_daily_for_window(user_id=user_id, since=since)
         by_model = await repo.aggregate_by_model_for_window(user_id=user_id, since=since)
@@ -506,11 +448,11 @@ async def test_account_level_row_stays_out_of_conversation_reads(session_factory
     )
 
     async with session_factory() as session:
-        repo = CostEventRepository(session)
-        conversation = await repo.aggregate_for_conversation(conv_id, user_id=user_id)
+        repo = CostLedgerRepository(session)
+        conversation = await repo.aggregate_for_agent(conv_id, user_id=user_id)
         payroll = list(await repo.list_for_message(msg_id, user_id=user_id))
-        roster = await repo.aggregate_cost_by_conversations([conv_id])
-        by_message = await repo.aggregate_cost_by_message_for_conversation(conv_id)
+        roster = await repo.aggregate_cost_by_agents([conv_id])
+        by_message = await repo.aggregate_cost_by_message_for_agent(conv_id)
 
     assert conversation["cost"]["total"] == turn_call.cost_total_nano
     assert [row.run_id for row in payroll] == [turn_call.run_id]
@@ -542,28 +484,28 @@ async def test_account_level_spend_counts_in_account_window(session_factory):
     assert assist_call.cost_total_nano > 0
 
     async with session_factory() as session:
-        await CostEventRepository(session).record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=None,
+            agent_id=None,
             message_id=None,
             calls=[asdict(assist_call)],
-            materialize_runs=True,
         )
 
     async with session_factory() as session:
-        repo = CostEventRepository(session)
+        repo = CostLedgerRepository(session)
         window = await repo.aggregate_for_window(
             user_id=user_id, since=datetime.now(UTC) - timedelta(minutes=5)
         )
         assert window["cost"]["total"] == assist_call.cost_total_nano
 
 
-async def test_materialize_message_runs_upserts_worker_role_and_run(session_factory):
-    """cost_calls authority → cost_events with member role / parent_run_id / persona.
+async def test_list_for_message_folds_calls_into_one_row_per_run(session_factory):
+    """The payroll view is a fold over call details — one row per ``run_id``.
 
-    Pins the cloud finalize reconcile path: even when in-memory ``cost_runs`` only
-    carried the captain, materializing from call details restores the worker row
-    without double-billing (one cost_events row per run_id).
+    Two calls on the captain run collapse into a single row whose tokens and money
+    are their sum (``rounds`` = call count), with role / persona off the first
+    call. The worker run keeps its own row, so a multi-agent turn still shows one
+    line per participant without any rollup table.
     """
     from dataclasses import asdict
 
@@ -572,9 +514,18 @@ async def test_materialize_message_runs_upserts_worker_role_and_run(session_fact
 
     user_id, conv_id, msg_id = new_id(), new_id(), new_id()
     cap_id, mem_id = new_id(), f"del_{new_id()}_researcher"
-    cap_call = priced_call_cost(
+    cap_first = priced_call_cost(
         model="deepseek-v4-flash",
         usage=TokenUsage(input_tokens=80, output_tokens=10),
+        role=ROLE_CAPTAIN,
+        run_id=cap_id,
+        persona="CEO",
+        call_id=f"call_{new_id()}",
+        credential_source="platform",
+    )
+    cap_second = priced_call_cost(
+        model="deepseek-v4-flash",
+        usage=TokenUsage(input_tokens=40, output_tokens=5),
         role=ROLE_CAPTAIN,
         run_id=cap_id,
         persona="CEO",
@@ -594,59 +545,32 @@ async def test_materialize_message_runs_upserts_worker_role_and_run(session_fact
     )
 
     async with session_factory() as session:
-        repo = CostEventRepository(session)
-        await repo.record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
-            calls=[asdict(cap_call), asdict(mem_call)],
-            materialize_runs=False,
+            calls=[asdict(cap_first), asdict(cap_second), asdict(mem_call)],
         )
-        # Incomplete captain-only dual-write (the undercount bug shape).
-        await repo.record_runs(
-            user_id=user_id,
-            conversation_id=conv_id,
-            message_id=msg_id,
-            runs=[
-                {
-                    "run_id": cap_id,
-                    "parent_run_id": None,
-                    "agent_id": cap_id,
-                    "role": ROLE_CAPTAIN,
-                    "persona": "CEO",
-                    "model": "deepseek-v4-flash",
-                    "tokens": {"input": 10, "output": 1},
-                    "cost": {"total": 1},
-                    "cost_total_nano": 1,  # deliberately under-counted
-                    "currency": "USD",
-                    "rounds": 1,
-                    "duration_ms": 1,
-                }
-            ],
-        )
-        run_ids = await repo.materialize_message_runs(
-            user_id=user_id,
-            conversation_id=conv_id,
-            message_id=msg_id,
-        )
-    assert run_ids == {cap_id, mem_id}
 
     async with session_factory() as session:
-        rows = (
-            (
-                await session.execute(
-                    select(CostEvent).where(CostEvent.message_id == msg_id)
-                )
-            )
-            .scalars()
-            .all()
+        rows = await CostLedgerRepository(session).list_for_message(
+            msg_id, user_id=user_id
         )
-    assert len(rows) == 2
-    by_role = {r.role: r for r in rows}
-    assert by_role[ROLE_MEMBER].run_id == mem_id
-    assert by_role[ROLE_MEMBER].parent_run_id == cap_id
-    assert by_role[ROLE_MEMBER].persona == "调研员"
-    assert by_role[ROLE_MEMBER].cost_total_nano == mem_call.cost_total_nano
-    # Upsert replaced the under-counted captain row from calls (not DO NOTHING stale).
-    assert by_role[ROLE_CAPTAIN].cost_total_nano == cap_call.cost_total_nano
-    assert by_role[ROLE_CAPTAIN].cost_total_nano != 1
+
+    by_run = {row.run_id: row for row in rows}
+    assert set(by_run) == {cap_id, mem_id}
+
+    captain = by_run[cap_id]
+    assert captain.rounds == 2  # two calls, one payroll row
+    assert captain.cost_total_nano == (
+        cap_first.cost_total_nano + cap_second.cost_total_nano
+    )
+    assert captain.role == ROLE_CAPTAIN
+    assert captain.persona == "CEO"
+
+    member = by_run[mem_id]
+    assert member.rounds == 1
+    assert member.role == ROLE_MEMBER
+    assert member.parent_run_id == cap_id
+    assert member.persona == "调研员"
+    assert member.cost_total_nano == mem_call.cost_total_nano

@@ -4,9 +4,9 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 const uiPersistStorage = createJSONStorage(() => createZustandUiStorage());
 
-/** Expanded-rail width bounds (px). Floor equals default — only widen. */
+/** Expanded sidebar widths (px). Preserve existing widths down to 240. */
 export const SIDEBAR_MIN_WIDTH = 240;
-export const SIDEBAR_DEFAULT_WIDTH = 240;
+export const SIDEBAR_DEFAULT_WIDTH = 260;
 export const SIDEBAR_MAX_WIDTH = 400;
 /** Collapsed icon rail — fixed, not part of the drag range. */
 export const SIDEBAR_COLLAPSED_WIDTH = 56;

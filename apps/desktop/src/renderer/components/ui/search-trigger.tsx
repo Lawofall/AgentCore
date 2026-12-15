@@ -19,7 +19,7 @@ export function SearchTrigger({
       <SurfaceRowButton
         aria-label="搜索或运行命令"
         onClick={onClick}
-        className={cn("h-8 justify-center px-0", className)}
+        className={cn("touch-row h-8 justify-center px-0", className)}
       >
         <Search size={16} className="shrink-0" />
       </SurfaceRowButton>
@@ -34,7 +34,7 @@ export function SearchTrigger({
   return (
     <SurfaceRowButton
       onClick={onClick}
-      className={cn("h-8 font-normal text-sidebar-muted", className)}
+      className={cn("touch-row h-8 font-normal text-sidebar-muted", className)}
     >
       <Search size={16} className="shrink-0" />
       搜索或运行命令

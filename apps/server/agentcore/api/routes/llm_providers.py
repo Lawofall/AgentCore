@@ -48,7 +48,6 @@ def _collection_to_response(view: LlmProvidersView) -> LlmProvidersResponse:
     return LlmProvidersResponse(
         providers=[_provider_to_response(p) for p in view.providers],
         default_assembly_id=view.default_assembly_id,
-        billing_mode=view.billing_mode,
         platform_available=view.platform_available,
         platform_model=view.platform_model,
     )

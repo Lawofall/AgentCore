@@ -23,7 +23,6 @@ from agentcore.runtime.facts import (
     pre_pause_from_journal,
     snapshot_fact_log,
 )
-from agentcore.runtime.journal import entries_from_runs, runs_from_entries
 
 
 def test_turn_started_fact_entry_shape():

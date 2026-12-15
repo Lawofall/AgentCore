@@ -15,12 +15,10 @@ logger = get_logger(__name__)
 
 PURPOSE_REGISTER = "register"
 PURPOSE_PASSWORD_RESET = "password_reset"
-PURPOSE_EMAIL_VERIFY = "email_verify"
 
 _SUBJECTS = {
     PURPOSE_REGISTER: "注册验证码",
     PURPOSE_PASSWORD_RESET: "重置密码验证码",
-    PURPOSE_EMAIL_VERIFY: "邮箱验证码",
 }
 
 

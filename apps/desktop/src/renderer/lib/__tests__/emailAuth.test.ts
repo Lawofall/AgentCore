@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  emailFieldError,
   formatEmailCodeSentNotice,
-  isGeneratedHandle,
   isLikelyEmail,
-  loginIdentifierError,
   normalizeEmailCode,
   normalizeEmailCodeExpiresIn,
-  usernameFieldError,
+  passwordFieldError,
 } from "../emailAuth";
 
 describe("emailAuth helpers", () => {
@@ -21,27 +20,16 @@ describe("emailAuth helpers", () => {
     expect(normalizeEmailCode("12a34-56789")).toBe("123456");
   });
 
-  it("explains login identifier and generated handles", () => {
-    expect(loginIdentifierError("")).toBe("请输入邮箱或用户名");
-    expect(loginIdentifierError("ab")).toBe("用户名至少 3 个字符");
-    expect(loginIdentifierError("ab@x")).toBe("请输入有效邮箱");
-    expect(loginIdentifierError("alice@example.com")).toBeNull();
-    expect(isGeneratedHandle("user_a3f90d12", "user_a3f90d12")).toBe(true);
-    expect(isGeneratedHandle("alice", "alice")).toBe(false);
+  it("explains an empty or malformed login email", () => {
+    expect(emailFieldError("")).toBe("请输入邮箱");
+    expect(emailFieldError("alice")).toBe("请输入有效邮箱");
+    expect(emailFieldError("alice@example.com")).toBeNull();
   });
 
-  it("validates claimable usernames", () => {
-    expect(usernameFieldError("")).toBe("请输入用户名");
-    expect(usernameFieldError("ab")).toBe("用户名至少 3 个字符");
-    expect(usernameFieldError("a".repeat(33))).toBe("用户名最多 32 个字符");
-    expect(usernameFieldError("alice@x")).toBe("用户名不能包含 @");
-    expect(usernameFieldError("user_deadbeef")).toBe("用户名不能以 user_ 开头");
-    expect(usernameFieldError("alice!")).toBe(
-      "用户名只能包含字母、数字、_ . -",
-    );
-    expect(usernameFieldError("_alice")).toBe("用户名首尾须为字母或数字");
-    expect(usernameFieldError("admin")).toBe("该用户名不可用");
-    expect(usernameFieldError("alice")).toBeNull();
+  it("reports an empty password and the caller's minimum length", () => {
+    expect(passwordFieldError("", 8)).toBe("请输入密码");
+    expect(passwordFieldError("short", 8)).toBe("密码至少 8 位");
+    expect(passwordFieldError("longenough", 8)).toBeNull();
   });
 
   it("normalizes register code TTL and formats the sent notice", () => {

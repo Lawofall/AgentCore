@@ -14,7 +14,7 @@ from agentcore.llm.model_selection import (
     select_turn_profiles,
     turn_profiles_for_turn,
 )
-from agentcore.llm.profiles import PLATFORM_PROVIDER_SENTINEL, TurnProfiles, get_profile
+from agentcore.llm.profiles import TurnProfiles, get_profile
 from agentcore.llm.provider.protocol import LLMMessage
 
 

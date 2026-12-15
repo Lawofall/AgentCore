@@ -14,7 +14,6 @@ from agentcore.auth.email_codes import (
     verify_email_code,
 )
 from agentcore.auth.email_rate_limit import enforce_email_send_rate_limit
-from agentcore.auth.usernames import ALLOCATE_ATTEMPTS, generate_username_handle
 from agentcore.config import settings
 from agentcore.core.errors import AuthorizationError, ValidationError
 from agentcore.core.logging import get_logger
@@ -22,12 +21,10 @@ from agentcore.db.models import EmailChallenge, User
 from agentcore.db.repositories import (
     CredentialsRepository,
     EmailChallengeRepository,
-    PendingRegistrationRepository,
     RefreshTokenRepository,
     UserRepository,
 )
 from agentcore.mail.sender import (
-    PURPOSE_EMAIL_VERIFY,
     PURPOSE_PASSWORD_RESET,
     PURPOSE_REGISTER,
     EmailSender,
@@ -50,7 +47,6 @@ class EmailAuthService:
         users: UserRepository,
         credentials: CredentialsRepository,
         refresh_tokens: RefreshTokenRepository,
-        pending: PendingRegistrationRepository,
         challenges: EmailChallengeRepository,
         mailer: EmailSender,
         session: AsyncSession | None = None,
@@ -58,7 +54,6 @@ class EmailAuthService:
         self._users = users
         self._credentials = credentials
         self._refresh_tokens = refresh_tokens
-        self._pending = pending
         self._challenges = challenges
         self._mailer = mailer
         self._session = session
@@ -79,9 +74,9 @@ class EmailAuthService:
     ) -> None:
         """Hand off a code. Transport failure is never a 500.
 
-        Register / email-verify raise 422 so the user can retry. Password-forgot
-        swallows (``raise_on_failure=False``) so a downed SMTP cannot distinguish
-        a live inbox from a missing one — that endpoint is always 202.
+        Register raises 422 so the user can retry. Password-forgot swallows
+        (``raise_on_failure=False``) so a downed SMTP cannot distinguish a live
+        inbox from a missing one — that endpoint is always 202.
         """
         try:
             await self._mailer.send_verification_code(
@@ -95,120 +90,74 @@ class EmailAuthService:
                 raise ValidationError(_SEND_FAILED) from None
             logger.warning("email.send_failed", purpose=purpose)
 
-    async def _allocate_username(self, *, now: datetime) -> str:
-        for _ in range(ALLOCATE_ATTEMPTS):
-            candidate = generate_username_handle()
-            if await self._users.get_by_username(candidate) is not None:
-                continue
-            taken = await self._pending.get_unexpired_by_username(candidate, now=now)
-            if taken is not None:
-                continue
-            return candidate
-        raise ValidationError("注册繁忙，请稍后重试")
-
-    async def _reuse_or_allocate_username(self, *, email: str, now: datetime) -> str:
-        existing = await self._pending.get_by_email(email)
-        if (
-            existing is not None
-            and existing.expires_at > now
-            and await self._users.get_by_username(existing.username) is None
-        ):
-            return existing.username
-        return await self._allocate_username(now=now)
-
     async def start_registration(
         self,
         *,
-        password: str,
         email: str,
-        registration_ip: str | None = None,
         client_ip: str | None = None,
     ) -> int:
         if not settings.registration_open:
             raise AuthorizationError("注册已关闭")
-        if len(password) < _MIN_PASSWORD_LENGTH:
-            raise ValidationError(f"密码至少需要 {_MIN_PASSWORD_LENGTH} 个字符")
         email = normalize_email(email)
-        now = datetime.now(UTC)
-        await self._pending.delete_expired(now=now, commit=False)
-
         holder = await self._users.get_by_email(email)
         if holder is not None:
             raise ValidationError("该邮箱已被占用")
 
         enforce_email_send_rate_limit(email=email, ip=client_ip or "unknown")
 
+        now = datetime.now(UTC)
         expires_at = now + self._ttl()
         code = generate_email_code()
-        password_hash = hash_password(password)
-        username = await self._reuse_or_allocate_username(email=email, now=now)
-        for attempt in range(2):
-            await self._pending.upsert(
-                email=email,
-                username=username,
-                password_hash=password_hash,
-                display_name="",
-                registration_ip=registration_ip,
-                expires_at=expires_at,
-                commit=False,
-            )
-            await self._challenges.upsert(
-                purpose=PURPOSE_REGISTER,
-                email=email,
-                code_hash=hash_email_code(code),
-                expires_at=expires_at,
-                commit=False,
-            )
-            try:
-                await self._commit()
-                break
-            except IntegrityError:
-                await self._rollback()
-                if attempt == 0:
-                    username = await self._allocate_username(now=now)
-                    continue
-                raise ValidationError("注册繁忙，请稍后重试") from None
+        await self._challenges.upsert(
+            purpose=PURPOSE_REGISTER,
+            email=email,
+            code_hash=hash_email_code(code),
+            expires_at=expires_at,
+            commit=True,
+        )
         await self._deliver_code(to=email, purpose=PURPOSE_REGISTER, code=code)
         logger.info("auth.register_code_sent", email_domain=email.rsplit("@", 1)[-1])
         return settings.email_code_ttl_seconds
 
     async def verify_registration(
-        self, *, email: str, code: str, display_name: str | None = None
+        self,
+        *,
+        email: str,
+        code: str,
+        password: str,
+        display_name: str | None = None,
+        registration_ip: str | None = None,
     ) -> User:
+        if not settings.registration_open:
+            raise AuthorizationError("注册已关闭")
+        if len(password) < _MIN_PASSWORD_LENGTH:
+            raise ValidationError(f"密码至少需要 {_MIN_PASSWORD_LENGTH} 个字符")
         email = normalize_email(email)
         challenge = await self._assert_code(
             purpose=PURPOSE_REGISTER, email=email, code=code
         )
-        pending = await self._pending.get_by_email(email)
-        now = datetime.now(UTC)
-        if pending is None or pending.expires_at <= now:
-            raise ValidationError(_INVALID_CODE)
-        username = pending.username
-        if await self._users.get_by_username(username) is not None:
-            username = await self._allocate_username(now=now)
+        if await self._users.get_by_email(email) is not None:
+            raise ValidationError("该邮箱已被占用")
+
         nickname = (display_name or "").strip()
-        final_display_name = nickname if nickname else username
+        final_display_name = nickname if nickname else email.split("@", 1)[0]
         try:
             user = await self._users.create(
-                username=username,
-                display_name=final_display_name,
                 email=email,
-                email_verified_at=now,
-                registration_ip=pending.registration_ip,
+                display_name=final_display_name,
+                registration_ip=registration_ip,
                 commit=False,
             )
             await self._credentials.create(
                 user_id=user.user_id,
-                password_hash=pending.password_hash,
+                password_hash=hash_password(password),
                 commit=False,
             )
-            await self._pending.delete_by_email(email, commit=False)
-            if challenge is not None:
-                await self._challenges.consume(challenge.id, commit=False)
+            await self._challenges.consume(challenge.id, commit=False)
             await self._commit()
         except IntegrityError:
             await self._rollback()
-            raise ValidationError("用户名或邮箱已被占用") from None
+            raise ValidationError("该邮箱已被占用") from None
         logger.info("auth.register", user_id=user.user_id)
         return user
 
@@ -220,7 +169,7 @@ class EmailAuthService:
             return settings.email_code_ttl_seconds
         enforce_email_send_rate_limit(email=email, ip=client_ip or "unknown")
         user = await self._users.get_by_email(email)
-        if user is not None and user.deleted_at is None and user.email:
+        if user is not None and user.deleted_at is None:
             code = generate_email_code()
             expires_at = datetime.now(UTC) + self._ttl()
             await self._challenges.upsert(
@@ -254,71 +203,13 @@ class EmailAuthService:
             or challenge.user_id not in (None, user.user_id)
         ):
             raise ValidationError(_INVALID_CODE)
-        now = datetime.now(UTC)
         await self._credentials.set_password(
-            user.user_id, hash_password(new_password), must_change=False, commit=False
+            user.user_id, hash_password(new_password), commit=False
         )
         await self._refresh_tokens.revoke_all_for_user(user.user_id, commit=False)
-        await self._users.update(
-            user.user_id, email_verified_at=now, commit=False
-        )
         await self._challenges.consume(challenge.id, commit=False)
         await self._commit()
         logger.info("auth.password_reset", user_id=user.user_id)
-
-    async def start_email_verification(
-        self,
-        *,
-        user_id: str,
-        email: str,
-        client_ip: str | None = None,
-    ) -> int:
-        email = normalize_email(email)
-        holder = await self._users.get_by_email(email)
-        if holder is not None and holder.user_id != user_id:
-            raise ValidationError("该邮箱已被占用")
-        enforce_email_send_rate_limit(email=email, ip=client_ip or "unknown")
-        code = generate_email_code()
-        expires_at = datetime.now(UTC) + self._ttl()
-        await self._challenges.upsert(
-            purpose=PURPOSE_EMAIL_VERIFY,
-            email=email,
-            user_id=user_id,
-            code_hash=hash_email_code(code),
-            expires_at=expires_at,
-            commit=True,
-        )
-        await self._deliver_code(to=email, purpose=PURPOSE_EMAIL_VERIFY, code=code)
-        logger.info("auth.email_code_sent", user_id=user_id)
-        return settings.email_code_ttl_seconds
-
-    async def verify_email(self, *, user_id: str, email: str, code: str) -> User:
-        email = normalize_email(email)
-        challenge = await self._assert_code(
-            purpose=PURPOSE_EMAIL_VERIFY, email=email, code=code
-        )
-        if challenge.user_id != user_id:
-            raise ValidationError(_INVALID_CODE)
-        holder = await self._users.get_by_email(email)
-        if holder is not None and holder.user_id != user_id:
-            raise ValidationError("该邮箱已被占用")
-        now = datetime.now(UTC)
-        try:
-            updated = await self._users.update(
-                user_id,
-                email=email,
-                email_verified_at=now,
-                commit=False,
-            )
-            await self._challenges.consume(challenge.id, commit=False)
-            await self._commit()
-        except IntegrityError:
-            await self._rollback()
-            raise ValidationError("该邮箱已被占用") from None
-        if updated is None:
-            raise ValidationError(_INVALID_CODE)
-        logger.info("auth.email_verified", user_id=user_id)
-        return updated
 
     async def _assert_code(
         self, *, purpose: str, email: str, code: str

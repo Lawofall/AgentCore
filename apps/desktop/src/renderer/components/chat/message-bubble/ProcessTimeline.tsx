@@ -1,433 +1,218 @@
-import { InterjectionTimeline } from "@/components/chat/InterjectionTimeline";
+/**
+ * 单条助手消息的**过程时间线**（旧版 `message-bubble/ProcessTimeline` 的裁剪版）。
+ *
+ * 与旧版的差别只有「没有的东西不再渲染」：checkpoint（待拍板）、approval、插话、
+ * 图片源、组装心跳在当前 wire 上都不存在，因此这里只留 reasoning / 工具 / 正文三种
+ * 节点与整轮过程折。折叠规则、摘要文案、持久化键、间距档位均沿用旧版：
+ *
+ * - 完成态把过程收成一行 caption（`Thought 2 steps · Used 5 tools`），正文留在
+ *   caption 下方——过程是字幕，答案才是内容。
+ * - 流式中自动展开；收场后回到用户持久化的选择（默认收起）。
+ * - 正文（fallbackContent）永不进折。
+ */
 import { Markdown } from "@/components/chat/Markdown";
+import { ToolLine, ToolLineGroup } from "@/components/chat/ToolLine";
 import {
-  ComposingToolLine,
-  ToolLine,
-  ToolLineGroup,
-} from "@/components/chat/ToolLine";
-import {
-  type ProcessTurnLane,
   type TimelineNode,
   groupToolRuns,
-  processFoldMask,
-  processTurnLane,
   timelineNodeKeys,
 } from "@/lib/processTimeline";
-import { trimMarkdownLeadingPad } from "@/lib/trimMarkdownLeadingPad";
-import type { CheckpointDisplay } from "@/stores/conversation";
 import { useStreamAwareDisclosure } from "@/stores/disclosure";
-import { renderTimelineInteractionCard } from "@/stores/interactions/registryUi";
-import type {
-  Citation,
-  ProcessStep,
-  TurnEvidenceLedgerEntry,
-} from "@/types/events";
-import { type ReactNode, memo } from "react";
-import { LiveWaitLabel } from "./LiveFlow";
+import type { ProcessStep } from "@/types/events";
+import { useMemo } from "react";
 import { ThinkingHeader } from "./Thinking";
 
-/** Thought 折叠覆盖面：推理/工具 + 弱式决策痕迹（批准 / 推进卡)
- * + 已答复 ask / 已结算开工复核。用户可见正文（含中间段）、待拍板、插话仍外置可见。
- * 收起摘要是答案 caption（Cursor / ChatGPT），不与答案平级占时间线行距。 */
-
-type ProcessTurnFace = "summary" | ProcessTurnLane;
-
-function processTurnFaceClass(face: ProcessTurnFace): string {
-  switch (face) {
-    case "summary":
-      return "process-summary";
-    case "answer":
-      return "process-answer";
-    case "slot":
-      return "process-slot";
-    default:
-      return "process-chrome";
-  }
-}
-
-function countProcessStats(nodes: TimelineNode[]) {
-  let reasoningCount = 0;
-  let toolCount = 0;
+/** 过程 caption 文案：`思考 2 步 · 调用 5 个工具`。只有一种时不带另一半。 */
+export function processSummary(nodes: readonly TimelineNode[]): string {
+  let reasoning = 0;
+  let tools = 0;
   for (const node of nodes) {
-    if (node.kind === "reasoning") reasoningCount++;
-    else if (node.kind === "tool") toolCount++;
-    else if (node.kind === "tool-group") toolCount += node.tools.length;
+    if (node.kind === "reasoning") reasoning += 1;
+    else if (node.kind === "tool") tools += 1;
+    else if (node.kind === "tool-group") tools += node.tools.length;
   }
-  return { reasoningCount, toolCount };
-}
-
-function formatProcessSummary(
-  reasoningCount: number,
-  toolCount: number,
-): string {
   const parts: string[] = [];
-  if (reasoningCount > 0) {
-    parts.push(
-      `Thought ${reasoningCount} step${reasoningCount === 1 ? "" : "s"}`,
-    );
+  if (reasoning > 0) {
+    parts.push(`思考 ${reasoning} 步`);
   }
-  if (toolCount > 0) {
-    parts.push(`Used ${toolCount} tool${toolCount === 1 ? "" : "s"}`);
-  }
+  if (tools > 0) parts.push(`调用 ${tools} 个工具`);
   return parts.join(" · ");
 }
 
-const InlineReasoning = memo(function InlineReasoning({
+/** 思考块：一行 思考中… / 已思考，展开看 muted 正文。 */
+function InlineReasoning({
   text,
-  streaming,
+  isStreaming,
   persistKey,
 }: {
   text: string;
-  streaming: boolean;
-  /** 持久化键（`${messageId}:reason:${i}`）：给了才把「思考过程开合」跨卸载/刷新记住；缺省走会话态。 */
+  isStreaming: boolean;
   persistKey?: string | null;
 }) {
-  // 「直播中自动展开、收场后按保存值」（Q3）；settled 默认收起（S4 不主动摊开多段）。
   const [expanded, toggle] = useStreamAwareDisclosure(
     persistKey ?? null,
-    streaming,
-    { settledDefault: false },
+    isStreaming,
+    {
+      settledDefault: false,
+    },
   );
-
   return (
     <div className="process-thought min-w-0 max-w-full">
       <ThinkingHeader
-        isStreaming={streaming}
+        isStreaming={isStreaming}
         expanded={expanded}
-        streamingLabel="Thinking…"
-        doneLabel="Thought"
+        streamingLabel="思考中…"
+        doneLabel="已思考"
         onToggle={toggle}
       />
       {expanded && (
         <div className="mt-2 min-w-0 max-w-full text-muted-foreground">
-          <Markdown content={text} isStreaming={streaming} muted />
+          <Markdown content={text} isStreaming={isStreaming} muted />
         </div>
       )}
     </div>
   );
-});
-
-const ProcessRow = memo(function ProcessRow({
-  step,
-  streaming,
-  citations,
-  knownLedgerIds,
-  evidenceLedger,
-  turnKey,
-  rowKey,
-  conversationId,
-}: {
-  step: ProcessStep;
-  streaming: boolean;
-  citations: Citation[];
-  knownLedgerIds?: ReadonlySet<string> | null;
-  evidenceLedger?: readonly TurnEvidenceLedgerEntry[] | null;
-  /** 回合作用域（= messageId）：给了才持久化本行的折叠态；缺省走会话态。 */
-  turnKey?: string;
-  /** 本行的稳定标识（{@link timelineNodeKeys}）——标记中段插入不再位移它。 */
-  rowKey: string;
-  /** 所属对话（= conversationId）：仅 browser 单步结果用它懒加载关键帧。 */
-  conversationId?: string | null;
-}) {
-  if (step.kind === "reasoning") {
-    return (
-      <InlineReasoning
-        text={step.text}
-        streaming={streaming}
-        persistKey={turnKey ? `${turnKey}:reason:${rowKey}` : null}
-      />
-    );
-  }
-  if (step.kind === "content") {
-    // 旁白/正文：前景色（vs Thought 的 muted）+ 时间线 space-y，不用左边线区分（S4）。
-    return (
-      <div className="process-narration min-w-0 max-w-full text-foreground">
-        <Markdown
-          content={trimMarkdownLeadingPad(step.text)}
-          conversationId={conversationId}
-          citations={citations}
-          knownLedgerIds={knownLedgerIds}
-          evidenceLedger={evidenceLedger}
-          isStreaming={streaming}
-        />
-      </div>
-    );
-  }
-  // Positional markers (checkpoint / approval / interjection) are resolved in
-  // the timeline map, never routed here — only a `tool` step reaches this tail.
-  if (step.kind === "tool")
-    return (
-      <ToolLine step={step} turnKey={turnKey} conversationId={conversationId} />
-    );
-  return null;
-});
-
-export function TimelineNodeView({
-  node,
-  nodeKey,
-  live,
-  citations,
-  knownLedgerIds = null,
-  evidenceLedger = null,
-  messageId,
-  conversationId,
-  checkpoints,
-  isStreaming,
-}: {
-  node: TimelineNode;
-  nodeKey: string;
-  live: boolean;
-  citations: Citation[];
-  knownLedgerIds?: ReadonlySet<string> | null;
-  evidenceLedger?: readonly TurnEvidenceLedgerEntry[] | null;
-  messageId?: string;
-  conversationId: string | null;
-  checkpoints: CheckpointDisplay[];
-  isStreaming: boolean;
-}) {
-  if (node.kind === "user_interjection") {
-    return messageId ? (
-      <InterjectionTimeline
-        messageId={messageId}
-        interjectionId={node.interjection_id}
-      />
-    ) : null;
-  }
-  if (node.kind === "checkpoint" || node.kind === "approval") {
-    const card = renderTimelineInteractionCard(
-      node.kind,
-      node,
-      {
-        checkpoints,
-      },
-      {
-        messageId: messageId ?? "",
-        conversationId,
-        interactive: isStreaming,
-      },
-    );
-    if (!card) return null;
-    return <div className="[&>:first-child]:mt-0">{card}</div>;
-  }
-  if (node.kind === "tool-group") {
-    return (
-      <ToolLineGroup
-        tools={node.tools}
-        isStreaming={live}
-        turnKey={messageId}
-        groupKey={nodeKey}
-        conversationId={conversationId}
-      />
-    );
-  }
-  const step: ProcessStep = node.kind === "tool" ? node.step : node;
-  return (
-    <ProcessRow
-      step={step}
-      streaming={live}
-      citations={citations}
-      knownLedgerIds={knownLedgerIds}
-      evidenceLedger={evidenceLedger}
-      turnKey={messageId}
-      rowKey={nodeKey}
-      conversationId={conversationId}
-    />
-  );
 }
 
-/**
- * In-stream fallback: generic Thinking… when the tail has no live node.
- * Live chrome = running tool, streaming reasoning/content, composing tool, or a
- * pending user gate. Markers are not live by themselves — `ask_user` omits the
- * tool step (isMarkerStandinTool) and stands in as a checkpoint marker.
- */
-export function shouldShowThinkingTail(args: {
-  isStreaming: boolean;
-  composingTool: boolean;
-  last: ProcessStep | undefined;
-  pendingUserGate: boolean;
-}): boolean {
-  if (!args.isStreaming || args.composingTool) return false;
-  if (args.pendingUserGate) return false;
-  const last = args.last;
-  if (!last) return true;
-  if (last.kind === "reasoning" || last.kind === "content") return false;
-  if (last.kind === "tool") {
-    return last.status !== "running";
-  }
-  return true;
-}
-
-/** Composing-tool + Thinking… tail under the timeline. */
-export function ProcessEndChrome({
-  process,
-  isStreaming,
-  composingTool,
-  checkpoints,
-}: {
-  process: ProcessStep[];
-  isStreaming: boolean;
-  composingTool: { toolName: string; chars: number } | null;
-  checkpoints: CheckpointDisplay[];
-}) {
-  const last = process[process.length - 1];
-  const pendingUserGate = checkpoints.some((c) => c.status === "pending");
-  const showThinkingTail = shouldShowThinkingTail({
-    isStreaming,
-    composingTool: Boolean(composingTool),
-    last,
-    pendingUserGate,
-  });
+/** 尾部活动位：还在流、但没有任何一行在跑（模型正在写下一句）。 */
+function ProcessEndChrome({ show }: { show: boolean }) {
+  if (!show) return null;
   return (
-    <>
-      {isStreaming && composingTool && (
-        <ComposingToolLine tool={composingTool} />
-      )}
-      {showThinkingTail && <LiveWaitLabel>Thinking…</LiveWaitLabel>}
-    </>
+    <div className="process-chrome min-w-0 max-w-full">
+      <ThinkingHeader
+        isStreaming
+        expanded={false}
+        streamingLabel="思考中…"
+        doneLabel=""
+        onToggle={() => {}}
+      />
+    </div>
   );
 }
 
 export function ProcessTimeline({
   process,
   isStreaming,
-  citations,
-  knownLedgerIds = null,
-  evidenceLedger = null,
-  composingTool,
   fallbackContent,
   messageId,
-  conversationId,
-  checkpoints,
-  /** When false, never collapse reasoning/tool rows into a summary. */
   collapseProcessSteps = true,
 }: {
   process: ProcessStep[];
   isStreaming: boolean;
-  citations: Citation[];
-  knownLedgerIds?: ReadonlySet<string> | null;
-  evidenceLedger?: readonly TurnEvidenceLedgerEntry[] | null;
-  composingTool: { toolName: string; chars: number } | null;
-  fallbackContent: string;
+  /** 本轮正文（答案）。永远不进折；空串不占位。 */
+  fallbackContent?: string;
+  /** 回合作用域（= messageId）：给折叠状态做持久化键。 */
   messageId?: string;
-  conversationId: string | null;
-  checkpoints: CheckpointDisplay[];
   collapseProcessSteps?: boolean;
 }) {
-  const hasContentStep = process.some((s) => s.kind === "content");
-
-  // 摘要步数与可见行同源，避免「Thought 10」展开只剩 3 行。
-  const nodes = groupToolRuns(process);
-  // 稳定 key（时间线一期）：标记中段插入不再位移后续行的 React key。
-  const nodeKeys = timelineNodeKeys(nodes);
-
-  const { reasoningCount, toolCount } = countProcessStats(nodes);
-  const pendingGateIds = new Set(
-    checkpoints.filter((c) => c.status === "pending").map((c) => c.id),
+  const nodes = useMemo(() => groupToolRuns(process), [process]);
+  const keys = useMemo(() => timelineNodeKeys(nodes), [nodes]);
+  const summary = useMemo(() => processSummary(nodes), [nodes]);
+  const chromeCount = useMemo(
+    () =>
+      nodes.reduce(
+        (count, node) =>
+          count +
+          (node.kind === "reasoning"
+            ? 1
+            : node.kind === "tool"
+              ? 1
+              : node.kind === "tool-group"
+                ? 1
+                : 0),
+        0,
+      ),
+    [nodes],
   );
-  const foldMask = processFoldMask(nodes, pendingGateIds);
-  // 仅有弱痕迹、无推理/工具时不折叠（避免空摘要按钮）；单段纯 Thought 也不折。
-  const shouldCollapseProcess =
+  const reasoningCount = nodes.filter((n) => n.kind === "reasoning").length;
+  const toolCount = nodes.reduce(
+    (count, node) =>
+      count +
+      (node.kind === "tool"
+        ? 1
+        : node.kind === "tool-group"
+          ? node.tools.length
+          : 0),
+    0,
+  );
+
+  // 单独一个思考块不值得套一层 caption（旧版同款阈值）。
+  const collapseGate =
     collapseProcessSteps &&
-    !isStreaming &&
-    (reasoningCount > 0 || toolCount > 0) &&
+    chromeCount > 0 &&
     !(reasoningCount === 1 && toolCount === 0);
-  const [processExpanded, toggleProcess] = useStreamAwareDisclosure(
+  const [expanded, toggleExpanded] = useStreamAwareDisclosure(
     messageId ? `${messageId}:process` : null,
     isStreaming,
     { settledDefault: false },
   );
-  const processSummary = formatProcessSummary(reasoningCount, toolCount);
+  const showChrome = !collapseGate || expanded;
 
-  const showFallbackAfter = !hasContentStep && Boolean(fallbackContent);
-
-  const answerMarkdown = (
-    <div className="process-narration min-w-0 max-w-full text-foreground">
-      <Markdown
-        content={trimMarkdownLeadingPad(fallbackContent)}
-        conversationId={conversationId}
-        citations={citations}
-        knownLedgerIds={knownLedgerIds}
-        evidenceLedger={evidenceLedger}
-        isStreaming={isStreaming}
-      />
-    </div>
+  const answer = fallbackContent ?? "";
+  const hasLiveNode = process.some(
+    (step) => step.kind === "tool" && step.status === "running",
   );
+  const showThinkingTail = isStreaming && !hasLiveNode;
 
-  const renderNode = (node: TimelineNode, i: number) => (
-    <TimelineNodeView
-      node={node}
-      nodeKey={nodeKeys[i] ?? String(i)}
-      live={isStreaming && i === nodes.length - 1}
-      citations={citations}
-      knownLedgerIds={knownLedgerIds}
-      evidenceLedger={evidenceLedger}
-      messageId={messageId}
-      conversationId={conversationId}
-      checkpoints={checkpoints}
-      isStreaming={isStreaming}
-    />
-  );
-
-  type TurnItem = { key: string; face: ProcessTurnFace; node: ReactNode };
-  const items: TurnItem[] = [];
-  let summaryInserted = false;
-  const pushSummary = (key: string) => {
-    if (summaryInserted) return;
-    summaryInserted = true;
-    items.push({
-      key,
-      face: "summary",
-      node: (
-        <ThinkingHeader
-          isStreaming={false}
-          expanded={processExpanded}
-          streamingLabel="Thinking…"
-          doneLabel={processSummary}
-          onToggle={toggleProcess}
-        />
-      ),
-    });
-  };
-
-  for (let i = 0; i < nodes.length; i++) {
-    if (shouldCollapseProcess && foldMask[i]) {
-      if (!processExpanded) {
-        pushSummary(`sum-${nodeKeys[i] ?? String(i)}`);
-        continue;
-      }
-      pushSummary("process-expanded");
-    }
-    items.push({
-      key: nodeKeys[i] ?? String(i),
-      face: processTurnLane(nodes[i], foldMask[i] === true),
-      node: renderNode(nodes[i], i),
-    });
-  }
-  if (showFallbackAfter) {
-    items.push({
-      key: "fallback-after",
-      face: "answer",
-      node: answerMarkdown,
-    });
-  }
+  if (nodes.length === 0 && !answer.trim() && !isStreaming) return null;
 
   return (
     <div className="process-turn">
-      {items.map((item) => (
-        <div key={item.key} className={processTurnFaceClass(item.face)}>
-          {item.node}
+      {collapseGate && summary && (
+        <div className="process-summary">
+          <ThinkingHeader
+            isStreaming={false}
+            expanded={expanded}
+            streamingLabel="思考中…"
+            doneLabel={summary}
+            onToggle={toggleExpanded}
+          />
         </div>
-      ))}
-      <ProcessEndChrome
-        process={process}
-        isStreaming={isStreaming}
-        composingTool={composingTool}
-        checkpoints={checkpoints}
-      />
+      )}
+      {showChrome && chromeCount > 0 && (
+        <div className="process-chrome space-y-2">
+          {nodes.map((node, index) => {
+            const key = keys[index];
+            if (node.kind === "reasoning") {
+              return (
+                <InlineReasoning
+                  key={key}
+                  text={node.text}
+                  isStreaming={isStreaming && index === nodes.length - 1}
+                  persistKey={messageId ? `${messageId}:reason` : null}
+                />
+              );
+            }
+            if (node.kind === "tool") {
+              return (
+                <ToolLine
+                  key={key}
+                  step={node.step}
+                  turnKey={messageId}
+                />
+              );
+            }
+            if (node.kind === "tool-group") {
+              return (
+                <ToolLineGroup
+                  key={key}
+                  tools={node.tools}
+                  isStreaming={isStreaming}
+                  turnKey={messageId}
+                  groupKey={node.tools[0]?.id}
+                />
+              );
+            }
+            return null;
+          })}
+        </div>
+      )}
+      {answer.trim() && (
+        <div className="process-answer">
+          <Markdown content={answer} isStreaming={isStreaming} />
+        </div>
+      )}
+      <ProcessEndChrome show={showThinkingTail} />
     </div>
   );
 }
-
-/** Re-export for consumers that imported from ProcessTimeline. */
-export { ComposingToolLine } from "@/components/chat/ToolLine";

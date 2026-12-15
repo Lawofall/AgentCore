@@ -44,7 +44,7 @@ describe("sidebar store", () => {
       expect(store().width).toBe(320);
     });
 
-    it("clamps below min (only widen — floor is default)", () => {
+    it("clamps below the minimum width", () => {
       store().setWidth(SIDEBAR_MIN_WIDTH - 40);
       expect(store().width).toBe(SIDEBAR_MIN_WIDTH);
     });

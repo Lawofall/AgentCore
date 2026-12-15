@@ -22,16 +22,39 @@ semver compare failure → request proceeds. Exempt probes and
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Literal
+
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from agentcore.config import settings
 from agentcore.core.error_codes import ErrorCode
-from agentcore.runtime.context.workspace_context import (
-    ChannelSurface,
-    resolve_channel_profile,
-)
+
+ChannelSurface = Literal["desktop", "web", "mobile", "unknown"]
+_WEB_SURFACES: frozenset[str] = frozenset({"web", "mobile-web"})
+_MOBILE_SURFACES: frozenset[str] = frozenset({"mobile", "android", "ios"})
+
+
+@dataclass(frozen=True)
+class ChannelProfile:
+    surface: ChannelSurface
+    desktop_online: bool
+    can_bind_folder: bool
+
+
+def resolve_channel_profile(x_client_platform: str | None) -> ChannelProfile:
+    raw = (x_client_platform or "").strip().lower()
+    if not raw:
+        return ChannelProfile(surface="unknown", desktop_online=False, can_bind_folder=False)
+    if raw == "desktop":
+        return ChannelProfile(surface="desktop", desktop_online=True, can_bind_folder=True)
+    if raw in _WEB_SURFACES:
+        return ChannelProfile(surface="web", desktop_online=False, can_bind_folder=False)
+    if raw in _MOBILE_SURFACES:
+        return ChannelProfile(surface="mobile", desktop_online=False, can_bind_folder=False)
+    return ChannelProfile(surface="unknown", desktop_online=False, can_bind_folder=False)
 
 _PLATFORM_HEADER = "x-client-platform"
 _VERSION_HEADER = "x-client-version"

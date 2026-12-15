@@ -113,7 +113,7 @@ async def test_complete_retries_transient_5xx_then_succeeds(code, monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -137,7 +137,7 @@ async def test_complete_does_not_retry_400(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         raise AssertionError("should not sleep on 400")
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -163,7 +163,7 @@ async def test_complete_omits_temperature_once_on_deprecated_400(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         raise AssertionError("temperature omit retry must not sleep")
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode())
@@ -191,7 +191,7 @@ async def test_stream_omits_temperature_once_on_deprecated_400(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         raise AssertionError("temperature omit retry must not sleep")
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode())
@@ -219,7 +219,7 @@ async def test_complete_unrelated_400_still_no_retry(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         raise AssertionError("unrelated 400 must not sleep/retry")
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -245,7 +245,7 @@ async def test_complete_2xx_non_json_is_typed_llm_error_no_retry(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         raise AssertionError("should not sleep on non-JSON 2xx")
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -296,7 +296,7 @@ async def test_complete_retries_connect_error_then_succeeds(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -322,7 +322,7 @@ async def test_complete_connect_timeout_fails_fast(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -352,7 +352,7 @@ async def test_connect_error_gets_sustained_budget_for_turn_scale(scenario, monk
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -382,7 +382,7 @@ async def test_stream_connect_error_gets_sustained_budget_for_turn_scale(monkeyp
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -413,7 +413,7 @@ async def test_complete_read_timeout_keeps_full_retry_budget(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -436,7 +436,7 @@ async def test_complete_exhausts_retries_on_persistent_502(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -460,7 +460,7 @@ async def test_stream_retries_502_before_any_sse_line(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -585,7 +585,7 @@ async def test_complete_rate_limit_absurd_retry_after_fails_immediately(monkeypa
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -616,7 +616,7 @@ async def test_complete_rate_limit_honors_short_retry_after_chain(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -649,7 +649,7 @@ async def test_turn_scale_headerless_429_fails_immediately(scenario, monkeypatch
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -680,7 +680,7 @@ async def test_turn_scale_short_retry_after_sits_out_until_budget(scenario, monk
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -711,7 +711,7 @@ async def test_turn_scale_short_retry_after_recovers_after_one_wait(scenario, mo
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
@@ -769,7 +769,7 @@ async def test_stream_retries_after_reasoning_only_disconnect(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     provider = OpenAICompatibleProvider(
         name="test", api_key="k", base_url="http://example.invalid/v1"
@@ -843,7 +843,7 @@ async def test_stream_retries_after_reasoning_only_clean_eof(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     provider = OpenAICompatibleProvider(
         name="test", api_key="k", base_url="http://example.invalid/v1"
@@ -908,7 +908,7 @@ async def test_stream_reasoning_only_incomplete_exhausts_to_empty(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     provider = OpenAICompatibleProvider(
         name="test", api_key="k", base_url="http://example.invalid/v1"
@@ -945,7 +945,7 @@ async def test_complete_wrapped_cancel_does_not_retry(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     provider = OpenAICompatibleProvider(
         name="test", api_key="k", base_url="http://example.invalid/v1"
@@ -1016,7 +1016,7 @@ async def test_stream_wrapped_cancel_does_not_retry(monkeypatch):
     async def fake_sleep(sec: float) -> None:
         sleeps.append(sec)
 
-    monkeypatch.setattr("agentcore.llm.provider.openai_compatible.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
     provider = OpenAICompatibleProvider(
         name="test", api_key="k", base_url="http://example.invalid/v1"

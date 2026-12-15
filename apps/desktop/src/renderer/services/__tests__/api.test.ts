@@ -200,11 +200,11 @@ describe("CSRF 403 replay", () => {
 
 describe("tryRefresh single-flight + three-state", () => {
   afterEach(() => {
-    // Ensure Electron outboxApi path does not short-circuit cookie refresh tests.
+    // Ensure the Electron authBridge path does not short-circuit cookie refresh tests.
     if (typeof globalThis !== "undefined" && "window" in globalThis) {
       Reflect.deleteProperty(
         (globalThis as { window?: object }).window as object,
-        "outboxApi",
+        "authBridge",
       );
     }
   });
@@ -268,22 +268,22 @@ describe("tryRefresh single-flight + three-state", () => {
     expect(await tryRefresh()).toBe("transient");
   });
 
-  it("fires onSessionRenewed when outboxApi authRefresh renews", async () => {
+  it("fires onSessionRenewed when authBridge authRefresh renews", async () => {
     const renewed = vi.fn();
     setSessionRenewedHandler(renewed);
     const authRefresh = vi.fn(async () => "renewed" as const);
-    vi.stubGlobal("window", { outboxApi: { authRefresh } });
+    vi.stubGlobal("window", { authBridge: { authRefresh } });
 
     expect(await tryRefresh()).toBe("renewed");
     expect(authRefresh).toHaveBeenCalledOnce();
     expect(renewed).toHaveBeenCalledOnce();
   });
 
-  it("does not fire onSessionRenewed on outboxApi transient", async () => {
+  it("does not fire onSessionRenewed on authBridge transient", async () => {
     const renewed = vi.fn();
     setSessionRenewedHandler(renewed);
     const authRefresh = vi.fn(async () => "transient" as const);
-    vi.stubGlobal("window", { outboxApi: { authRefresh } });
+    vi.stubGlobal("window", { authBridge: { authRefresh } });
 
     expect(await tryRefresh()).toBe("transient");
     expect(renewed).not.toHaveBeenCalled();

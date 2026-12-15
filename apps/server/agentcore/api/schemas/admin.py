@@ -4,13 +4,12 @@ The cross-user counterparts of the per-user usage schemas, plus user management
 and 会话复盘. All admin-gated (管理员后台.md); reuses the per-user usage schemas.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from .auth import SessionSummary
-from .messages import AgentMention, RunsPayload, StoredAttachment
 from .usage import (
     CostBreakdown,
     DailyCost,
@@ -33,10 +32,8 @@ class AdminUserResponse(BaseModel):
     """
 
     id: str
-    username: str
+    email: str
     display_name: str
-    email: str | None
-    email_verified_at: datetime | None = None
     role: Literal["user", "admin"]
     status: Literal["active", "disabled"]
     is_unlimited: bool
@@ -86,26 +83,14 @@ class AdminUpdateUserRequest(BaseModel):
     is_unlimited: bool | None = None
 
 
-class AdminResetPasswordResponse(BaseModel):
-    """The one-off password minted by an admin reset (重置密码), returned exactly once.
-
-    Plaintext is never persisted — only its hash. The admin hands this to the user,
-    whose existing sessions are already revoked, so they must log in with it next.
-    """
-
-    temporary_password: str
-
-
 class AdminSetPasswordRequest(BaseModel):
     """Admin-specified new password (设置密码) for a target account.
 
     Plaintext is never stored or echoed back — only its hash. Revokes the user's
-    sessions on success (same as reset). ``force_change`` defaults true so the user
-    must set their own password on next login unless the operator opts out.
+    sessions on success.
     """
 
     new_password: str = Field(..., min_length=8)
-    force_change: bool = True
 
 
 # --- Admin: 全站用量看板 (P1) + 系统状态 (P2) ---
@@ -121,7 +106,7 @@ class AdminUserCostLine(BaseModel):
     """
 
     user_id: str
-    username: str
+    email: str
     display_name: str
     cost_total: int
     # Distinct assistant turns this account ran over the window.
@@ -133,177 +118,32 @@ class AdminUsageSummary(BaseModel):
 
     The cross-user counterpart of ``UsageSummary``: today's / this month's totals
     aggregated over *every* account, the Top spenders by user (工资单 by user), and
-    the 7-day platform trend. ``billing_mode`` is surfaced so the client frames cost
-    honestly — in "byok" these totals are the sum of each user's spend on their
-    *own* DeepSeek key (not platform-paid).
+    the 7-day platform trend. Money is what the platform actually billed: BYOK
+    calls price to 0, so nothing here needs a deployment-level billing flag to be
+    read honestly.
     """
 
     today: UsageWindow
     month: UsageWindow
     # This month's spend split by user (工资单 by user), spend-desc, >0 only, capped.
     month_by_user: list[AdminUserCostLine]
-    # This month's spend split by model across *every* account (from ``cost_calls``,
-    # never ``cost_events.model``), spend-desc.
+    # This month's spend split by model across *every* account (from ``cost_calls``
+    # call rows), spend-desc.
     month_by_model: list[ModelCostLine]
     # Last 7 UTC days incl today, oldest-first, zero-filled — the platform trend.
     recent_daily_cost: list[DailyCost]
-    billing_mode: str
-
-
-class AdminGoWindow(BaseModel):
-    """One OpenCode Go-style window, summed from our platform-prepaid ledger.
-
-    ``cost_total_nano`` is curated **nominal** nano-CNY. ``estimated_usd_nano``
-    is a read-time public-list USD estimate (nano-USD) — not an upstream bill
-    or balance. Empty / idle-reset 5h windows have ``started_at`` null; weekly
-    and monthly always have both bounds.
-    """
-
-    cost_total_nano: int
-    estimated_usd_nano: int
-    calls: int
-    started_at: datetime | None
-    reset_at: datetime | None
-
-
-class AdminGoCredentialWindows(BaseModel):
-    """One pool member's Go windows (that account's own subscription day)."""
-
-    platform_credential_id: str
-    label: str
-    enabled: bool
-    subscription_day: int
-    five_hour: AdminGoWindow
-    weekly: AdminGoWindow
-    monthly: AdminGoWindow
-
-
-class AdminGoWindows(BaseModel):
-    """``GET /v1/admin/usage/go-windows`` — calibration baseline, not a balance.
-
-    Three windows follow Go's own reset rules (UTC week / subscription-day
-    month / fixed 5h + idle zero). ``cost_basis`` labels the CNY column
-    (curated nominal). ``estimate_*`` labels the separate public-list USD
-    column — not an FX of the nominal, not an upstream bill.
-
-    Top-level monthly uses ``PLATFORM_GO_SUBSCRIPTION_DAY`` (env-fallback /
-    all-calls coarse total). When the pool has members, ``members`` repeats
-    the three windows per account using that row's subscription day.
-    """
-
-    five_hour: AdminGoWindow
-    weekly: AdminGoWindow
-    monthly: AdminGoWindow
-    # Echo of ``PLATFORM_GO_SUBSCRIPTION_DAY`` so the card can label the month.
-    subscription_day: int
-    cost_basis: Literal["nominal_nano_cny"]
-    estimate_basis: Literal["opencode_public_list"]
-    estimate_currency: Literal["USD"]
-    estimate_price_as_of: date
-    estimate_model: str
-    as_of: datetime
-    members: list[AdminGoCredentialWindows] = Field(default_factory=list)
-
-
-class ToolSurfaceLimits(BaseModel):
-    """Operator-declared upstream tool-surface caps on one pool member.
-
-    Each field is independent. ``null`` / omitted = that dimension is unlimited.
-    Values are filled by ops (subscription tiers differ); this schema does not
-    encode any vendor's exact cap. Counting at assemble time is our OpenAI-format
-    surface: tool count, and top-level ``function.parameters.properties`` keys.
-    """
-
-    model_config = {"extra": "forbid"}
-
-    max_tools: int | None = Field(default=None, ge=0)
-    max_properties_total: int | None = Field(default=None, ge=0)
-    max_properties_per_tool: int | None = Field(default=None, ge=0)
-
-
-class PlatformCredentialView(BaseModel):
-    """Admin view of one platform-pool member — never the plaintext key.
-
-    ``status`` / ``recovery_at`` / ``limit_name`` / ``source`` are live pool-state
-    (Redis or process memory), not Postgres columns. Absence of a store record is
-    healthy. ``picked`` is the fill-first member ``platform_llm_credentials`` would
-    take right now. ``same_as_env`` is true when this row's ``(api_key, base_url)``
-    matches ``PLATFORM_API_KEY`` / ``PLATFORM_BASE_URL``.
-    ``tool_surface_limits`` is stored on the row; empty / all-null = unlimited.
-    """
-
-    id: str
-    label: str
-    base_url: str
-    subscription_day: int = Field(ge=1, le=31)
-    enabled: bool
-    masked_key: str | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
-    status: Literal["healthy", "cooling", "exhausted", "blocked"] = "healthy"
-    recovery_at: datetime | None = None
-    limit_name: str | None = None
-    source: str | None = None
-    same_as_env: bool = False
-    picked: bool = False
-    tool_surface_limits: ToolSurfaceLimits = Field(default_factory=ToolSurfaceLimits)
-
-
-class PlatformCredentialListResponse(BaseModel):
-    """``GET /v1/admin/platform-credentials``.
-
-    ``fallback`` tells ops which key path ``platform_llm_credentials`` will take:
-    ``pool`` = at least one enabled member; ``env`` = empty/disabled pool falls
-    back to ``PLATFORM_API_KEY``; ``none`` = no usable platform key at all.
-    """
-
-    data: list[PlatformCredentialView]
-    fallback: Literal["pool", "env", "none"]
-
-
-class CreatePlatformCredentialRequest(BaseModel):
-    """Add one platform-pool member. ``base_url`` is required and bound to this key."""
-
-    label: str = Field(..., min_length=1, max_length=100)
-    api_key: str = Field(
-        ...,
-        max_length=400,
-        description="Plaintext API key (AES-256-GCM at rest; never returned).",
-    )
-    base_url: str = Field(
-        ...,
-        min_length=1,
-        max_length=500,
-        description="OpenAI-compatible endpoint bound to this key (e.g. Go /zen/go/v1).",
-        examples=["https://opencode.ai/zen/go/v1"],
-    )
-    subscription_day: int = Field(..., ge=1, le=31)
-    enabled: bool = True
-    tool_surface_limits: ToolSurfaceLimits | None = None
-
-
-class UpdatePlatformCredentialRequest(BaseModel):
-    """Partial update. Omitted ``api_key`` keeps the stored ciphertext."""
-
-    label: str | None = Field(default=None, min_length=1, max_length=100)
-    api_key: str | None = Field(default=None, max_length=400)
-    base_url: str | None = Field(default=None, min_length=1, max_length=500)
-    subscription_day: int | None = Field(default=None, ge=1, le=31)
-    enabled: bool | None = None
-    tool_surface_limits: ToolSurfaceLimits | None = None
 
 
 class AdminSystemStatus(BaseModel):
     """Read-only platform status for the admin console (``GET /v1/admin/system``).
 
-    A deployment sanity-check at a glance (管理员后台 P2): the billing mode,
-    database reachability, build provenance, and account tallies. Everything is
-    read-only — config changes go through env + redeploy, not the console. API no
-    longer ships an FX rate or platform quota defaults (those caps were retired —
-    成本配额与计费.md §〇·八).
+    A deployment sanity-check at a glance (管理员后台 P2): database reachability,
+    build provenance, and account tallies. Everything is read-only — config
+    changes go through env + redeploy, not the console. API no longer ships an FX
+    rate or platform quota defaults (those caps were retired — 成本配额与计费.md
+    §〇·八).
     """
 
-    billing_mode: str
     # A live ``SELECT 1`` round-trip succeeded within the probe timeout.
     database_ok: bool
     version: str
@@ -322,7 +162,7 @@ class AdminAuditLogLine(BaseModel):
 
     id: str
     actor_id: str
-    actor_username: str
+    actor_email: str
     action: str
     target_type: str
     target_id: str | None
@@ -341,7 +181,7 @@ class AdminAuditLogListResponse(BaseModel):
 # The operator-facing health view, sourced from turn_metrics (the per-turn
 # telemetry DB sink) rather than the dev log firehose (logs/dev.jsonl). Admin-gated
 # (管理员后台.md). Per-turn money/text are NOT duplicated here — a 会话复盘 (P2)
-# joins cost_events + messages by trace_id.
+# joins cost_calls + messages by trace_id.
 
 
 class TurnHealthWindow(BaseModel):
@@ -443,7 +283,6 @@ class AdminOverview(BaseModel):
     # Deployment health + a short recent-errors feed (drill into 会话复盘 by id).
     database_ok: bool
     recent_errors: list[TurnMetricLine]
-    billing_mode: str
 
 
 # --- Admin: 用户详情下钻 (用户管理 P0 drill-down) ---
@@ -480,7 +319,7 @@ class AdminConversationListItem(BaseModel):
     id: str
     title: str | None
     user_id: str
-    username: str | None
+    email: str | None
     display_name: str | None
     # Set when the owning account was soft-deleted (注销).
     user_deleted_at: datetime | None = None
@@ -516,7 +355,7 @@ class AdminTurnListItem(TurnMetricLine):
     """
 
     conversation_title: str | None = None
-    username: str | None = None
+    email: str | None = None
     display_name: str | None = None
     conversation_deleted_at: datetime | None = None
     # Distinct model ids from ``cost_calls`` for this turn's ``trace_id`` (deduped,
@@ -548,8 +387,7 @@ class AdminUserDetail(BaseModel):
     its recent conversations, and its recent turn activity (``turn_metrics``, each
     drillable into 会话复盘), plus active login ``sessions`` (refresh-token families,
     same shape as ``GET /v1/auth/sessions``). Money is integer nano-CNY;
-    ``CostBreakdown.cny_total`` is yuan. ``billing_mode`` frames cost honestly
-    (byok = own-key spend).
+    ``CostBreakdown.cny_total`` is yuan.
     """
 
     user: AdminUserResponse
@@ -570,7 +408,6 @@ class AdminUserDetail(BaseModel):
     # Active login devices (refresh-token families) — same shape as ``GET /v1/auth/sessions``.
     # Read-only for ops 加强可查; ``current`` is always false (admin is not in-session).
     sessions: list[SessionSummary] = []
-    billing_mode: str
 
 
 class ReplaySpan(BaseModel):
@@ -595,143 +432,3 @@ class ReplaySpan(BaseModel):
     finish_reason: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
-
-
-class ReplayMessage(BaseModel):
-    """One message in a 会话复盘 timeline (the thread + per-turn overlays).
-
-    An assistant message carries its turn's telemetry (``metrics``, joined by
-    trace_id), spend (``cost_total``, summed from cost_events by message_id), and the
-    turn's execution spans (``spans``, projected from turn_journal); user messages
-    have none. ``content`` is the raw message text (the prompt / reply) — the
-    substance of the post-mortem.
-
-    The conversation list is deliberately summary-sized: compressed ``spans`` /
-    ``metrics`` / ``cost_total`` travel with every row. The user-end final-state
-    pair (``runs_payload`` + ``projected``) does **not** — it is fetched per
-    assistant turn via ``GET .../messages/{id}/final-state`` when
-    ``has_final_state`` is true.
-
-    ``models`` / ``credential_source`` come from ``cost_calls`` (call authority):
-    message rows join by ``message_id``; bare text-less turn markers join by
-    ``trace_id``. No ledger → empty models + null source.
-
-    User rows also carry ``attachments`` / ``agent_mentions`` in the same shapes as
-    ``MessageDetail`` (metadata chips only — no extracted file text).
-    """
-
-    id: str
-    role: str
-    content: str | None
-    # DERIVED thinking stream (``messages.reasoning_content``); null on user rows
-    # and bare turn markers. Not projected from turn_journal.
-    reasoning_content: str | None = None
-    created_at: datetime
-    trace_id: str | None
-    metrics: TurnMetricLine | None = None
-    # Per-turn spend (integer nano-CNY); clients format ¥ as ``cost_total / 1e9``.
-    cost_total: int = 0
-    # Distinct model ids from ``cost_calls`` (deduped, first-seen order). Empty when
-    # the turn left no call ledger rows.
-    models: list[str] = []
-    # From ``cost_calls.cost`` JSONB ``credential_source``. No ledger → null.
-    # Rows present but key missing → ``platform`` (matches ledger ``split_cost``).
-    # Mixed sources → ``user`` if any call is user, else ``platform`` (vendor→platform).
-    credential_source: Literal["user", "platform"] | None = None
-    # Message provenance from ``messages.usage.origin`` (e.g. ``execution_harvest`` for
-    # system closing-turn synthetic user rows). Parity with MessageDetail.origin —
-    # admin timeline must not paint these as ordinary user prompts. null otherwise.
-    origin: str | None = None
-    # From ``messages.usage.harvest_kind`` when origin is execution_harvest
-    # (success / failure / cancelled). null for ordinary rows.
-    harvest_kind: str | None = None
-    # The turn's tool/LLM spans (turn_journal projection); empty for user prompts and
-    # for turns that journaled nothing (a plain single-agent chat with no tools).
-    spans: list[ReplaySpan] = []
-    # True when ``runs_from_entries`` would return a payload (process-only
-    # included). False for user rows and plain chat with nothing to replay.
-    has_final_state: bool = False
-    # Same as MessageDetail: persisted attachment chips (no extracted ``text``).
-    attachments: list[StoredAttachment] = Field(default_factory=list)
-    # Same as MessageDetail: conversation-page @Agent chips. Empty on assistant /
-    # pre-feature / bare-turn-marker rows.
-    agent_mentions: list[AgentMention] = Field(default_factory=list, max_length=10)
-
-    @field_validator("agent_mentions", mode="before")
-    @classmethod
-    def _agent_mentions_from_row(cls, v: object) -> object:
-        from agentcore.core.mentions import to_stored_agent_mentions
-
-        if v is None:
-            return []
-        if isinstance(v, list):
-            return to_stored_agent_mentions(
-                [item if isinstance(item, dict) else {} for item in v]
-            )
-        return []
-
-
-class ReplayConversation(BaseModel):
-    """The conversation header for a 复盘 (owner identity + title + model profile)."""
-
-    id: str
-    title: str | None
-    user_id: str
-    username: str | None
-    display_name: str | None
-    created_at: datetime
-    # This conversation's assembly. Display name comes from expand.
-    assembly_id: str | None = None
-    model_profile_name: str | None = None
-    # Soft-delete stamp. Roster includes tombstones by default; replay must match
-    # (null = live). Not an owner-scoped recycle-bin field.
-    deleted_at: datetime | None = None
-
-
-class AdminConversationReplay(BaseModel):
-    """One conversation's 复盘 timeline (``GET /v1/admin/observability/conversations/{id}``).
-
-    Merges the three turn sources by trace_id / message_id: the message thread
-    (bodies, from ``messages``), per-turn outcome/quality (``turn_metrics``), and
-    per-turn spend (``cost_events``). Admin-only, cross-user — the drill-down target
-    of the 观测看板's 近期错误 feed (opens a failed turn in full context).
-
-    ``messages`` is the **latest** window (newest-first fetch, returned chronological)
-    so a long thread keeps the recent side ops need. ``has_more_before`` is true
-    when older rows exist past the cap.
-
-    Assistant-row ``runs_payload`` / ``projected`` are always null here; fetch
-    ``AdminReplayTurnFinalState`` per turn instead of paging the list.
-    """
-
-    conversation: ReplayConversation
-    messages: list[ReplayMessage]
-    # Conversation rollup over its traced turns.
-    turns: int
-    errors: int
-    # Total turn spend (integer nano-CNY); clients format ¥ as ``cost_total / 1e9``.
-    cost_total: int
-    # True when the latest-window cap dropped older messages (scroll-up remains later).
-    has_more_before: bool = False
-
-
-class AdminReplayTurnFinalState(BaseModel):
-    """On-demand user-end final state for one 会话复盘 assistant turn.
-
-    ``GET /v1/admin/observability/conversations/{id}/messages/{message_id}/final-state``.
-
-    Same pair the user client reads on reload (no third projection):
-    ``runs_payload`` is ``runs_from_entries`` verbatim (same as ``MessageDetail.runs``);
-    ``projected`` is ``project_turn(runs_payload.events)`` — the same oracle as
-    conformance golden, fed the journal's display events (not a reconstructed live
-    vector). ``projected`` is null when there are no foldable display events
-    (plain chat, or process-only single-agent — process then lives on
-    ``runs_payload.process``). Terminal ``finish_reason`` / process / captain
-    context stay on ``runs_payload`` (journal ``turn_end`` is not a ``message_end``
-    event — same as GET /messages). Both null when the turn journaled nothing
-    replayable. Not a live-stream rebuild, and not a truncated/summarized pair.
-    """
-
-    message_id: str
-    runs_payload: RunsPayload | None = None
-    projected: dict[str, Any] | None = None

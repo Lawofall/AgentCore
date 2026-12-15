@@ -11,20 +11,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agentcore.api.routes import (
-    account,
     admin,
+    agents,
     auth,
     autonomy,
-    capabilities,
-    conversations,
     devices,
-    documents,
     envelope_switches,
     favicon,
-    files,
-    folders,
-    fulfill,
-    inference,
     llm_model_profiles,
     llm_providers,
     mcp_servers,
@@ -33,17 +26,12 @@ from agentcore.api.routes import (
     realtime,
     search,
     search_providers,
-    skill_catalog,
     system,
-    tool_switches,
     usage,
-    users,
-    workspaces,
 )
 from agentcore.auth.retention import refresh_token_retention_loop
 from agentcore.config import settings
 from agentcore.config.auth import dev_cors_origin_regex
-from agentcore.conversation.compaction import shutdown_compaction
 from agentcore.core.errors import AgentCoreError, wire_moments
 from agentcore.core.logging import get_logger, setup_logging
 from agentcore.db.migration_check import check_migrations
@@ -51,18 +39,13 @@ from agentcore.mail.sender import is_smtp_configured
 from agentcore.middleware.client_version import ClientMinVersionMiddleware
 from agentcore.middleware.csrf import CsrfMiddleware
 from agentcore.middleware.errors import JSONErrorMiddleware
-from agentcore.middleware.origin_device import OriginDeviceMiddleware
 from agentcore.middleware.rate_limit import AuthRateLimitMiddleware
 from agentcore.middleware.request_attribution import RequestAttributionMiddleware
-from agentcore.runtime.audit_retention import audit_retention_loop
-from agentcore.runtime.stream_state_retention import stream_state_retention_loop
-from agentcore.runtime.suspension.retention import paused_turn_retention_loop
 from agentcore.security.keys import KeyEncryptor
 from agentcore.tools.builtin.web.search_backend import (
     aclose_search_backend,
     probe_search_at_startup,
 )
-from agentcore.workspace.retention import retention_loop
 
 logger = logging.getLogger(__name__)
 
@@ -293,41 +276,10 @@ def _validate_production_security() -> None:
 async def lifespan(app: FastAPI):
     setup_logging()
     _validate_production_security()
-    # Cloud sandbox availability: first probe when config would enable execution
-    # (the verdict then TTL-refreshes in the background — runsc can rot after boot).
-    # Failure must not block boot — folds into ``code_execution_enabled_for`` so
-    # run stays withheld and workspace_context says 未装配.
-    from agentcore.tools.sandbox.cloud_health import probe_cloud_sandbox_at_startup
-
-    await probe_cloud_sandbox_at_startup()
-    # Server-side ``git`` binary: withholds the git tool on an image/PATH without it
-    # rather than letting every call surface as FileNotFoundError. Orthogonal to the
-    # sandbox — git is spawned by the API process, not inside gVisor.
-    from agentcore.tools.builtin.git_ops.binary_health import probe_git_binary_at_startup
-
-    await probe_git_binary_at_startup()
     # Debug: auto-upgrade, and refuse to serve if the database is still behind
     # head (SchemaUpgradeError → lifespan failure → non-zero exit). Production
     # only logs. At-head schema the ORM still lacks stays a log in both modes.
     await check_migrations()
-
-    # Platform credential pool: decrypt into the process snapshot so the sync
-    # pick path (platform_llm_credentials) does not open a session. Empty pool
-    # → env PLATFORM_API_KEY fallback. Failure here must not block boot.
-    from agentcore.llm.platform_credential_service import (
-        platform_credential_pool_refresh_loop,
-        reload_platform_credential_pool_from_factory,
-    )
-
-    await reload_platform_credential_pool_from_factory()
-    pool_refresh_task = asyncio.create_task(platform_credential_pool_refresh_loop())
-
-    # Background retention sweep (决策⑦): physically purge soft-deleted workspaces
-    # past their grace period. Best-effort and self-contained; cancelled cleanly
-    # on shutdown. Disabled config → no task.
-    retention_task: asyncio.Task | None = None
-    if settings.workspace_retention_enabled:
-        retention_task = asyncio.create_task(retention_loop())
 
     # Dev-experience: log SearXNG ✓/✗ at boot so a not-started search dependency is
     # visible immediately instead of only surfacing mid-run as a breaker message. The
@@ -337,58 +289,17 @@ async def lifespan(app: FastAPI):
     # fails startup (web_search just degrades while SearXNG is down).
     searxng_probe_task = asyncio.create_task(probe_search_at_startup())
 
-    audit_retention_task: asyncio.Task | None = None
-    audit_retention_task = asyncio.create_task(audit_retention_loop())
-
     refresh_token_retention_task = asyncio.create_task(refresh_token_retention_loop())
 
-    # Paused-turn TTL sweep (结构化挂起 2b): prune paused_turns frames abandoned past
-    # the 7-day window so durable suspensions stay bounded. The live resolve path drops
-    # connected pauses; this only catches the disconnected, never-resumed remainder.
-    paused_turn_retention_task: asyncio.Task | None = None
-    if settings.structured_suspension_persist_enabled:
-        paused_turn_retention_task = asyncio.create_task(paused_turn_retention_loop())
+    # Boot sweep: mark any stale ``running`` agent_messages as ``interrupted``.
+    try:
+        from agentcore.agents.repository import AgentMessageRepository
+        from agentcore.db.base import async_session_factory
 
-    # In-flight stream snapshot TTL (mirror paused_turns 7d): prune leftover
-    # turn_stream_state rows. Live finalize / delete cascade drop the connected
-    # path; this only catches the disconnected remainder. days<=0 disables.
-    stream_state_retention_task = asyncio.create_task(stream_state_retention_loop())
-
-    turn_lease_sweep_task: asyncio.Task | None = None
-    if settings.turn_lease_enabled:
-        from agentcore.runtime.leases import run_turn_lease_sweep, turn_lease_sweep_loop
-
-        # Reclaim killed turns before reloading the FIFO, so a recovering lease
-        # owns the slot and the queue does not start beside it.
-        try:
-            await run_turn_lease_sweep()
-        except Exception as e:  # noqa: BLE001 — boot continues; the loop retries
-            get_logger(__name__).warning("turn_lease.boot_sweep_failed", error=str(e))
-        turn_lease_sweep_task = asyncio.create_task(turn_lease_sweep_loop(boot=False))
-
-    from agentcore.runtime.turn.durable import (
-        install_postgres_turn_queue,
-        restore_durable_turn_queue,
-        turn_queue_durable_enabled,
-    )
-
-    if turn_queue_durable_enabled():
-        install_postgres_turn_queue(engine="cloud")
-        await restore_durable_turn_queue()
-
-    # L3 团队浏览器 (M0): recycle idle / over-lifetime browser sandboxes (~1GB each).
-    # Only when gVisor is available (browser is cloud-only + gVisor-gated); the lazy
-    # on-access checks are the live path, this is the go-quiet backstop.
-    browser_reaper_task: asyncio.Task | None = None
-    if settings.gvisor_enabled:
-        from agentcore.runtime.browser.registry import browser_reaper_loop
-
-        browser_reaper_task = asyncio.create_task(browser_reaper_loop())
-        # L3 团队浏览器 M1 直播 (D13): wire the live hub as the registry's observer now so a
-        # session created before the first viewer still announces + spares watched-session TTL.
-        from agentcore.runtime.browser.live import default_browser_live_hub
-
-        default_browser_live_hub()
+        async with async_session_factory() as boot_session:
+            await AgentMessageRepository(boot_session).mark_running_interrupted()
+    except Exception as e:  # noqa: BLE001
+        get_logger(__name__).warning("agents.boot_sweep_failed", error=str(e))
 
     # Single-process event-loop lag: 1 Hz sleep overrun. Answers「当时卡没卡」
     # without a metrics backend; cancelled on shutdown with the other loops.
@@ -420,80 +331,23 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         boot_log.info("server.shutdown", reason="lifespan")
-        from agentcore.runtime.turn.durable import flush_turn_queue_durable
-
-        with contextlib.suppress(Exception):
-            await flush_turn_queue_durable()
-        # Signal the lag probe to stop *before* salvage: a 20s salvage busy-loop
-        # would otherwise look like event-loop stall and spam event_loop.lag.
-        # Do not await here — cancel of sleep(1) is enough to silence it; the
-        # await stays after salvage so a stuck probe cannot squeeze the 20s grace.
         event_loop_lag_task.cancel()
-        # Graceful turn salvage BEFORE tearing down DB consumers / sweeper reclaim:
-        # interrupt live turns like /stop, await unwind (grace), force-release leftovers.
-        # Stop the lease sweeper first so it cannot race reclaim during salvage.
-        if turn_lease_sweep_task is not None:
-            turn_lease_sweep_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await turn_lease_sweep_task
-            turn_lease_sweep_task = None
-        from agentcore.runtime.turn.shutdown import salvage_turns_on_shutdown
-
-        with contextlib.suppress(Exception):
-            await salvage_turns_on_shutdown()
 
         async def _teardown_after_salvage() -> None:
             await cost_ledger_queue.stop()
-            # Stop the boot probe if shutdown races its short window (no-op once done).
             searxng_probe_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await searxng_probe_task
-            if retention_task is not None:
-                retention_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await retention_task
-            if audit_retention_task is not None:
-                audit_retention_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await audit_retention_task
             refresh_token_retention_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await refresh_token_retention_task
-            if paused_turn_retention_task is not None:
-                paused_turn_retention_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await paused_turn_retention_task
-            stream_state_retention_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await stream_state_retention_task
-            pool_refresh_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await pool_refresh_task
             event_loop_lag_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await event_loop_lag_task
-            if browser_reaper_task is not None:
-                browser_reaper_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await browser_reaper_task
-                # Tear down any live browser sandboxes + the shared egress proxy.
-                from agentcore.runtime.browser.registry import shutdown_browser_sessions
-
-                await shutdown_browser_sessions()
-            from agentcore.tools.sandbox.gvisor import close_all_desk_sessions
-
-            await close_all_desk_sessions()
-            # Flush in-flight long-conversation compaction folds.
-            await shutdown_compaction()
-            # Release the shared SearXNG keep-alive pool.
             await aclose_search_backend()
             from agentcore.llm.http_pool import aclose_llm_http_pool
 
             await aclose_llm_http_pool()
-            # After turn salvage: live desktops learn the process is gone.
-            from agentcore.fulfill.hub import default_fulfiller_hub
-
-            default_fulfiller_hub().close_all(reason="process_exit")
 
         try:
             await asyncio.wait_for(
@@ -520,9 +374,6 @@ app = FastAPI(
 # same task that checkouts use (must sit inside BaseHTTPMiddleware so
 # contextvars are not stranded on a parent).
 app.add_middleware(RequestAttributionMiddleware)
-# Also innermost + pure ASGI: the turn task created by a route handler copies this
-# context, so CLIENT_TOOL ops can be pinned to the device that sent the request.
-app.add_middleware(OriginDeviceMiddleware)
 app.add_middleware(CsrfMiddleware)
 app.add_middleware(AuthRateLimitMiddleware)
 # Desktop + native mobile floors (426 CLIENT_TOO_OLD) before CSRF/rate-limit work;
@@ -578,29 +429,18 @@ async def agentcore_error_handler(request, exc: AgentCoreError):
 
 app.include_router(system.router)
 app.include_router(admin.router, prefix="/v1")
-app.include_router(account.router, prefix="/v1")
+app.include_router(agents.router, prefix="/v1")
 app.include_router(auth.router, prefix="/v1")
 app.include_router(autonomy.router, prefix="/v1")
-app.include_router(tool_switches.router, prefix="/v1")
 app.include_router(envelope_switches.router, prefix="/v1")
-app.include_router(capabilities.router, prefix="/v1")
-app.include_router(conversations.router, prefix="/v1")
 app.include_router(devices.router, prefix="/v1")
-app.include_router(documents.router, prefix="/v1")
 app.include_router(favicon.router, prefix="/v1")
-app.include_router(files.router, prefix="/v1")
-app.include_router(folders.router, prefix="/v1")
-app.include_router(fulfill.router, prefix="/v1")
 app.include_router(mcp_servers.router, prefix="/v1")
 app.include_router(notices.router, prefix="/v1")
-app.include_router(inference.router, prefix="/v1")
 app.include_router(llm_providers.router, prefix="/v1")
 app.include_router(llm_model_profiles.router, prefix="/v1")
 app.include_router(model_catalog.router, prefix="/v1")
 app.include_router(realtime.router, prefix="/v1")
 app.include_router(search.router, prefix="/v1")
 app.include_router(search_providers.router, prefix="/v1")
-app.include_router(skill_catalog.router, prefix="/v1")
 app.include_router(usage.router, prefix="/v1")
-app.include_router(users.router, prefix="/v1")
-app.include_router(workspaces.router, prefix="/v1")

@@ -31,7 +31,6 @@ _COMPARE_KEYS = (
     "tokens",
     "cost",
     "cost_total_nano",
-    "cost_estimated_nano",
     "currency",
     "duration_ms",
     "platform_credential_id",
@@ -94,19 +93,19 @@ def test_assemble_ledger_call_prices_cache_split_and_attribution():
     assert call.tokens["cache_miss"] == 600
     assert call.tokens["reasoning"] == 50
     assert call.cost_total_nano > 0
-    assert call.cost_estimated_nano == 0
     assert call.cost["credential_source"] == "platform"
     assert call.duration_ms == 42
 
 
-def test_assemble_byok_routes_money_to_estimated():
+def test_assemble_byok_prices_to_zero():
     call = assemble_ledger_call(
         model="deepseek-v4-flash",
         usage=_usage_with_cache(),
         credential_source="user",
     )
     assert call.cost_total_nano == 0
-    assert call.cost_estimated_nano > 0
+    assert call.cost["total"] == 0
+    assert call.cost["pricing_source"] == "unpriced"
     assert call.cost["credential_source"] == "user"
 
 

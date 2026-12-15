@@ -1,5 +1,5 @@
 import { SettingsSection } from "@/components/settings";
-import { Button, Card, EmptyHint, IconButton } from "@/components/ui";
+import { Button, EmptyHint, IconButton } from "@/components/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,11 +7,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  formatCostBill,
+  formatCost,
   formatMessageTime,
   formatTokenFlow,
   formatUsageCount,
-  splitAccountSpend,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -30,18 +29,10 @@ const ACTIVITY_WINDOW = "month" as const;
 const EMPTY_TITLE = "本月还没有花费";
 
 function formatRowSpend(
-  billed: number,
-  extra: number,
-  billedCurrency?: string | null,
-  extraCurrency?: string | null,
+  total: number,
+  currency?: string | null,
 ): string {
-  const split = splitAccountSpend({
-    billed,
-    billedCurrency,
-    extra,
-    extraCurrency,
-  });
-  return formatCostBill(split.billed, split.extra) ?? "—";
+  return formatCost(total, currency);
 }
 
 function TokenCell({ row }: { row: UsageActivityLine }) {
@@ -117,18 +108,11 @@ function ModelFilter({
 function ActivitySummary({
   usage,
   cost,
-  estimatedCost,
 }: {
   usage: UsageBreakdown;
   cost: CostBreakdown;
-  estimatedCost?: CostBreakdown | null;
 }) {
-  const spend = formatRowSpend(
-    cost.total,
-    estimatedCost?.total ?? 0,
-    cost.currency,
-    estimatedCost?.currency ?? cost.currency,
-  );
+  const spend = formatRowSpend(cost.total, cost.currency);
   const cache = cacheUsageDisplay(usage);
   return (
     <p className="mb-3 text-sm tabular-nums">
@@ -204,12 +188,7 @@ function ActivityRow({
   row: UsageActivityLine;
 }) {
   const models = (row.models ?? []).filter(Boolean).join(" · ");
-  const spend = formatRowSpend(
-    row.cost.total,
-    row.estimated_cost?.total ?? 0,
-    row.cost.currency,
-    row.estimated_cost?.currency ?? row.cost.currency,
-  );
+  const spend = formatRowSpend(row.cost.total, row.cost.currency);
   const href =
     row.kind === "conversation" && row.conversation_id && !row.deleted
       ? `/conversations/${row.conversation_id}`
@@ -227,7 +206,7 @@ function ActivityRow({
         href && "cursor-pointer hover:[&>td]:bg-accent",
       )}
     >
-      <td className="max-w-48 px-4 py-3 text-sm text-foreground">
+      <td className="max-w-48 py-3 pr-3 text-sm text-foreground">
         {href ? (
           <Link
             to={href}
@@ -257,7 +236,7 @@ function ActivityRow({
       >
         {spend}
       </td>
-      <td className="whitespace-nowrap px-4 py-3 text-right text-xs tabular-nums text-muted-foreground">
+      <td className="whitespace-nowrap py-3 pl-3 text-right text-xs tabular-nums text-muted-foreground">
         {formatMessageTime(row.last_at)}
       </td>
     </tr>
@@ -276,9 +255,6 @@ export function UsageActivity({
   const [total, setTotal] = useState(0);
   const [usage, setUsage] = useState<UsageBreakdown | null>(null);
   const [cost, setCost] = useState<CostBreakdown | null>(null);
-  const [estimatedCost, setEstimatedCost] = useState<CostBreakdown | null>(
-    null,
-  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -299,7 +275,6 @@ export function UsageActivity({
         setPageSize(res.page_size);
         setUsage(res.usage);
         setCost(res.cost);
-        setEstimatedCost(res.estimated_cost ?? null);
         setRows(res.data);
         setLoading(false);
       })
@@ -309,7 +284,6 @@ export function UsageActivity({
           setRows([]);
           setUsage(null);
           setCost(null);
-          setEstimatedCost(null);
         }
         setError("活动加载失败，请重试");
         setLoading(false);
@@ -330,17 +304,14 @@ export function UsageActivity({
   return (
     <SettingsSection title="最近活动">
       {usage && cost ? (
-        <ActivitySummary
-          usage={usage}
-          cost={cost}
-          estimatedCost={estimatedCost}
-        />
+        <ActivitySummary usage={usage} cost={cost} />
       ) : null}
       {error ? (
-        <Card className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-2.5">
           <p className="text-xs text-muted-foreground">{error}</p>
           <Button
-            variant="neutral"
+            variant="outline"
+            size="sm"
             onClick={() => {
               setPage(1);
               setRetry((n) => n + 1);
@@ -348,48 +319,36 @@ export function UsageActivity({
           >
             重试
           </Button>
-        </Card>
+        </div>
       ) : !showTable && loading ? null : !showTable ? (
         <EmptyHint title={EMPTY_TITLE} inline className="py-6" />
       ) : (
         <div className="overflow-x-auto">
           <table
             aria-label="最近活动"
-            className="w-full min-w-[36rem] border-separate border-spacing-0 text-left"
+            className="w-full min-w-[36rem] border-collapse text-left"
           >
             <thead>
-              <tr className="text-xs font-medium text-muted-foreground">
-                <th
-                  scope="col"
-                  className="rounded-l-full bg-muted/50 px-4 py-2 font-medium"
-                >
+              <tr className="border-b border-border text-xs font-medium text-muted-foreground">
+                <th scope="col" className="py-2 pr-3 font-medium">
                   对话
                 </th>
-                <th scope="col" className="bg-muted/50 px-3 py-2 font-medium">
+                <th scope="col" className="px-3 py-2 font-medium">
                   <ModelFilter
                     models={models}
                     selected={model}
                     onSelect={changeModel}
                   />
                 </th>
-                <th scope="col" className="bg-muted/50 px-3 py-2 font-medium">
+                <th scope="col" className="px-3 py-2 font-medium">
                   TOKEN
                 </th>
-                <th
-                  scope="col"
-                  className="bg-muted/50 px-3 py-2 text-right font-medium"
-                >
+                <th scope="col" className="px-3 py-2 text-right font-medium">
                   费用
                 </th>
-                <th
-                  scope="col"
-                  className="rounded-r-full bg-muted/50 px-4 py-2 text-right font-medium"
-                >
+                <th scope="col" className="py-2 pl-3 text-right font-medium">
                   时间
                 </th>
-              </tr>
-              <tr>
-                <td colSpan={5} className="h-1 p-0" aria-hidden />
               </tr>
             </thead>
             <tbody>

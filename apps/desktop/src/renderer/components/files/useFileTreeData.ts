@@ -226,7 +226,7 @@ export function useFileTreeData(
       statusRef.current.set(dir, "ready");
     } catch {
       if (gen !== genRef.current) return;
-      // 约定根常常还不存在；当成空层，好让 ``.agentcore`` 仍能挂条目。
+      // 约定根在盘上常常还不存在；当成空层，不要把它钉成「加载失败」。
       const missingOk = isAgentCoreRootDir(dir);
       if (missingOk) {
         childrenRef.current.set(dir, []);

@@ -41,7 +41,7 @@ class AdminAuditRepository:
         action: str | None = None,
         actor_id: str | None = None,
     ) -> tuple[list[tuple[AdminAuditLog, str]], int]:
-        """One page of audit rows + each actor's current username, newest first."""
+        """One page of audit rows + each actor's current email, newest first."""
         filters = []
         if action is not None:
             filters.append(AdminAuditLog.action == action)
@@ -55,7 +55,7 @@ class AdminAuditRepository:
 
         offset = (page - 1) * page_size
         stmt = (
-            select(AdminAuditLog, User.username)
+            select(AdminAuditLog, User.email)
             .join(User, User.user_id == AdminAuditLog.actor_id)
             .order_by(AdminAuditLog.created_at.desc())
             .offset(offset)
@@ -65,4 +65,4 @@ class AdminAuditRepository:
             stmt = stmt.where(*filters)
 
         rows = (await self._session.execute(stmt)).all()
-        return [(log, username) for log, username in rows], total
+        return [(log, email) for log, email in rows], total

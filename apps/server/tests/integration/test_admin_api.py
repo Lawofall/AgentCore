@@ -9,17 +9,15 @@ the full HTTP chain (cookies, DI, error mapping).
 
 from uuid import uuid4
 
-from agentcore.config import settings
 from agentcore.core.types import new_id
 from agentcore.db.repositories import (
-    ConversationRepository,
-    CostEventRepository,
+    AgentRepository,
+    CostLedgerRepository,
     MessageRepository,
     TurnJournalRepository,
     TurnMetricsRepository,
     UserRepository,
 )
-from agentcore.llm.pricing import NANO_PER_CNY
 from agentcore.realtime.hub import default_event_hub
 from tests.integration.conftest import (
     client_platform_headers,
@@ -36,7 +34,7 @@ async def _seed_spend(session_factory, *, user_id: str, total: int, role: str = 
     ledger, landing in today's + this month's windows (created_at server-defaults
     to now). The write path itself is covered by test_cost_ledger.py."""
     async with session_factory() as session:
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_runs(
             user_id=user_id,
             conversation_id=new_id(),
             message_id=new_id(),
@@ -73,7 +71,6 @@ async def _seed_calls(
     calls: int = 1,
     input_tokens: int = 100,
     output_tokens: int = 50,
-    estimated: int = 0,
 ) -> None:
     """Seed ``cost_calls`` rows (authority for per-model aggregates).
 
@@ -81,7 +78,7 @@ async def _seed_calls(
     must scan ``cost_calls``, never ``cost_events.model``.
     """
     async with session_factory() as session:
-        await CostEventRepository(session).record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
             conversation_id=new_id(),
             message_id=new_id(),
@@ -107,7 +104,6 @@ async def _seed_calls(
                         "total": total,
                     },
                     "cost_total_nano": total,
-                    "cost_estimated_nano": estimated,
                     "currency": "USD",
                     "duration_ms": 100,
                 }
@@ -630,7 +626,7 @@ async def test_admin_deletes_user_anonymizes_and_cascades(client, make_admin, se
     await login_admin(client, username, password)
     uid = await _seed_user(session_factory, "alice")
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(user_id=uid, title="留念")
+        conv = await AgentRepository(session).create(user_id=uid, name="留念")
     conv_id = conv.id
 
     r = await client.delete(f"/v1/admin/users/{uid}")
@@ -647,7 +643,7 @@ async def test_admin_deletes_user_anonymizes_and_cascades(client, make_admin, se
 
     # Cross-domain cascade: the account's conversation was soft-deleted.
     async with session_factory() as session:
-        assert await ConversationRepository(session).get_by_id_unscoped(conv_id) is None
+        assert await AgentRepository(session).get_by_id_unscoped(conv_id) is None
 
 
 async def test_admin_cannot_delete_self(client, make_admin):
@@ -790,7 +786,8 @@ async def test_admin_usage_summary_aggregates_across_users(client, make_admin, s
     assert len(trend) == 7
     assert trend[-1]["cost_total"] == 9000
     assert sum(p["cost_total"] for p in trend) == 9000
-    assert b["billing_mode"] == settings.billing_mode
+    # ``billing_mode`` is a deploy-time switch, not part of any response body.
+    assert "billing_mode" not in b
 
 
 async def test_admin_usage_summary_splits_month_by_model(client, make_admin, session_factory):
@@ -836,7 +833,6 @@ async def test_admin_usage_summary_splits_month_by_model(client, make_admin, ses
         total=200,
         input_tokens=15,
         output_tokens=15,
-        estimated=50,
     )
 
     r = await client.get("/v1/admin/usage/summary")
@@ -850,14 +846,12 @@ async def test_admin_usage_summary_splits_month_by_model(client, make_admin, ses
         "calls": 2,
         "tokens_total": 300,
         "cost_total": 8000,
-        "cost_estimated_total": 0,
     }
     assert by_model["deepseek-v4-flash"] == {
         "model": "deepseek-v4-flash",
         "calls": 2,
         "tokens_total": 80,
         "cost_total": 600,
-        "cost_estimated_total": 50,
     }
 
 
@@ -891,7 +885,7 @@ async def test_admin_system_status_reports_config_health_and_counts(
     b = r.json()
 
     # Config snapshot (deploy-time settings, surfaced read-only).
-    assert b["billing_mode"] == settings.billing_mode
+    assert "billing_mode" not in b
     assert "cny_per_usd" not in b
     # Spend caps retired (§〇·八): no quota defaults ride on the status payload.
     assert "quota" not in b
@@ -1071,7 +1065,7 @@ async def _seed_conversation_with_turn(
     ``(conversation_id, assistant_message_id)`` for the assertions."""
     trace_id = uuid4().hex
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(user_id=user_id, title="复盘会话")
+        conv = await AgentRepository(session).create(user_id=user_id, name="复盘会话")
         # Production stamps trace_id only on the assistant reply; the user prompt's
         # is NULL — so a trace overlays exactly one message in the replay.
         await MessageRepository(session).create(
@@ -1102,7 +1096,7 @@ async def _seed_conversation_with_turn(
             input_tokens=120,
             output_tokens=60,
         )
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_runs(
             user_id=user_id,
             conversation_id=conv.id,
             message_id=assistant.id,
@@ -1135,7 +1129,7 @@ async def _seed_conversation_with_turn(
             trace_id=trace_id,
         )
         # Call authority for models / credential_source overlays (message + trace join).
-        await CostEventRepository(session).record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
             conversation_id=conv.id,
             message_id=assistant.id,
@@ -1164,7 +1158,6 @@ async def _seed_conversation_with_turn(
                         "pricing_source": "curated",
                     },
                     "cost_total_nano": cost_nano,
-                    "cost_estimated_nano": 0,
                     "currency": "USD",
                     "duration_ms": 700,
                 }
@@ -1287,8 +1280,8 @@ async def test_admin_conversation_replay_projects_execution_harvest_origin(
     await login_admin(client, username, password)
     alice = await _seed_user(session_factory, "alice_harvest")
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="收口复盘"
+        conv = await AgentRepository(session).create(
+            user_id=alice, name="收口复盘"
         )
         conv_id = conv.id
         await MessageRepository(session).create(
@@ -1327,8 +1320,8 @@ async def test_admin_conversation_replay_surfaces_user_attachments_and_mentions(
     await login_admin(client, username, password)
     alice = await _seed_user(session_factory, "alice_replay_chips")
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="附件复盘"
+        conv = await AgentRepository(session).create(
+            user_id=alice, name="附件复盘"
         )
         conv_id = conv.id
         await MessageRepository(session).create(
@@ -1395,7 +1388,7 @@ async def test_admin_conversation_replay_surfaces_textless_error_turn(
     alice = await _seed_user(session_factory, "alice")
     trace_id = uuid4().hex
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(user_id=alice, title="空回合")
+        conv = await AgentRepository(session).create(user_id=alice, name="空回合")
         conv_id = conv.id
         # Only the user prompt is persisted (no assistant reply for this failed turn).
         await MessageRepository(session).create(
@@ -1448,8 +1441,8 @@ async def test_admin_conversation_replay_surfaces_reasoning_content(
     plain_reasoning = "先想清楚再回答"
     journal_reasoning = "工具链前的思考"
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="思考复盘"
+        conv = await AgentRepository(session).create(
+            user_id=alice, name="思考复盘"
         )
         conv_id = conv.id
         await MessageRepository(session).create(
@@ -1616,8 +1609,8 @@ async def test_admin_conversation_replay_keeps_latest_window(
     alice = await _seed_user(session_factory, "alice_replay_window")
     base = datetime(2026, 1, 1, tzinfo=UTC)
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="长会话复盘"
+        conv = await AgentRepository(session).create(
+            user_id=alice, name="长会话复盘"
         )
         conv_id = conv.id
         for i, text in enumerate(("oldest", "mid", "newest")):
@@ -1651,7 +1644,7 @@ async def test_admin_conversation_replay_includes_soft_deleted(
     conv_id, _ = await _seed_conversation_with_turn(session_factory, user_id=alice)
 
     async with session_factory() as session:
-        ok = await ConversationRepository(session).soft_delete(conv_id, user_id=alice)
+        ok = await AgentRepository(session).soft_delete(conv_id, user_id=alice)
         assert ok is True
 
     roster = await client.get("/v1/admin/conversations")
@@ -1741,7 +1734,7 @@ async def test_admin_user_detail_composes_account_view(client, make_admin, sessi
     assert turns[0]["status"] == "ok"
 
     assert "cny_per_usd" not in b
-    assert b["billing_mode"] == settings.billing_mode
+    assert "billing_mode" not in b
     # No BYOK → model names empty; conversation fixture seeds one cost_calls row.
     assert b["default_model"] is None
     assert b["recent_by_model"] == [
@@ -1750,7 +1743,6 @@ async def test_admin_user_detail_composes_account_view(client, make_admin, sessi
             "calls": 1,
             "tokens_total": 180,
             "cost_total": 4200,
-            "cost_estimated_total": 0,
         }
     ]
     # 加强可查: registration_ip + sessions (empty when no refresh tips).
@@ -1909,7 +1901,7 @@ async def test_admin_overview_aggregates_today(client, make_admin, session_facto
     assert b["database_ok"] is True
     assert len(b["recent_errors"]) == 1
     assert b["recent_errors"][0]["error"] == "boom"
-    assert b["billing_mode"] == settings.billing_mode
+    assert "billing_mode" not in b
 
 
 async def test_admin_overview_empty_is_zero(client, make_admin):
@@ -1984,8 +1976,8 @@ async def test_admin_list_conversations_filters_has_delegated(
     )
     trace_id = uuid4().hex
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="单Agent"
+        conv = await AgentRepository(session).create(
+            user_id=alice, name="单Agent"
         )
         solo_id = conv.id
         await MessageRepository(session).create(
@@ -2079,8 +2071,8 @@ async def test_admin_list_conversations_sort_by_delegated(
     # Plain single-agent conversation (delegated_turns = 0).
     trace_id = uuid4().hex
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=alice, title="单Agent排序"
+        conv = await AgentRepository(session).create(
+            user_id=alice, name="单Agent排序"
         )
         solo_id = conv.id
         await MessageRepository(session).create(

@@ -8,11 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from agentcore.memory.rules_injection import TurnRuleView
-from agentcore.runtime.context import WorkspaceGitFact
 from agentcore.runtime.events import EventSink
 from agentcore.runtime.pipeline.assemble import assemble_ceo_turn
-from agentcore.runtime.pipeline.prepare import PreparedTurn, prepare_fresh_turn
+from agentcore.runtime.pipeline.prepare import PreparedTurn
 from agentcore.tools.mcp.wire import McpDiscoverResult
 from agentcore.tools.protocol import ToolContext
 from agentcore.tools.registry import ToolRegistry

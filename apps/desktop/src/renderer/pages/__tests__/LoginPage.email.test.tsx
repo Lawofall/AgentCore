@@ -41,12 +41,9 @@ function apiError(status: number, code: string, message: string): ApiError {
 
 const USER = {
   id: "u3",
-  username: "alice",
   displayName: "Alice",
   email: "alice@example.com",
-  emailVerifiedAt: "2026-08-19T00:00:00Z",
   role: "user",
-  avatarUrl: null,
 };
 
 function fillRegisterCredentials() {
@@ -97,10 +94,7 @@ describe("LoginPage · single-form register", () => {
     fillRegisterForm();
     await requestRegisterCode();
 
-    expect(sendRegisterCode).toHaveBeenCalledWith({
-      password: "password1",
-      email: "alice@example.com",
-    });
+    expect(sendRegisterCode).toHaveBeenCalledWith("alice@example.com");
     expect(screen.getByText("已发送验证码，10 分钟内有效")).toBeTruthy();
     expect(screen.queryByText("验证码 10 分钟内有效")).toBeNull();
     expect(screen.queryByText(/已发送至/)).toBeNull();
@@ -114,6 +108,7 @@ describe("LoginPage · single-form register", () => {
       expect(verifyRegister).toHaveBeenCalledWith(
         "alice@example.com",
         "123456",
+        "password1",
         undefined,
       );
       expect(login).toHaveBeenCalledWith("alice@example.com", "password1");
@@ -137,6 +132,7 @@ describe("LoginPage · single-form register", () => {
       expect(verifyRegister).toHaveBeenCalledWith(
         "alice@example.com",
         "123456",
+        "password1",
         "小艾",
       );
     });
@@ -155,6 +151,7 @@ describe("LoginPage · single-form register", () => {
       expect(verifyRegister).toHaveBeenCalledWith(
         "alice@example.com",
         "123456",
+        "password1",
         undefined,
       );
     });
@@ -213,7 +210,7 @@ describe("LoginPage · single-form register", () => {
     expect(screen.queryByText(/步骤\s*[12]/)).toBeNull();
   });
 
-  it("clears the code and requires a resend after email or password changes", async () => {
+  it("clears the code when the email changes, but not when only the password does", async () => {
     render(<LoginPage />);
     fillRegisterForm();
     await requestRegisterCode();
@@ -221,6 +218,7 @@ describe("LoginPage · single-form register", () => {
       target: { value: "123456" },
     });
 
+    // The code is bound to one inbox: switching email must force a fresh one.
     fireEvent.change(screen.getByPlaceholderText("邮箱"), {
       target: { value: "bob@example.com" },
     });
@@ -237,11 +235,9 @@ describe("LoginPage · single-form register", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
     await waitFor(() => expect(sendRegisterCode).toHaveBeenCalledTimes(2));
-    expect(sendRegisterCode).toHaveBeenLastCalledWith({
-      email: "bob@example.com",
-      password: "password1",
-    });
+    expect(sendRegisterCode).toHaveBeenLastCalledWith("bob@example.com");
 
+    // send-code no longer carries the password, so retyping it keeps the code valid.
     fireEvent.change(screen.getByPlaceholderText("验证码（6 位）"), {
       target: { value: "654321" },
     });
@@ -250,19 +246,17 @@ describe("LoginPage · single-form register", () => {
     });
     expect(
       (screen.getByPlaceholderText("验证码（6 位）") as HTMLInputElement).value,
-    ).toBe("");
-    fireEvent.change(screen.getByPlaceholderText("验证码（6 位）"), {
-      target: { value: "654321" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "注册" }));
-    expect(verifyRegister).not.toHaveBeenCalled();
+    ).toBe("654321");
 
-    fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
-    await waitFor(() => expect(sendRegisterCode).toHaveBeenCalledTimes(3));
-    expect(sendRegisterCode).toHaveBeenLastCalledWith({
-      email: "bob@example.com",
-      password: "password2",
-    });
+    fireEvent.click(screen.getByRole("button", { name: "注册" }));
+    await waitFor(() =>
+      expect(verifyRegister).toHaveBeenCalledWith(
+        "bob@example.com",
+        "654321",
+        "password2",
+        undefined,
+      ),
+    );
   });
 
   it("does not auto-submit when the code reaches 6 digits", async () => {
@@ -363,53 +357,28 @@ describe("LoginPage · forgot password", () => {
   });
 });
 
-describe("LoginPage · EMAIL_NOT_VERIFIED", () => {
+describe("LoginPage · login errors", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("distinguishes unverified email from a wrong password and stays on login", async () => {
-    login.mockRejectedValue(
-      apiError(403, "EMAIL_NOT_VERIFIED", "请先验证邮箱"),
-    );
-    render(<LoginPage />);
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "alice" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("密码"), {
-      target: { value: "secret" },
-    });
-    const loginForm = screen
-      .getByPlaceholderText("邮箱或用户名")
-      .closest("form");
-    if (!loginForm) throw new Error("expected login form");
-    fireEvent.submit(loginForm);
-
-    expect(await screen.findByText("请先验证邮箱")).toBeTruthy();
-    expect(screen.getByText("可在账户设置中补发验证码完成验证。")).toBeTruthy();
-    expect(screen.getByPlaceholderText("密码")).toBeTruthy();
-    expect(screen.queryByText("用户名或密码错误")).toBeNull();
-  });
-
-  it("maps 401 to the wrong-password copy", async () => {
+  it("maps 401 to the wrong-password copy and stays on login", async () => {
     login.mockRejectedValue(
       new ApiError(401, JSON.stringify({ error: { code: "AUTH_ERROR" } })),
     );
     render(<LoginPage />);
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "alice" },
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "alice@example.com" },
     });
     fireEvent.change(screen.getByPlaceholderText("密码"), {
       target: { value: "wrong" },
     });
-    const loginForm = screen
-      .getByPlaceholderText("邮箱或用户名")
-      .closest("form");
+    const loginForm = screen.getByPlaceholderText("邮箱").closest("form");
     if (!loginForm) throw new Error("expected login form");
     fireEvent.submit(loginForm);
 
-    expect(await screen.findByText("用户名或密码错误")).toBeTruthy();
-    expect(screen.queryByText("请先验证邮箱")).toBeNull();
+    expect(await screen.findByText("邮箱或密码错误")).toBeTruthy();
+    expect(screen.getByPlaceholderText("密码")).toBeTruthy();
   });
 });
 
@@ -419,12 +388,20 @@ describe("LoginPage · live field hints", () => {
     sendRegisterCode.mockResolvedValue({ expiresIn: 600 });
   });
 
-  it("explains an incomplete identifier instead of staying silent", () => {
+  it("blocks a malformed email instead of staying silent", () => {
     render(<LoginPage />);
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "ab" },
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "alice" },
     });
-    expect(screen.getByText("用户名至少 3 个字符")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("密码"), {
+      target: { value: "secret" },
+    });
+    const form = screen.getByPlaceholderText("邮箱").closest("form");
+    if (!form) throw new Error("expected login form");
+    fireEvent.submit(form);
+
+    expect(login).not.toHaveBeenCalled();
+    expect(screen.getByText("请输入有效邮箱")).toBeTruthy();
   });
 
   it("explains register blockers per field as the user types", () => {
@@ -450,7 +427,7 @@ describe("LoginPage · live field hints", () => {
     expect(field.type).toBe("text");
   });
 
-  it("marks success and error outcomes differently without using red", async () => {
+  it("marks success and error outcomes with distinct semantic tones", async () => {
     verifyRegister.mockRejectedValue(
       apiError(400, "INVALID", "验证码错误或已过期"),
     );
@@ -468,8 +445,7 @@ describe("LoginPage · live field hints", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "注册" }));
     const failed = await screen.findByText("验证码错误或已过期");
-    expect(failed.closest("p")?.className).toMatch(/text-muted-foreground/);
-    expect(failed.closest("p")?.className).not.toMatch(/text-destructive/);
+    expect(failed.closest("p")?.className).toMatch(/text-destructive/);
     expect(screen.getByText("错误：")).toBeTruthy();
   });
 });

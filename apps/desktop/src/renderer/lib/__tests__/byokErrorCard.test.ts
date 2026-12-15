@@ -203,7 +203,7 @@ describe("upstream 429 is a refusal, not a connectivity fault", () => {
     connectivityEscalationSuffix("LLM_RATE_LIMIT", "m2", opts);
     expect(connectivityEscalationSuffix("LLM_TIMEOUT", "m3", opts)).toBeNull();
     expect(connectivityEscalationSuffix("LLM_TIMEOUT", "m4", opts)).toContain(
-      "设置 · 服务商",
+      "设置 · 模型与服务商",
     );
   });
 
@@ -350,10 +350,8 @@ describe("error action by type", () => {
     );
     expect(errorActionForCode("LLM_TIMEOUT")).toBeNull();
     expect(errorActionForCode("INFERENCE_TOKEN_EXPIRED")).toBeNull();
-    expect(errorActionForCode("ALWAYS_QUOTA_EXCEEDED")).toEqual({
-      label: "去文件页",
-      href: "/files",
-    });
+    // 常驻条目配额：本端无管理入口，不给按钮（别指回已退休的文件页）。
+    expect(errorActionForCode("ALWAYS_QUOTA_EXCEEDED")).toBeNull();
     expect(isConnectivityErrorCode("LLM_TIMEOUT")).toBe(true);
     expect(isConnectivityErrorCode("LLM_KEY_INVALID")).toBe(false);
   });
@@ -427,11 +425,11 @@ describe("connectivityEscalationSuffix", () => {
   it("stays quiet on the first failure, escalates from the second message", () => {
     expect(connectivityEscalationSuffix("LLM_TIMEOUT", "m1")).toBeNull();
     expect(connectivityEscalationSuffix("LLM_TIMEOUT", "m2")).toContain(
-      "设置 · 服务商",
+      "设置 · 模型与服务商",
     );
     // Same message id must not re-count.
     expect(connectivityEscalationSuffix("LLM_TIMEOUT", "m2")).toContain(
-      "设置 · 服务商",
+      "设置 · 模型与服务商",
     );
   });
 
@@ -450,7 +448,7 @@ describe("connectivityEscalationSuffix", () => {
       connectivityEscalationSuffix("LLM_TIMEOUT", "a2", {
         conversationId: "chat-a",
       }),
-    ).toContain("设置 · 服务商");
+    ).toContain("设置 · 模型与服务商");
     // Same renderer (an Electron window lives for days): the first failure in
     // another chat is still a first failure.
     expect(
@@ -462,7 +460,7 @@ describe("connectivityEscalationSuffix", () => {
       connectivityEscalationSuffix("LLM_TIMEOUT", "b2", {
         conversationId: "chat-b",
       }),
-    ).toContain("设置 · 服务商");
+    ).toContain("设置 · 模型与服务商");
   });
 
   it("never escalates LLM_EMPTY_RESPONSE or emptyDiagnosis", () => {
@@ -574,7 +572,7 @@ describe("our-cloud DATABASE_UNAVAILABLE face", () => {
     expect(isConnectivityErrorCode("LLM_ERROR")).toBe(true);
     expect(connectivityEscalationSuffix("LLM_ERROR", "u1")).toBeNull();
     expect(connectivityEscalationSuffix("LLM_ERROR", "u2")).toContain(
-      "设置 · 服务商",
+      "设置 · 模型与服务商",
     );
   });
 });

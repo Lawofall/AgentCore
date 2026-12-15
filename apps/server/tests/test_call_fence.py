@@ -127,8 +127,6 @@ async def test_fence_platform_leaf_emits_platform_credential_id(monkeypatch):
 
     monkeypatch.setattr(settings, "platform_api_key", "sk-default-key")
     monkeypatch.setattr(settings, "platform_base_url", "https://default/v1")
-    monkeypatch.setattr(settings, "platform_credential_id", "go-1")
-    monkeypatch.setattr(settings, "platform_model_credentials", "")
     clear_log_context()
     try:
         provider = observe_provider(_FakeLeaf())
@@ -137,7 +135,7 @@ async def test_fence_platform_leaf_emits_platform_credential_id(monkeypatch):
     finally:
         clear_log_context()
     call = next(c for c in caps if c.get("event") == "llm.call")
-    assert call["platform_credential_id"] == "go-1"
+    assert call["platform_credential_id"].startswith("pk_")
     assert "sk-default-key" not in str(call)
 
 

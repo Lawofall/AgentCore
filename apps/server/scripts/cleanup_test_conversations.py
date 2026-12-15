@@ -9,7 +9,7 @@ tens of thousands.
 Product discussions whose titles happen to contain「测试」(e.g.「测试方向讨论」) are
 **kept** — only obvious automated / functional-test titles match.
 
-Uses ``ConversationRepository.hard_delete`` (messages + cost_events + turn_journal +
+Uses ``ConversationRepository.hard_delete`` (messages + cost_calls + turn_journal +
 memory_updates) plus explicit drops for tables the repo cascade does not yet cover
 (turn_metrics, paused_turns, conversation_shares).
 
@@ -47,7 +47,7 @@ from agentcore.db import async_session_factory
 from agentcore.db.models import (
     Conversation,
     ConversationShare,
-    CostEvent,
+    CostCall,
     MemoryUpdateRow,
     Message,
     PausedTurnOutcomeRow,
@@ -127,7 +127,7 @@ class _PurgeStats:
     conversations: int
     messages: int
     turn_journal: int
-    cost_events: int
+    cost_calls: int
     memory_updates: int
     turn_metrics: int
     paused_turns: int
@@ -148,7 +148,7 @@ async def _count_related(session: AsyncSession, conv_ids: list[str]) -> _PurgeSt
         conversations=len(conv_ids),
         messages=await _cnt(Message, Message.conversation_id),
         turn_journal=await _cnt(TurnJournalRow, TurnJournalRow.conversation_id),
-        cost_events=await _cnt(CostEvent, CostEvent.conversation_id),
+        cost_calls=await _cnt(CostCall, CostCall.agent_id),
         memory_updates=await _cnt(MemoryUpdateRow, MemoryUpdateRow.conversation_id),
         turn_metrics=await _cnt(TurnMetricsRow, TurnMetricsRow.conversation_id),
         paused_turns=await _cnt(PausedTurnRow, PausedTurnRow.conversation_id),
@@ -278,7 +278,7 @@ def _print_stats(label: str, stats: _PurgeStats) -> None:
     print(f"  conversations:       {stats.conversations}")
     print(f"  messages:            {stats.messages}")
     print(f"  turn_journal:        {stats.turn_journal}")
-    print(f"  cost_events:         {stats.cost_events}")
+    print(f"  cost_calls:          {stats.cost_calls}")
     print(f"  memory_updates:      {stats.memory_updates}")
     print(f"  turn_metrics:        {stats.turn_metrics}")
     print(f"  paused_turns:        {stats.paused_turns}")

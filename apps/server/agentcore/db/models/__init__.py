@@ -2,91 +2,44 @@
 
 This ORM is the single source of truth for the AgentCore schema; structure is
 applied via Alembic migrations (``alembic check`` must report zero drift).
-
-This package was split out of a single ``models.py`` along the same domain seams as
-``db/repositories`` (auth / billing / conversations / devices / runs / users).
-Importing the package imports every model module, so all tables register on
-``Base.metadata`` exactly as before (Alembic's ``env.py`` and
-``Base.metadata.create_all`` see the full set). This ``__init__`` re-exports the full
-class surface so the historical import path — ``from agentcore.db.models import X`` —
-keeps working unchanged across the codebase; ``_new_uuid`` is re-exported because it
-was a module-level name on the original module.
 """
 
 from ._helpers import _new_uuid
 from .admin_audit import AdminAuditLog
 from .admin_mfa import AdminMfa
-from .agent_audit import AgentAuditEvent
-from .auth import Credentials, RefreshToken, UserLlmProvider
-from .billing import CostCall, CostEvent, CostLedgerOutbox
 from .agents import (
-    AGENT_STATUSES,
+    AGENT_MESSAGE_ROLES,
+    AGENT_MESSAGE_STATUSES,
     Agent,
-    AgentExternalGrant,
-    Folder,
-    MemoryUpdateRow,
-    Message,
+    AgentMessage,
 )
+from .auth import Credentials, RefreshToken, UserLlmProvider
+from .billing import CostCall, CostLedgerOutbox
 from .devices import PushDeviceRow
-from .documents import DisputedLine, Document
-from .email_auth import EmailChallenge, PendingRegistration
-from .llm_profiles import AssemblySkill, LlmModelProfile
+from .email_auth import EmailChallenge
+from .llm_profiles import LlmModelProfile
 from .mcp import UserMcpOauthPending, UserMcpServer
 from .notices import ProductNoticeDismissalRow, ProductNoticeRow
-from .platform import PlatformCredential
-from .runs import (
-    JOURNAL_BAND_LIVE,
-    JOURNAL_BAND_OVERFLOW,
-    PAUSED_TURN_EXPIRED,
-    PAUSED_TURN_SETTLED,
-    PausedTurnOutcomeRow,
-    PausedTurnRow,
-    TurnJournalRow,
-    TurnLeaseRow,
-    TurnMetricsRow,
-    TurnStreamStateRow,
-)
 from .search import PlatformSearchUse, UserSearchProvider
-from .turn_queue import TurnQueueItem
 from .users import User
 
 __all__ = [
-    "AGENT_STATUSES",
+    "AGENT_MESSAGE_ROLES",
+    "AGENT_MESSAGE_STATUSES",
     "AdminAuditLog",
-    "Agent",
-    "AgentAuditEvent",
-    "AgentExternalGrant",
     "AdminMfa",
+    "Agent",
+    "AgentMessage",
     "CostCall",
-    "CostEvent",
     "CostLedgerOutbox",
     "Credentials",
-    "DisputedLine",
-    "Document",
     "EmailChallenge",
-    "Folder",
-    "JOURNAL_BAND_LIVE",
-    "JOURNAL_BAND_OVERFLOW",
-    "AssemblySkill",
     "LlmModelProfile",
-    "MemoryUpdateRow",
-    "Message",
-    "PAUSED_TURN_EXPIRED",
-    "PAUSED_TURN_SETTLED",
-    "PausedTurnOutcomeRow",
-    "PausedTurnRow",
-    "PendingRegistration",
-    "PlatformCredential",
     "PlatformSearchUse",
     "ProductNoticeDismissalRow",
     "ProductNoticeRow",
     "PushDeviceRow",
     "RefreshToken",
-    "TurnJournalRow",
-    "TurnLeaseRow",
-    "TurnQueueItem",
-    "TurnMetricsRow",
-    "TurnStreamStateRow",
     "User",
     "UserLlmProvider",
     "UserMcpOauthPending",

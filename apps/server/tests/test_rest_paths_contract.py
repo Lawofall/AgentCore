@@ -5,14 +5,12 @@ from scripts.validate_rest_paths import _normalize, main
 
 def test_normalize_path_param_and_query_suffix() -> None:
     assert (
-        _normalize("/v1/conversations/${conversationId}/messages")
-        == "/v1/conversations/{param}/messages"
+        _normalize("/v1/workspaces/${wsId}/files/${path}")
+        == "/v1/workspaces/{param}/files/{param}"
     )
     assert (
-        _normalize(
-            "/v1/conversations/${encodeURIComponent(conversationId)}/audit${q}"
-        )
-        == "/v1/conversations/{param}/audit"
+        _normalize("/v1/workspaces/${encodeURIComponent(wsId)}/archive${q}")
+        == "/v1/workspaces/{param}/archive"
     )
     assert (
         _normalize("/v1/standing-task-runs?limit=1") == "/v1/standing-task-runs"

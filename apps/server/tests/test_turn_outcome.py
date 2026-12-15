@@ -6,7 +6,6 @@ from agentcore.llm.provider.protocol import LLMMessage, ToolCall, ToolCallFuncti
 from agentcore.runtime.events import (
     EventSink,
     FinishReason,
-    message_end,
     tool_use_end,
 )
 from agentcore.runtime.turn.outcome import (

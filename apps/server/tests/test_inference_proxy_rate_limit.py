@@ -6,6 +6,7 @@ import asyncio
 
 import pytest
 
+from agentcore.conversation import inference_rate_limit, rate_limit
 from agentcore.conversation.inference_rate_limit import (
     _TurnClaimGate,
     enforce_inference_proxy_rate_limit,
@@ -18,11 +19,13 @@ from agentcore.middleware.rate_limit import SlidingWindowRateLimiter
 @pytest.mark.asyncio
 async def test_inference_mint_rate_limit_blocks_after_cap(monkeypatch):
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.rate_limit_enabled",
+        inference_rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.inference_token_mint_max",
+        inference_rate_limit.settings,
+        "inference_token_mint_max",
         2,
     )
     limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60.0)
@@ -36,15 +39,18 @@ async def test_inference_mint_rate_limit_blocks_after_cap(monkeypatch):
 async def test_proxy_rate_limit_same_message_id_counts_once(monkeypatch):
     """Multi-step sidecar turns share one ticket under the same message_id."""
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.rate_limit_enabled",
+        inference_rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.rate_limit_enabled",
+        rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.user_message_rate_limit_max",
+        rate_limit.settings,
+        "user_message_rate_limit_max",
         20,
     )
     limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=60.0)
@@ -65,15 +71,18 @@ async def test_proxy_rate_limit_same_message_id_counts_once(monkeypatch):
 @pytest.mark.asyncio
 async def test_proxy_rate_limit_distinct_turns_consume_tickets(monkeypatch):
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.rate_limit_enabled",
+        inference_rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.rate_limit_enabled",
+        rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.user_message_rate_limit_max",
+        rate_limit.settings,
+        "user_message_rate_limit_max",
         20,
     )
     limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=60.0)
@@ -91,15 +100,18 @@ async def test_proxy_rate_limit_distinct_turns_consume_tickets(monkeypatch):
 @pytest.mark.asyncio
 async def test_proxy_rate_limit_missing_message_id_charges_every_request(monkeypatch):
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.rate_limit_enabled",
+        inference_rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.rate_limit_enabled",
+        rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.user_message_rate_limit_max",
+        rate_limit.settings,
+        "user_message_rate_limit_max",
         20,
     )
     limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=60.0)
@@ -118,15 +130,18 @@ async def test_proxy_rate_limit_missing_message_id_charges_every_request(monkeyp
 async def test_proxy_rate_limit_refused_turn_not_claimed(monkeypatch):
     """A 429 on the first call must not mark the turn claimed (retry still gated)."""
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.rate_limit_enabled",
+        inference_rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.rate_limit_enabled",
+        rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.user_message_rate_limit_max",
+        rate_limit.settings,
+        "user_message_rate_limit_max",
         20,
     )
     limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=10.0)
@@ -150,15 +165,18 @@ async def test_proxy_rate_limit_refused_turn_not_claimed(monkeypatch):
 async def test_proxy_rate_limit_concurrent_same_message_id_counts_once(monkeypatch):
     """check→await→claim must not double-charge when concurrent tasks yield mid-enforce."""
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.settings.rate_limit_enabled",
+        inference_rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.rate_limit_enabled",
+        rate_limit.settings,
+        "rate_limit_enabled",
         True,
     )
     monkeypatch.setattr(
-        "agentcore.conversation.rate_limit.settings.user_message_rate_limit_max",
+        rate_limit.settings,
+        "user_message_rate_limit_max",
         20,
     )
 
@@ -172,7 +190,8 @@ async def test_proxy_rate_limit_concurrent_same_message_id_counts_once(monkeypat
         return await real_enforce(*args, **kwargs)
 
     monkeypatch.setattr(
-        "agentcore.conversation.inference_rate_limit.enforce_user_message_rate_limit",
+        inference_rate_limit,
+        "enforce_user_message_rate_limit",
         yielding_enforce,
     )
 

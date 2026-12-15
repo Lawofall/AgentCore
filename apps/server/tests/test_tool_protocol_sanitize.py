@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from agentcore.core.types import ToolFace
-from agentcore.llm.provider.protocol import LLMMessage, ToolCall, ToolCallFunction
+from agentcore.llm.provider.protocol import ToolCall, ToolCallFunction
 from agentcore.runtime.engine.tool_exec import execute_tools
 from agentcore.runtime.engine.tool_protocol_sanitize import (
     ASSISTANT_CONTENT_MAX_CHARS,

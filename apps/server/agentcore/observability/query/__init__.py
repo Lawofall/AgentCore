@@ -52,10 +52,10 @@ from agentcore.observability.query.stats import (
     stream_health_summary,
 )
 from agentcore.observability.query.store import (
-    ConversationStore,
-    ExportConversationStore,
-    PostgresConversationStore,
-    open_conversation_store,
+    AgentStore,
+    ExportAgentStore,
+    PostgresAgentStore,
+    open_agent_store,
     resolve_database_url,
 )
 from agentcore.observability.query.timeline import (
@@ -70,9 +70,9 @@ from agentcore.observability.query.timeline import (
 from agentcore.observability.query.timeutil import parse_since, parse_timestamp
 
 __all__ = [
-    "ConversationStore",
+    "AgentStore",
     "DECISION_SPINE_SCHEMA_VERSION",
-    "ExportConversationStore",
+    "ExportAgentStore",
     "FAILURE_FAMILIES",
     "FailureFamily",
     "JOURNAL_REDACT_SCHEMA",
@@ -81,7 +81,7 @@ __all__ = [
     "PACK_SCHEMA_VERSION",
     "PATROL_SNAPSHOT_SCHEMA_VERSION",
     "PatrolSnapshot",
-    "PostgresConversationStore",
+    "PostgresAgentStore",
     "ReadFilter",
     "ReadStats",
     "StatsQueryResult",
@@ -101,7 +101,7 @@ __all__ = [
     "load_events",
     "load_log_events",
     "load_snapshot",
-    "open_conversation_store",
+    "open_agent_store",
     "parse_since",
     "parse_timestamp",
     "query_conversation_timeline",

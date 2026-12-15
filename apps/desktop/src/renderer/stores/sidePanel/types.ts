@@ -84,14 +84,17 @@ export const TEAM_BROWSER_TAB_ID = "browser:team";
  */
 export const TEAM_TERMINAL_TAB_ID = "terminal:hub";
 
-/** Auto-surface dismiss key for the terminal hub (scoped per conversation). */
-export function terminalDismissKey(conversationId: string | null): string {
-  return conversationId ? `terminal:${conversationId}` : "terminal";
+/**
+ * Auto-surface dismiss key for the terminal hub. Phase 1 拆除会话后右坞只剩单一
+ * 作用域，键退化为常量；保留函数形态以免调用点散落字面量。
+ */
+export function terminalDismissKey(): string {
+  return "terminal";
 }
 
-/** Auto-surface dismiss key for the browser hub (scoped per conversation). */
-export function browserDismissKey(conversationId: string | null): string {
-  return conversationId ? `browser:${conversationId}` : "browser";
+/** Auto-surface dismiss key for the browser hub (single scope after Phase 1). */
+export function browserDismissKey(): string {
+  return "browser";
 }
 
 /** Which endpoint a content tab stands for — drives its tab-strip icon (提问 vs
@@ -192,27 +195,13 @@ export interface BrowserDetailTab {
   title: string;
 }
 
-/**
- * Developer-mode ledger for one assistant turn. Not floatable. Lives only
- * while 开发者模式 is on; the chat process timeline stays the user face.
- */
-export interface TurnTraceTab {
-  kind: "turn-trace";
-  /** Dedup identity: `turn-trace:<messageId>`. */
-  id: string;
-  title: string;
-  messageId: string;
-  conversationId: string;
-}
-
-/** A side-panel content tab (详情 / 终端 / 文件 / 浏览器 / 这一回合). */
+/** A side-panel content tab (详情 / 终端 / 文件 / 浏览器). */
 export type DetailTab =
   | ContentDetailTab
   | SimpleTurnDetailTab
   | TerminalDetailTab
   | FileDetailTab
-  | BrowserDetailTab
-  | TurnTraceTab;
+  | BrowserDetailTab;
 
 /** Kinds that may leave the dock as an in-app float (Move). */
 export type FloatableTabKind = "file" | "workspace" | "changes";
@@ -251,9 +240,6 @@ export const contentDetailTabId = (
 
 export const simpleTurnDetailTabId = (messageId: string): string =>
   `simple-turn:${messageId}`;
-
-export const turnTraceTabId = (messageId: string): string =>
-  `turn-trace:${messageId}`;
 
 /**
  * File tab identity — path alone for session-desk opens; include desk when
@@ -389,8 +375,6 @@ export interface SidePanelState {
     answerMessageId: string,
     title?: string,
   ) => void;
-  /** Open the developer-mode ledger for one assistant message. */
-  showTurnTrace: (conversationId: string, messageId: string) => void;
   /**
    * Drop every reading-context tab (endpoint content + simple-turn Q&A), keeping
    * run / terminal / file / browser tabs. TurnDetailPage calls this on unmount

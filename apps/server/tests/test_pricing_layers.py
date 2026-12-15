@@ -1,4 +1,4 @@
-"""Pricing layers: one curated CNY card; Flash platform sells at official × 0.25."""
+"""Pricing layers: one curated CNY card per model, no multiplier on top."""
 
 from __future__ import annotations
 
@@ -25,33 +25,33 @@ def test_user_unknown_model_is_unpriced_not_default_fallback():
     assert platform.pricing_source == "curated"
 
 
-def test_user_known_model_uses_curated_nominal():
+def test_user_known_model_is_not_priced_at_all():
+    """BYOK: the user pays their vendor, so the platform stamps 0 — no nominal copy."""
     usage = _usage(input_tokens=1_000_000, cache_miss_tokens=1_000_000, output_tokens=1_000_000)
     cost = calculate_cost(DEEPSEEK_V4_FLASH, usage, credential_source="user")
     platform = calculate_cost(DEEPSEEK_V4_FLASH, usage, credential_source="platform")
-    assert cost.pricing_source == "curated"
+    assert cost.pricing_source == "unpriced"
     assert cost.currency == "CNY"
+    assert cost.total == 0
     assert platform.pricing_source == "curated"
-    # BYOK meters the official card; platform Flash sells at official × 0.25.
-    assert cost.total == 4 * platform.total
     assert platform.total > 0
 
 
-def test_user_nominal_does_not_enter_billed_nano():
+def test_user_call_never_enters_billed_nano():
     usage = _usage(input_tokens=10_000, cache_miss_tokens=10_000, output_tokens=100)
     call = priced_call_cost(
         model=DEEPSEEK_V4_FLASH, usage=usage, role="captain", credential_source="user"
     )
     assert call.cost_total_nano == 0
-    assert call.cost_estimated_nano > 0
-    assert call.cost["pricing_source"] == "curated"
-    assert call.cost["total"] == call.cost_estimated_nano
+    assert call.cost["pricing_source"] == "unpriced"
+    assert call.cost["total"] == 0
+    assert call.cost["credential_source"] == "user"
     platform = priced_call_cost(
         model=PLATFORM_RELAY_GLM_52, usage=usage, role="captain", credential_source="platform"
     )
     assert platform.cost_total_nano > 0
-    assert platform.cost_estimated_nano == 0
     assert platform.cost["pricing_source"] == "curated"
+    assert platform.cost["total"] == platform.cost_total_nano
 
 
 def test_chrome_model_pins_background_then_platform(monkeypatch):

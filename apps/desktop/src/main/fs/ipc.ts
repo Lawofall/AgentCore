@@ -15,7 +15,6 @@ import {
 } from "@shared/ipc-contract";
 import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import { isRecord, requireStringFields } from "../ipc-validate";
-import { pushLiveExternalMounts } from "../sidecar/liveExternalMounts";
 import { checkoutArchive, previewArchive } from "./checkout";
 import {
   confirmOpenPath,
@@ -544,10 +543,6 @@ export function registerFsIpc(): void {
         absPath,
         mode,
       );
-      // 升档时根上已有 alias：立刻热推。首次 mint 还没有 alias，等 adopt。
-      if (root.alias) {
-        await pushLiveExternalMounts(args.conversationId);
-      }
       return {
         ok: true,
         root,
@@ -592,7 +587,6 @@ export function registerFsIpc(): void {
         args.alias,
         workingRoot,
       );
-      if (ok) await pushLiveExternalMounts(args.conversationId);
       return ok;
     },
   );
@@ -607,7 +601,6 @@ export function registerFsIpc(): void {
       const ok = revokeSessionRoot(args.conversationId, args.rootId);
       if (ok) {
         await saveSessionGrants();
-        await pushLiveExternalMounts(args.conversationId);
       }
       return ok;
     },
@@ -623,7 +616,6 @@ export function registerFsIpc(): void {
         closeWatchersForRoot(id);
       }
       await saveSessionGrants();
-      await pushLiveExternalMounts(args.conversationId);
     },
   );
 

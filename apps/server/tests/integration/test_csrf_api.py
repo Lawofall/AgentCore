@@ -28,8 +28,8 @@ async def _login(client, username: str) -> str:
 async def test_login_issues_csrf_and_allows_mutating_request(naive_client):
     csrf = await _login(naive_client, "csrfint")
     r = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "csrf-ok"},
+        "/v1/folders",
+        json={"name": "csrf-ok", "mode": "cloud"},
         headers={CSRF_HEADER: csrf},
     )
     assert r.status_code == 201
@@ -44,13 +44,13 @@ async def test_only_the_handshake_hands_out_a_token(naive_client):
     """
     csrf = await _login(naive_client, "csrfrefresh")
 
-    listed = await naive_client.get("/v1/conversations/grouped")
+    listed = await naive_client.get("/v1/folders")
     assert listed.status_code == 200
     assert CSRF_HEADER not in listed.headers
 
     r = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "ordinary-write"},
+        "/v1/folders",
+        json={"name": "ordinary-write", "mode": "cloud"},
         headers={CSRF_HEADER: csrf},
     )
     assert r.status_code == 201
@@ -73,8 +73,8 @@ async def test_me_arms_a_cold_start_cookie_session(naive_client):
     minted = me.headers[CSRF_HEADER]
 
     r = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "cold-start"},
+        "/v1/folders",
+        json={"name": "cold-start", "mode": "cloud"},
         headers={CSRF_HEADER: minted},
     )
     assert r.status_code == 201
@@ -111,8 +111,8 @@ async def test_refresh_rearms_the_session(naive_client):
     assert rotated and rotated.startswith("v1.")
 
     r = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "renewed"},
+        "/v1/folders",
+        json={"name": "renewed", "mode": "cloud"},
         headers={CSRF_HEADER: rotated},
     )
     assert r.status_code == 201
@@ -120,14 +120,14 @@ async def test_refresh_rearms_the_session(naive_client):
 
 async def test_mutating_request_without_token_is_rejected(naive_client):
     await _login(naive_client, "csrfnone")
-    r = await naive_client.post("/v1/conversations", json={"title": "nope"})
+    r = await naive_client.post("/v1/folders", json={"name": "nope", "mode": "cloud"})
     assert r.status_code == 403
     assert r.json()["error"]["code"] == ErrorCode.CSRF_FAILED
     # The rejection re-arms the client: retrying with the token it just handed back
     # succeeds without a re-login.
     retry = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "recovered"},
+        "/v1/folders",
+        json={"name": "recovered", "mode": "cloud"},
         headers={CSRF_HEADER: r.headers[CSRF_HEADER]},
     )
     assert retry.status_code == 201
@@ -136,8 +136,8 @@ async def test_mutating_request_without_token_is_rejected(naive_client):
 async def test_expired_token_is_rejected(naive_client):
     user_id = await register_and_login(naive_client, "csrfexpired")
     r = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "stale"},
+        "/v1/folders",
+        json={"name": "stale", "mode": "cloud"},
         headers={CSRF_HEADER: sign_csrf_token(user_id, ttl_seconds=-60)},
     )
     assert r.status_code == 403
@@ -152,8 +152,8 @@ async def test_token_from_another_session_is_rejected(naive_client, new_client):
     await register_and_login(naive_client, "csrfvictim")
 
     r = await naive_client.post(
-        "/v1/conversations",
-        json={"title": "cross-user"},
+        "/v1/folders",
+        json={"name": "cross-user", "mode": "cloud"},
         headers={CSRF_HEADER: sign_csrf_token(other_id)},
     )
     assert r.status_code == 403
@@ -182,7 +182,7 @@ async def test_token_is_never_delivered_as_a_cookie(naive_client):
     # The login header is the whole delivery channel, and it is enough.
     assert (
         await naive_client.post(
-            "/v1/conversations", json={"title": "header-only"}, headers={CSRF_HEADER: csrf}
+            "/v1/folders", json={"name": "header-only", "mode": "cloud"}, headers={CSRF_HEADER: csrf}
         )
     ).status_code == 201
 
@@ -192,11 +192,13 @@ async def test_echoing_client_needs_no_special_handling(client):
     (what the desktop and admin consoles do) never sees a 403 for the life of the
     session — no per-response re-arming needed."""
     await register_and_login(client, "csrfecho")
-    conv = await client.post("/v1/conversations", json={"title": "one"})
+    conv = await client.post(
+        "/v1/folders", json={"name": "one", "mode": "cloud"}
+    )
     assert conv.status_code == 201
     assert (
         await client.patch(
-            f"/v1/conversations/{conv.json()['id']}", json={"title": "two"}
+            f"/v1/folders/{conv.json()['id']}", json={"name": "two"}
         )
     ).status_code == 200
     assert (await client.post("/v1/auth/logout")).status_code == 200

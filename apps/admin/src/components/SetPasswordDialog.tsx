@@ -9,17 +9,16 @@ import { toast } from "sonner";
 
 export function SetPasswordDialog({
   userId,
-  username,
+  email,
   onClose,
 }: {
   userId: string;
-  username: string;
+  email: string;
   onClose: () => void;
 }) {
   const formId = useId();
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [forceChange, setForceChange] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const localError =
@@ -35,10 +34,7 @@ export function SetPasswordDialog({
     if (!canSave) return;
     setSaving(true);
     try {
-      await setUserPassword(userId, {
-        new_password: next,
-        force_change: forceChange,
-      });
+      await setUserPassword(userId, { new_password: next });
       toast.success("密码已设置，该用户所有设备已登出");
       onClose();
     } catch (err) {
@@ -53,7 +49,7 @@ export function SetPasswordDialog({
       onClose={onClose}
       busy={saving}
       title="设置密码"
-      description={`为 @${username} 指定新密码`}
+      description={`为 ${email} 指定新密码`}
       footer={
         <>
           <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>
@@ -99,17 +95,6 @@ export function SetPasswordDialog({
             onChange={(e) => setConfirm(e.target.value)}
             disabled={saving}
           />
-        </label>
-
-        <label className="flex items-center gap-2 text-sm text-foreground">
-          <input
-            type="checkbox"
-            checked={forceChange}
-            onChange={(e) => setForceChange(e.target.checked)}
-            disabled={saving}
-            className="size-4 accent-primary"
-          />
-          要求用户首次登录后修改密码
         </label>
 
         {localError && <p className="text-xs text-destructive">{localError}</p>}

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  * - `canvas` 1200px：网格/多列（探索、列表、工具箱）
  * - `full`：不限宽
  *
- * 对话页与文件页有各自的分栏布局，不走本组件。
+ * 对话页有各自的分栏布局，不走本组件。
  */
 export type PageWidth = "content" | "canvas" | "full";
 export type PagePadding = "page" | "none";

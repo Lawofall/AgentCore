@@ -4,7 +4,26 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from agentcore.api.schemas.conversations import ConversationModelOverride
+from agentcore.api.schemas.llm_model_profiles import ModelProfileSlot
+
+
+class ConversationModelOverride(BaseModel):
+    """A complete composer snapshot: this agent, or the account last-used.
+
+    Null on the row = this agent never pinned a brain (follow the assembly). Null
+    ``reasoning_effort`` / ``context_budget`` / ``worker`` inside a snapshot =
+    vendor default / model window / follow main — not assembly.
+    """
+
+    main: ModelProfileSlot
+    reasoning_effort: str | None = None
+    context_budget: int | None = Field(
+        default=None,
+        description=(
+            "Shorter context ceiling in tokens (128000 / 256000 / 512000). "
+            "Null = the main model's own window."
+        ),
+    )
 
 
 class ComposerModelKnobs(BaseModel):
@@ -18,30 +37,27 @@ class ComposerModelKnobs(BaseModel):
 
 
 class ModelPriceCard(BaseModel):
-    """Curated unit prices per 1M tokens as decimal strings (money is never float)."""
+    """One model's final selling price per 1M tokens (decimal strings, never float).
+
+    These ARE the bill — no multiplier is applied on top, and there is no second
+    "official price" layer to compare against. BYOK rows carry no card at all
+    (``price`` is null): the platform holds no price for a call the user paid
+    their own vendor for.
+    """
 
     cache_hit: str | None = None
     cache_miss: str | None = None
     output: str | None = None
     currency: Literal["CNY"] = Field(
         default="CNY",
-        description="ISO-4217. Catalog cards are curated selling CNY (1 积分 = ¥1 卖价).",
-    )
-    multiplier: str = Field(
-        default="1",
-        description=(
-            "Sell rate vs that model's official CNY card, decimal string. "
-            "Platform Flash is 0.25; Claude 0.3; GPT-6 0.18; 1 = official. "
-            "Picker row shows this. BYOK rows stay 1."
-        ),
+        description="ISO-4217. Catalog cards are curated selling CNY (1 积分 = ¥1).",
     )
     quota_multiplier: str | None = Field(
         default=None,
         description=(
-            "Credit-spend rate vs platform Flash off-peak sell "
-            "(1M input + 1M output), integer string. 1 = same 积分 as Flash. "
-            "Null on BYOK / unpriced. Official-vs-vendor sell rate stays in "
-            "multiplier. Picker card shows this."
+            "Credit-spend ratio vs platform Flash off-peak (1M input + 1M output), "
+            "integer string, derived from this card. 1 = same 积分 as Flash. "
+            "Null on unpriced rows."
         ),
     )
 

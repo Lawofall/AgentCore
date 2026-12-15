@@ -7,7 +7,7 @@ import uuid
 import pytest
 
 from agentcore.config import settings
-from agentcore.db.models import Conversation
+from agentcore.db.models import Agent
 from agentcore.db.repositories import (
     DocumentRepository,
     FolderRepository,
@@ -145,7 +145,7 @@ async def test_quota_card_same_pending_state_only_once(
         user = await UserRepository(session).get_by_username("aq_card")
         assert user is not None
         uid = user.user_id
-        session.add(Conversation(id=conv, user_id=uid, title="quota"))
+        session.add(Agent(id=conv, user_id=uid, name="quota"))
         await session.commit()
         # Fill always pool.
         repo = DocumentRepository(session)

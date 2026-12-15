@@ -24,7 +24,6 @@ _RUNTIME_DOCKERFILE = _REPO / "apps" / "server" / "Dockerfile"
 _RUN_TOOL = (
     _REPO / "apps" / "server" / "agentcore" / "tools" / "builtin" / "run.py"
 )
-_DEPLOY_DOC = _REPO / "docs" / "05-平台与运维" / "部署拓扑与环境.md"
 
 # Explicitly rejected additions (also in the list-file header). Not an inventory.
 _REJECTED = frozenset(
@@ -130,18 +129,6 @@ def test_runtime_dockerfile_copies_named_guest_image():
 def test_run_sources_have_no_inventory_literals():
     src = _RUN_TOOL.read_text(encoding="utf-8")
     assert _literal_errors(src, where="run.py") == []
-
-
-def test_deploy_doc_points_at_the_list_file():
-    text = _DEPLOY_DOC.read_text(encoding="utf-8")
-    assert "cloud_python.txt" in text
-    # Old slash-separated inventory must not return.
-    assert "python-pptx / python-docx / openpyxl" not in text
-    assert _literal_errors(
-        # Only the 镜像 bullet was the copy; the pptx smoke step may name one lib.
-        text.split("**部署后人工验证清单**")[0],
-        where="部署拓扑 镜像段",
-    ) == []
 
 
 def test_inline_dockerfile_list_goes_red():

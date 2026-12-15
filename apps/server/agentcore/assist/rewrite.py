@@ -9,7 +9,7 @@
 交互式编辑里用户在等，超时即报错而非干等（映射为 :class:`LLMTimeoutError`）。
 
 花销按 ``role=assist`` 的账户级台账行入账（无 ``conversation_id`` / ``message_id``）
-→ 见 docs/05-平台与运维/成本配额与计费.md §三。
+→ 见 docs/spec/认证安全与计费.md §二 计费台账、限流与外部 LLM 厂商坑。
 """
 
 import asyncio

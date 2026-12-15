@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 设置二级导航：宽屏三组九项（能力在工具箱，不进侧栏）。
+ * 设置二级导航：四组十项（账户 / 工作空间 / 连接 / 偏好），已移除独立工具箱。
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -20,31 +20,36 @@ afterEach(() => {
 });
 
 describe("MorePage 导航分组", () => {
-  it("groups wide settings under three headings and leaves 能力 to the toolbox", () => {
+  it("groups wide settings into 账户 / 工作空间 / 连接 / 偏好", () => {
     const { container } = renderNav();
     const groups = Array.from(container.querySelectorAll("nav h2")).map(
       (h) => h.textContent,
     );
-    expect(groups).toEqual(["账户", "模型", "偏好"]);
-    expect(container.querySelectorAll("nav a")).toHaveLength(9);
-    expect(screen.queryByRole("link", { name: "能力" })).toBeNull();
+    expect(groups).toEqual(["账户", "工作空间", "连接", "偏好"]);
+    expect(container.querySelectorAll("nav a")).toHaveLength(10);
     expect(
-      screen.getByRole("link", { name: "模型" }).getAttribute("href"),
+      screen.getByRole("link", { name: "共享记忆" }).getAttribute("href"),
+    ).toBe("/more/knowledge");
+    expect(
+      screen.getByRole("link", { name: "环境信封" }).getAttribute("href"),
+    ).toBe("/more/envelope");
+    expect(
+      screen.getByRole("link", { name: "模型与服务商" }).getAttribute("href"),
     ).toBe("/more/models");
-    expect(
-      screen.getByRole("link", { name: "服务商" }).getAttribute("href"),
-    ).toBe("/more/providers");
     expect(
       screen.getByRole("link", { name: "联网搜索" }).getAttribute("href"),
     ).toBe("/more/search");
+    expect(
+      screen.getByRole("link", { name: "MCP 服务" }).getAttribute("href"),
+    ).toBe("/more/mcp");
   });
 
-  it("keeps 账户 and 偏好 multi-item; 模型 is 名单、服务商 and 联网搜索", () => {
+  it("keeps balanced item counts across the four groups", () => {
     const { container } = renderNav();
     const counts = Array.from(
       container.querySelectorAll("nav > div > div"),
     ).map((group) => group.querySelectorAll("a").length);
-    expect(counts).toEqual([3, 3, 3]);
+    expect(counts).toEqual([2, 2, 3, 3]);
   });
 
   it("points 账户 at 用量 and 偏好 at 通用 / 快捷键 / 关于", () => {
@@ -55,15 +60,11 @@ describe("MorePage 导航分组", () => {
     expect(
       screen.getByRole("link", { name: "通用" }).getAttribute("href"),
     ).toBe("/more/general");
-    expect(screen.queryByRole("link", { name: "消息隐私" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "快捷键" }).getAttribute("href"),
     ).toBe("/more/shortcuts");
     expect(
       screen.getByRole("link", { name: "关于" }).getAttribute("href"),
     ).toBe("/more/about");
-    expect(screen.queryByRole("link", { name: "赞助" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "外观" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "反馈" })).toBeNull();
   });
 });

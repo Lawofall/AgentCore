@@ -62,12 +62,9 @@ describe("LoginPage MFA", () => {
       kind: "success",
       user: {
         id: "u1",
-        username: "root",
+        email: "root@example.com",
         displayName: "Root",
-        email: null,
-        emailVerifiedAt: null,
         role: "admin",
-        passwordMustChange: false,
       },
     });
     render(<LoginPage />);
@@ -134,13 +131,13 @@ describe("LoginPage credentials", () => {
     });
   });
 
-  it("accepts email or username and explains a short identifier", () => {
+  it("asks for the account email and explains an invalid one", () => {
     render(<LoginPage />);
-    expect(screen.getByPlaceholderText("邮箱或用户名")).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "ab" },
+    expect(screen.getByPlaceholderText("邮箱")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "not-an-email" },
     });
-    expect(screen.getByText("用户名至少 3 个字符")).toBeTruthy();
+    expect(screen.getByText("请输入有效邮箱")).toBeTruthy();
   });
 
   it("toggles password visibility", () => {
@@ -167,8 +164,8 @@ describe("LoginPage credentials", () => {
       ),
     );
     render(<LoginPage />);
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "root" },
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "root@example.com" },
     });
     fireEvent.change(screen.getByPlaceholderText("密码"), {
       target: { value: "secret" },

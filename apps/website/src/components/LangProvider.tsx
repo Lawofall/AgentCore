@@ -10,11 +10,10 @@ import {
 } from "react";
 import type { Lang, T } from "@/content/home";
 
-const STORAGE_KEY = "agentcore:lang";
+const STORAGE_KEY = "nexus:lang";
 
 type LangContextValue = {
   lang: Lang;
-  /** 取当前语言下的文案。 */
   t: (value: T) => string;
   toggle: () => void;
 };
@@ -22,10 +21,8 @@ type LangContextValue = {
 const LangContext = createContext<LangContextValue | null>(null);
 
 /**
- * 站点语言（zh / en）。
- *
- * 站点是静态导出（`output: "export"`），没有服务端协商，因此首屏一律按
- * 中文渲染，挂载后再读 localStorage 切换——避免 hydration 前后文案不一致。
+ * 站点双语状态（zh / en）。
+ * 静态导出首屏固定以中文渲染，挂载后再同步用户偏好，避免 hydration 不一致。
  */
 export default function LangProvider({
   children,
@@ -35,8 +32,12 @@ export default function LangProvider({
   const [lang, setLang] = useState<Lang>("zh");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === "en" || saved === "zh") setLang(saved);
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === "en" || saved === "zh") setLang(saved);
+    } catch {
+      // ignore storage access errors
+    }
   }, []);
 
   useEffect(() => {
@@ -46,7 +47,11 @@ export default function LangProvider({
   const toggle = useCallback(() => {
     setLang((prev) => {
       const next = prev === "zh" ? "en" : "zh";
-      window.localStorage.setItem(STORAGE_KEY, next);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // ignore storage access errors
+      }
       return next;
     });
   }, []);
@@ -61,6 +66,6 @@ export default function LangProvider({
 
 export function useLang(): LangContextValue {
   const ctx = useContext(LangContext);
-  if (!ctx) throw new Error("useLang 必须在 <LangProvider> 内使用");
+  if (!ctx) throw new Error("useLang must be used inside <LangProvider>");
   return ctx;
 }

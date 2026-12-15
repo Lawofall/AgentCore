@@ -13,13 +13,15 @@ import type { ReactNode } from "react";
 export type SettingRowVariant = "static" | "select" | "nav";
 
 /**
- * - `card` — a standalone surface (its own border + radius).
- * - `list` — one row among siblings inside a shared `Card`; pair with `divider`.
+ * - `flat` — zero-card divider row flush with the page column (default, Linear style).
+ * - `list` — padded row inside a shared container; pair with `divider`.
+ * - `card` — legacy standalone bordered surface (avoid in new settings UI).
  * - `bare` — no chrome at all; the caller owns padding (e.g. an `<li>`).
  */
-export type SettingRowSurface = "card" | "list" | "bare";
+export type SettingRowSurface = "flat" | "card" | "list" | "bare";
 
 const surfaceClass: Record<SettingRowSurface, string> = {
+  flat: "py-3",
   card: "rounded-xl border px-4 py-3",
   list: "px-4 py-2.5",
   bare: "",
@@ -70,7 +72,7 @@ export function SettingRow({
   control,
   value,
   variant = "static",
-  surface = "card",
+  surface = "flat",
   selected = false,
   disabled = false,
   onClick,
@@ -90,8 +92,11 @@ export function SettingRow({
       (clickable && !selected
         ? cardVariantClass.interactive
         : cardVariantClass.default),
-    surface !== "card" && clickable && "transition-colors hover:bg-accent/40",
-    selected && "border-primary/40 bg-primary/5",
+    surface === "card" && selected && "border-primary/40 bg-primary/5",
+    surface === "flat" &&
+      clickable &&
+      "-mx-2 w-[calc(100%+1rem)] rounded-lg px-2 transition-colors hover:bg-accent/50",
+    surface === "list" && clickable && "transition-colors hover:bg-accent/40",
     clickable && "cursor-pointer disabled:pointer-events-none",
     disabled && "opacity-60",
     className,

@@ -1,15 +1,14 @@
 """FastAPI dependencies (DB session, repositories, current user)."""
 
 from collections.abc import AsyncGenerator
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-if TYPE_CHECKING:
-    from agentcore.memory import DocumentMemoryStore
-
 from agentcore.admin import AdminService
+from agentcore.agents.repository import AgentMessageRepository, AgentRepository
+from agentcore.agents.service import AgentService
 from agentcore.auth import AuthService
 from agentcore.auth.email_service import EmailAuthService
 from agentcore.auth.mfa import AdminMfaService
@@ -26,21 +25,12 @@ from agentcore.db.models import User
 from agentcore.db.repositories import (
     AdminAuditRepository,
     AdminMfaRepository,
-    AgentAuditEventRepository,
-    ConversationRepository,
-    CostEventRepository,
+    CostLedgerRepository,
     CredentialsRepository,
-    DocumentRepository,
     EmailChallengeRepository,
-    FolderRepository,
-    MemoryUpdateRepository,
-    MessageRepository,
-    PendingRegistrationRepository,
     ProductNoticeRepository,
     PushDeviceRepository,
     RefreshTokenRepository,
-    TurnJournalRepository,
-    TurnMetricsRepository,
     UserLlmProviderRepository,
     UserRepository,
 )
@@ -49,11 +39,7 @@ from agentcore.security.tokens import (
     decode_access_token_claims,
     decode_access_token_family,
     decode_access_token_mfa_verified,
-    decode_account_token,
-    decode_folders_token,
-    decode_workspaces_token,
 )
-from agentcore.storage.assets import AssetStorage, build_asset_storage
 
 # Cookie name carrying the access JWT (set by the auth routes).
 ACCESS_TOKEN_COOKIE = "access_token"
@@ -148,8 +134,16 @@ def get_admin_audit_repo(session: AsyncSession = Depends(get_db)) -> AdminAuditR
     return AdminAuditRepository(session)
 
 
-def get_conversation_repo(session: AsyncSession = Depends(get_db)) -> ConversationRepository:
-    return ConversationRepository(session)
+def get_agent_repo(session: AsyncSession = Depends(get_db)) -> AgentRepository:
+    return AgentRepository(session)
+
+
+def get_agent_message_repo(session: AsyncSession = Depends(get_db)) -> AgentMessageRepository:
+    return AgentMessageRepository(session)
+
+
+def get_agent_service(session: AsyncSession = Depends(get_db)) -> AgentService:
+    return AgentService(session)
 
 
 def get_user_llm_provider_repo(
@@ -158,60 +152,8 @@ def get_user_llm_provider_repo(
     return UserLlmProviderRepository(session)
 
 
-def get_asset_storage() -> AssetStorage:
-    """The process-wide asset store (头像等小对象); filesystem in dev, S3 in prod."""
-    return build_asset_storage()
-
-
-def get_folder_repo(session: AsyncSession = Depends(get_db)) -> FolderRepository:
-    return FolderRepository(session)
-
-
-def get_document_repo(session: AsyncSession = Depends(get_db)) -> DocumentRepository:
-    return DocumentRepository(session)
-
-
-def get_memory_store(session: AsyncSession = Depends(get_db)) -> "DocumentMemoryStore":
-    """A memory store bound to the REQUEST session (Agent记忆与知识系统 §5.7 换底).
-
-    Route handlers use this rather than ``default_memory_store()`` so the editor's
-    read-compare-write runs inside the request transaction — and, in the integration suite,
-    the per-test schema the ``get_db`` override points at. Background callers (consolidation,
-    turn tools) keep using ``default_memory_store()`` (self-opening sessions).
-    """
-    from agentcore.memory import DocumentMemoryStore
-
-    return DocumentMemoryStore(session=session)
-
-
-def get_message_repo(session: AsyncSession = Depends(get_db)) -> MessageRepository:
-    return MessageRepository(session)
-
-
-def get_agent_audit_repo(
-    session: AsyncSession = Depends(get_db),
-) -> AgentAuditEventRepository:
-    return AgentAuditEventRepository(session)
-
-
-def get_memory_update_repo(session: AsyncSession = Depends(get_db)) -> MemoryUpdateRepository:
-    return MemoryUpdateRepository(session)
-
-
-def get_cost_event_repo(session: AsyncSession = Depends(get_db)) -> CostEventRepository:
-    return CostEventRepository(session)
-
-
-def get_turn_metrics_repo(
-    session: AsyncSession = Depends(get_db),
-) -> TurnMetricsRepository:
-    return TurnMetricsRepository(session)
-
-
-def get_turn_journal_repo(
-    session: AsyncSession = Depends(get_db),
-) -> TurnJournalRepository:
-    return TurnJournalRepository(session)
+def get_cost_ledger_repo(session: AsyncSession = Depends(get_db)) -> CostLedgerRepository:
+    return CostLedgerRepository(session)
 
 
 def get_push_device_repo(
@@ -252,7 +194,6 @@ def get_email_auth_service(
         users=UserRepository(session),
         credentials=CredentialsRepository(session),
         refresh_tokens=RefreshTokenRepository(session),
-        pending=PendingRegistrationRepository(session),
         challenges=EmailChallengeRepository(session),
         mailer=mailer,
         session=session,
@@ -320,112 +261,7 @@ async def get_optional_user(
     return user
 
 
-async def get_folders_api_user(
-    request: Request,
-    access_token: Annotated[str | None, Cookie(alias=ACCESS_TOKEN_COOKIE)] = None,
-    authorization: Annotated[str | None, Header()] = None,
-    user_repo: UserRepository = Depends(get_user_repo),
-) -> User:
-    """Resolve the user for account folders read/write (list/create/get-by-id/soft-delete).
-
-    Accepts either a normal product access session (cookie or Bearer access JWT)
-    **or** a folders narrow ticket (``Authorization: Bearer`` with ``type=folders``).
-    Inference tokens are refused (wrong type on both decoders). Sidecar must never
-    receive an access token — it uses the folders ticket only.
-
-    Soft-delete is in scope so sidecar and the sidebar share one REST path.
-    The irreversible ``DELETE /{id}/permanent`` deliberately stays
-    on ``AuthUser`` — never reachable with a folders ticket.
-    """
-    bearer = _bearer_token(authorization)
-    if bearer:
-        try:
-            user_id = decode_folders_token(bearer)
-        except AuthenticationError:
-            user_id = None
-        if user_id is not None:
-            user = await user_repo.get_by_id(user_id)
-            if user is None or user.status != "active":
-                raise AuthenticationError("User not found or inactive")
-            return user
-    return await get_current_user(
-        request,
-        access_token=access_token,
-        authorization=authorization,
-        user_repo=user_repo,
-    )
-
-
-async def get_account_api_user(
-    request: Request,
-    access_token: Annotated[str | None, Cookie(alias=ACCESS_TOKEN_COOKIE)] = None,
-    authorization: Annotated[str | None, Header()] = None,
-    user_repo: UserRepository = Depends(get_user_repo),
-) -> User:
-    """Resolve the user for account engine surface (R3a/R3b).
-
-    Accepts either a normal product access session (cookie or Bearer access JWT)
-    **or** an account narrow ticket (``Authorization: Bearer`` with ``type=account``).
-    Folders / inference tokens are refused. Sidecar must never receive an access
-    token — it uses the account ticket only. UI conversation / documents /
-    memory-editor CRUD stays access-session only (not opened to this dependency).
-    """
-    bearer = _bearer_token(authorization)
-    if bearer:
-        try:
-            user_id = decode_account_token(bearer)
-        except AuthenticationError:
-            user_id = None
-        if user_id is not None:
-            user = await user_repo.get_by_id(user_id)
-            if user is None or user.status != "active":
-                raise AuthenticationError("User not found or inactive")
-            return user
-    return await get_current_user(
-        request,
-        access_token=access_token,
-        authorization=authorization,
-        user_repo=user_repo,
-    )
-
-
-async def get_workspaces_api_user(
-    request: Request,
-    access_token: Annotated[str | None, Cookie(alias=ACCESS_TOKEN_COOKIE)] = None,
-    authorization: Annotated[str | None, Header()] = None,
-    user_repo: UserRepository = Depends(get_user_repo),
-) -> User:
-    """Resolve the user for cloud workspace file REST (sidecar remote desk).
-
-    Accepts either a normal product access session (cookie or Bearer access JWT)
-    **or** a workspaces narrow ticket (``Authorization: Bearer`` with
-    ``type=workspaces``). Folders / account / inference tokens are refused.
-    Sidecar must never receive an access token — it uses the workspaces ticket
-    only. Snapshots / trash restore stay access-session only.
-    """
-    bearer = _bearer_token(authorization)
-    if bearer:
-        try:
-            user_id = decode_workspaces_token(bearer)
-        except AuthenticationError:
-            user_id = None
-        if user_id is not None:
-            user = await user_repo.get_by_id(user_id)
-            if user is None or user.status != "active":
-                raise AuthenticationError("User not found or inactive")
-            return user
-    return await get_current_user(
-        request,
-        access_token=access_token,
-        authorization=authorization,
-        user_repo=user_repo,
-    )
-
-
 AuthUser = Annotated[User, Depends(get_current_user)]
-FoldersApiUser = Annotated[User, Depends(get_folders_api_user)]
-AccountApiUser = Annotated[User, Depends(get_account_api_user)]
-WorkspacesApiUser = Annotated[User, Depends(get_workspaces_api_user)]
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 
 

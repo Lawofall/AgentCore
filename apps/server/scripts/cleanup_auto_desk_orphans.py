@@ -36,7 +36,7 @@ from sqlalchemy import select, update
 from agentcore.config import settings
 from agentcore.core.logging import get_logger
 from agentcore.db.base import async_session_factory
-from agentcore.db.models import Conversation, Folder
+from agentcore.db.models import Agent, Folder
 from agentcore.workspace.layout import iter_flat_folder_dirs, workspaces_base_path
 
 logger = get_logger(__name__)
@@ -115,10 +115,10 @@ async def list_auto_desk_pointer_rows() -> list[tuple[str, str, str]]:
         rows = (
             await session.execute(
                 select(
-                    Conversation.id,
-                    Conversation.user_id,
-                    Conversation.auto_desk_folder_id,
-                ).where(Conversation.auto_desk_folder_id.is_not(None))
+                    Agent.id,
+                    Agent.user_id,
+                    Agent.auto_desk_folder_id,
+                ).where(Agent.auto_desk_folder_id.is_not(None))
             )
         ).all()
     out: list[tuple[str, str, str]] = []
@@ -144,8 +144,8 @@ async def clear_auto_desk_pointer(conversation_id: str) -> None:
     """Set ``auto_desk_folder_id`` to NULL for one conversation."""
     async with async_session_factory() as session:
         await session.execute(
-            update(Conversation)
-            .where(Conversation.id == conversation_id)
+            update(Agent)
+            .where(Agent.id == conversation_id)
             .values(auto_desk_folder_id=None)
         )
         await session.commit()

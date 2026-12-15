@@ -45,7 +45,7 @@ class AdminMfaService:
         row = await self._mfa.get_by_user_id(user_id)
         return row is not None and row.enabled_at is not None
 
-    async def begin_setup(self, *, user_id: str, username: str) -> MfaSetupPayload:
+    async def begin_setup(self, *, user_id: str, email: str) -> MfaSetupPayload:
         enc = _encryptor()
         if enc is None:
             raise ValidationError("服务器未配置加密密钥，无法启用双因素认证")
@@ -58,7 +58,7 @@ class AdminMfaService:
         issuer = settings.mfa_issuer_name
         return MfaSetupPayload(
             secret=secret,
-            otpauth_uri=totp.provisioning_uri(name=username, issuer_name=issuer),
+            otpauth_uri=totp.provisioning_uri(name=email, issuer_name=issuer),
         )
 
     async def confirm_setup(self, *, user_id: str, code: str) -> MfaConfirmResult:

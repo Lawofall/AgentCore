@@ -5,8 +5,8 @@ Product surface for product-AI logs (飞行记录仪证据面). Distinct from
 ``chat.turn_start|complete`` directory).
 
 Summary truth = persisted ``turn_metrics`` (or export ``turn_metrics.jsonl``).
-Cost truth = ``cost_events`` by ``trace_id`` (turn_metrics has no cost columns).
-``total_nano`` is billed (quota SUM); ``estimated_nano`` is BYOK display-only.
+Cost truth = ``cost_calls`` folded by ``trace_id`` (turn_metrics has no cost columns).
+``total_nano`` is billed (quota SUM); a BYOK turn is 0 with ``billing=BYOK``.
 Drift L1 = JSONL-internal ``collab_drift``; Drift L2 = turn_metrics ⋈ JSONL
 close/recompute — never silently pick one side.
 
@@ -621,19 +621,17 @@ def compute_drift_l2(
 
 
 def _cost_block(
-    cost_events: dict[str, Any] | None,
+    cost_totals: dict[str, Any] | None,
     log_events: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if cost_events is not None:
+    if cost_totals is not None:
         return {
-            "source": "cost_events",
-            "total_nano": cost_events.get("total_nano"),
-            "estimated_nano": cost_events.get("estimated_nano"),
-            "currency": cost_events.get("currency"),
-            "estimated_currency": cost_events.get("estimated_currency"),
-            "billing": cost_events.get("billing"),
-            "runs": cost_events.get("runs"),
-            "models": cost_events.get("models"),
+            "source": "cost_calls",
+            "total_nano": cost_totals.get("total_nano"),
+            "currency": cost_totals.get("currency"),
+            "billing": cost_totals.get("billing"),
+            "runs": cost_totals.get("runs"),
+            "models": cost_totals.get("models"),
         }
     for ev in reversed(log_events):
         if ev.get("event") == "cost.recorded":
@@ -665,7 +663,7 @@ def build_decision_spine(
     trace_id: str | None = None,
     agent_id: str | None = None,
     turn_metrics: dict[str, Any] | None = None,
-    cost_events: dict[str, Any] | None = None,
+    cost_totals: dict[str, Any] | None = None,
     traffic: str | None = None,
     jsonl_gap: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -738,7 +736,7 @@ def build_decision_spine(
         "drift_l1": _drift_l1_for_trace(log_events),
         "drift_l2": drift_l2,
         "turn_metrics_joined": turn_metrics is not None,
-        "cost_joined": cost_events is not None,
+        "cost_joined": cost_totals is not None,
         # 复盘用：两口径说明（非 L2 漂移字段）。
         "token_accounting": {
             "llm": "full_trace_llm_call_sum",
@@ -754,7 +752,7 @@ def build_decision_spine(
         "decisions": _iter_decisions(log_events),
         "llm": _llm_summary(log_events),
         "tail": tail,
-        "cost": _cost_block(cost_events, log_events),
+        "cost": _cost_block(cost_totals, log_events),
         "health": health,
     }
     execution = _execution_summary(log_events)
@@ -852,20 +850,14 @@ def _format_execution(execution: dict[str, Any]) -> list[str]:
 
 
 def _format_cost_line(cost: dict[str, Any]) -> str:
-    """Keep billed ``total_nano``; surface BYOK estimate so ops do not read 0 as free."""
+    """Keep billed ``total_nano``; surface the BYOK label so ops do not read 0 as free."""
     bits = [
         f"source={cost.get('source')}",
         f"total_nano={cost.get('total_nano')}",
     ]
-    estimated = cost.get("estimated_nano")
     billing = cost.get("billing")
-    if estimated not in (None, 0) or billing in ("BYOK", "mixed"):
-        bits.append(f"estimated_nano={0 if estimated is None else estimated}")
-        if billing:
-            bits.append(f"billing={billing}")
-        est_cur = cost.get("estimated_currency")
-        if est_cur:
-            bits.append(f"estimated_currency={est_cur}")
+    if billing:
+        bits.append(f"billing={billing}")
     if cost.get("runs") is not None:
         bits.append(f"runs={cost.get('runs')}")
     return "  Cost  " + "  ".join(bits)

@@ -15,7 +15,7 @@ from agentcore.observability.query.jsonl import (
     iter_events,
     load_events,
 )
-from agentcore.observability.query.store import ConversationStore
+from agentcore.observability.query.store import AgentStore
 
 _LOG_NOISE_KEYS = (
     "type",
@@ -180,7 +180,7 @@ async def _build_spine_for_trace(
     trace_id: str,
     log_events: list[dict[str, Any]],
     *,
-    store: ConversationStore | None,
+    store: AgentStore | None,
     conversation_id: str | None,
     traffic: str | None,
     jsonl_gap: dict[str, Any] | None = None,
@@ -195,7 +195,7 @@ async def _build_spine_for_trace(
         trace_id=trace_id,
         conversation_id=conversation_id,
         turn_metrics=metrics,
-        cost_events=cost,
+        cost_totals=cost,
         traffic=traffic,
         jsonl_gap=jsonl_gap,
     )
@@ -204,7 +204,7 @@ async def _build_spine_for_trace(
 async def query_conversation_timeline(
     conversation_id: str,
     *,
-    store: ConversationStore,
+    store: AgentStore,
     log_file: Path,
     since: datetime | None = None,
     jsonl_gap_for: dict[str, dict[str, Any] | None] | None = None,
@@ -280,7 +280,7 @@ async def query_trace(
     *,
     log_file: Path,
     since: datetime | None = None,
-    store: ConversationStore | None = None,
+    store: AgentStore | None = None,
     jsonl_gap: dict[str, Any] | None = None,
 ) -> TimelineQueryResult:
     """Exact-ID query: synthetic traffic is always included; class in meta.traffic."""
@@ -327,7 +327,7 @@ async def query_trace(
 async def query_recent(
     n: int,
     *,
-    store: ConversationStore,
+    store: AgentStore,
 ) -> TimelineQueryResult:
     recent = await store.list_recent(n)
     return TimelineQueryResult(mode="recent", recent=recent, meta={"n": n})

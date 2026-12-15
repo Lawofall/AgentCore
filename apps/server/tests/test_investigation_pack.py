@@ -15,7 +15,7 @@ from agentcore.observability.query.pack import (
     sanitize_timeline_event,
     write_investigation_pack,
 )
-from agentcore.observability.query.store import ExportConversationStore
+from agentcore.observability.query.store import ExportAgentStore
 from agentcore.observability.query.timeline import TimelineQueryResult
 
 
@@ -73,7 +73,7 @@ def _spine(trace_id: str = "b" * 32) -> dict:
     return build_decision_spine(
         _events(trace_id),
         trace_id=trace_id,
-        conversation_id="conv-pack",
+        agent_id="conv-pack",
         traffic=None,
         jsonl_gap={"reason": "timestamp_gap", "gap_seconds": 150},
     )
@@ -168,7 +168,7 @@ async def test_write_investigation_pack_optional_and_full(tmp_path: Path) -> Non
         json.dumps(
             {
                 "id": "msg1",
-                "conversation_id": "conv-pack",
+                "agent_id": "conv-pack",
                 "role": "assistant",
                 "content": "full reply body for pack",
                 "created_at": "2026-07-31T10:00:10Z",
@@ -192,7 +192,7 @@ async def test_write_investigation_pack_optional_and_full(tmp_path: Path) -> Non
         encoding="utf-8",
     )
 
-    store = ExportConversationStore(export)
+    store = ExportAgentStore(export)
     spine = _spine(tid)
     spine["health"]["turn_metrics_joined"] = True
     result = TimelineQueryResult(
@@ -273,7 +273,7 @@ async def test_pack_journal_is_always_redacted_even_with_full(tmp_path: Path) ->
         json.dumps({"id": "conv-pack", "title": "t", "agent_id": "ceo"}) + "\n",
         encoding="utf-8",
     )
-    store = ExportConversationStore(export)
+    store = ExportAgentStore(export)
     result = TimelineQueryResult(
         mode="trace",
         trace_id=tid,
@@ -328,7 +328,7 @@ async def test_message_text_document_is_stdout_twin_of_full_messages(
     rows = [
         {
             "id": "u1",
-            "conversation_id": "conv-pack",
+            "agent_id": "conv-pack",
             "role": "user",
             "content": "输出 mermaid",
             "created_at": "2026-07-31T10:00:00Z",
@@ -336,7 +336,7 @@ async def test_message_text_document_is_stdout_twin_of_full_messages(
         },
         {
             "id": "a1",
-            "conversation_id": "conv-pack",
+            "agent_id": "conv-pack",
             "role": "assistant",
             "content": body,
             "reasoning_content": "SECRET_REASONING",
@@ -347,7 +347,7 @@ async def test_message_text_document_is_stdout_twin_of_full_messages(
         },
         {
             "id": "other",
-            "conversation_id": "conv-pack",
+            "agent_id": "conv-pack",
             "role": "assistant",
             "content": "other turn",
             "created_at": "2026-07-31T09:00:00Z",
@@ -360,7 +360,7 @@ async def test_message_text_document_is_stdout_twin_of_full_messages(
     )
     before = {p.name for p in export.iterdir()}
     doc = await message_text_document(
-        ExportConversationStore(export),
+        ExportAgentStore(export),
         conversation_id="conv-pack",
         trace_id=tid,
     )

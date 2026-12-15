@@ -71,12 +71,14 @@ function openMenu(node: FileNode, source: FileSource) {
 }
 
 describe("FileTreeRowMenu 目录下载", () => {
-  it("目录行不出现 zip 下载，可写源仍有新建文件", async () => {
+  it("目录行不出现 zip 下载，可写源在「整理」里仍有新建", async () => {
     const download = vi.fn().mockResolvedValue(undefined);
     openMenu(
       { path: "docs", name: "docs", isDir: true },
       stubSource({ download }),
     );
+    // 建 / 改名 / 删除已收进「整理」子菜单：一级只剩打开与在本机打开。
+    fireEvent.click(await screen.findByText("整理"));
     expect(await screen.findByText("新建文件")).toBeTruthy();
     expect(screen.getByText("新建子文件夹")).toBeTruthy();
     expect(screen.queryByText("下载")).toBeNull();
@@ -84,7 +86,7 @@ describe("FileTreeRowMenu 目录下载", () => {
     expect(download).not.toHaveBeenCalled();
   });
 
-  it("只读协作桌（无 edit）目录行既无下载也无新建", async () => {
+  it("只读协作桌（无 edit）目录行既无下载也无「整理」", async () => {
     const download = vi.fn().mockResolvedValue(undefined);
     openMenu(
       { path: "docs", name: "docs", isDir: true },
@@ -93,9 +95,9 @@ describe("FileTreeRowMenu 目录下载", () => {
         download,
       }),
     );
+    expect(await screen.findByRole("menu")).toBeTruthy();
     expect(screen.queryByText("下载")).toBeNull();
-    expect(screen.queryByText("新建文件")).toBeNull();
-    expect(screen.queryByText("新建子文件夹")).toBeNull();
+    expect(screen.queryByText("整理")).toBeNull();
     expect(screen.queryByText("新建文件夹")).toBeNull();
   });
 
@@ -123,7 +125,7 @@ describe("FileTreeRowMenu 目录下载", () => {
 });
 
 describe("FileTreeRowMenu 系统集成", () => {
-  it("本机源不出现复制路径", async () => {
+  it("本机源的三项系统动作收在「在本机打开」里，不出现复制路径", async () => {
     openMenu(
       { path: "a.md", name: "a.md", isDir: false },
       stubSource({
@@ -132,6 +134,10 @@ describe("FileTreeRowMenu 系统集成", () => {
         openWithOsDefaultApp: vi.fn(),
       }),
     );
+    // 三项不再和「打开」平级：一级只露一个入口。
+    expect(await screen.findByText("在本机打开")).toBeTruthy();
+    expect(screen.queryByText("在资源管理器中显示")).toBeNull();
+    fireEvent.click(screen.getByText("在本机打开"));
     expect(await screen.findByText("在资源管理器中显示")).toBeTruthy();
     expect(screen.getByText("在终端打开")).toBeTruthy();
     expect(screen.queryByText("复制路径")).toBeNull();

@@ -660,20 +660,6 @@ class AccountLockedError(AuthenticationError):
         )
 
 
-class EmailNotVerifiedError(AuthenticationError):
-    """Credentials are valid but the account has not verified its inbox.
-
-    Only raised when ``require_email_verified`` is on (default off). 403 so
-    clients do not treat this as a wrong-password 401 and wipe the session.
-    """
-
-    code = ErrorCode.EMAIL_NOT_VERIFIED
-    status_code = 403
-
-    def __init__(self, message: str = "请先验证邮箱", **kwargs):
-        super().__init__(message, **kwargs)
-
-
 class GoneError(AgentCoreError):
     """The resource / endpoint is no longer available (HTTP 410)."""
 

@@ -90,7 +90,6 @@ from agentcore.llm.pricing import (
     has_curated_pricing,
     pricing_for_model,
     quota_multiplier_for,
-    sell_multiplier_for,
 )
 from agentcore.llm.profiles import PLATFORM_MODEL_FLASH
 from agentcore.llm.resolve import (
@@ -186,14 +185,13 @@ def _price_card(
     *,
     credential_source: CredentialSource,
 ) -> dict[str, str] | None:
+    """The model's final selling card (BYOK rows resolve to None — no price)."""
     card = pricing_for_model(model_id, credential_source=credential_source)
     if card is None:
         return None
-    multiplier = sell_multiplier_for(model_id, credential_source=credential_source)
     payload: dict[str, str] = {
         **{key: decimal_wire(value) for key, value in card.items()},
         "currency": CURRENCY_CNY,
-        "multiplier": decimal_wire(multiplier),
     }
     quota = quota_multiplier_for(model_id, credential_source=credential_source)
     if quota is not None:

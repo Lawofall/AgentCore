@@ -319,8 +319,8 @@ export async function assertCapacitorCors(opts = {}) {
         `  探测: ${result.probeUrl}（须走公网 /api，勿打 127.0.0.1:8000）`,
         ...result.failures,
         "  允许源预检须回显该 Origin；对照源不得带 Access-Control-Allow-Origin。",
-        "  先把 CORS_ALLOW_ORIGINS 补上 https://localhost,capacitor://localhost,http://localhost 再 recreate api。",
-        "  运维补洞：node deploy/scripts/add-capacitor-cors.mjs",
+        "  运维补洞：在 $DEPLOY_DIR/config/production.env 的 CORS_ALLOW_ORIGINS 补上",
+        "  https://localhost,capacitor://localhost,http://localhost 三项后再 force-recreate api。",
         "",
       ].join("\n"),
     );

@@ -4,19 +4,15 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from agentcore.config.engine import EngineSettings
 from agentcore.llm.observability import log_llm_call
 from agentcore.llm.provider.protocol import TokenUsage
 from agentcore.runtime.turn.token_budget import (
-    REASON_TURN_TOKEN_BUDGET,
     bind_turn_token_meter,
     current_turn_tokens,
     is_turn_token_ceiling_hit,
     record_turn_tokens,
     reset_turn_token_meter,
-    resolve_turn_token_ceiling,
     tokens_from_journal_entries,
     turn_token_ceiling_reject_message,
 )

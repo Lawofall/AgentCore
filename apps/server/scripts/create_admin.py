@@ -1,12 +1,8 @@
 """Create or promote an admin user (production bootstrap).
 
-Registration is open (``REGISTRATION_OPEN``), but a fresh deployment may still
-want a known admin before anyone self-registers. Run this once to mint or
-promote the initial admin.
-
 Run from ``apps/server``::
 
-    uv run python scripts/create_admin.py <username>
+    uv run python scripts/create_admin.py admin@example.com
 
 The password comes from the ``ADMIN_PASSWORD`` env var, or is prompted for
 (hidden input) when unset. Safe to re-run:
@@ -22,6 +18,8 @@ import getpass
 import os
 import sys
 
+from agentcore.auth.email_codes import normalize_email
+from agentcore.core.errors import ValidationError
 from agentcore.db import async_session_factory
 from agentcore.db.repositories import CredentialsRepository, UserRepository
 from agentcore.security import hash_password
@@ -29,42 +27,44 @@ from agentcore.security import hash_password
 _MIN_PASSWORD_LENGTH = 8
 
 
-async def _create_admin(username: str, password: str) -> None:
+async def _create_admin(email: str, password: str) -> None:
     async with async_session_factory() as session:
         users = UserRepository(session)
         creds = CredentialsRepository(session)
 
-        user = await users.get_by_username(username)
+        user = await users.get_by_email(email)
         if user is None:
-            user = await users.create(username=username, display_name=username, role="admin")
-            print(f"created admin {username!r} (id={user.user_id})")
+            display = email.split("@", 1)[0]
+            user = await users.create(email=email, display_name=display, role="admin")
+            print(f"created admin {email!r} (id={user.user_id})")
         elif user.role != "admin":
             await users.set_role(user.user_id, "admin")
-            print(f"promoted {username!r} to admin (id={user.user_id})")
+            print(f"promoted {email!r} to admin (id={user.user_id})")
         else:
-            print(f"{username!r} is already an admin (id={user.user_id})")
+            print(f"{email!r} is already an admin (id={user.user_id})")
 
-        # The bootstrap operator account should always be allowed to draw on the
-        # platform key (决策④): mark it is_unlimited so it can run/triage freely.
-        # Revoke later with scripts/set_unlimited.py <username> --no-unlimited.
         if not user.is_unlimited:
             await users.set_account_flags(user.user_id, is_unlimited=True)
-            print(f"marked {username!r} is_unlimited (platform key allowed)")
+            print(f"marked {email!r} is_unlimited (platform key allowed)")
 
         if await creds.get_by_user_id(user.user_id) is None:
             await creds.create(user_id=user.user_id, password_hash=hash_password(password))
-            print(f"set password for {username!r}")
+            print(f"set password for {email!r}")
         else:
-            print(f"{username!r} already has a password (left unchanged)")
+            print(f"{email!r} already has a password (left unchanged)")
 
-    print("\nadmin ready. Log in, then issue invite codes from 设置 → 成员.")
+    print("\nadmin ready.")
 
 
 def _read_args() -> tuple[str, str]:
     if len(sys.argv) != 2 or not sys.argv[1].strip():
-        print("usage: python scripts/create_admin.py <username>", file=sys.stderr)
+        print("usage: python scripts/create_admin.py <email>", file=sys.stderr)
         raise SystemExit(2)
-    username = sys.argv[1].strip()
+    try:
+        email = normalize_email(sys.argv[1])
+    except ValidationError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(2) from None
 
     password = os.environ.get("ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
     if len(password) < _MIN_PASSWORD_LENGTH:
@@ -73,9 +73,9 @@ def _read_args() -> tuple[str, str]:
             file=sys.stderr,
         )
         raise SystemExit(2)
-    return username, password
+    return email, password
 
 
 if __name__ == "__main__":
-    name, pw = _read_args()
-    asyncio.run(_create_admin(name, pw))
+    addr, pw = _read_args()
+    asyncio.run(_create_admin(addr, pw))

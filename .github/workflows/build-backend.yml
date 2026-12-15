@@ -1,9 +1,9 @@
 name: Build Backend Image
 
-# 后端 api 镜像构建推 ACR（发布与门禁.md §1.5 选择性构建 / §1.1 版本钉定）。
+# 后端 api 镜像构建推 ACR（docs/spec/部署与发布门禁.md）。
 # guest-base:<content-id> 与 api:<sha> 分开：Chromium/cloud_python 未变则只编 API。
 # 日常不走本 workflow（2026-06 弃用 push 触发）；仅 workflow_dispatch 紧急备用。
-# 本备用路径仍打 sha+latest 双标签。权威 → docs/05-平台与运维/发布与门禁.md
+# 本备用路径仍打 sha+latest 双标签。权威 → docs/spec/部署与发布门禁.md
 #
 # ⚠️ 端点：ACR_REGISTRY 填构建机可达的【公网】仓库端点；服务器 production.env 的
 #    IMAGE_REGISTRY 可另用内网/VPC 端点拉同一命名空间（镜像 repo 为 <ns>/api

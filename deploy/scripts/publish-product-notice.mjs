@@ -7,8 +7,7 @@
  *   [--cta-label "…"] [--cta-url "https://…"]
  *
  * Uses DEPLOY_SSH_* from deploy/.env.deploy.local. Runs create+publish inside
- * the live api container (no admin password needed). Template copy →
- * docs/05-平台与运维/产品公告文案模板.md
+ * the live api container (no admin password needed). See docs/spec/认证安全与计费.md.
  * Publishing only flips ``status``: banner and modal both read that one row.
  *
  * ``--end-hours``: omit or ``none`` / ``0`` = no expiry (policy/modal). Positive N =

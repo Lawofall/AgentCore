@@ -1,6 +1,6 @@
 name: Release Desktop
 
-# 桌面端安装包发布（docs/05-平台与运维/发布与门禁.md §1.6 双仓发布）。
+# 桌面端安装包发布（docs/spec/部署与发布门禁.md 双仓发布）。
 #
 # 触发与平台分工（为省 Actions 额度）：
 #   · 日常 Windows：本地 `release:win` / 分步 electron-builder --win（见 deploy.md）

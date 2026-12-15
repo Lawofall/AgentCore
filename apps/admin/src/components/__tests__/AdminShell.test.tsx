@@ -18,12 +18,9 @@ beforeEach(() => {
     status: "authenticated",
     user: {
       id: "u1",
-      username: "root",
+      email: "root@example.com",
       displayName: "Root Admin",
-      email: null,
-      emailVerifiedAt: null,
       role: "admin",
-      passwordMustChange: false,
     },
     mfaSetupRequired: false,
     pendingMfaToken: null,
@@ -76,7 +73,7 @@ describe("AdminShell navigation", () => {
       within(nav)
         .getAllByRole("link", { hidden: true })
         .map((a) => a.textContent?.trim()),
-    ).toEqual(["总览", "供给", "对话", "用户", "运营"]);
+    ).toEqual(["总览", "供给", "用户", "运营"]);
   });
 
   it("marks the section matching the current route", () => {

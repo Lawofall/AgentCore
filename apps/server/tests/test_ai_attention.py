@@ -30,8 +30,8 @@ from agentcore.attention import (
     signal_attention_resolved,
 )
 from agentcore.attention import signal as signal_mod
-from agentcore.realtime.hub import EventHub, Subscription
 from agentcore.push.sender import PushNotification
+from agentcore.realtime.hub import EventHub, Subscription
 from agentcore.runtime.interaction import InteractionKind, InteractionRegistry
 from tests.conftest import LogSpy
 

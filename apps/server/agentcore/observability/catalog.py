@@ -125,8 +125,6 @@ EVENTS: list[EventSpec] = [
     EventSpec(name='audit.degraded'),
     EventSpec(name='audit.permission_axes_change_failed'),
     EventSpec(name='audit.retention_swept'),
-    EventSpec(name='auth.email_code_sent'),
-    EventSpec(name='auth.email_verified'),
     EventSpec(
         name='auth.login_failed',
         description='敏感操作审计：登录失败（password/unknown/locked/mfa/role；无明文凭据）',
@@ -157,7 +155,6 @@ EVENTS: list[EventSpec] = [
     EventSpec(name='auth.refresh_retention_swept'),
     EventSpec(name='auth.register'),
     EventSpec(name='auth.register_code_sent'),
-    EventSpec(name='auth.session_revoked'),
     EventSpec(name='auth.sessions_revoke_all'),
     EventSpec(name='auth.sessions_revoke_others'),
     EventSpec(name='billing.allowance_invalidated'),
@@ -1332,23 +1329,6 @@ EVENTS: list[EventSpec] = [
         },
     ),
     EventSpec(name='llm.temperature_omitted_retry'),
-    EventSpec(
-        name='llm.tool_surface.limit_exceeded',
-        description=(
-            '平台凭据声明的上游工具面上限装不下当前装配的工具面；未发给上游、未自动裁剪。exceeded '
-            '为触发的维度名；max_* 为声明值（未声明的维度为 null）'
-        ),
-        fields={
-            'exceeded': FieldType('list'),
-            'max_properties_per_tool': FieldType('int'),
-            'max_properties_total': FieldType('int'),
-            'max_tools': FieldType('int'),
-            'platform_credential_id': FieldType('str'),
-            'properties_per_tool_max': FieldType('int'),
-            'properties_total': FieldType('int'),
-            'tool_count': FieldType('int'),
-        },
-    ),
     EventSpec(name='llm.turn_auth_dead'),
     EventSpec(name='llm.upstream_error'),
     EventSpec(name='llm_model_profile.created'),
@@ -1471,67 +1451,7 @@ EVENTS: list[EventSpec] = [
     EventSpec(name='pipeline.resume_rehydrated'),
     EventSpec(name='pipeline.resume_settled'),
     EventSpec(name='pipeline.resume_start'),
-    EventSpec(name='platform.model_credentials_not_object'),
-    EventSpec(name='platform.model_credentials_parse_failed'),
     EventSpec(name='platform_catalog.pricing_missing'),
-    EventSpec(
-        name='platform_pool.blocked',
-        description=(
-            '平台池成员 401 AuthError（封号或坏 key）或 403 RegionError 已摘除，需人工重新启用。Aut'
-            'hError 不换号重试；403 允许 commit 前换号。CreditsError 走 cooling/exhausted'
-        ),
-        fields={
-            'credential_id': FieldType('str'),
-            'reason': FieldType('str'),
-        },
-    ),
-    EventSpec(
-        name='platform_pool.cooling',
-        description=(
-            '平台池成员因上游 429 或 CreditsError / 工作区月限进入 cooling/exhausted；recovery_at '
-            '为 unix 秒（Retry-After，缺头则窗口 5h / 月耗尽用订阅月末）'
-        ),
-        fields={
-            'credential_id': FieldType('str'),
-            'limit_name': FieldType('str'),
-            'recovery_at': FieldType('float'),
-            'source': FieldType('str'),
-            'status': FieldType('str'),
-        },
-    ),
-    EventSpec(name='platform_pool.decrypt_failed'),
-    EventSpec(
-        name='platform_pool.failover',
-        description=(
-            '流式 commit 前换号：from_credential_id → to_credential_id（稳定账号 id，非 key）'
-        ),
-        fields={
-            'from_credential_id': FieldType('str'),
-            'to_credential_id': FieldType('str'),
-        },
-    ),
-    EventSpec(
-        name='platform_pool.redis_fail_open',
-        description=(
-            '池状态 Redis 读写失败，本操当无记录（fail-open）；construct 失败则退回内存实现'
-        ),
-        fields={
-            'error': FieldType('str'),
-            'op': FieldType('str'),
-        },
-    ),
-    EventSpec(name='platform_pool.reload_failed'),
-    EventSpec(
-        name='platform_pool.reloaded',
-        description=(
-            '平台池快照热更完成；成员签名（id/enabled/url/day/key hash）未变打 debug，变化才 info'
-        ),
-        fields={
-            'members': FieldType('int'),
-            'rows': FieldType('int'),
-        },
-    ),
-    EventSpec(name='platform_pool.tool_surface_limits_invalid'),
     EventSpec(
         name='push.fcm_configured',
         description='FCM sender 装配成功；project_id 须与真机注册的 Firebase 项目一致',

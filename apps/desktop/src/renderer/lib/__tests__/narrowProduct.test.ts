@@ -6,49 +6,44 @@ import {
 } from "../narrowProduct";
 
 describe("isNarrowBlockedPath", () => {
-  it("blocks toolbox / hidden settings", () => {
-    expect(isNarrowBlockedPath("/toolbox")).toBe(true);
-    expect(isNarrowBlockedPath("/toolbox/tools")).toBe(true);
+  it("blocks desktop-only settings", () => {
     expect(isNarrowBlockedPath("/unknown/abc")).toBe(false);
     expect(isNarrowBlockedPath("/more/about")).toBe(false);
     expect(isNarrowBlockedPath("/more/shortcuts")).toBe(true);
     expect(isNarrowBlockedPath("/more/git")).toBe(true);
     expect(isNarrowBlockedPath("/more/general")).toBe(false);
+    expect(isNarrowBlockedPath("/more/knowledge")).toBe(false);
+    expect(isNarrowBlockedPath("/more/envelope")).toBe(false);
+    expect(isNarrowBlockedPath("/more/mcp")).toBe(false);
   });
 
-  it("keeps chat / files / messages / conversation admin / allowed settings", () => {
+  it("keeps agents / allowed settings", () => {
     expect(isNarrowBlockedPath("/")).toBe(false);
-    expect(isNarrowBlockedPath("/conversations")).toBe(false);
-    expect(isNarrowBlockedPath("/conversations/abc")).toBe(false);
-    expect(isNarrowBlockedPath("/files")).toBe(false);
-    expect(isNarrowBlockedPath("/messages")).toBe(false);
+    expect(isNarrowBlockedPath("/agents/abc")).toBe(false);
     expect(isNarrowBlockedPath("/more")).toBe(false);
     expect(isNarrowBlockedPath("/more/account")).toBe(false);
     expect(isNarrowBlockedPath("/more/about")).toBe(false);
-    expect(isNarrowBlockedPath("/more/sponsor")).toBe(false);
-    expect(isNarrowBlockedPath("/more/subscription")).toBe(false);
-    // 旧书签 /more/feedback 走 router 重定向到关于，不能进 NarrowBlocked。
-    expect(isNarrowBlockedPath("/more/feedback")).toBe(false);
   });
 });
 
 describe("narrowBlockedRedirect", () => {
   it("sends hidden settings to /more and the rest home", () => {
     expect(narrowBlockedRedirect("/more/git")).toBe("/more");
-    expect(narrowBlockedRedirect("/toolbox")).toBe("/");
+    expect(narrowBlockedRedirect("/more/shortcuts")).toBe("/more");
+    expect(narrowBlockedRedirect("/other")).toBe("/");
   });
 });
 
 describe("isNarrowHiddenPaletteId", () => {
-  it("hides toolbox and conversation admin only when restrictNarrow", () => {
+  it("hides desktop-only shortcuts only when restrictNarrow", () => {
     expect(
-      isNarrowHiddenPaletteId("nav-toolbox", {
+      isNarrowHiddenPaletteId("nav-settings-shortcuts", {
         restrictNarrow: true,
         forceLightTheme: false,
       }),
     ).toBe(true);
     expect(
-      isNarrowHiddenPaletteId("nav-toolbox", {
+      isNarrowHiddenPaletteId("nav-settings-shortcuts", {
         restrictNarrow: false,
         forceLightTheme: false,
       }),
@@ -63,14 +58,20 @@ describe("isNarrowHiddenPaletteId", () => {
       }),
     ).toBe(true);
     expect(
-      isNarrowHiddenPaletteId("nav-files", {
+      isNarrowHiddenPaletteId("nav-settings-general", {
         restrictNarrow: true,
         forceLightTheme: true,
       }),
     ).toBe(false);
   });
 
-  it("keeps 设置 · 通用 on narrow and hides zoom commands", () => {
+  it("keeps create-agent and 设置 · 通用 on narrow and hides zoom commands", () => {
+    expect(
+      isNarrowHiddenPaletteId("create-agent", {
+        restrictNarrow: true,
+        forceLightTheme: false,
+      }),
+    ).toBe(false);
     expect(
       isNarrowHiddenPaletteId("nav-settings-general", {
         restrictNarrow: true,
@@ -83,14 +84,5 @@ describe("isNarrowHiddenPaletteId", () => {
         forceLightTheme: false,
       }),
     ).toBe(true);
-  });
-
-  it("does not hide 新建对话 on narrow", () => {
-    expect(
-      isNarrowHiddenPaletteId("new-conversation", {
-        restrictNarrow: true,
-        forceLightTheme: false,
-      }),
-    ).toBe(false);
   });
 });

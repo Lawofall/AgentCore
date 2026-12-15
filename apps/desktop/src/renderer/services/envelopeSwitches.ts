@@ -66,24 +66,6 @@ export async function saveAccountEnvelopeSwitches(
   });
 }
 
-export async function loadConversationEnvelopeSwitches(
-  conversationId: string,
-): Promise<EnvelopeSwitchboard> {
-  return api.get<EnvelopeSwitchboard>(
-    `/v1/conversations/${conversationId}/envelope-switches`,
-  );
-}
-
-export async function saveConversationEnvelopeSwitches(
-  conversationId: string,
-  omitted: string[],
-): Promise<EnvelopeSwitchboard> {
-  return api.put<EnvelopeSwitchboard>(
-    `/v1/conversations/${conversationId}/envelope-switches`,
-    { omitted },
-  );
-}
-
 /** Next omit list after flipping one projection. `on` means the line stays. */
 export function omittedAfterToggle(
   omitted: readonly string[],
@@ -107,67 +89,26 @@ export function draftEnvelopeBoard(): EnvelopeSwitchboard {
       {
         id: "runtime_date",
         label: "日期",
-        summary: "信封里报当前日期。主管和队员读同一场。",
-        off: false,
-      },
-      {
-        id: "execution",
-        label: "执行",
-        summary: "信封报云端还是本机、出站、原件能不能改。",
-        off: false,
-      },
-      {
-        id: "boundary",
-        label: "边界",
-        summary: "信封报只看、本文件夹、这台电脑或完全权限。关掉不改这道边界。",
-        off: false,
-      },
-      {
-        id: "desk",
-        label: "桌",
-        summary: "信封报坐在哪个文件夹或本会话草稿。",
+        summary: "向 Agent 注入当前本地日期、星期与时区。",
         off: false,
       },
       {
         id: "system",
         label: "系统",
-        summary: "信封报操作系统和壳。",
-        off: false,
-      },
-      {
-        id: "git",
-        label: "Git",
-        summary: "信封报工作区根有没有仓库、在哪条分支。",
-        off: false,
-      },
-      {
-        id: "client",
-        label: "客户端",
-        summary: "信封报桌面连没连上。本机工具已在表里时这行本来就空。",
-        off: false,
-      },
-      {
-        id: "mounts",
-        label: "文件夹",
-        summary: "信封报正在用的文件夹和额外授权目录能不能改。",
-        off: false,
-      },
-      {
-        id: "gaps",
-        label: "缺口",
-        summary: "信封报边界允许、但这场没装上的名字。",
-        off: false,
-      },
-      {
-        id: "sandbox",
-        label: "沙箱",
-        summary: "云端跑命令不可用时，信封报原因。",
+        summary: "向 Agent 注入当前操作系统与默认 Shell，避免写错跨平台命令。",
         off: false,
       },
       {
         id: "interpreters",
         label: "解释器",
-        summary: "本机解释器没配齐时，信封报缺哪些。",
+        summary:
+          "向 Agent 注入本机已安装的常用工具链（Python / Node / pnpm / uv / Git）。",
+        off: false,
+      },
+      {
+        id: "git",
+        label: "Git",
+        summary: "若全局默认工作目录本身为 Git 仓库，向 Agent 注入当前分支。",
         off: false,
       },
     ],

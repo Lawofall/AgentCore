@@ -25,14 +25,10 @@ const ISO = "2026-07-19T00:00:00.000Z";
 
 export const MOCK_USER: UserResponse = {
   id: "user_e2e",
-  username: "dev",
   display_name: "E2E Dev",
   email: "dev@example.com",
-  email_verified_at: ISO,
   role: "user",
   created_at: ISO,
-  password_must_change: false,
-  avatar_url: null,
 };
 
 export function loginOk(): LoginResponse {

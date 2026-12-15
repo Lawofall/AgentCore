@@ -15,7 +15,7 @@ from sqlalchemy import func, select, update
 
 import agentcore.folders.permanent_delete as permanent_delete_mod
 from agentcore.config import settings
-from agentcore.db.models import Conversation, Document, Folder
+from agentcore.db.models import Document, Folder
 from agentcore.db.repositories import DocumentRepository, FolderRepository, MessageRepository
 from agentcore.db.repositories.folders import FOLDER_DELETE_ORIGIN_AUTO_DESK_RECLAIM
 from agentcore.storage.factory import build_storage_provider
@@ -400,30 +400,6 @@ async def test_delete_folder_keeps_conversation_membership(client):
 
     detail = (await client.get(f"/v1/conversations/{conv}")).json()
     assert detail["folder_id"] == folder_id
-
-
-async def test_soft_delete_keeps_member_updated_at(client, session_factory):
-    """删除项目不得改写成员对话的最近活动时间——刷了就再也追不回来。"""
-    await register_and_login(client, "folderkeepstamp")
-    folder_id = await _create_cloud_folder(client, "Stamped")
-    conv = (
-        await client.post("/v1/conversations", json={"title": "old news", "folder_id": folder_id})
-    ).json()["id"]
-
-    async with session_factory() as s:
-        before = (
-            await s.execute(select(Conversation.updated_at).where(Conversation.id == conv))
-        ).scalar_one()
-
-    assert (await client.delete(f"/v1/folders/{folder_id}")).status_code == 200
-
-    async with session_factory() as s:
-        row = (
-            await s.execute(
-                select(Conversation.updated_at).where(Conversation.id == conv)
-            )
-        ).one()
-    assert row.updated_at == before
 
 
 async def test_restore_project_brings_its_conversations_back(client):

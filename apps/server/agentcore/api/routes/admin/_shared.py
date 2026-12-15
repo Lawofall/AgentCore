@@ -15,7 +15,6 @@ from agentcore.api.schemas import (
     AdminUserListItem,
     AdminUserResponse,
     ReplaySpan,
-    RunsPayload,
     TurnHealthWindow,
 )
 from agentcore.db.models import User
@@ -75,27 +74,6 @@ def _project_spans(entries: list[dict]) -> list[ReplaySpan]:
     return spans
 
 
-def fold_replay_journal(
-    entries: list[dict],
-) -> tuple[dict[str, Any] | None, RunsPayload | None]:
-    """One journal → (ProjectedTurn | None, RunsPayload | None).
-
-    Reuses the user-end / conformance pipeline only: ``runs_from_entries`` then
-    ``project_turn(events)``. Does not synthesize a display event vector from the
-    process lane (that would reopen the retired journal→live-stream heuristic).
-    """
-    from agentcore.conformance.projection import project_turn
-    from agentcore.runtime.journal.fold import runs_from_entries
-
-    payload = runs_from_entries(entries)
-    if not payload:
-        return None, None
-    display = RunsPayload.model_validate(payload)
-    events = payload.get("events") or []
-    projected = project_turn(events) if events else None
-    return projected, display
-
-
 def _health_window(agg: dict) -> TurnHealthWindow:
     """Map a turn_metrics health rollup → the wire schema, deriving the rates.
 
@@ -129,10 +107,8 @@ def _health_window(agg: dict) -> TurnHealthWindow:
 def _admin_user_response(user: User) -> AdminUserResponse:
     return AdminUserResponse(
         id=user.user_id,
-        username=user.username,
-        display_name=user.display_name,
         email=user.email,
-        email_verified_at=getattr(user, "email_verified_at", None),
+        display_name=user.display_name,
         role=user.role,
         status=user.status,
         is_unlimited=user.is_unlimited,

@@ -66,7 +66,6 @@ async def test_maybe_enqueue_materializes_runs_and_stamps_member_role(running_le
     assert len(rows) == 1
     payload = rows[0]
     assert payload["source"] == "inprocess_call"
-    assert payload["materialize_runs"] is True
     call = payload["calls"][0]
     assert call["role"] == ROLE_MEMBER
     assert call["run_id"] == "del_worker_1"
@@ -147,7 +146,6 @@ async def test_reconcile_materializes_worker_from_calls_not_cost_runs():
         tokens={"input": 200, "output": 40},
         cost={"total": 900},
         cost_total_nano=900,
-        cost_estimated_nano=0,
         currency="USD",
         rounds=2,
         duration_ms=10,
@@ -162,7 +160,6 @@ async def test_reconcile_materializes_worker_from_calls_not_cost_runs():
         tokens={"input": 50, "output": 5},
         cost={"total": 100},
         cost_total_nano=100,
-        cost_estimated_nano=0,
         currency="USD",
         rounds=1,
         duration_ms=5,
@@ -175,7 +172,7 @@ async def test_reconcile_materializes_worker_from_calls_not_cost_runs():
             lambda: MagicMock(drain_once=AsyncMock(return_value=0)),
         )
         mp.setattr(
-            "agentcore.billing.turn_ledger.CostEventRepository",
+            "agentcore.billing.turn_ledger.CostLedgerRepository",
             lambda _s: repo,
         )
         drained = await drain_cost_ledger_before_reconcile(
@@ -233,7 +230,7 @@ async def test_reconcile_records_vision_orphan_without_calls():
             lambda: MagicMock(drain_once=AsyncMock(return_value=0)),
         )
         mp.setattr(
-            "agentcore.billing.turn_ledger.CostEventRepository",
+            "agentcore.billing.turn_ledger.CostLedgerRepository",
             lambda _s: repo,
         )
         drained = await drain_cost_ledger_before_reconcile(

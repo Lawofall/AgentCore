@@ -1,11 +1,11 @@
 """Cost & usage (团队工资单 + 账户仪表盘) schemas.
 
 Money is integer nano (1 unit = 1e9) everywhere — never a float — denominated in
-each breakdown's own ``currency``. Billed spend and BYOK display copy share the
-curated CNY card; ``estimated_cost`` is the BYOK slice (not quota). **Nothing is
-converted** (无 FX), so a client picks its symbol from ``currency``, never from
-the field name.
-Token fields use the ledger short keys (matching cost_events.tokens /
+each breakdown's own ``currency``. There is one price book (curated selling CNY)
+and **one money column**: a BYOK call prices to 0, so a payload never carries a
+second "estimate" copy of the same spend. **Nothing is converted** (无 FX), so a
+client picks its symbol from ``currency``, never from the field name.
+Token fields use the ledger short keys (matching cost_calls.tokens /
 RunState.usage), distinct from message_end's legacy ``*_tokens`` SSE shape.
 """
 
@@ -18,9 +18,8 @@ from pydantic import BaseModel, Field
 class CostBreakdown(BaseModel):
     """A run's / turn's / window's cost in integer nano-money (canonical).
 
-    Billed (``cost``) and BYOK (``estimated_cost``) stay two breakdowns so quota
-    SUM never sees the display copy. Same CNY card; mixed turns add on the
-    turn-total ``cost.total`` (bubble), not in the account window.
+    One breakdown per payload: there is no separate BYOK estimate, because the
+    platform holds no price for a call the user paid their own vendor for.
     """
 
     input: int
@@ -74,14 +73,13 @@ class AgentCostLine(BaseModel):
     model: str
     usage: UsageBreakdown
     cost: CostBreakdown
-    estimated_cost: CostBreakdown | None = None
     duration_ms: int
 
 
 class TurnCost(BaseModel):
     """A turn's cost + per-Agent payroll (``GET /messages/{id}/cost``).
 
-    Rebuilt from the ``cost_events`` ledger by message_id, so it replays a past
+    Rebuilt from the ``cost_calls`` ledger by message_id, so it replays a past
     turn's payroll on reload. ``agents`` is empty when the turn has no ledger
     rows (e.g. unknown / non-owned message — never leaks existence).
     """
@@ -89,7 +87,6 @@ class TurnCost(BaseModel):
     message_id: str
     usage: UsageBreakdown
     cost: CostBreakdown
-    estimated_cost: CostBreakdown | None = None
     rounds: int
     agents: list[AgentCostLine]
 
@@ -100,7 +97,6 @@ class ConversationCost(BaseModel):
     conversation_id: str
     usage: UsageBreakdown
     cost: CostBreakdown
-    estimated_cost: CostBreakdown | None = None
     turns: int
 
 
@@ -109,7 +105,6 @@ class UsageWindow(BaseModel):
 
     usage: UsageBreakdown
     cost: CostBreakdown
-    estimated_cost: CostBreakdown | None = None
     # Distinct assistant turns in the window. A usage statistic, not a quota.
     requests: int
 
@@ -117,9 +112,10 @@ class UsageWindow(BaseModel):
 class ModelCostLine(BaseModel):
     """One model's call-level spend over a window (account 用量 / admin 看板).
 
-    Aggregated from ``cost_calls`` (``GROUP BY model``), never from
-    ``cost_events.model`` (that column only records the run's first call; multi-model
-    runs would mis-attribute). Money is integer nano-CNY; ``tokens_total`` is
+    Aggregated from ``cost_calls`` (``GROUP BY model``), i.e. straight off the
+    call rows — never from a per-run rollup, whose ``model`` only records the
+    run's first call and would mis-attribute a multi-model run. Money is integer
+    nano-CNY; ``tokens_total`` is
     ``SUM(input + output + reasoning)``. Clients format ¥ as ``cost_total / 1e9``.
     """
 
@@ -128,7 +124,6 @@ class ModelCostLine(BaseModel):
     calls: int
     tokens_total: int
     cost_total: int
-    cost_estimated_total: int = 0
 
 
 class DailyCost(BaseModel):
@@ -153,7 +148,6 @@ class UsageActivityLine(BaseModel):
     models: list[str] = Field(default_factory=list)
     usage: UsageBreakdown
     cost: CostBreakdown
-    estimated_cost: CostBreakdown | None = None
     last_at: datetime
     turns: int
 
@@ -161,16 +155,15 @@ class UsageActivityLine(BaseModel):
 class UsageActivityPage(BaseModel):
     """Paginated conversation spend (``GET /usage/activity``).
 
-    ``usage`` / ``cost`` / ``estimated_cost`` are the filtered window totals
-    (every matching conversation, not the current page). ``total`` is the
-    conversation-row count for that same filter.
+    ``usage`` / ``cost`` are the filtered window totals (every matching
+    conversation, not the current page). ``total`` is the conversation-row count
+    for that same filter.
     """
 
     data: list[UsageActivityLine]
     total: int
     usage: UsageBreakdown
     cost: CostBreakdown
-    estimated_cost: CostBreakdown | None = None
     page: int
     page_size: int
     window: UsageActivityWindow
@@ -182,6 +175,10 @@ class UsageSummary(BaseModel):
 
     Money fields are nano-CNY; ``CostBreakdown.cny_total`` is already yuan.
     API no longer ships an FX rate. Activity rows are a separate list endpoint.
+
+    There is no deployment-wide billing flag on the wire: a deployment whose
+    calls are all BYOK simply reports zero money with non-zero tokens, which is
+    enough for a client to explain the numbers without a second source of truth.
     """
 
     today: UsageWindow
@@ -190,6 +187,3 @@ class UsageSummary(BaseModel):
     recent_daily_cost: list[DailyCost]
     # This month's call-level mix (cost_calls). Empty when nothing was billed.
     month_by_model: list[ModelCostLine] = Field(default_factory=list)
-    # Billing mode (config.billing_mode). In "byok" every turn runs on the user's
-    # own key, so the client presents cost as the user's own DeepSeek spend.
-    billing_mode: str

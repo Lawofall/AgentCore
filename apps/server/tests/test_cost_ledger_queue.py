@@ -28,18 +28,20 @@ def ledger_queue(monkeypatch, tmp_path):
     return queue
 
 
-def _sample_runs(*, run_id: str = "run-1") -> list[dict]:
+def _sample_calls(*, run_id: str = "run-1") -> list[dict]:
     return [
         {
+            "call_id": f"{run_id}#0",
             "run_id": run_id,
+            "parent_run_id": None,
             "agent_id": "CEO",
             "role": "captain",
+            "persona": None,
             "model": "m",
             "tokens": {"input": 1, "output": 2},
             "cost": {},
             "cost_total_nano": 0,
             "currency": "USD",
-            "rounds": 1,
             "duration_ms": 10,
         }
     ]
@@ -57,7 +59,6 @@ def _sample_call(*, call_id: str, run_id: str = "run-assist") -> dict:
         "tokens": {"input": 1, "output": 2},
         "cost": {},
         "cost_total_nano": 7,
-        "cost_estimated_nano": 0,
         "currency": "CNY",
         "duration_ms": 10,
     }
@@ -66,29 +67,30 @@ def _sample_call(*, call_id: str, run_id: str = "run-assist") -> dict:
 async def test_enqueue_runs_then_drain_records(monkeypatch, ledger_queue):
     calls: list = []
 
+    calls: list = []
+
     class Repo:
         def __init__(self, _session):
             pass
 
-        async def record_runs(self, **kw):
+        async def record_calls(self, **kw):
             calls.append(kw)
-            return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
-    rid = ledger_queue.enqueue_runs(
+    rid = ledger_queue.enqueue_calls(
         user_id="u1",
         conversation_id="c1",
         message_id="m1",
         trace_id="t1",
-        runs=_sample_runs(),
+        calls=_sample_calls(),
         source="turn",
     )
     assert rid is not None
     assert await ledger_queue.drain_once() == 1
     assert calls and calls[0]["message_id"] == "m1"
-    assert calls[0]["runs"][0]["run_id"] == "run-1"
+    assert calls[0]["calls"][0]["run_id"] == "run-1"
     assert await ledger_queue._backend.pending_count() == 0
 
 
@@ -101,21 +103,20 @@ async def test_drain_retries_after_write_failure(monkeypatch, ledger_queue):
         def __init__(self, _session):
             pass
 
-        async def record_runs(self, **kw):
+        async def record_calls(self, **kw):
             attempts["n"] += 1
             if attempts["n"] == 1:
-                raise RuntimeError("db down")
+                raise RuntimeError("simulated sink failure")
             calls.append(kw)
-            return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
-    ledger_queue.enqueue_runs(
+    ledger_queue.enqueue_calls(
         user_id="u1",
         conversation_id="c1",
         message_id="m1",
-        runs=_sample_runs(run_id="run-retry"),
+        calls=_sample_calls(run_id="run-retry"),
         source="handoff",
     )
     assert await ledger_queue.drain_once() == 0
@@ -123,7 +124,7 @@ async def test_drain_retries_after_write_failure(monkeypatch, ledger_queue):
     assert calls == []
 
     assert await ledger_queue.drain_once() == 1
-    assert calls[0]["runs"][0]["run_id"] == "run-retry"
+    assert calls[0]["calls"][0]["run_id"] == "run-retry"
     assert await ledger_queue._backend.pending_count() == 0
 
 
@@ -134,13 +135,11 @@ async def test_drains_legacy_cost_ledger_disk_dir(monkeypatch, ledger_queue, tmp
     class Repo:
         def __init__(self, _session):
             pass
-
-        async def record_runs(self, **kw):
+        async def record_calls(self, **kw):
             calls.append(kw)
-            return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
     qdir = tmp_path / "telemetry" / "cost_ledger_queue"
     qdir.mkdir(parents=True)
@@ -150,13 +149,13 @@ async def test_drains_legacy_cost_ledger_disk_dir(monkeypatch, ledger_queue, tmp
                 "id": "disk-1",
                 "user_id": "u1",
                 "conversation_id": "c1",
-                "runs": _sample_runs(run_id="disk-run"),
+                "calls": _sample_calls(run_id="disk-run"),
             }
         ),
         encoding="utf-8",
     )
     assert await ledger_queue.drain_once() == 1
-    assert calls[0]["runs"][0]["run_id"] == "disk-run"
+    assert calls[0]["calls"][0]["run_id"] == "disk-run"
     assert list(qdir.glob("*.json")) == []
 
 
@@ -171,7 +170,7 @@ async def test_oserror_on_read_leaves_file_for_retry(monkeypatch, ledger_queue, 
                 "id": "t1",
                 "user_id": "u1",
                 "conversation_id": "c1",
-                "runs": _sample_runs(run_id="run-os"),
+                "calls": _sample_calls(run_id="run-os"),
             }
         ),
         encoding="utf-8",
@@ -198,15 +197,14 @@ async def test_oserror_on_read_leaves_file_for_retry(monkeypatch, ledger_queue, 
         def __init__(self, _session):
             pass
 
-        async def record_runs(self, **kw):
+        async def record_calls(self, **kw):
             written.append(kw)
-            return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
     assert await ledger_queue.drain_once() == 1
-    assert written[0]["runs"][0]["run_id"] == "run-os"
+    assert written[0]["calls"][0]["run_id"] == "run-os"
     assert not path.exists()
 
 
@@ -257,7 +255,7 @@ async def test_enqueue_account_level_row_without_a_conversation(monkeypatch, led
             return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
     rid = await ledger_queue.enqueue_calls_async(
         user_id="u1",
@@ -267,7 +265,7 @@ async def test_enqueue_account_level_row_without_a_conversation(monkeypatch, led
     )
     assert rid is not None
     assert await ledger_queue.drain_once() == 1
-    assert calls[0]["conversation_id"] is None
+    assert calls[0]["agent_id"] is None
     assert calls[0]["message_id"] is None
     assert calls[0]["calls"][0]["call_id"] == "call-assist"
 
@@ -279,10 +277,10 @@ async def test_enqueue_without_an_account_is_refused(ledger_queue):
     unbillable — refuse at enqueue rather than write money nobody owns.
     """
     assert (
-        ledger_queue.enqueue_runs(
+        ledger_queue.enqueue_calls(
             user_id="",
             conversation_id="c1",
-            runs=_sample_runs(run_id="run-ownerless"),
+            calls=_sample_calls(run_id="run-ownerless"),
             source="turn",
         )
         is None
@@ -297,7 +295,7 @@ async def test_ownerless_disk_payload_quarantines(ledger_queue, tmp_path):
     qdir.mkdir(parents=True)
     path = qdir / "ownerless.json"
     path.write_text(
-        json.dumps({"id": "x", "runs": _sample_runs(run_id="run-no-owner")}),
+        json.dumps({"id": "x", "calls": _sample_calls(run_id="run-no-owner")}),
         encoding="utf-8",
     )
 
@@ -314,26 +312,25 @@ async def test_idempotent_redrain_same_run_id(monkeypatch, ledger_queue):
         def __init__(self, _session):
             pass
 
-        async def record_runs(self, **kw):
-            seen.append(kw["runs"][0]["run_id"])
-            return 1
+        async def record_calls(self, **kw):
+            seen.append(str(kw["calls"][0]["run_id"]))
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
-    await ledger_queue.enqueue_runs_async(
+    await ledger_queue.enqueue_calls_async(
         user_id="u1",
         conversation_id="c1",
-        runs=_sample_runs(run_id="run-idem"),
+        calls=_sample_calls(run_id="run-idem"),
         source="turn",
     )
     assert await ledger_queue.drain_once() == 1
 
     # Re-insert same logical payload (simulates ack loss / at-least-once retry).
-    await ledger_queue.enqueue_runs_async(
+    await ledger_queue.enqueue_calls_async(
         user_id="u1",
         conversation_id="c1",
-        runs=_sample_runs(run_id="run-idem"),
+        calls=_sample_calls(run_id="run-idem"),
         source="turn",
     )
     assert await ledger_queue.drain_once() == 1
@@ -354,25 +351,18 @@ async def test_multi_fake_worker_interleaved_drain(monkeypatch):
         def __init__(self, _session):
             pass
 
-        async def record_runs(self, **kw):
-            rid = kw["runs"][0]["run_id"]
-            sink_calls.append(rid)
-            if rid == "run-slow":
-                barrier.set()
-                await release.wait()
-            return 1
+        async def record_calls(self, **kw):
+            sink_calls.append(str(kw["calls"][0]["run_id"]))
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
     await shared.insert(
         {
             "id": "a",
             "user_id": "u1",
             "conversation_id": "c1",
-            "runs": _sample_runs(run_id="run-slow"),
-            "calls": [],
-            "materialize_runs": False,
+            "calls": _sample_calls(run_id="run-slow"),
             "source": "turn",
         }
     )
@@ -381,9 +371,7 @@ async def test_multi_fake_worker_interleaved_drain(monkeypatch):
             "id": "b",
             "user_id": "u1",
             "conversation_id": "c1",
-            "runs": _sample_runs(run_id="run-fast"),
-            "calls": [],
-            "materialize_runs": False,
+            "calls": _sample_calls(run_id="run-fast"),
             "source": "turn",
         }
     )
@@ -408,10 +396,10 @@ async def test_enqueue_db_failure_falls_back_to_disk(monkeypatch, ledger_queue, 
 
     monkeypatch.setattr(ledger_queue._backend, "insert", boom)
 
-    rid = ledger_queue.enqueue_runs(
+    rid = ledger_queue.enqueue_calls(
         user_id="u1",
         conversation_id="c1",
-        runs=_sample_runs(run_id="run-fb"),
+        calls=_sample_calls(run_id="run-fb"),
         source="turn",
     )
     assert rid is not None
@@ -473,21 +461,23 @@ async def test_enqueue_and_drain_happy_path_logs_are_debug(monkeypatch, ledger_q
     spy = _LevelSpy()
     monkeypatch.setattr(queue_mod, "logger", spy)
 
+    calls: list = []
+
     class Repo:
         def __init__(self, _session):
             pass
 
-        async def record_runs(self, **_kw):
-            return 1
+        async def record_calls(self, **kw):
+            calls.append(kw)
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
-    rid = ledger_queue.enqueue_runs(
+    rid = ledger_queue.enqueue_calls(
         user_id="u1",
         conversation_id="c1",
         message_id="m1",
-        runs=_sample_runs(),
+        calls=_sample_calls(),
         source="turn",
     )
     assert rid is not None

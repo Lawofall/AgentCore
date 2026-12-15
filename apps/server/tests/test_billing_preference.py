@@ -20,9 +20,6 @@ def _user(*, is_unlimited: bool = False):
 
 
 def test_is_platform_available_requires_operator_key(monkeypatch):
-    # Isolate the default-key path (per-model overrides are covered in
-    # tests/test_platform_model_credentials.py): no override, empty key → unavailable.
-    monkeypatch.setattr(settings, "platform_model_credentials", "")
     monkeypatch.setattr(settings, "platform_api_key", "")
     assert is_platform_available() is False
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
@@ -31,7 +28,6 @@ def test_is_platform_available_requires_operator_key(monkeypatch):
 
 def test_platform_catalog_visible_dormant_despite_key(monkeypatch):
     """byok + PLATFORM_API_KEY still set → catalog gate closed."""
-    monkeypatch.setattr(settings, "platform_model_credentials", "")
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
     monkeypatch.setattr(settings, "billing_mode", "byok")
     assert is_platform_available() is True
@@ -39,7 +35,6 @@ def test_platform_catalog_visible_dormant_despite_key(monkeypatch):
 
 
 def test_platform_catalog_visible_platform_mode_with_key(monkeypatch):
-    monkeypatch.setattr(settings, "platform_model_credentials", "")
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
     monkeypatch.setattr(settings, "billing_mode", "platform")
     assert platform_catalog_visible() is True
@@ -587,7 +582,6 @@ async def test_resolve_and_gate_background_user_fallback_skips_the_gate(monkeypa
 async def test_gate_platform_origin_dormant_refuses(monkeypatch):
     """byok + key still present → platform origin refused."""
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
-    monkeypatch.setattr(settings, "platform_model_credentials", "")
     monkeypatch.setattr(settings, "billing_mode", "byok")
     with pytest.raises(PlatformBillingUnavailableError):
         await preflight_llm_credentials(
@@ -638,7 +632,6 @@ async def test_resolve_and_gate_background_dormant_falls_to_byok(monkeypatch):
 async def test_resolve_model_config_background_dormant_skips_platform(monkeypatch):
     """Background resolve must not return platform when catalog gate is closed."""
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
-    monkeypatch.setattr(settings, "platform_model_credentials", "")
     monkeypatch.setattr(settings, "platform_model", "plat-model")
     monkeypatch.setattr(settings, "platform_background_model", "")
     monkeypatch.setattr(settings, "billing_mode", "byok")

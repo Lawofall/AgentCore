@@ -1,5 +1,4 @@
 import { detachLocalBrowserHost } from "@/lib/detachLocalBrowserHost";
-import { useConversationStore } from "../conversation";
 import { canRevealSidePanel, persistOpen } from "./chrome";
 import {
   capTabsProtectingFloats,
@@ -24,7 +23,6 @@ const CONVERSATION_SCOPED_KINDS = new Set<DetailTab["kind"]>([
   "content",
   "simple-turn",
   "file",
-  "turn-trace",
 ]);
 
 function omitFileTabChrome(
@@ -109,14 +107,10 @@ export function createTabsActions(
       if (closing?.kind === "browser") {
         // 关浏览器 tab = 脱离保活（改 React 状态前显式 hide）。
         void detachLocalBrowserHost();
-        const conversationId =
-          useConversationStore.getState().currentConversationId;
-        get().dismissAutoSurface(browserDismissKey(conversationId));
+        get().dismissAutoSurface(browserDismissKey());
       }
       if (closing?.kind === "terminal") {
-        const conversationId =
-          useConversationStore.getState().currentConversationId;
-        get().dismissAutoSurface(terminalDismissKey(conversationId));
+        get().dismissAutoSurface(terminalDismissKey());
       }
       set((s) => {
         const idx = s.tabs.findIndex((t) => t.id === id);

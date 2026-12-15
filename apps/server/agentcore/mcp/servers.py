@@ -178,9 +178,6 @@ class McpServerService:
             auth_kind=auth_kind,
             token_enc=token_enc,
         )
-        from agentcore.mcp.remote import clear_remote_mcp_cache
-
-        clear_remote_mcp_cache(user_id)
         logger.info("mcp.server_upserted", user_id=user_id, server_id=row.id)
         return _view(row)
 
@@ -215,9 +212,6 @@ class McpServerService:
         row.status = "unchecked"
         row.last_error = ""
         await self._session.commit()
-        from agentcore.mcp.remote import clear_remote_mcp_cache
-
-        clear_remote_mcp_cache(user_id)
         logger.info("mcp.server_upserted", user_id=user_id, server_id=row.id)
         return _view(row)
 
@@ -225,9 +219,6 @@ class McpServerService:
         ok = await self._repo.delete(server_id, user_id=user_id)
         if not ok:
             raise NotFoundError("MCP Server 不存在")
-        from agentcore.mcp.remote import clear_remote_mcp_cache
-
-        clear_remote_mcp_cache(user_id)
         logger.info("mcp.server_deleted", user_id=user_id, server_id=server_id)
 
     async def test(self, user_id: str, server_id: str) -> tuple[McpServerView, list[str]]:
@@ -242,9 +233,6 @@ class McpServerService:
             "需要登录" if error == "needs_auth" else error[:2000]
         )
         await self._session.commit()
-        from agentcore.mcp.remote import clear_remote_mcp_cache
-
-        clear_remote_mcp_cache(user_id)
         names = [
             str(t.get("name") or "").strip()
             for t in tools
@@ -370,9 +358,6 @@ class McpServerService:
         row.status = "unchecked"
         row.last_error = ""
         await self._session.commit()
-        from agentcore.mcp.remote import clear_remote_mcp_cache
-
-        clear_remote_mcp_cache(pending.user_id)
         logger.info(
             "mcp.oauth_completed",
             user_id=pending.user_id,

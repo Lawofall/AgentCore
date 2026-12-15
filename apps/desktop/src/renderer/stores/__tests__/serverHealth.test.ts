@@ -31,12 +31,12 @@ describe("useServerHealthStore edge logs", () => {
   it("logs server_health.offline once on the offline edge", () => {
     useServerHealthStore
       .getState()
-      .markOffline("连不上 AgentCore 服务，请稍后重试。", "heartbeat");
+      .markOffline("连不上服务", "heartbeat", { kind: "network" });
 
     expect(logEventMock).toHaveBeenCalledTimes(1);
     expect(logEventMock).toHaveBeenCalledWith("warn", "server_health.offline", {
       source: "heartbeat",
-      reason: "连不上 AgentCore 服务，请稍后重试。",
+      kind: "network",
       last_ok_at: null,
       from: "checking",
     });
@@ -47,11 +47,9 @@ describe("useServerHealthStore edge logs", () => {
 
     useServerHealthStore
       .getState()
-      .markOffline("AgentCore 服务暂时不可用，请稍后重试。", "heartbeat");
+      .markOffline("服务正在启动", "heartbeat", { kind: "http" });
     expect(logEventMock).toHaveBeenCalledTimes(1);
-    expect(useServerHealthStore.getState().reason).toBe(
-      "AgentCore 服务暂时不可用，请稍后重试。",
-    );
+    expect(useServerHealthStore.getState().reason).toBe("服务正在启动");
   });
 
   it("skips online log on cold-start checking → online", () => {
@@ -66,7 +64,7 @@ describe("useServerHealthStore edge logs", () => {
     useServerHealthStore.setState({
       status: "offline",
       lastOkAt: offlineSince - 10_000,
-      reason: "网络已断开，请检查网络连接",
+      reason: "网络已断开",
       justRecovered: false,
       offlineSince,
     });
@@ -103,7 +101,7 @@ describe("useServerHealthStore edge logs", () => {
     useServerHealthStore.setState({
       status: "offline",
       lastOkAt: Date.now() - 1_000,
-      reason: "网络已断开，请检查网络连接",
+      reason: "网络已断开",
       justRecovered: false,
       offlineSince: Date.now() - 1_000,
     });
@@ -112,15 +110,14 @@ describe("useServerHealthStore edge logs", () => {
   });
 
   it("logs consecutive_failures on offline edge when provided", () => {
-    useServerHealthStore
-      .getState()
-      .markOffline("连不上 AgentCore 服务，请稍后重试。", "heartbeat", {
-        consecutive_failures: 3,
-      });
+    useServerHealthStore.getState().markOffline("连不上服务", "heartbeat", {
+      consecutive_failures: 3,
+      kind: "timeout",
+    });
 
     expect(logEventMock).toHaveBeenCalledWith("warn", "server_health.offline", {
       source: "heartbeat",
-      reason: "连不上 AgentCore 服务，请稍后重试。",
+      kind: "timeout",
       last_ok_at: null,
       from: "checking",
       consecutive_failures: 3,

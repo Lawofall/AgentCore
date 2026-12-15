@@ -61,7 +61,7 @@ const MAX_HEIGHT = Number(process.env.SHOOT_MAX_HEIGHT ?? 4000);
 const filter = (process.argv[2] ?? "").toLowerCase();
 
 /**
- * The 9 settings sub-pages, in 设置 nav order (MorePage NAV_GROUPS). `heading` is the
+ * Settings sub-pages for the screenshot command. `heading` is the
  * `<h1>` SettingsHeader renders — the render marker, so no `data-*` hook is needed in
  * product code. `ready` is an optional second marker that only exists once the page's
  * data arrived, for pages whose whole body is behind a query (see waitForLoaded).
@@ -69,8 +69,7 @@ const filter = (process.argv[2] ?? "").toLowerCase();
  * instead of a screenshot.
  */
 const PAGES = [
-  { id: "01-model", hash: "/more/model", heading: "模型" },
-  { id: "02-providers", hash: "/more/providers", heading: "服务商" },
+  { id: "01-models", hash: "/more/models", heading: "模型与服务商" },
   { id: "03-account", hash: "/more/account", heading: "账户设置" },
   { id: "05-usage", hash: "/more/usage", heading: "用量", ready: "本月额度" },
   { id: "06-messages", hash: "/more/messages", heading: "消息隐私" },

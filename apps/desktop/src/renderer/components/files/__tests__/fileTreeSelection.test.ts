@@ -209,7 +209,7 @@ describe("flattenVisibleRows", () => {
     ]);
   });
 
-  it("筛选态只留命中项；根层被藏起来的目录不算可见行", () => {
+  it("筛选态只留命中项", () => {
     expect(
       flattenVisibleRows({
         childrenOf,
@@ -217,13 +217,5 @@ describe("flattenVisibleRows", () => {
         filterVisible: new Set(["dir", "dir/a.md"]),
       }).map((i) => i.path),
     ).toEqual(["dir", "dir/a.md"]);
-
-    expect(
-      flattenVisibleRows({
-        childrenOf,
-        expanded: new Set(),
-        hideRootDirs: ["AgentCore"],
-      }).map((i) => i.path),
-    ).toEqual(["dir", "c.md"]);
   });
 });

@@ -19,8 +19,8 @@ async def system_status(
     admin: AdminUser,
     users: UserRepository = Depends(get_user_repo),
 ) -> AdminSystemStatus:
-    """系统状态 (read-only): billing mode, database reachability, build provenance,
-    and account tallies.
+    """系统状态 (read-only): database reachability, build provenance, and account
+    tallies.
 
     A deployment sanity-check — nothing here is editable from the console (config is
     env + redeploy). Reuses the same DB probe as ``/readyz`` and the same version as
@@ -29,7 +29,6 @@ async def system_status(
     counts = await users.count_overview()
     db_ok = await database_ready()
     return AdminSystemStatus(
-        billing_mode=settings.billing_mode,
         database_ok=db_ok,
         version=app_version(),
         git_sha=settings.git_sha,

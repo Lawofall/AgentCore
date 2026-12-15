@@ -15,7 +15,7 @@ reachable), same posture as the paused-turn repo integration tests.
 
 from uuid import uuid4
 
-from agentcore.db.models import Conversation
+from agentcore.db.models import Agent
 from agentcore.db.repositories import TurnJournalRepository
 from agentcore.llm.provider.protocol import LLMMessage, ToolCall, ToolCallFunction
 from agentcore.runtime.facts import (
@@ -30,7 +30,7 @@ from agentcore.runtime.journal import runs_from_entries, window_from_journal
 
 async def _own(session_factory, cid: str) -> None:
     async with session_factory() as s:
-        s.add(Conversation(id=cid, user_id=str(uuid4())))
+        s.add(Agent(id=cid, user_id=str(uuid4())))
         await s.commit()
 
 

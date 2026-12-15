@@ -27,7 +27,7 @@ from sqlalchemy import select
 from agentcore.config import settings
 from agentcore.core.logging import get_logger
 from agentcore.db.base import async_session_factory
-from agentcore.db.models import Conversation
+from agentcore.db.models import Agent
 from agentcore.folders.placement import resolve_folder_placement
 from agentcore.workspace._paths import path_has_non_internal_entries
 from agentcore.workspace.locate import workspace_root_path
@@ -90,14 +90,14 @@ def should_backfill_conversation(
     return path_has_non_internal_entries(scratch)
 
 
-async def list_auto_desk_bare_conversations() -> list[Conversation]:
+async def list_auto_desk_bare_conversations() -> list[Agent]:
     """Cloud bare chats with a persisted ``auto_desk_folder_id`` (affiliation still NULL)."""
     async with async_session_factory() as session:
         rows = (
             await session.execute(
-                select(Conversation).where(
-                    Conversation.folder_id.is_(None),
-                    Conversation.auto_desk_folder_id.is_not(None),
+                select(Agent).where(
+                    Agent.folder_id.is_(None),
+                    Agent.auto_desk_folder_id.is_not(None),
                 )
             )
         ).scalars().all()

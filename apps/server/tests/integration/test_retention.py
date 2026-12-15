@@ -16,9 +16,9 @@ from pathlib import Path
 from sqlalchemy import select, update
 
 from agentcore.config import settings
-from agentcore.db.models import Conversation, Folder
+from agentcore.db.models import Agent, Folder
 from agentcore.db.repositories import (
-    ConversationRepository,
+    AgentRepository,
     FolderRepository,
     UserRepository,
 )
@@ -55,12 +55,12 @@ async def test_retention_sweep_purges_aged_soft_deletes(
     fa, fb = folder_a.id, folder_b.id
 
     async with session_factory() as s:
-        repo = ConversationRepository(s)
+        repo = AgentRepository(s)
         # Born into project B (shared folder space).
-        grouped = await repo.create(user_id=uid, title="grouped", folder_id=fb)
-        grouped_alive = await repo.create(user_id=uid, title="grouped-alive", folder_id=fb)
-        ungrouped = await repo.create(user_id=uid, title="ungrouped")
-        recent = await repo.create(user_id=uid, title="recent")
+        grouped = await repo.create(user_id=uid, name="grouped", folder_id=fb)
+        grouped_alive = await repo.create(user_id=uid, name="grouped-alive", folder_id=fb)
+        ungrouped = await repo.create(user_id=uid, name="ungrouped")
+        recent = await repo.create(user_id=uid, name="recent")
     gid, gaid, ugid, rid = grouped.id, grouped_alive.id, ungrouped.id, recent.id
 
     _seed_space(uid, folder_b.rel_path, gid)  # shared project root
@@ -74,7 +74,7 @@ async def test_retention_sweep_purges_aged_soft_deletes(
 
     async with session_factory() as s:
         await FolderRepository(s).soft_delete(fa, user_id=uid)
-        cr = ConversationRepository(s)
+        cr = AgentRepository(s)
         await cr.soft_delete(gid, user_id=uid)
         await cr.soft_delete(ugid, user_id=uid)
         await cr.soft_delete(rid, user_id=uid)
@@ -82,7 +82,7 @@ async def test_retention_sweep_purges_aged_soft_deletes(
     async with session_factory() as s:
         await s.execute(update(Folder).where(Folder.id == fa).values(deleted_at=aged))
         await s.execute(
-            update(Conversation).where(Conversation.id.in_([gid, ugid])).values(deleted_at=aged)
+            update(Agent).where(Agent.id.in_([gid, ugid])).values(deleted_at=aged)
         )
         await s.commit()
 
@@ -93,7 +93,7 @@ async def test_retention_sweep_purges_aged_soft_deletes(
 
     async with session_factory() as s:
         folders = (await s.execute(select(Folder.id))).scalars().all()
-        convs = (await s.execute(select(Conversation.id))).scalars().all()
+        convs = (await s.execute(select(Agent.id))).scalars().all()
 
     assert fa not in folders
     assert fb in folders

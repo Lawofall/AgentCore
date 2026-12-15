@@ -3,9 +3,8 @@
 The cookie flow delivers tokens as httpOnly cookies so the browser/Electron client
 never handles them in JS (XSS-resistant); the refresh cookie is path-scoped to the
 auth endpoints and the access cookie rides every API call. The ``/token*`` endpoints
-are the body-returning twins for non-cookie clients (mobile web / Capacitor shell,
-M2) whose origin can't rely on SameSite cookies — they send ``Authorization: Bearer``
-instead (认证与会话.md §十; resolution in api/dependencies.py).
+are the body-returning twins for non-cookie clients (mobile Capacitor shell) whose
+origin can't rely on SameSite cookies — they send ``Authorization: Bearer`` instead.
 """
 
 from typing import Annotated
@@ -14,16 +13,15 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.admin.audit import record_admin_audit
+from agentcore.agents.repository import AgentRepository
 from agentcore.api.account_cleanup import cleanup_account_resources
 from agentcore.api.dependencies import (
     ACCESS_TOKEN_COOKIE,
     AdminSessionUser,
     AuthUser,
     get_admin_mfa_service,
-    get_asset_storage,
+    get_agent_repo,
     get_auth_service,
-    get_conversation_repo,
-    get_credentials_repo,
     get_db,
     get_email_auth_service,
     get_user_llm_provider_repo,
@@ -34,8 +32,6 @@ from agentcore.api.schemas import (
     ChangePasswordRequest,
     DeleteAccountRequest,
     EmailCodeAcceptedResponse,
-    EmailCodeRequest,
-    EmailSendCodeRequest,
     LoginMfaRequest,
     LoginRequest,
     LoginResponse,
@@ -45,11 +41,8 @@ from agentcore.api.schemas import (
     MfaStatusResponse,
     PasswordForgotRequest,
     PasswordResetRequest,
-    RegisterRequest,
     RegisterSendCodeRequest,
     RegisterVerifyRequest,
-    SessionListResponse,
-    SessionSummary,
     StatusResponse,
     TokenRefreshRequest,
     TokenResponse,
@@ -59,38 +52,25 @@ from agentcore.api.schemas import (
 )
 from agentcore.auth import AuthService, TokenPair
 from agentcore.auth.client import ClientPlatform, parse_client_platform
-from agentcore.auth.email_codes import is_legacy_register_enabled
 from agentcore.auth.email_service import EmailAuthService
 from agentcore.auth.mfa import AdminMfaService
 from agentcore.auth.service import LoginResult, SessionMeta
 from agentcore.config import settings
-from agentcore.core.errors import AuthenticationError, GoneError, ValidationError
+from agentcore.core.errors import AuthenticationError, ValidationError
 from agentcore.core.logging import get_logger
 from agentcore.db.models import User
-from agentcore.db.repositories import (
-    ConversationRepository,
-    CredentialsRepository,
-    UserLlmProviderRepository,
-)
+from agentcore.db.repositories import UserLlmProviderRepository
 from agentcore.middleware.csrf import (
     issue_csrf_token,
     issue_csrf_token_for_cookie_session,
 )
 from agentcore.security.tokens import decode_access_token_claims
-from agentcore.storage.assets import AssetStorage
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_TOKEN_COOKIE = "refresh_token"
-# The refresh cookie only needs to reach the refresh/logout endpoints, so it's
-# path-scoped (keeps the long-lived token off every other request). The scope must
-# carry the API's external mount prefix (settings.cookie_path_prefix, e.g. `/api`
-# behind the prod Nginx): the browser path-matches the cookie against the REAL request
-# path `/api/v1/auth/refresh`, so a bare `/v1/auth` scope would never be sent there →
-# silent refresh failure once the access token expires (认证与会话.md §七). Empty prefix
-# (dev / same-origin) keeps the original `/v1/auth`.
 _REFRESH_COOKIE_SUFFIX = "/v1/auth"
 
 
@@ -111,7 +91,6 @@ def _session_meta_from_request(
 
     return SessionMeta(
         platform=platform,
-        user_agent=request.headers.get("user-agent"),
         ip=get_client_ip(request),
     )
 
@@ -121,17 +100,16 @@ def _current_family_from_request(request: Request) -> str | None:
     return fam if isinstance(fam, str) and fam else None
 
 
-def _user_response(user: User, *, password_must_change: bool = False) -> UserResponse:
-    return UserResponse.from_user(user, password_must_change=password_must_change)
+def _user_response(user: User) -> UserResponse:
+    return UserResponse.from_user(user)
 
 
-async def _login_response_for(
-    result,
-    creds_repo: CredentialsRepository,
-) -> LoginResponse:
-    user_resp = None
-    if result.user is not None and not result.mfa_required:
-        user_resp = await _user_response_for(result.user, creds_repo)
+def _login_response_for(result: LoginResult) -> LoginResponse:
+    user_resp = (
+        _user_response(result.user)
+        if result.user is not None and not result.mfa_required
+        else None
+    )
     return LoginResponse(
         user=user_resp,
         mfa_required=result.mfa_required,
@@ -140,84 +118,38 @@ async def _login_response_for(
     )
 
 
-async def _user_response_for(
-    user: User, creds_repo: CredentialsRepository
-) -> UserResponse:
-    creds = await creds_repo.get_by_user_id(user.user_id)
-    return _user_response(user, password_must_change=bool(creds and creds.password_must_change))
-
-
 def _set_auth_cookies(
     response: Response,
     tokens: TokenPair,
     *,
     user_id: str,
-    persist_session: bool | None = None,
 ) -> None:
-    persist = tokens.persist_session if persist_session is None else persist_session
-    access_kwargs: dict = {
-        "key": ACCESS_TOKEN_COOKIE,
-        "value": tokens.access_token,
-        "httponly": True,
-        "secure": settings.cookie_secure,
-        "samesite": settings.cookie_samesite,
-        "path": "/",
-    }
-    refresh_kwargs: dict = {
-        "key": REFRESH_TOKEN_COOKIE,
-        "value": tokens.refresh_token,
-        "httponly": True,
-        "secure": settings.cookie_secure,
-        "samesite": settings.cookie_samesite,
-        "path": _refresh_cookie_path(),
-    }
-    # Persistent login sets Max-Age; persist_session=false omits it → browser
-    # session cookie (discarded when the browser closes).
-    if persist:
-        access_kwargs["max_age"] = settings.jwt_access_token_expire_minutes * 60
-        refresh_kwargs["max_age"] = settings.jwt_refresh_token_expire_days * 86400
-    response.set_cookie(**access_kwargs)
-    response.set_cookie(**refresh_kwargs)
-    # The handshake is where the token is handed out: this response opens or renews
-    # the session. Beyond this and the cold-start `/me` handshake below, nothing mints
-    # until a mutating request is rejected for lacking one (middleware/csrf.py).
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=tokens.access_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        path="/",
+        max_age=settings.jwt_access_token_expire_minutes * 60,
+    )
+    response.set_cookie(
+        key=REFRESH_TOKEN_COOKIE,
+        value=tokens.refresh_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        path=_refresh_cookie_path(),
+        max_age=settings.jwt_refresh_token_expire_days * 86400,
+    )
     if settings.csrf_enabled:
         issue_csrf_token(response, user_id)
 
 
 def _clear_auth_cookies(response: Response, *, user_id: str | None = None) -> None:
-    del user_id  # accepted for symmetry with _set_auth_cookies; nothing to revoke
+    del user_id
     response.delete_cookie(ACCESS_TOKEN_COOKIE, path="/")
     response.delete_cookie(REFRESH_TOKEN_COOKIE, path=_refresh_cookie_path())
-    # No CSRF state to clear: the token is stateless and inert once the access
-    # cookie is gone (CSRF is only enforced for a request that authenticates as a
-    # session), and it is only ever carried in a response header, never a cookie.
-
-
-@router.post("/register", response_model=UserResponse, status_code=201, deprecated=True)
-async def register(
-    body: RegisterRequest,
-    request: Request,
-    service: AuthService = Depends(get_auth_service),
-):
-    """Immediate-create hatch. Closed in production (410); public signup is
-    ``/register/send-code`` then ``/register/verify`` so ``users.email`` cannot
-    be squatted before inbox proof.
-    """
-    if not is_legacy_register_enabled():
-        raise GoneError("请使用邮箱验证注册：POST /v1/auth/register/send-code")
-    from agentcore.middleware.rate_limit import get_client_ip
-
-    user = await service.register(
-        username=body.username,
-        password=body.password,
-        display_name=body.display_name,
-        email=body.email,
-        registration_ip=get_client_ip(request),
-    )
-    # Activation funnel: registration (queryable in logs/dev.jsonl).
-    logger.info("auth.register", user_id=user.user_id)
-    return _user_response(user)
 
 
 @router.post(
@@ -230,17 +162,12 @@ async def register_send_code(
     request: Request,
     email_auth: EmailAuthService = Depends(get_email_auth_service),
 ):
-    """Start verify-then-create signup. Username is allocated server-side
-    (``user_`` + random). Optional nickname is submitted on ``/register/verify``.
-    """
+    """Start verify-then-create signup: send a 6-digit code to an unclaimed email."""
     from agentcore.middleware.rate_limit import get_client_ip
 
-    ip = get_client_ip(request)
     expires_in = await email_auth.start_registration(
-        password=body.password,
         email=body.email,
-        registration_ip=ip,
-        client_ip=ip,
+        client_ip=get_client_ip(request),
     )
     return EmailCodeAcceptedResponse(expires_in=expires_in)
 
@@ -248,12 +175,18 @@ async def register_send_code(
 @router.post("/register/verify", response_model=UserResponse, status_code=201)
 async def register_verify(
     body: RegisterVerifyRequest,
+    request: Request,
     email_auth: EmailAuthService = Depends(get_email_auth_service),
 ):
+    """Complete signup: verify the 6-digit code and create the account."""
+    from agentcore.middleware.rate_limit import get_client_ip
+
     user = await email_auth.verify_registration(
         email=body.email,
         code=body.code,
+        password=body.password,
         display_name=body.display_name,
+        registration_ip=get_client_ip(request),
     )
     return _user_response(user)
 
@@ -290,39 +223,6 @@ async def password_reset(
     return StatusResponse()
 
 
-@router.post(
-    "/email/send-code",
-    response_model=EmailCodeAcceptedResponse,
-    status_code=202,
-)
-async def email_send_code(
-    body: EmailSendCodeRequest,
-    request: Request,
-    user: AuthUser,
-    email_auth: EmailAuthService = Depends(get_email_auth_service),
-):
-    from agentcore.middleware.rate_limit import get_client_ip
-
-    expires_in = await email_auth.start_email_verification(
-        user_id=user.user_id,
-        email=body.email,
-        client_ip=get_client_ip(request),
-    )
-    return EmailCodeAcceptedResponse(expires_in=expires_in)
-
-
-@router.post("/email/verify", response_model=UserResponse)
-async def email_verify(
-    body: EmailCodeRequest,
-    user: AuthUser,
-    email_auth: EmailAuthService = Depends(get_email_auth_service),
-):
-    updated = await email_auth.verify_email(
-        user_id=user.user_id, email=body.email, code=body.code
-    )
-    return _user_response(updated)
-
-
 @router.post("/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
@@ -330,19 +230,17 @@ async def login(
     response: Response,
     platform: Annotated[ClientPlatform, Depends(parse_client_platform)],
     service: AuthService = Depends(get_auth_service),
-    creds_repo: CredentialsRepository = Depends(get_credentials_repo),
 ):
-    """Cookie login. ``username`` accepts email (contains ``@``) or handle."""
+    """Cookie login with email + password."""
     result = await service.login(
-        username=body.username,
+        email=body.email,
         password=body.password,
         platform=platform,
         meta=_session_meta_from_request(request, platform=platform),
-        persist_session=body.persist_session,
     )
     if result.tokens is not None:
         _set_auth_cookies(response, result.tokens, user_id=result.user.user_id)
-    return await _login_response_for(result, creds_repo)
+    return _login_response_for(result)
 
 
 @router.post("/login/mfa", response_model=LoginResponse)
@@ -352,7 +250,6 @@ async def login_mfa(
     response: Response,
     platform: Annotated[ClientPlatform, Depends(parse_client_platform)],
     service: AuthService = Depends(get_auth_service),
-    creds_repo: CredentialsRepository = Depends(get_credentials_repo),
 ):
     user, tokens = await service.complete_mfa_login(
         pending_token=body.pending_token,
@@ -361,7 +258,7 @@ async def login_mfa(
         meta=_session_meta_from_request(request, platform=platform),
     )
     _set_auth_cookies(response, tokens, user_id=user.user_id)
-    return await _login_response_for(LoginResult(user=user, tokens=tokens), creds_repo)
+    return _login_response_for(LoginResult(user=user, tokens=tokens))
 
 
 @router.post("/refresh", response_model=StatusResponse)
@@ -379,7 +276,6 @@ async def refresh(
             meta=_session_meta_from_request(request),
         )
     except AuthenticationError:
-        # Token invalid/expired/reused: clear cookies so the client logs in again.
         _clear_auth_cookies(response)
         raise
     user_id = decode_access_token_claims(tokens.access_token)[0]
@@ -406,35 +302,20 @@ async def logout(
     return StatusResponse()
 
 
-# --- Bearer-token flow (mobile web / Capacitor shell, M2) ---
-# Body-returning twins of the cookie login/refresh/logout above, for clients whose
-# origin (capacitor:// / a new web origin) can't rely on SameSite cookies (认证与会话.md
-# §十). Same AuthService + token machinery; the client stores the returned tokens and
-# sends `Authorization: Bearer <access>` on every call (resolved in api/dependencies.py).
-
-
-def _refresh_expires_in_seconds(*, persist_session: bool) -> int:
-    if persist_session:
-        return settings.jwt_refresh_token_expire_days * 86400
-    return settings.ephemeral_refresh_family_max_hours * 3600
+# --- Bearer-token flow (mobile Capacitor shell) ---
 
 
 def _token_response(
     tokens: TokenPair,
     *,
     user: User | None = None,
-    password_must_change: bool = False,
 ) -> TokenResponse:
     return TokenResponse(
         access_token=tokens.access_token,
         refresh_token=tokens.refresh_token,
         expires_in=settings.jwt_access_token_expire_minutes * 60,
-        refresh_expires_in=_refresh_expires_in_seconds(
-            persist_session=tokens.persist_session
-        ),
-        user=_user_response(user, password_must_change=password_must_change)
-        if user is not None
-        else None,
+        refresh_expires_in=settings.jwt_refresh_token_expire_days * 86400,
+        user=_user_response(user) if user is not None else None,
     )
 
 
@@ -444,25 +325,19 @@ async def token_login(
     request: Request,
     platform: Annotated[ClientPlatform, Depends(parse_client_platform)],
     service: AuthService = Depends(get_auth_service),
-    creds_repo: CredentialsRepository = Depends(get_credentials_repo),
 ):
-    """Bearer-token login: same credential check as cookie ``/login``
-    (``username`` = email or handle) but returns tokens in the JSON body."""
+    """Bearer-token login with email + password."""
     result = await service.login(
-        username=body.username,
+        email=body.email,
         password=body.password,
         platform=platform,
         meta=_session_meta_from_request(request, platform=platform),
-        persist_session=body.persist_session,
     )
     if result.mfa_required:
         raise AuthenticationError("MFA required — complete /v1/auth/login/mfa first")
     if result.tokens is None:
         raise AuthenticationError("Login failed")
-    must_change = await service.password_must_change(user_id=result.user.user_id)
-    return _token_response(
-        result.tokens, user=result.user, password_must_change=must_change
-    )
+    return _token_response(result.tokens, user=result.user)
 
 
 @router.post("/token/refresh", response_model=TokenResponse)
@@ -471,8 +346,7 @@ async def token_refresh(
     request: Request,
     service: AuthService = Depends(get_auth_service),
 ):
-    """Rotate a bearer client's token pair (refresh token carried in the body). Reuse /
-    expiry detection is the same family-revoking logic as cookie refresh."""
+    """Rotate a bearer client's token pair."""
     tokens = await service.refresh(
         refresh_token=body.refresh_token,
         meta=_session_meta_from_request(request),
@@ -485,8 +359,7 @@ async def token_revoke(
     body: TokenRevokeRequest,
     service: AuthService = Depends(get_auth_service),
 ):
-    """Bearer-client logout: revoke the refresh token's whole family. Idempotent — an
-    unknown / already-revoked token still returns ok (never reveals token validity)."""
+    """Bearer-client logout: revoke the refresh token's whole family."""
     await service.logout(refresh_token=body.refresh_token)
     return StatusResponse()
 
@@ -496,59 +369,9 @@ async def me(
     request: Request,
     response: Response,
     user: AuthUser,
-    creds_repo: CredentialsRepository = Depends(get_credentials_repo),
 ):
-    # A read that mints, because it is the whole handshake a cold start gets: resuming
-    # on a still-live access cookie skips login *and* refresh, so /me is the only
-    # response that can arm the session before its first write — which otherwise 403s,
-    # every cold start. Renewal never covered desktop at all: its renderer delegates
-    # silent refresh to the main process over pure Bearer, so the re-arming handshake
-    # lands in a process holding no cookie session and cannot hand the token back.
-    # Still only /me: the token outlives every access cookie and cannot be revoked, so
-    # stamping ordinary reads would smear it across proxy access logs and error-report
-    # breadcrumbs (认证与会话.md §七). Bearer callers get none — they are never checked.
     issue_csrf_token_for_cookie_session(request, response, user.user_id)
-    return await _user_response_for(user, creds_repo)
-
-
-# --- Sessions (device / login management) ---
-
-
-@router.get("/sessions", response_model=SessionListResponse)
-async def list_sessions(
-    request: Request,
-    user: AuthUser,
-    service: AuthService = Depends(get_auth_service),
-):
-    """List the caller's active login devices (one row per refresh-token family)."""
-    sessions = await service.list_sessions(
-        user_id=user.user_id,
-        current_family=_current_family_from_request(request),
-    )
-    data = [
-        SessionSummary(
-            id=s.id,
-            platform=s.platform,
-            user_agent=s.user_agent,
-            ip=s.ip,
-            created_at=s.created_at,
-            last_used_at=s.last_used_at,
-            current=s.current,
-        )
-        for s in sessions
-    ]
-    return SessionListResponse(data=data, total=len(data))
-
-
-@router.delete("/sessions/{family_id}", response_model=StatusResponse)
-async def revoke_session(
-    family_id: str,
-    user: AuthUser,
-    service: AuthService = Depends(get_auth_service),
-):
-    """Log out one device (revoke its refresh-token family). Own current session OK."""
-    await service.revoke_session(user_id=user.user_id, family_id=family_id)
-    return StatusResponse()
+    return _user_response(user)
 
 
 @router.post("/sessions/revoke-others", response_model=StatusResponse)
@@ -557,11 +380,7 @@ async def revoke_other_sessions(
     user: AuthUser,
     service: AuthService = Depends(get_auth_service),
 ):
-    """Log out every other device; keep the caller's current family.
-
-    Access tokens without a ``fam`` claim (pre-upgrade) cannot identify "current"
-    → 422 rather than revoke-all (which would drop this session too).
-    """
+    """Log out every other device; keep the caller's current family."""
     current = _current_family_from_request(request)
     if not current:
         raise ValidationError("当前会话缺少 fam 声明，请重新登录后再试")
@@ -575,9 +394,7 @@ async def update_me(
     user: AuthUser,
     service: AuthService = Depends(get_auth_service),
 ):
-    """Edit the signed-in user's profile (个人资料编辑). PATCH semantics: only the fields
-    present in the body change — an explicit ``null`` email clears it, an omitted field
-    is left untouched (distinguished via ``model_fields_set``)."""
+    """Edit the signed-in user's display name (昵称)."""
     fields = body.model_dump(include=body.model_fields_set)
     updated = await service.update_profile(user_id=user.user_id, **fields)
     return _user_response(updated)
@@ -592,13 +409,7 @@ async def change_password(
     service: AuthService = Depends(get_auth_service),
     db: AsyncSession = Depends(get_db),
 ):
-    """Change the signed-in user's password (修改密码). All other devices are logged out
-    (their refresh families are revoked); this session is handed fresh cookies so the
-    active device stays signed in.
-
-    The replacement pair inherits this session's audience and MFA proof: the same
-    endpoint serves the product clients and the admin console, so hardcoding either
-    audience would strand the other side."""
+    """Change the signed-in user's password (修改密码). All other devices are logged out."""
     tokens = await service.change_password(
         user_id=user.user_id,
         current_password=body.current_password,
@@ -623,23 +434,15 @@ async def delete_account(
     user: AuthUser,
     response: Response,
     service: AuthService = Depends(get_auth_service),
-    conversations: ConversationRepository = Depends(get_conversation_repo),
+    conversations: AgentRepository = Depends(get_agent_repo),
     llm_providers: UserLlmProviderRepository = Depends(get_user_llm_provider_repo),
-    assets: AssetStorage = Depends(get_asset_storage),
 ):
-    """Self-service account deletion (注销账户). Verifies the password, then soft-deletes
-    + anonymizes the account and revokes all sessions. Cross-domain cleanup lives here
-    (outside the auth domain): soft-delete the user's conversations so the retention
-    sweeper reclaims their workspaces, drop all BYOK providers so no ciphertext outlives
-    the account, and remove the avatar object. Finally clear this device's cookies."""
-    avatar_key = user.avatar_key  # captured before soft_delete nulls it
+    """Self-service account deletion (注销账户)."""
     await service.delete_account(user_id=user.user_id, password=body.password)
     await cleanup_account_resources(
         user.user_id,
-        avatar_key=avatar_key,
         conversations=conversations,
         llm_providers=llm_providers,
-        assets=assets,
     )
     _clear_auth_cookies(response, user_id=user.user_id)
     return StatusResponse()
@@ -664,7 +467,7 @@ async def mfa_setup(
     user: AdminSessionUser,
     mfa: AdminMfaService = Depends(get_admin_mfa_service),
 ):
-    payload = await mfa.begin_setup(user_id=user.user_id, username=user.username)
+    payload = await mfa.begin_setup(user_id=user.user_id, email=user.email)
     return MfaSetupResponse(secret=payload.secret, otpauth_uri=payload.otpauth_uri)
 
 
@@ -678,9 +481,6 @@ async def mfa_confirm(
     db: AsyncSession = Depends(get_db),
 ):
     result = await mfa.confirm_setup(user_id=user.user_id, code=body.code)
-    # Password-only sessions must not gain admin API access merely because
-    # enabled_at flipped — revoke families and clear cookies so the admin
-    # re-authenticates through /auth/login/mfa (mfa claim on the new access token).
     await service.revoke_all_sessions(user_id=user.user_id)
     _clear_auth_cookies(response, user_id=user.user_id)
     await record_admin_audit(

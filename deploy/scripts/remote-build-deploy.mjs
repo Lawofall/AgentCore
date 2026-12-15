@@ -10,7 +10,7 @@
  * 活栈若不在默认 repo/deploy：在 .env.deploy.local 设 AGENTCORE_DEPLOY_DIR（会传入 SSH）。
  * 预构建：guest-base:<content-id> 命中后只编 api（约数分钟）；guest 输入变了才
  * 重下 Chromium（小时级）。勿中途杀 SSH；进度可查 check-remote-build.mjs。
- * 切流才停 api。权威 → docs/05-平台与运维/发布与门禁.md
+ * 切流才停 api。权威 → docs/spec/部署与发布门禁.md
  */
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";

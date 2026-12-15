@@ -19,7 +19,7 @@ export const Select = forwardRef<
   return (
     <select
       ref={ref}
-      className={cn(fieldSurfaceClass, "h-8 w-full px-2.5", className)}
+      className={cn(fieldSurfaceClass, "h-9 w-full px-3", className)}
       {...props}
     />
   );

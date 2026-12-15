@@ -1,4 +1,4 @@
-"""Email-code helpers: generate, hash, normalize, legacy-register gate."""
+"""Email-code helpers: generate, hash, normalize."""
 
 import pytest
 
@@ -6,11 +6,9 @@ from agentcore.auth.email_codes import (
     CODE_LENGTH,
     generate_email_code,
     hash_email_code,
-    is_legacy_register_enabled,
     normalize_email,
     verify_email_code,
 )
-from agentcore.config import settings
 from agentcore.core.errors import ValidationError
 
 
@@ -40,20 +38,3 @@ def test_normalize_email_strips_and_lowers():
 def test_normalize_email_rejects_junk(raw):
     with pytest.raises(ValidationError, match="有效邮箱"):
         normalize_email(raw)
-
-
-def test_legacy_register_ignores_debug(monkeypatch):
-    monkeypatch.setattr(settings, "legacy_register_enabled", False)
-    monkeypatch.setattr(settings, "debug", False)
-    assert is_legacy_register_enabled() is False
-    monkeypatch.setattr(settings, "debug", True)
-    assert is_legacy_register_enabled() is False
-
-
-def test_legacy_register_explicit_override(monkeypatch):
-    monkeypatch.setattr(settings, "debug", False)
-    monkeypatch.setattr(settings, "legacy_register_enabled", True)
-    assert is_legacy_register_enabled() is True
-    monkeypatch.setattr(settings, "legacy_register_enabled", False)
-    monkeypatch.setattr(settings, "debug", True)
-    assert is_legacy_register_enabled() is False

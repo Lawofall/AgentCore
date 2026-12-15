@@ -6,7 +6,6 @@ import {
   emailFieldError,
   formatEmailCodeSentNotice,
   isLikelyEmail,
-  loginIdentifierError,
   normalizeEmailCode,
   passwordFieldError,
   useResendCountdown,
@@ -17,10 +16,7 @@ import {
   lockUntilFromApiError,
   useUnlockCountdown,
 } from "@/lib/loginLockout";
-import {
-  loadRememberedUsername,
-  saveRememberedUsername,
-} from "@/lib/rememberedUsername";
+import { loadRememberedEmail, saveRememberedEmail } from "@/lib/rememberedEmail";
 import { LegalDocPane } from "@/pages/legal/LegalDocPane";
 import type { LegalDocId } from "@/pages/legal/types";
 import {
@@ -39,7 +35,6 @@ import {
   sendRegisterCode,
   verifyRegister,
 } from "@/services/auth";
-import { cacheShellMeta } from "@/services/offlineCache";
 import { useAuthStore } from "@/stores/auth";
 import { useRef, useState } from "react";
 
@@ -52,9 +47,6 @@ function errorMessage(err: unknown, fallback: string): string {
     if (err.code === "ADMIN_PRODUCT_FORBIDDEN") {
       return "此账号为管理员账号，请使用管理后台登录";
     }
-    if (err.code === "EMAIL_NOT_VERIFIED") {
-      return "请先验证邮箱";
-    }
     try {
       const parsed = JSON.parse(err.body);
       const msg = parsed?.error?.message ?? parsed?.detail;
@@ -62,7 +54,7 @@ function errorMessage(err: unknown, fallback: string): string {
     } catch {
       /* non-JSON body */
     }
-    if (err.status === 401) return "用户名或密码错误";
+    if (err.status === 401) return "邮箱或密码错误";
   }
   return fallback;
 }
@@ -98,7 +90,7 @@ function revealError(message: string | null, reveal: boolean): string | null {
 export function LoginPage() {
   const setAuthenticated = useAuthStore((s) => s.setAuthenticated);
   const [mode, setMode] = useState<Mode>("login");
-  const [identifier, setIdentifier] = useState(() => loadRememberedUsername());
+  const [loginEmail, setLoginEmail] = useState(() => loadRememberedEmail());
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -110,7 +102,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [lock, setLock] = useState<{
     until: number;
-    identifier: string;
+    email: string;
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeKind, setNoticeKind] = useState<"success" | "hint">("hint");
@@ -120,10 +112,10 @@ export function LoginPage() {
   const [forgotStep, setForgotStep] = useState<ForgotStep>("email");
   const [sendAttempted, setSendAttempted] = useState(false);
   const [registerCodeSent, setRegisterCodeSent] = useState(false);
-  const registerIdentityTick = useRef(0);
+  const registerEmailTick = useRef(0);
   const resend = useResendCountdown();
 
-  const identifierErr = loginIdentifierError(identifier);
+  const loginEmailErr = emailFieldError(loginEmail);
   const loginPasswordErr = passwordFieldError(password, 1);
   const registerEmailErr = emailFieldError(email);
   const registerPasswordErr = passwordFieldError(
@@ -150,13 +142,16 @@ export function LoginPage() {
           : null;
 
   const lockUntil =
-    lock != null && lock.identifier === identifier.trim() ? lock.until : null;
+    lock != null && lock.email === loginEmail.trim().toLowerCase()
+      ? lock.until
+      : null;
   const lockLeft = useUnlockCountdown(lockUntil);
   const loginHeld = lockLeft > 0;
-  const loginReady = !identifierErr && !loginPasswordErr;
-  const registerSendReady = !registerEmailErr && !registerPasswordErr;
+  const loginReady = !loginEmailErr && !loginPasswordErr;
+  const registerSendReady = !registerEmailErr;
   const registerReady =
     registerSendReady &&
+    !registerPasswordErr &&
     registerCodeSent &&
     !codeErr &&
     !adultErr &&
@@ -168,11 +163,10 @@ export function LoginPage() {
     Boolean(confirmPassword) &&
     newPassword === confirmPassword;
 
-  const loginIdentifierDirty = attempted || identifier.length > 0;
+  const loginEmailDirty = attempted || loginEmail.length > 0;
   const loginPasswordDirty = attempted || password.length > 0;
   const registerEmailDirty = sendAttempted || attempted || email.length > 0;
-  const registerPasswordDirty =
-    sendAttempted || attempted || password.length > 0;
+  const registerPasswordDirty = attempted || password.length > 0;
   const codeDirty = attempted || code.length > 0;
   const forgotDirty = attempted || email.length > 0;
   const resetCodeDirty = attempted || code.length > 0;
@@ -190,8 +184,9 @@ export function LoginPage() {
         ? "重新发送"
         : "获取验证码";
 
-  const invalidateRegisterCode = () => {
-    registerIdentityTick.current += 1;
+  const onRegisterEmailChange = (nextEmail: string) => {
+    setEmail(nextEmail);
+    registerEmailTick.current += 1;
     setCode("");
     setRegisterCodeSent(false);
     setNotice(null);
@@ -210,10 +205,10 @@ export function LoginPage() {
     setAttempted(false);
     setSendAttempted(false);
     setRegisterCodeSent(false);
-    registerIdentityTick.current += 1;
+    registerEmailTick.current += 1;
     setForgotStep("email");
-    if (next === "register" && isLikelyEmail(identifier) && !email.trim()) {
-      setEmail(identifier.trim());
+    if (next === "register" && isLikelyEmail(loginEmail) && !email.trim()) {
+      setEmail(loginEmail.trim());
     }
   };
 
@@ -221,16 +216,15 @@ export function LoginPage() {
     user: Awaited<ReturnType<typeof login>>,
     remembered: string,
   ) => {
-    saveRememberedUsername(remembered.trim());
+    saveRememberedEmail(remembered.trim());
     setAuthenticated(user);
-    void cacheShellMeta({ user });
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAttempted(true);
     if (!loginReady || busy || loginHeld) return;
-    const trimmed = identifier.trim();
+    const trimmed = loginEmail.trim();
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -240,15 +234,10 @@ export function LoginPage() {
     } catch (err) {
       const until = lockUntilFromApiError(err);
       if (until != null) {
-        setLock({ until, identifier: trimmed });
+        setLock({ until, email: trimmed.toLowerCase() });
         return;
       }
-      const message = errorMessage(err, "登录失败，请重试");
-      setError(message);
-      if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
-        setNoticeKind("hint");
-        setNotice("可在账户设置中补发验证码完成验证。");
-      }
+      setError(errorMessage(err, "登录失败，请重试"));
     } finally {
       setBusy(false);
     }
@@ -256,24 +245,20 @@ export function LoginPage() {
 
   const handleSendRegisterCode = async () => {
     setSendAttempted(true);
-    if (!registerSendReady || busy) return;
-    if (getCodeCooling) return;
+    if (!registerSendReady || busy || getCodeCooling) return;
     const wasSent = registerCodeSent;
-    const tick = registerIdentityTick.current;
+    const tick = registerEmailTick.current;
     setBusy(true);
     setError(null);
     try {
-      const accepted = await sendRegisterCode({
-        email: email.trim(),
-        password,
-      });
-      if (tick !== registerIdentityTick.current) return;
+      const accepted = await sendRegisterCode(email.trim());
+      if (tick !== registerEmailTick.current) return;
       setRegisterCodeSent(true);
       setNoticeKind("success");
       resend.start();
       setNotice(formatEmailCodeSentNotice(accepted?.expiresIn ?? 0, wasSent));
     } catch (err) {
-      if (tick !== registerIdentityTick.current) return;
+      if (tick !== registerEmailTick.current) return;
       setError(errorMessage(err, "发送验证码失败，请重试"));
     } finally {
       setBusy(false);
@@ -289,7 +274,12 @@ export function LoginPage() {
     try {
       const trimmedEmail = email.trim();
       const trimmedNickname = nickname.trim();
-      await verifyRegister(trimmedEmail, code, trimmedNickname || undefined);
+      await verifyRegister(
+        trimmedEmail,
+        code,
+        password,
+        trimmedNickname || undefined,
+      );
       await afterLogin(await login(trimmedEmail, password), trimmedEmail);
     } catch (err) {
       setError(errorMessage(err, "注册失败，请重试"));
@@ -392,17 +382,18 @@ export function LoginPage() {
             <div className="space-y-1">
               <input
                 className={inputClass}
-                placeholder="邮箱或用户名"
-                autoComplete="username"
-                value={identifier}
+                type="email"
+                placeholder="邮箱"
+                autoComplete="email"
+                value={loginEmail}
                 aria-invalid={
-                  Boolean(revealError(identifierErr, loginIdentifierDirty)) ||
+                  Boolean(revealError(loginEmailErr, loginEmailDirty)) ||
                   undefined
                 }
-                onChange={(e) => setIdentifier(e.target.value)}
+                onChange={(e) => setLoginEmail(e.target.value)}
               />
               <FieldError>
-                {revealError(identifierErr, loginIdentifierDirty)}
+                {revealError(loginEmailErr, loginEmailDirty)}
               </FieldError>
             </div>
             <div className="space-y-1">
@@ -469,30 +460,10 @@ export function LoginPage() {
                   Boolean(revealError(registerEmailErr, registerEmailDirty)) ||
                   undefined
                 }
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  invalidateRegisterCode();
-                }}
+                onChange={(e) => onRegisterEmailChange(e.target.value)}
               />
               <FieldError>
                 {revealError(registerEmailErr, registerEmailDirty)}
-              </FieldError>
-            </div>
-            <div className="space-y-1">
-              <PasswordField
-                placeholder="密码（至少 8 位）"
-                autoComplete="new-password"
-                value={password}
-                invalid={Boolean(
-                  revealError(registerPasswordErr, registerPasswordDirty),
-                )}
-                onChange={(value) => {
-                  setPassword(value);
-                  invalidateRegisterCode();
-                }}
-              />
-              <FieldError>
-                {revealError(registerPasswordErr, registerPasswordDirty)}
               </FieldError>
             </div>
             <div className="space-y-1">
@@ -518,6 +489,20 @@ export function LoginPage() {
                 </Button>
               </div>
               <FieldError>{registerCodeFieldErr}</FieldError>
+            </div>
+            <div className="space-y-1">
+              <PasswordField
+                placeholder="密码（至少 8 位）"
+                autoComplete="new-password"
+                value={password}
+                invalid={Boolean(
+                  revealError(registerPasswordErr, registerPasswordDirty),
+                )}
+                onChange={setPassword}
+              />
+              <FieldError>
+                {revealError(registerPasswordErr, registerPasswordDirty)}
+              </FieldError>
             </div>
             <div className="space-y-1">
               <input

@@ -20,9 +20,9 @@ export function SwitchboardSectionHeader({
 }) {
   if (!heading && !children) return null;
   return (
-    <div className="mb-3 flex min-h-7 items-center justify-between gap-3">
+    <div className="mb-2 flex min-h-7 items-center justify-between gap-3">
       {heading ? (
-        <h2 className="min-w-0 text-sm font-medium text-foreground">
+        <h2 className="min-w-0 text-xs font-medium text-muted-foreground">
           {heading}
         </h2>
       ) : (

@@ -1,41 +1,43 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/stores/auth";
-import { useSidebarStore } from "@/stores/sidebar";
 import { useUserStore } from "@/stores/user";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserMenu } from "../UserMenu";
 
-vi.mock("@/services/auth", () => ({
-  logout: vi.fn().mockResolvedValue(undefined),
-}));
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname}</div>;
+}
 
-function renderMenu() {
+function renderMenu(collapsed: boolean, onDismiss?: () => void) {
   return render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <UserMenu />
-      </TooltipProvider>
+    <MemoryRouter initialEntries={["/"]}>
+      <LocationProbe />
+      <Routes>
+        <Route
+          path="/"
+          element={<UserMenu collapsed={collapsed} onDismiss={onDismiss} />}
+        />
+        <Route path="/more" element={<div>设置</div>} />
+      </Routes>
     </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
-  useSidebarStore.setState({ collapsed: false });
   useUserStore.setState({
     profile: {
       displayName: "测试用户",
-      avatarUrl: null,
     } as ReturnType<typeof useUserStore.getState>["profile"],
   });
   useAuthStore.setState({
     user: {
       id: "u1",
-      username: "tester",
+      email: "tester@example.com",
       displayName: "测试用户",
-      avatarUrl: null,
+      role: "user",
     } as ReturnType<typeof useAuthStore.getState>["user"],
   });
 });
@@ -44,23 +46,19 @@ afterEach(() => {
   cleanup();
 });
 
-describe("UserMenu · 折叠可达性", () => {
-  it("折叠态头像打开含设置 / 登出的菜单", async () => {
-    useSidebarStore.setState({ collapsed: true });
-    renderMenu();
+describe("UserMenu · 账户入口", () => {
+  it.each([true, false])(
+    "collapsed=%s 点击直接进入设置，且不再弹登出菜单",
+    (collapsed) => {
+      const onDismiss = vi.fn();
+      renderMenu(collapsed, onDismiss);
+      expect(Boolean(screen.queryByText("测试用户"))).toBe(!collapsed);
 
-    const trigger = screen.getByRole("button", { name: "账户菜单" });
-    fireEvent.pointerDown(trigger);
-    fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
 
-    expect(await screen.findByText("设置")).toBeTruthy();
-    expect(await screen.findByText("登出")).toBeTruthy();
-  });
-
-  it("展开态仍保留独立登出按钮", () => {
-    useSidebarStore.setState({ collapsed: false });
-    renderMenu();
-    expect(screen.getByRole("button", { name: "登出" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "设置" })).toBeTruthy();
-  });
+      expect(screen.getByTestId("location").textContent).toBe("/more");
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("登出")).toBeNull();
+    },
+  );
 });

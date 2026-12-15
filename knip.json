@@ -2,7 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": [
     "apps/website/**",
-    "evals/**",
     "deploy/**",
     "apps/desktop/scripts/**",
     "scripts/client-build-info.d.ts",

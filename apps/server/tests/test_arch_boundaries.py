@@ -98,8 +98,6 @@ def test_llm_gateway_does_not_import_db() -> None:
 
     Exemptions are intentional llm↔db bridges:
     - ``provider_service`` / ``resolve`` — BYOK credential resolution
-    - ``platform_credential_service`` — platform-pool credential CRUD + snapshot reload
-      (boot/refresh opens a session; hot-path pick lives in db-free ``platform_pool``)
     - ``model_profiles`` — combo CRUD + expand (derived from catalog 上架; not metadata owner)
     - ``turn_catalog`` — this turn's catalog: cloud opens a session; a sidecar ticket uses account HTTP
     - ``factory`` — provider construction (session-free in single-agent mode)
@@ -107,7 +105,6 @@ def test_llm_gateway_does_not_import_db() -> None:
     bridge = {
         "provider_service.py",
         "resolve.py",
-        "platform_credential_service.py",
         "model_profiles.py",
         "turn_catalog.py",
         "factory.py",

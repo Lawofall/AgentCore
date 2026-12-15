@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+
 interface SwitchProps {
   /** Controlled on/off state. */
   checked: boolean;
@@ -6,6 +8,7 @@ interface SwitchProps {
   /** Accessible name — used as `aria-label` when no visible <label> wraps it. */
   label?: string;
   disabled?: boolean;
+  className?: string;
 }
 
 /**
@@ -19,6 +22,7 @@ export function Switch({
   onCheckedChange,
   label,
   disabled,
+  className,
 }: SwitchProps) {
   return (
     <button
@@ -28,9 +32,11 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
-      className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-40 ${
-        checked ? "bg-primary" : "bg-muted"
-      }`}
+      className={cn(
+        "inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-40",
+        checked ? "bg-primary" : "bg-muted",
+        className,
+      )}
     >
       <span
         className={`size-4 rounded-full bg-background shadow-raised transition-transform ${

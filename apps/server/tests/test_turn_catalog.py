@@ -14,7 +14,6 @@ from agentcore.account.credentials import (
 from agentcore.api.routes.model_catalog import to_model_catalog_response
 from agentcore.llm.catalog import ModelCatalog, ModelCatalogCurrent, ModelCatalogEntry
 from agentcore.llm.turn_catalog import (
-    DELEGATE_CATALOG_UNAVAILABLE,
     TurnCatalogUnavailableError,
     catalog_from_wire,
     load_turn_model_catalog,

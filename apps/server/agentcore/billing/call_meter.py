@@ -2,10 +2,9 @@
 
 Only active when the ledger drain is running (API server lifespan). Sidecar
 never starts the drain; its spend is recorded exclusively by the cloud
-inference proxy. Call details are authoritative; per-run aggregates are
-upserted from those details (``materialize_runs=True``, isomorphic with the
-proxy path). Turn finalize still reconciles orphans (e.g. vision) and re-reads
-the product view for ``cost.recorded`` / ``messages.cost``.
+inference proxy. Call details are the only ledger, and the per-run view is
+folded from them on read. Turn finalize still reconciles orphans (e.g. vision)
+and re-reads the folded rows for ``cost.recorded`` / ``messages.cost``.
 
 Pricing / attribution field assembly is shared with ``proxy_spend`` via
 :mod:`agentcore.billing.ledger_call` — this module only decides *whether* to
@@ -90,7 +89,6 @@ def maybe_enqueue_inprocess_call(
         trace_id=get_log_value("trace_id") or None,
         calls=[asdict(call)],
         source="inprocess_call",
-        materialize_runs=True,
     )
     if record_id is None:
         logger.warning(

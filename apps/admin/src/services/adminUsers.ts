@@ -18,8 +18,6 @@ export type AdminConversationLine =
   components["schemas"]["AdminConversationLine"];
 export type ModelCostLine = components["schemas"]["ModelCostLine"];
 export type SessionSummary = components["schemas"]["SessionSummary"];
-export type AdminResetPasswordResponse =
-  components["schemas"]["AdminResetPasswordResponse"];
 export type AdminSetPasswordRequest =
   components["schemas"]["AdminSetPasswordRequest"];
 
@@ -90,20 +88,6 @@ export async function fetchUserDetail(
 }
 
 /**
- * Rotate an account's password to a fresh one-off string and kill every active
- * session (all refresh tokens revoked). The temp password is shown *once* in the
- * response — there is no way to retrieve it again — so the caller must surface it
- * to the operator immediately.
- */
-export async function resetUserPassword(
-  userId: string,
-): Promise<AdminResetPasswordResponse> {
-  return api.post<AdminResetPasswordResponse>(
-    `/v1/admin/users/${userId}/reset-password`,
-  );
-}
-
-/**
  * Set an account's password to an operator-chosen value and revoke every active
  * session. The plaintext is never returned — the caller already knows it.
  */
@@ -117,7 +101,7 @@ export async function setUserPassword(
 /**
  * 注销 (soft-delete + anonymize) an account, admin-initiated. Anonymizes + disables
  * the account, revokes its sessions, and cascades cross-domain cleanup (conversations
- * / shares / BYOK / avatar). Returns the tombstone record (carries `deleted_at`).
+ * / shares / BYOK). Returns the tombstone record (carries `deleted_at`).
  * Irreversible — the caller must confirm with the operator first.
  */
 export async function deleteUser(userId: string): Promise<AdminUser> {

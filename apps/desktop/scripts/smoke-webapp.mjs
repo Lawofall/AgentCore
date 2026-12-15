@@ -164,15 +164,14 @@ async function main() {
       // the web entry mounted and the REAL auth flow ran (not stuck on "加载中…",
       // not the offline-preview bypass):
       //   • composer (role=textbox 输入消息) → authenticated (cookie / dev auto-login)
-      //   • login form (用户名)              → unauthenticated (backend up, no cookie)
-      //   • 服务暂时不可用 + 重试             → backend unreachable (the CI / no-backend state)
+      //   • login form (邮箱)              → unauthenticated (backend up, no cookie)
+      //   • 不可用页 + 重试               → backend unreachable (the CI / no-backend state)
       // Composer is contentEditable + aria-label, not an input placeholder.
-      const userBox = page.getByPlaceholder("邮箱或用户名");
+      const userBox = page.getByPlaceholder("邮箱");
       const composer = page.getByTestId("composer-body");
-      // exact: the outage reason ("AgentCore 服务暂时不可用…") also contains this
-      // phrase; a substring match is a strict-mode violation and the race resolves
-      // before the gate is visible.
-      const outage = page.getByText("服务暂时不可用", { exact: true });
+      // 标题就是诊断句（连不上服务 / 服务正在启动 / 服务暂时不可用），文案会随探活
+      // 结果变，所以锚页面而不是锚某一句。
+      const outage = page.getByTestId("service-unavailable");
       await Promise.race([
         userBox.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {}),
         composer.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {}),
@@ -185,7 +184,7 @@ async function main() {
 
       // CI gate (--boot): stop after proving the entry booted, the real auth gate is
       // active (__WEB__ && !__WEB_PREVIEW__) and rendered with no uncaught errors. No
-      // backend needed — 服务暂时不可用 is the expected no-backend state; the full
+      // backend needed — the outage screen is the expected no-backend state; the full
       // login+turn smoke below needs a live backend + seeded dev user.
       if (BOOT_ONLY) {
         const state = composerVisible

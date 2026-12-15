@@ -326,7 +326,7 @@ function checkLine(line, sourceRel, fromAbs, index, lineNo, findings, stats) {
 
 function collectSourceFiles() {
   const files = [];
-  for (const name of ["docs", ".cursor", "apps", "packages", "evals", "deploy"]) {
+  for (const name of ["docs", ".cursor", "apps", "packages", "deploy"]) {
     walkFiles(join(ROOT, name), files);
   }
   try {

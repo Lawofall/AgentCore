@@ -13,24 +13,17 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 
+from agentcore.agents.repository import AgentMessageRepository, AgentRepository
 from agentcore.api.dependencies import (
     AuthUser,
-    get_conversation_repo,
-    get_folder_repo,
-    get_message_repo,
+    get_agent_message_repo,
+    get_agent_repo,
 )
 from agentcore.api.schemas import SearchItem, SearchResponse, SearchSection
-from agentcore.db.repositories import (
-    ConversationRepository,
-    FolderRepository,
-    MessageRepository,
-)
 
 router = APIRouter(prefix="/search", tags=["search"])
 
-# The entity types Tier 1 searches, in section render order. IM chats / users are
-# out of scope (they have their own people-search + list filter, §八 决策②).
-_ALL_TYPES: tuple[str, ...] = ("conversation", "message", "folder")
+_ALL_TYPES: tuple[str, ...] = ("conversation", "message")
 
 # A message hit's snippet shows this many characters on each side of the match,
 # so the user sees enough context to recognise the line without the whole body.
@@ -83,89 +76,48 @@ async def search(
     folder_id: str | None = Query(
         None, description="限定在某文件夹/工作区内检索（仅作用于对话与消息，工作区过滤）"
     ),
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    msg_repo: MessageRepository = Depends(get_message_repo),
-    folder_repo: FolderRepository = Depends(get_folder_repo),
+    conv_repo: AgentRepository = Depends(get_agent_repo),
+    msg_repo: AgentMessageRepository = Depends(get_agent_message_repo),
 ):
-    """Keyword search across the user's conversations, messages and folders.
-
-    ``limit`` caps each section independently; ``types`` (CSV of
-    ``conversation,message,folder``) narrows which sections are searched. Empty
-    sections are omitted. Every result is owner-scoped — a non-owner's data never
-    appears.
-
-    Two optional facets refine the results (搜索结果过滤, built on Tier 1):
-    ``updated_after`` keeps only recently-active hits (时间过滤); ``folder_id``
-    scopes to one folder/工作区 — it filters the conversation and message sections
-    and drops the folder section entirely (searching *within* a workspace and
-    searching *for* a folder are mutually exclusive intents).
-    """
+    _ = (updated_after, folder_id)
     wanted = _parse_types(types)
     sections: list[SearchSection] = []
 
     if "conversation" in wanted:
-        convs = await conv_repo.search(
-            user.user_id,
-            q,
-            limit=limit,
-            updated_after=updated_after,
-            folder_id=folder_id,
-        )
-        if convs:
+        agents = await conv_repo.search_by_name(user.user_id, q, limit=limit)
+        if agents:
             sections.append(
                 SearchSection(
                     type="conversation",
                     items=[
                         SearchItem(
-                            id=c.id,
-                            title=c.title,
-                            updated_at=c.updated_at,
+                            id=a.id,
+                            title=a.name,
+                            updated_at=a.updated_at,
                         )
-                        for c in convs
+                        for a in agents
                     ],
                 )
             )
 
     if "message" in wanted:
-        hits = await msg_repo.search(
-            user.user_id,
-            q,
-            limit=limit,
-            updated_after=updated_after,
-            folder_id=folder_id,
-        )
+        hits = await msg_repo.search_messages(user.user_id, q, limit=limit)
         if hits:
             items: list[SearchItem] = []
-            for msg, conv_title in hits:
-                snippet, match_start, match_end = _message_snippet(msg.content or "", q)
+            for h in hits:
+                snippet, match_start, match_end = _message_snippet(h.content or "", q)
                 items.append(
                     SearchItem(
-                        id=msg.id,
-                        conversation_id=msg.conversation_id,
-                        title=conv_title,
-                        role=msg.role,
+                        id=h.message_id,
+                        conversation_id=h.agent_id,
+                        title=h.agent_name,
+                        role=h.role,
                         snippet=snippet,
                         match_start=match_start,
                         match_end=match_end,
-                        updated_at=msg.created_at,
+                        updated_at=h.created_at,
                     )
                 )
             sections.append(SearchSection(type="message", items=items))
-
-    # A workspace scope (folder_id) is a "search inside this folder" intent, which
-    # is orthogonal to listing folders — so skip the folder section when scoped.
-    if "folder" in wanted and folder_id is None:
-        folders = await folder_repo.search(
-            user.user_id, q, limit=limit, updated_after=updated_after
-        )
-        if folders:
-            sections.append(
-                SearchSection(
-                    type="folder",
-                    items=[
-                        SearchItem(id=f.id, title=f.name, updated_at=f.updated_at) for f in folders
-                    ],
-                )
-            )
 
     return SearchResponse(query=q, sections=sections)

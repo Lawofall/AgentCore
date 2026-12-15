@@ -5,14 +5,8 @@ import {
 import { describe, expect, it } from "vitest";
 
 describe("shouldHideNarrowChrome", () => {
-  it("keeps chrome on chat / files / more index", () => {
-    for (const path of [
-      "/",
-      "/conversations",
-      "/conversations/abc",
-      "/files",
-      "/more",
-    ]) {
+  it("keeps chrome on chat / more index", () => {
+    for (const path of ["/", "/agents/abc", "/more"]) {
       expect(shouldHideNarrowChrome(path)).toBe(false);
     }
   });
@@ -21,7 +15,6 @@ describe("shouldHideNarrowChrome", () => {
     for (const path of [
       "/preview",
       "/preview/foo",
-      "/conversations/abc/turn/t1",
       "/more/account",
       "/legal/tos",
     ]) {
@@ -31,14 +24,14 @@ describe("shouldHideNarrowChrome", () => {
 });
 
 describe("isNarrowChatRoute", () => {
-  it("matches draft, list, and a single conversation", () => {
+  it("matches master entry and a single sub-agent", () => {
     expect(isNarrowChatRoute("/")).toBe(true);
-    expect(isNarrowChatRoute("/conversations")).toBe(false);
-    expect(isNarrowChatRoute("/conversations/abc")).toBe(true);
+    expect(isNarrowChatRoute("/agents/abc")).toBe(true);
+    expect(isNarrowChatRoute("/agents")).toBe(false);
   });
 
-  it("rejects turn canvas and other sections", () => {
-    expect(isNarrowChatRoute("/conversations/abc/turn/t1")).toBe(false);
-    expect(isNarrowChatRoute("/files")).toBe(false);
+  it("rejects nested paths and other sections", () => {
+    expect(isNarrowChatRoute("/agents/abc/files")).toBe(false);
+    expect(isNarrowChatRoute("/more")).toBe(false);
   });
 });

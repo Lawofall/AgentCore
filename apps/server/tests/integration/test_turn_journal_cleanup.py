@@ -16,9 +16,9 @@ from uuid import uuid4
 
 from sqlalchemy import update
 
-from agentcore.db.models import Conversation, Message
+from agentcore.db.models import Agent, Message
 from agentcore.db.repositories import (
-    ConversationRepository,
+    AgentRepository,
     MessageRepository,
     PausedTurnRepository,
     TurnJournalRepository,
@@ -29,8 +29,8 @@ _ENTRIES = [{"kind": "run_plan", "payload": {}, "ts": "t"}]
 
 
 async def _ensure_conversation(s, cid: str) -> None:
-    if await s.get(Conversation, cid) is None:
-        s.add(Conversation(id=cid, user_id=str(uuid4())))
+    if await s.get(Agent, cid) is None:
+        s.add(Agent(id=cid, user_id=str(uuid4())))
         await s.flush()
 
 
@@ -38,7 +38,7 @@ async def _seed_turn(s, *, cid: str, mid: str) -> None:
     """One assistant message + its journal row (same id), as a completed turn writes."""
     await _ensure_conversation(s, cid)
     await MessageRepository(s).create(
-        conversation_id=cid, role="assistant", content="x", message_id=mid
+        agent_id=cid, role="assistant", content="x", message_id=mid
     )
     await TurnJournalRepository(s).record(
         turn_id=mid, conversation_id=cid, trace_id=None, entries=_ENTRIES
@@ -53,7 +53,7 @@ async def test_conversation_hard_delete_clears_turn_journal(session_factory):
         await _seed_turn(s, cid=cid, mid=m2)
 
     async with session_factory() as s:
-        await ConversationRepository(s).hard_delete(cid)
+        await AgentRepository(s).hard_delete(cid)
 
     async with session_factory() as s:
         repo = TurnJournalRepository(s)
@@ -111,7 +111,7 @@ async def test_delete_by_id_clears_the_settled_conclusion(session_factory):
         assert await PausedTurnRepository(s).get_outcome(mid, conversation_id=cid) is not None
 
     async with session_factory() as s:
-        assert await MessageRepository(s).delete_by_id(mid, conversation_id=cid) is True
+        assert await MessageRepository(s).delete_by_id(mid, agent_id=cid) is True
 
     async with session_factory() as s:
         assert await PausedTurnRepository(s).get_outcome(mid, conversation_id=cid) is None
@@ -148,7 +148,7 @@ async def test_delete_by_id_clears_paused_turn(session_factory):
         await _seed_paused(s, cid=cid, mid=mid)
 
     async with session_factory() as s:
-        hit = await MessageRepository(s).delete_by_id(mid, conversation_id=cid)
+        hit = await MessageRepository(s).delete_by_id(mid, agent_id=cid)
     assert hit is True
 
     async with session_factory() as s:
@@ -197,7 +197,7 @@ async def test_conversation_hard_delete_clears_turn_stream_state(session_factory
         await _seed_stream(s, mid=m2)
 
     async with session_factory() as s:
-        await ConversationRepository(s).hard_delete(cid)
+        await AgentRepository(s).hard_delete(cid)
 
     async with session_factory() as s:
         repo = TurnStreamStateRepository(s)
@@ -238,13 +238,13 @@ async def test_delete_by_id_clears_stream_state_and_is_idor_safe(session_factory
         await _seed_stream(s, mid=mid)
 
     async with session_factory() as s:
-        hit = await MessageRepository(s).delete_by_id(mid, conversation_id=other_cid)
+        hit = await MessageRepository(s).delete_by_id(mid, agent_id=other_cid)
     assert hit is False
     async with session_factory() as s:
         assert len(await TurnStreamStateRepository(s).list_for_turn(mid)) == 1
 
     async with session_factory() as s:
-        hit = await MessageRepository(s).delete_by_id(mid, conversation_id=cid)
+        hit = await MessageRepository(s).delete_by_id(mid, agent_id=cid)
     assert hit is True
     async with session_factory() as s:
         assert await TurnStreamStateRepository(s).list_for_turn(mid) == []
@@ -258,14 +258,14 @@ async def test_delete_by_id_clears_journal_and_is_idor_safe(session_factory):
 
     # Wrong conversation → neither the message nor its journal is touched (IDOR-safe).
     async with session_factory() as s:
-        hit = await MessageRepository(s).delete_by_id(mid, conversation_id=other_cid)
+        hit = await MessageRepository(s).delete_by_id(mid, agent_id=other_cid)
     assert hit is False
     async with session_factory() as s:
         assert await TurnJournalRepository(s).load(mid) == _ENTRIES
 
     # Right conversation → message + journal both removed.
     async with session_factory() as s:
-        hit = await MessageRepository(s).delete_by_id(mid, conversation_id=cid)
+        hit = await MessageRepository(s).delete_by_id(mid, agent_id=cid)
     assert hit is True
     async with session_factory() as s:
         assert await TurnJournalRepository(s).load(mid) == []

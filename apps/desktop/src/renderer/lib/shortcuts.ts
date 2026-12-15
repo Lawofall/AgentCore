@@ -1,9 +1,5 @@
-import { focusOtherConversationPane } from "@/lib/conversationSplitActions";
-import { cycleActiveSchemeGroup } from "@/lib/devSchemes";
-import { startNewConversation } from "@/lib/newConversation";
 import { isMac } from "@/lib/platform";
 import { readNarrowViewport } from "@/lib/useNarrowLayout";
-import { openCurrentConversationTerminal } from "@/services/terminalActions";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
 import type { NavigateFunction } from "react-router-dom";
@@ -123,36 +119,11 @@ export const GLOBAL_SHORTCUTS: GlobalShortcut[] = [
     },
   },
   {
-    id: "new-conversation",
-    label: "新建对话",
-    keys: ["n"],
-    run: (navigate) => {
-      startNewConversation(navigate);
-      return undefined;
-    },
-  },
-  {
-    id: "focus-other-conversation",
-    label: "跳到旁边的对话",
-    keys: ["]"],
-    allowInEditable: true,
-    run: (navigate) => focusOtherConversationPane(navigate),
-  },
-  {
     id: "toggle-sidebar",
     label: "收起 / 展开侧栏",
     keys: ["b", "\\"],
     run: () => {
       useSidebarStore.getState().toggleCollapsed();
-      return undefined;
-    },
-  },
-  {
-    id: "open-workspace-terminal",
-    label: "在终端打开工作区",
-    keys: ["`"],
-    run: () => {
-      void openCurrentConversationTerminal();
       return undefined;
     },
   },
@@ -189,19 +160,6 @@ export const GLOBAL_SHORTCUTS: GlobalShortcut[] = [
       return undefined;
     },
   },
-  ...(import.meta.env.DEV
-    ? [
-        {
-          id: "cycle-dev-scheme",
-          label: "切换界面方案",
-          keys: ["."],
-          run: () => {
-            cycleActiveSchemeGroup();
-            return undefined;
-          },
-        } satisfies GlobalShortcut,
-      ]
-    : []),
 ];
 
 /** Display chords for a shortcut (canonical first, then any alternates). */

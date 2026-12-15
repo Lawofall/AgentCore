@@ -31,10 +31,6 @@ class Credentials(Base):
     # Brute-force lockout bookkeeping.
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Set by admin password reset; cleared after the user sets a new password on next login.
-    password_must_change: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=text("false")
-    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
@@ -112,25 +108,17 @@ class RefreshToken(Base):
     client_aud: Mapped[str] = mapped_column(
         String(20), default="product", server_default=text("'product'")
     )
-    # Client surface (desktop/mobile/admin) at family start; refresh inherits.
+    # Client surface (desktop/mobile/admin/web) at family start; refresh inherits.
     client_platform: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    # Raw User-Agent truncated at insert; display parsing is a frontend concern.
-    user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Last successful refresh / issuance for this row (session activity).
     last_used_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
     # Absolute family ceiling anchor — set on first login of the family, inherited
-    # on every rotation (refresh_family_max_days / admin_refresh_family_max_hours /
-    # ephemeral_refresh_family_max_hours when persist_session is false).
+    # on every rotation (refresh_family_max_days / admin_refresh_family_max_hours).
     family_started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
-    )
-    # False = session-cookie / short-TTL family (login persist_session=false).
-    # Inherited on every rotation so refresh keeps the same cookie/TTL policy.
-    persist_session: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=text("true")
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

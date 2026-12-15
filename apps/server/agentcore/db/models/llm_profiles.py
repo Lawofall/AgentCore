@@ -11,7 +11,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
-    ForeignKey,
     Index,
     Integer,
     String,
@@ -106,31 +105,3 @@ class LlmModelProfile(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), onupdate=datetime.now
     )
-
-
-class AssemblySkill(Base):
-    """Which account-level document this assembly carries, and at which apply mode.
-
-    Folder-scoped documents are not rows here; they stay on the desk.
-    """
-
-    __tablename__ = "assembly_skills"
-    __table_args__ = (
-        CheckConstraint(
-            "apply_mode in ('always', 'on_demand', 'paths')",
-            name="ck_assembly_skills_apply_mode",
-        ),
-        Index("ix_assembly_skills_document", "document_id"),
-    )
-
-    assembly_id: Mapped[str] = mapped_column(
-        PG_UUID(as_uuid=False),
-        ForeignKey("assemblies.id", ondelete="CASCADE"),
-        primary_key=True,
-    )
-    document_id: Mapped[str] = mapped_column(
-        PG_UUID(as_uuid=False),
-        ForeignKey("documents.id", ondelete="CASCADE"),
-        primary_key=True,
-    )
-    apply_mode: Mapped[str] = mapped_column(String(20), nullable=False)

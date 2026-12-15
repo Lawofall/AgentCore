@@ -1,80 +1,13 @@
-"""Pending signup + email-challenge data access."""
+"""Email verification challenge data access."""
 
 from datetime import UTC, datetime
 
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.core.types import new_id
-from agentcore.db.models import EmailChallenge, PendingRegistration
+from agentcore.db.models import EmailChallenge
 from agentcore.db.repositories._base import commit_or_flush
-
-
-class PendingRegistrationRepository:
-    def __init__(self, session: AsyncSession):
-        self._session = session
-
-    async def get_by_email(self, email: str) -> PendingRegistration | None:
-        result = await self._session.execute(
-            select(PendingRegistration).where(PendingRegistration.email == email)
-        )
-        return result.scalar_one_or_none()
-
-    async def get_unexpired_by_username(
-        self, username: str, *, now: datetime
-    ) -> PendingRegistration | None:
-        result = await self._session.execute(
-            select(PendingRegistration).where(
-                PendingRegistration.username == username,
-                PendingRegistration.expires_at > now,
-            )
-        )
-        return result.scalar_one_or_none()
-
-    async def delete_expired(self, *, now: datetime, commit: bool = True) -> int:
-        result = await self._session.execute(
-            delete(PendingRegistration).where(PendingRegistration.expires_at <= now)
-        )
-        await commit_or_flush(self._session, commit=commit)
-        return int(getattr(result, "rowcount", 0) or 0)
-
-    async def upsert(
-        self,
-        *,
-        email: str,
-        username: str,
-        password_hash: str,
-        display_name: str,
-        registration_ip: str | None,
-        expires_at: datetime,
-        commit: bool = True,
-    ) -> PendingRegistration:
-        row = await self.get_by_email(email)
-        if row is None:
-            row = PendingRegistration(
-                email=email,
-                username=username,
-                password_hash=password_hash,
-                display_name=display_name,
-                registration_ip=registration_ip,
-                expires_at=expires_at,
-            )
-            self._session.add(row)
-        else:
-            row.username = username
-            row.password_hash = password_hash
-            row.display_name = display_name
-            row.registration_ip = registration_ip
-            row.expires_at = expires_at
-        await commit_or_flush(self._session, commit=commit)
-        await self._session.refresh(row)
-        return row
-
-    async def delete_by_email(self, email: str, *, commit: bool = True) -> None:
-        await self._session.execute(
-            delete(PendingRegistration).where(PendingRegistration.email == email)
-        )
-        await commit_or_flush(self._session, commit=commit)
 
 
 class EmailChallengeRepository:

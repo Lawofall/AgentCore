@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from agentcore.db.models import UserLlmProvider
 
 from agentcore.config import settings
-from agentcore.config.platform import parse_platform_model_credentials
 from agentcore.core.logging import get_logger
 from agentcore.llm.byok_provider_presets import (
     canonicalize_byok_api_root,
@@ -43,7 +42,6 @@ __all__ = [
     "ModelSelection",
     "ProviderPurpose",
     "platform_llm_credentials",
-    "platform_wire_model",
     "resolve_account_default_model",
     "resolve_background_user_fallback",
     "resolve_conversation_model_selection",
@@ -94,62 +92,16 @@ def _encryptor():
 
 
 def platform_llm_credentials(model: str | None = None) -> LLMCredentials | None:
-    """Platform upstream credentials — the single point of per-model resolution.
+    """Platform upstream credentials — one operator key for every platform model.
 
-    ``model`` selects a per-model override (「一 key 一模型」, 成本配额与计费
-    §〇·六 F3): when the id has an entry in ``platform_model_credentials`` **with its
-    own api_key**, that pair wins (missing ``base_url`` falls back to the shared
-    default). Otherwise the operator pool is fill-first among schedulable members
-    (sticky on ``conversation_id``; cooling / exhausted / blocked skipped). Key
-    and ``base_url`` stay bound; the global ``PLATFORM_BASE_URL`` is not mixed in. An
-    empty / all-disabled pool falls back to ``platform_api_key`` / ``platform_base_url``
-    (and a base_url-only override still applies on that env path). A non-empty pool
-    that is entirely unschedulable does **not** fall back to env. A no-arg call
-    uses ``default_model=platform_model``. Returns ``None`` when no usable key
-    resolves for this model.
+    ``model`` only picks the carrier's default model; credentials do not vary by
+    model. Returns ``None`` when ``PLATFORM_API_KEY`` is unset (platform path
+    unavailable → callers refuse or fall back to BYOK).
     """
-    entry: dict[str, str] = {}
-    if model:
-        entry = parse_platform_model_credentials(settings.platform_model_credentials).get(
-            model, {}
-        )
-    override_key = (entry.get("api_key") or "").strip()
-    if override_key:
-        base_url = (entry.get("base_url") or "").strip() or settings.platform_base_url
-        return LLMCredentials(
-            api_key=override_key,
-            base_url=base_url,
-            default_model=model or settings.platform_model,
-            source="platform",
-            platform_credential_id=derive_platform_credential_id(override_key, base_url) or None,
-        )
-
-    from agentcore.llm.platform_pool_scheduler import (
-        pick_last_resort_platform_pool_member,
-        pick_schedulable_platform_pool_member,
-        pool_has_enabled_members,
-    )
-
-    member = pick_schedulable_platform_pool_member()
-    if member is None and pool_has_enabled_members():
-        # Pool is in use: never fall through to PLATFORM_API_KEY. A cooling
-        # member lets the leaf raise the existing 429 CTA; all-blocked → None.
-        member = pick_last_resort_platform_pool_member()
-        if member is None:
-            return None
-    if member is not None:
-        return LLMCredentials(
-            api_key=member.api_key,
-            base_url=member.base_url,
-            default_model=model or settings.platform_model,
-            source="platform",
-            platform_credential_id=member.id,
-        )
-
     api_key = settings.platform_api_key.strip()
     if not api_key:
         return None
-    base_url = (entry.get("base_url") or "").strip() or settings.platform_base_url
+    base_url = (settings.platform_base_url or "").strip()
     return LLMCredentials(
         api_key=api_key,
         base_url=base_url,
@@ -157,20 +109,6 @@ def platform_llm_credentials(model: str | None = None) -> LLMCredentials | None:
         source="platform",
         platform_credential_id=derive_platform_credential_id(api_key, base_url) or None,
     )
-
-
-def platform_wire_model(model: str) -> str:
-    """Catalog id → id sent to the platform upstream (optional ``upstream_model`` override).
-
-    Lookup uses the catalog id; billing / profiles keep the catalog id. Only the HTTP
-    ``model`` field is remapped (see ``PlatformProvider``).
-    """
-    mid = (model or "").strip()
-    if not mid:
-        return mid
-    entry = parse_platform_model_credentials(settings.platform_model_credentials).get(mid, {})
-    upstream = (entry.get("upstream_model") or "").strip()
-    return upstream or mid
 
 
 # --- provider row helpers ----------------------------------------------------

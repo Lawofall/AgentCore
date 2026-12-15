@@ -1,17 +1,15 @@
-import { Markdown } from "@/components/chat/Markdown";
+/**
+ * 无边框披露头，供 {@link ProcessTimeline} 的思考块与整轮过程摘要共用
+ * （对齐 Cursor 的轻量内联思考样式）。
+ *
+ * `w-auto`（非整行）：收起时不把下方正文旁白视觉上收编成 Thought「正文」。
+ */
 import { Button } from "@/components/ui";
-import { useStreamAwareDisclosure } from "@/stores/disclosure";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { LiveFlow, LiveFlowDots, LiveFlowText } from "./LiveFlow";
 
 export { ThinkingDots } from "./LiveFlow";
 
-/**
- * Borderless disclosure header shared by {@link ThinkingPanel} and
- * {@link ProcessTimeline} (对齐 Cursor 的轻量内联思考样式).
- *
- * `w-auto`（非整行）：收起时不把下方 `content` 旁白视觉上收编成 Thought「正文」。
- */
 export function ThinkingHeader({
   isStreaming,
   expanded,
@@ -53,45 +51,5 @@ export function ThinkingHeader({
     <LiveFlow active className="inline-flex w-auto">
       {header}
     </LiveFlow>
-  );
-}
-
-/**
- * Collapsible panel showing the model's thinking (reasoning_content).
- * Used by multi-agent turns — the single-agent turn uses ProcessTimeline instead.
- */
-export function ThinkingPanel({
-  reasoning,
-  isStreaming,
-  persistKey,
-}: {
-  reasoning: string;
-  isStreaming: boolean;
-  /** 持久化键（`${messageId}:reasoning`）：给了才把「思考过程开合」跨卸载/刷新记住；缺省走会话态。 */
-  persistKey?: string | null;
-}) {
-  // 「直播中自动展开、收场后按保存值」（Q3）——不再收场强制收起并遗忘。
-  // settledDefault false：收场不主动摊开（S4）。
-  const [expanded, toggle] = useStreamAwareDisclosure(
-    persistKey ?? null,
-    isStreaming,
-    { settledDefault: false },
-  );
-
-  return (
-    <div className="process-thought mb-2 min-w-0 max-w-full">
-      <ThinkingHeader
-        isStreaming={isStreaming}
-        expanded={expanded}
-        streamingLabel="Thinking…"
-        doneLabel="Thought"
-        onToggle={toggle}
-      />
-      {expanded && (
-        <div className="mt-2 min-w-0 max-w-full text-muted-foreground">
-          <Markdown content={reasoning} isStreaming={isStreaming} muted />
-        </div>
-      )}
-    </div>
   );
 }

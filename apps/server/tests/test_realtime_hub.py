@@ -10,8 +10,8 @@ async tests (asyncio_mode=auto).
 
 import asyncio
 
-import agentcore.realtime.hub as hub_mod
 import agentcore.observability.drop_heartbeat as drop_hb
+import agentcore.realtime.hub as hub_mod
 from agentcore.api.routes.realtime import _firehose, _format_event
 from agentcore.realtime.hub import (
     _SUBSCRIBER_QUEUE_MAXSIZE,

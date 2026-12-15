@@ -128,6 +128,13 @@ const PEEK_SUPPRESSED = new Set([
   "host_audio_set_default",
   "host_service_restart",
   "host_package_install",
+  // 单消息架构新增：跨会话检索 + 子 Agent 生命周期。标题已自解释，
+  // 回执（命中条数 / 已创建 / 已送达）不进折叠行，要看就展开。
+  "search_messages",
+  "create_agent",
+  "send_to_agent",
+  "inspect_agent",
+  "delete_agent",
 ]);
 
 /** Write-family collapsed row: only surface diagnostics (errors / unavailable).
@@ -265,10 +272,56 @@ function readConversationOpenId(
   return typeof id === "string" && id.trim() ? id.trim() : null;
 }
 
-/** Sibling of the expand title — does not toggle the transcript. */
+/** `create_agent` display 上的落点：主 Agent 派出的事务，这里就是「去哪儿看」。 */
+function createdAgentTarget(
+  step: Extract<ProcessStep, { kind: "tool" }>,
+): { agentId: string; agentName: string } | null {
+  const d = step.display;
+  if (!d || typeof d !== "object") return null;
+  const { agent_id: agentId, agent_name: agentName } = d as {
+    agent_id?: unknown;
+    agent_name?: unknown;
+  };
+  if (typeof agentId !== "string" || !agentId.trim()) return null;
+  return {
+    agentId: agentId.trim(),
+    agentName: typeof agentName === "string" ? agentName.trim() : "",
+  };
+}
+
+const MAX_AGENT_LINK_NAME = 12;
+
+/** 派活成功后行尾的「打开「XX」」——派出去的活要能一步跟过去。 */
+function OpenAgentButton({
+  agentId,
+  agentName,
+}: {
+  agentId: string;
+  agentName: string;
+}) {
+  const navigate = useNavigate();
+  const shortName =
+    agentName.length > MAX_AGENT_LINK_NAME
+      ? `${agentName.slice(0, MAX_AGENT_LINK_NAME - 1)}…`
+      : agentName;
+  return (
+    <button
+      type="button"
+      onClick={() => navigate(`/agents/${agentId}`)}
+      title={agentName ? `打开「${agentName}」` : "打开这个 Agent"}
+      className="shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
+    >
+      {shortName ? `打开「${shortName}」` : "打开"}
+    </button>
+  );
+}
+
+/** 标题行的兄弟按钮——不触发正文展开。 */
 function OpenConversationButton({
   conversationId,
-}: { conversationId: string }) {
+}: {
+  conversationId: string;
+}) {
   const navigate = useNavigate();
   return (
     <button
@@ -286,7 +339,6 @@ export function ToolLine({
   step,
   turnKey,
   nested = false,
-  conversationId = null,
 }: {
   step: Extract<ProcessStep, { kind: "tool" }>;
   /** 回合作用域标识（= messageId）：给了才把「结果卡开合」持久化（切对话/刷新后仍在），
@@ -296,8 +348,6 @@ export function ToolLine({
    *  （text-sm·灰·不加粗），与思考过程/工具组/过程摘要同级；组内子行（true）保留
    *  明细规格（text-sm·深色·加粗），靠 pl-3 缩进与父摘要行区分层级。 */
   nested?: boolean;
-  /** 所属对话（= conversationId）：browser / host GUI 关键帧懒加载。 */
-  conversationId?: string | null;
 }) {
   const status = resolveToolWireStatus(step.status, step.failure);
   const running = status === "running";
@@ -348,7 +398,6 @@ export function ToolLine({
     display: step.display,
     failure: step.failure,
     status,
-    conversationId,
     liveStdout: running ? liveOut?.stdout : undefined,
     liveStderr: running ? liveOut?.stderr : undefined,
   };
@@ -414,6 +463,7 @@ export function ToolLine({
     return null;
   })();
   const openConversationId = readConversationOpenId(step);
+  const createdAgent = running ? null : createdAgentTarget(step);
   const titleBtn = (
     <Button
       variant="ghost"
@@ -482,18 +532,20 @@ export function ToolLine({
   );
   return (
     <div className="min-w-0 max-w-full">
-      {openConversationId ? (
-        <div className="flex min-w-0 items-center gap-1.5">
-          <LiveFlow active={running} className="min-w-0 flex-1 overflow-hidden">
-            {titleBtn}
-          </LiveFlow>
-          <OpenConversationButton conversationId={openConversationId} />
-        </div>
-      ) : (
-        <LiveFlow active={running} className="min-w-0 w-full">
+      <div className="flex min-w-0 items-start gap-1">
+        <LiveFlow active={running} className="min-w-0 flex-1">
           {titleBtn}
         </LiveFlow>
-      )}
+        {!running && openConversationId && (
+          <OpenConversationButton conversationId={openConversationId} />
+        )}
+        {createdAgent && (
+          <OpenAgentButton
+            agentId={createdAgent.agentId}
+            agentName={createdAgent.agentName}
+          />
+        )}
+      </div>
       {open && hasBody && <ToolResultView data={data} />}
     </div>
   );
@@ -515,7 +567,6 @@ export function ToolLineGroup({
   isStreaming,
   turnKey,
   groupKey,
-  conversationId = null,
 }: {
   tools: Extract<ProcessStep, { kind: "tool" }>[];
   isStreaming: boolean;
@@ -524,8 +575,6 @@ export function ToolLineGroup({
   /** 该工具组的稳定标识（timelineNodeKeys，首个 tool 的 id）——组成持久化键；
    *  标记中段插入（insertBeforeTeam）不再位移它。 */
   groupKey?: string;
-  /** 所属对话（= conversationId）：透传给 browser / host GUI 关键帧懒加载；其余分派忽略。 */
-  conversationId?: string | null;
 }) {
   // All-web_fetch groups (≥2) render as a self-folding source collection — no
   // ToolLineGroup chevron on top (would be double disclosure). Persistence key
@@ -540,7 +589,7 @@ export function ToolLineGroup({
       />
     );
   }
-  // All-browser_* runs (≥2) fold into one「团队浏览器」活动卡 (steps + key-frames),
+  // All-browser_* runs (≥2) fold into one「团队浏览器」活动卡 (steps only),
   // same single-disclosure chrome as the web_fetch collection.
   if (isBrowserActivityGroup(tools)) {
     return (
@@ -549,7 +598,6 @@ export function ToolLineGroup({
         isStreaming={isStreaming}
         turnKey={turnKey}
         groupKey={groupKey}
-        conversationId={conversationId}
       />
     );
   }
@@ -563,7 +611,6 @@ export function ToolLineGroup({
             key={t.id}
             step={t}
             turnKey={turnKey}
-            conversationId={conversationId}
           />
         ))}
       </div>
@@ -575,7 +622,6 @@ export function ToolLineGroup({
       isStreaming={isStreaming}
       turnKey={turnKey}
       groupKey={groupKey}
-      conversationId={conversationId}
     />
   );
 }
@@ -585,13 +631,11 @@ function DefaultToolLineGroup({
   isStreaming,
   turnKey,
   groupKey,
-  conversationId = null,
 }: {
   tools: Extract<ProcessStep, { kind: "tool" }>[];
   isStreaming: boolean;
   turnKey?: string;
   groupKey?: string;
-  conversationId?: string | null;
 }) {
   // 「直播中自动展开盯着看、收场后按保存值」（Q3）：取代旧的「流式默认展开 + 收场强制收起」，
   // 收场后不再强收，而是回到用户持久化的选择。
@@ -641,7 +685,6 @@ function DefaultToolLineGroup({
               step={t}
               turnKey={turnKey}
               nested
-              conversationId={conversationId}
             />
           ))}
         </div>

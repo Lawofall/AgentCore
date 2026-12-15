@@ -41,7 +41,6 @@ from agentcore.conversation.store.merge import MESSAGE_STATUS_FAILED
 from agentcore.conversation.store.usage_settle import LOCAL_USAGE_EXTRA_KEYS
 from agentcore.conversation.turn_stats import turn_worker_stats
 from agentcore.runtime.events import FinishReason
-from agentcore.runtime.facts import FactKind
 from agentcore.runtime.journal import runs_from_entries
 from agentcore.runtime.journal.team_batch import team_batch_from_entries
 
@@ -1611,9 +1610,8 @@ async def test_record_local_turn_strips_harvest_origin_for_title_skip(monkeypatc
 
 async def test_record_local_turn_skips_settled_harvest_execution(monkeypatch):
     """Claim + settled assistant → do not write a second closing draft."""
-    from sqlalchemy.exc import IntegrityError
-
     from agentcore.db.models.conversations import UQ_MESSAGES_EXECUTION_HARVEST
+    from sqlalchemy.exc import IntegrityError
 
     events: list = []
     _patch_persistence(
@@ -1653,9 +1651,8 @@ async def test_record_local_turn_skips_settled_harvest_execution(monkeypatch):
 
 async def test_record_local_turn_harvest_conflict_still_writes_assistant(monkeypatch):
     """Crash after the harvest user row still persists the closing assistant."""
-    from sqlalchemy.exc import IntegrityError
-
     from agentcore.db.models.conversations import UQ_MESSAGES_EXECUTION_HARVEST
+    from sqlalchemy.exc import IntegrityError
 
     events: list = []
     _patch_persistence(

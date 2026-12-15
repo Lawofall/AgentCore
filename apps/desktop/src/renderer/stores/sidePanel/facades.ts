@@ -1,5 +1,3 @@
-import { useBrowserSessionsStore } from "../browserSessions";
-import { useConversationStore } from "../conversation";
 import { canRevealSidePanel, persistOpen } from "./chrome";
 import { floatingIdSet } from "./helpers";
 import {
@@ -16,7 +14,6 @@ import {
   fileTabId,
   simpleTurnDetailTabId,
   terminalDismissKey,
-  turnTraceTabId,
 } from "./types";
 
 let untitledFileSeq = 0;
@@ -29,7 +26,6 @@ type FacadeActions = Pick<
   SidePanelState,
   | "showContentDetail"
   | "showSimpleTurnDetail"
-  | "showTurnTrace"
   | "showWorkspace"
   | "showChanges"
   | "closeChanges"
@@ -72,16 +68,6 @@ export function createFacadeActions(
         messageId,
         promptMessageId,
         answerMessageId,
-      });
-    },
-
-    showTurnTrace: (conversationId, messageId) => {
-      get().openTab({
-        kind: "turn-trace",
-        id: turnTraceTabId(messageId),
-        title: "这一回合",
-        messageId,
-        conversationId,
       });
     },
 
@@ -193,10 +179,8 @@ export function createFacadeActions(
 
     openTerminalTab: (opts) => {
       const id = TEAM_TERMINAL_TAB_ID;
-      const conversationId =
-        useConversationStore.getState().currentConversationId;
       // User explicitly opened (or auto-surface after dismiss cleared) → allow future auto-surface.
-      get().clearAutoSurfaceDismiss(terminalDismissKey(conversationId));
+      get().clearAutoSurfaceDismiss(terminalDismissKey());
 
       const state = get();
       const terminals = state.tabs.filter(
@@ -260,38 +244,15 @@ export function createFacadeActions(
     },
 
     showBrowser: () => {
-      const conversationId =
-        useConversationStore.getState().currentConversationId;
       // User explicitly opened → allow future auto-surface.
-      get().clearAutoSurfaceDismiss(browserDismissKey(conversationId));
+      get().clearAutoSurfaceDismiss(browserDismissKey());
+      // Phase 1 拆除内置浏览器壳与会话级 browser session 同步，只留 tab 壳态；
+      // 页面渲染在 Phase 2 重建坞内预览时接回。
       get().openTab({
         kind: "browser",
         id: TEAM_BROWSER_TAB_ID,
         title: "浏览器",
       });
-      // 先/并 hydrate：有 server session 时激活该页（merge 优先 activeSessionId），
-      // 勿让 ensureBlank 的本地空白抢激活；仅无 server 页时才补空白。
-      if (!conversationId) {
-        useBrowserSessionsStore.getState().ensureBlankPage(null);
-        return;
-      }
-      void useBrowserSessionsStore
-        .getState()
-        .hydrateConversation(conversationId)
-        .then(() => {
-          const pages = useBrowserSessionsStore
-            .getState()
-            .pagesFor(conversationId);
-          const hasServer = pages.some(
-            (p) => p.serverSessionId != null && p.serverSessionId !== "",
-          );
-          if (!hasServer) {
-            useBrowserSessionsStore.getState().ensureBlankPage(conversationId);
-          }
-        })
-        .catch(() => {
-          useBrowserSessionsStore.getState().ensureBlankPage(conversationId);
-        });
     },
   };
 }

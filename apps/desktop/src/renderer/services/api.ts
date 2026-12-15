@@ -8,7 +8,7 @@ import {
   sessionCredentials,
   setBearerTokens,
 } from "@/lib/sessionAuth";
-import type { AuthRefreshResult } from "../../shared/outbox-contract";
+import type { AuthRefreshResult } from "../../shared/auth-bridge-contract";
 
 export type { AuthRefreshResult };
 
@@ -236,20 +236,20 @@ let refreshInFlight: Promise<AuthRefreshResult> | null = null;
  * refresh-once policy *and* the same dedup, instead of each racing a rotation.
  */
 export function tryRefresh(): Promise<AuthRefreshResult> {
-  // D4: when Electron main owns refresh single-flight, delegate so writebacker
-  // and renderer never rotate the same refresh family concurrently.
-  const outboxRefresh =
+  // D4: when Electron main owns refresh single-flight, delegate so the main-process
+  // auth bridge and renderer never rotate the same refresh family concurrently.
+  const bridgeRefresh =
     typeof globalThis !== "undefined" &&
     "window" in globalThis &&
     (
       globalThis as {
         window?: {
-          outboxApi?: { authRefresh?: () => Promise<AuthRefreshResult> };
+          authBridge?: { authRefresh?: () => Promise<AuthRefreshResult> };
         };
       }
-    ).window?.outboxApi?.authRefresh;
-  if (outboxRefresh) {
-    return outboxRefresh().then((outcome) => {
+    ).window?.authBridge?.authRefresh;
+  if (bridgeRefresh) {
+    return bridgeRefresh().then((outcome) => {
       if (outcome === "renewed") onSessionRenewed?.();
       return outcome;
     });

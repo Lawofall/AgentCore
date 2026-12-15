@@ -26,6 +26,9 @@
 
 @theme inline {
   --font-brand: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, "Microsoft YaHei UI", "PingFang SC",
+    "Noto Sans SC", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -330,7 +333,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 .markdown-body .code-block-lang {
   text-transform: lowercase;
@@ -385,7 +388,7 @@
   flex: none;
   padding: 1rem 0.5rem;
   text-align: right;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.625;
   color: var(--muted-foreground);

@@ -36,14 +36,14 @@ async def list_audit_logs(
             AdminAuditLogLine(
                 id=log.id,
                 actor_id=log.actor_id,
-                actor_username=username,
+                actor_email=email,
                 action=log.action,
                 target_type=log.target_type,
                 target_id=log.target_id,
                 detail=log.detail,
                 created_at=log.created_at,
             )
-            for log, username in rows
+            for log, email in rows
         ],
         total=total,
         page=page,

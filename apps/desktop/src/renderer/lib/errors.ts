@@ -1,3 +1,4 @@
+import { APP_PATHS } from "@/lib/appPaths";
 import {
   type RecoveryMomentFields,
   withRecoveryMoment,
@@ -362,7 +363,7 @@ export function connectivityEscalationSuffix(
   // future catalog slip cannot append「检查 Base URL / API Key」onto the red card.
   if (code === "LLM_EMPTY_RESPONSE") return null;
   if (opts?.emptyDiagnosis) return null;
-  // Our-cloud 5xx (pool / internal): honest retry, never「设置 · 服务商」.
+  // Our-cloud 5xx (pool / internal): retry without directing users to their keys.
   if (isOurServiceErrorCode(code)) return null;
   if (!code || !isConnectivityErrorCode(code)) return null;
   if (isClientSideLlmRejection(opts)) return null;
@@ -372,7 +373,7 @@ export function connectivityEscalationSuffix(
     opts?.conversationId,
   );
   if (n < 2) return null;
-  return "\n\n多次连接失败。请到「设置 · 服务商」检查 Base URL / API Key 与网络后重试。";
+  return "\n\n多次连接失败。请到「设置 · 模型与服务商」检查 Base URL / API Key 与网络后重试。";
 }
 
 /** Test helper — clear the connectivity counters and their conversation scope. */
@@ -697,27 +698,23 @@ export function errorActionForCode(
           ? "platform"
           : "user";
     if (src === "platform") {
-      return { label: "接入自己的 Key", href: "/more/providers" };
+      return { label: "接入自己的 Key", href: APP_PATHS.more.models };
     }
-    return { label: "去服务商", href: "/more/providers" };
+    return { label: "去服务商", href: APP_PATHS.more.models };
   }
   if (
     code !== undefined &&
     (KEY_CONFIG_ERROR_CODES as readonly string[]).includes(code)
   ) {
-    return { label: "去服务商", href: "/more/providers" };
+    return { label: "去服务商", href: APP_PATHS.more.models };
   }
-  // QUOTA_EXCEEDED 现在只来自上游 / 平台账号池窗口（成本配额与计费 §〇·八 P1：账户级
-  // 上限已删）：主文案是等窗口恢复；付费席位也已删，没有"开通更高档"出口。按钮指向
-  // 服务商——BYOK 是唯一剩余的路。
+  // QUOTA_EXCEEDED 现在只来自上游自身窗口（成本配额与计费 §〇·八 P1：账户级
+  // 上限已删）：主文案是等窗口恢复。按钮指向服务商——BYOK 是唯一剩余的路。
   if (code === "QUOTA_EXCEEDED") {
-    return { label: "接入自己的 Key", href: "/more/providers" };
+    return { label: "接入自己的 Key", href: APP_PATHS.more.models };
   }
-  // Always-entry write gate (常驻用户规则配额闸在写侧): create / promote past the cap —
-  // send the user to the file rail to shrink or demote always entries.
-  if (code === "ALWAYS_QUOTA_EXCEEDED") {
-    return { label: "去文件页", href: "/files" };
-  }
+  // ALWAYS_QUOTA_EXCEEDED（常驻文档配额闸在写侧）不给按钮：常驻条目（apply: always
+  // 的文档）在本端没有管理入口，指哪儿都错；文案自己说清「已超配额」，由用户决定删哪条。
   return null;
 }
 

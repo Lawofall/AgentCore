@@ -23,7 +23,6 @@ from agentcore.tools.sandbox.desk_process import (
 from agentcore.tools.sandbox.gvisor import (
     GVisorSandbox,
     attach_workspace_desk,
-    desk_preview_upstream,
     reap_idle_desks,
     reset_desk_sessions_for_tests,
 )
@@ -149,10 +148,6 @@ async def test_idle_desk_is_reaped(_desk_env):
     await sandbox.ensure_workspace_desk(str(ws))
     assert sandbox.host_scratch_dir(str(ws)) is not None
     assert len(client.start_calls) == 1
-    upstream = desk_preview_upstream(str(ws))
-    assert upstream is not None
-    assert upstream[0] == "10.0.0.2"
-    assert upstream[1] == client.start_calls[0]["container_id"]
     first_bundle = client.start_calls[0]["bundle_dir"]
     first_id = client.start_calls[0]["container_id"]
 

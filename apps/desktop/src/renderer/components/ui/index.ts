@@ -81,6 +81,7 @@ export {
   type TabChipVariant,
 } from "./tab-chip";
 export { Input, Textarea, fieldSurfaceClass } from "./input";
+export { Checkbox, type CheckboxProps } from "./checkbox";
 export { Select } from "./select";
 export {
   SearchField,

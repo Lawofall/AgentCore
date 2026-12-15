@@ -18,13 +18,12 @@ from agentcore.runtime.engine import ReactLoopOut, react_loop
 from agentcore.runtime.events import EventSink
 from agentcore.runtime.facts import (
     FactKind,
-    MessageFinalFact,
     RoundBoundaryFact,
     TurnFactLog,
     TurnStartedFact,
     current_fact_log,
 )
-from agentcore.runtime.journal import runs_from_entries, window_from_journal
+from agentcore.runtime.journal import window_from_journal
 from agentcore.runtime.pipeline import _journal_entries_for_turn
 from agentcore.tools.protocol import ToolContext, ToolResult, ToolSchema
 from agentcore.tools.registry import ToolRegistry

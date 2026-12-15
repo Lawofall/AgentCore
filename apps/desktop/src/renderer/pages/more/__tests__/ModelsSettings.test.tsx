@@ -19,6 +19,7 @@ vi.mock("@/services/models", async (importOriginal) => ({
   putModelDisplayName: vi.fn(),
 }));
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLlmProviders } from "@/hooks/useLlmProviders";
 import { useModels } from "@/hooks/useModels";
 import { putModelDisplayName, putPickerVisibility } from "@/services/models";
@@ -30,7 +31,9 @@ function renderPage() {
   return render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
-        <ModelsSettings />
+        <TooltipProvider>
+          <ModelsSettings />
+        </TooltipProvider>
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -56,7 +59,6 @@ beforeEach(() => {
         },
       ],
       platform_available: true,
-      billing_mode: "hybrid",
       default_assembly_id: null,
       platform_model: null,
     },
@@ -169,10 +171,10 @@ beforeEach(() => {
 describe("ModelsSettings", () => {
   it("keeps platform on and connected-provider rows off until opened", async () => {
     renderPage();
-    expect(screen.getByRole("heading", { name: "模型" })).toBeTruthy();
-    expect(screen.getByText("平台")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "模型与服务商" })).toBeTruthy();
+    expect(screen.getByText("平台模型")).toBeTruthy();
     expect(screen.getByText("DeepSeek")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /OpenCode Go/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^OpenCode Go/ })).toBeTruthy();
     expect(screen.queryByText("GLM-5.2")).toBeNull();
     expect(
       screen
@@ -190,14 +192,14 @@ describe("ModelsSettings", () => {
     );
   });
 
-  it("opens a whole connected-provider section at once while collapsed", async () => {
+  it("shows a whole provider catalog from its expanded group", async () => {
     renderPage();
-    const go = screen
-      .getByRole("button", { name: /OpenCode Go/ })
-      .closest("section");
+    const header = screen.getByRole("button", { name: /^OpenCode Go/ });
+    const go = header.closest("section");
     expect(go).toBeTruthy();
+    fireEvent.click(header);
     fireEvent.click(
-      within(go as HTMLElement).getByRole("button", { name: "全部打开" }),
+      within(go as HTMLElement).getByRole("button", { name: "全部显示" }),
     );
     await waitFor(() =>
       expect(putPickerVisibility).toHaveBeenCalledWith({
@@ -215,7 +217,7 @@ describe("ModelsSettings", () => {
 
   it("expands an aggregator catalog into vendor groups", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /OpenCode Go/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenCode Go/ }));
     expect(screen.getByText("GLM-5.2")).toBeTruthy();
     expect(screen.getByText("Zhipu")).toBeTruthy();
     expect(screen.getByText("xAI")).toBeTruthy();
@@ -267,30 +269,30 @@ describe("ModelsSettings", () => {
     expect(screen.getByText("Flash Free")).toBeTruthy();
   });
 
-  it("offers 使用其他模型 on connected channels, not platform", () => {
+  it("shows manual entry inside expanded BYOK groups only", () => {
     renderPage();
-    const platform = screen.getByText("平台").closest("section");
+    const platform = screen.getByText("平台模型").closest("section");
     expect(platform).toBeTruthy();
     expect(
       within(platform as HTMLElement).queryByRole("button", {
-        name: "使用其他模型",
+        name: "手动添加模型",
       }),
     ).toBeNull();
     const deepseek = screen.getByText("DeepSeek").closest("section");
     expect(deepseek).toBeTruthy();
     expect(
       within(deepseek as HTMLElement).getByRole("button", {
-        name: "使用其他模型",
+        name: "手动添加模型",
       }),
     ).toBeTruthy();
     const go = screen
-      .getByRole("button", { name: /OpenCode Go/ })
+      .getByRole("button", { name: /^OpenCode Go/ })
       .closest("section");
     expect(go).toBeTruthy();
     expect(within(go as HTMLElement).queryByText("GLM-5.2")).toBeNull();
     expect(
-      within(go as HTMLElement).getByRole("button", { name: "使用其他模型" }),
-    ).toBeTruthy();
+      within(go as HTMLElement).queryByRole("button", { name: "手动添加模型" }),
+    ).toBeNull();
   });
 
   it("adds a typed model id to the connected-provider allowlist", async () => {
@@ -299,7 +301,7 @@ describe("ModelsSettings", () => {
     expect(deepseek).toBeTruthy();
     fireEvent.click(
       within(deepseek as HTMLElement).getByRole("button", {
-        name: "使用其他模型",
+        name: "手动添加模型",
       }),
     );
     const input = within(deepseek as HTMLElement).getByLabelText(
@@ -313,5 +315,33 @@ describe("ModelsSettings", () => {
         enabled_refs: ["@byok/p1/ep-next"],
       }),
     );
+  });
+
+  it("limits bulk actions to matches and keeps the full group count", async () => {
+    renderPage();
+    fireEvent.change(screen.getByLabelText("筛选模型"), {
+      target: { value: "Zhipu" },
+    });
+    expect(screen.getByText("已显示 0 / 5")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "显示匹配的 2 项" }));
+    await waitFor(() =>
+      expect(putPickerVisibility).toHaveBeenCalledWith({
+        refs: [],
+        enabled_refs: ["@byok/p-go/glm-5.2", "@byok/p-go/glm-5.1"],
+      }),
+    );
+  });
+
+  it("filters by visibility and restores collapsed groups on clear", () => {
+    renderPage();
+    const filter = screen.getByLabelText("输入框显示范围");
+    fireEvent.change(filter, { target: { value: "visible" } });
+    expect(screen.getByText("Flash Free")).toBeTruthy();
+    expect(screen.queryByText("DeepSeek V4 Pro")).toBeNull();
+    fireEvent.change(filter, { target: { value: "hidden" } });
+    expect(screen.getByText("GLM-5.2")).toBeTruthy();
+    expect(screen.queryByText("Flash Free")).toBeNull();
+    fireEvent.change(filter, { target: { value: "all" } });
+    expect(screen.queryByText("GLM-5.2")).toBeNull();
   });
 });

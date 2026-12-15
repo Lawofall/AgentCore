@@ -62,7 +62,7 @@ function makeDeferred<T>(): Deferred<T> {
 }
 
 function logLine(
-  p: Partial<AdminAuditLogLine> & { id: string; actor_username: string },
+  p: Partial<AdminAuditLogLine> & { id: string; actor_email: string },
 ): AdminAuditLogLine {
   return {
     action: "user.update",
@@ -128,7 +128,7 @@ function renderAudit(initial = "/audit") {
 describe("AuditPage", () => {
   it("渲染审计流水与总条数", async () => {
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_username: "root" })], 7),
+      logResp([logLine({ id: "a1", actor_email: "root" })], 7),
     );
 
     renderAudit();
@@ -142,7 +142,7 @@ describe("AuditPage", () => {
   it("时间列走全站 fmtTime 口径（MM-DD HH:mm），不是 toLocaleString 长串", async () => {
     const created = "2026-08-01T03:04:05Z";
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_username: "root", created_at: created })]),
+      logResp([logLine({ id: "a1", actor_email: "root", created_at: created })]),
     );
 
     renderAudit();
@@ -154,7 +154,7 @@ describe("AuditPage", () => {
 
   it("带筛选参数的链接直接打开就复现该视图", async () => {
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_username: "root", action: "user.delete" })]),
+      logResp([logLine({ id: "a1", actor_email: "root", action: "user.delete" })]),
     );
 
     renderAudit("/audit?action=user.delete&actor_id=admin-9");
@@ -176,7 +176,7 @@ describe("AuditPage", () => {
 
   it("链接里的非法筛选值回落成「全部」，不原样转发给接口", async () => {
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_username: "root" })]),
+      logResp([logLine({ id: "a1", actor_email: "root" })]),
     );
 
     renderAudit("/audit?action=banana");
@@ -188,7 +188,7 @@ describe("AuditPage", () => {
 
   it("改筛选写进 URL，并在同一次导航里丢掉 ?page=", async () => {
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_username: "root" })], 200),
+      logResp([logLine({ id: "a1", actor_email: "root" })], 200),
     );
 
     renderAudit("/audit?page=3");
@@ -210,7 +210,7 @@ describe("AuditPage", () => {
 
   it("按行内操作者筛选写进 URL；URL 换了人就不再沿用上一位的显示名", async () => {
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_id: "admin-1", actor_username: "运维小李" })]),
+      logResp([logLine({ id: "a1", actor_id: "admin-1", actor_email: "运维小李" })]),
     );
 
     renderAudit();
@@ -242,7 +242,7 @@ describe("AuditPage", () => {
     expect(actionFilter.disabled).toBe(true);
 
     await waitFor(() => expect(pending.length).toBe(1));
-    pending[0]!.resolve(logResp([logLine({ id: "a1", actor_username: "root" })]));
+    pending[0]!.resolve(logResp([logLine({ id: "a1", actor_email: "root" })]));
 
     expect(await screen.findByText("root")).toBeTruthy();
     await waitFor(() => expect(actionFilter.disabled).toBe(false));
@@ -273,7 +273,7 @@ describe("AuditPage", () => {
 
     renderAudit();
     await waitFor(() => expect(pending.length).toBe(1));
-    pending[0]!.resolve(logResp([logLine({ id: "a0", actor_username: "初始操作者" })]));
+    pending[0]!.resolve(logResp([logLine({ id: "a0", actor_email: "初始操作者" })]));
     expect(await screen.findByText("初始操作者")).toBeTruthy();
 
     // Two URL-driven page steps in a row leave two overlapping loads whose responses
@@ -284,7 +284,7 @@ describe("AuditPage", () => {
     fireEvent.click(jump);
     await waitFor(() => expect(pending.length).toBe(3));
 
-    pending[2]!.resolve(logResp([logLine({ id: "a2", actor_username: "最新操作者" })]));
+    pending[2]!.resolve(logResp([logLine({ id: "a2", actor_email: "最新操作者" })]));
     expect(await screen.findByText("最新操作者")).toBeTruthy();
 
     // Settle the stale response *inside* act, so its continuation and any state it
@@ -294,7 +294,7 @@ describe("AuditPage", () => {
     // immediately and the test passes even with the guard removed.
     await act(async () => {
       pending[1]!.resolve(
-        logResp([logLine({ id: "a1", actor_username: "过期操作者" })]),
+        logResp([logLine({ id: "a1", actor_email: "过期操作者" })]),
       );
       await pending[1]!.promise;
     });
@@ -310,7 +310,7 @@ describe("AuditPage", () => {
       logResp([
         logLine({
           id: "a1",
-          actor_username: "root",
+          actor_email: "root",
           target_id: "user-42",
           detail: { reason, quota_cny: 120 },
         }),
@@ -354,7 +354,7 @@ describe("AuditPage", () => {
 
   it("页码超出范围时说清是翻过头了，而不是「暂无记录」", async () => {
     vi.mocked(listAuditLogs)
-      .mockResolvedValueOnce(logResp([logLine({ id: "a1", actor_username: "root" })], 7))
+      .mockResolvedValueOnce(logResp([logLine({ id: "a1", actor_email: "root" })], 7))
       .mockResolvedValue(logResp([], 7));
 
     renderAudit();
@@ -381,7 +381,7 @@ describe("AuditPage", () => {
     expect(await screen.findByText("网关超时")).toBeTruthy();
 
     vi.mocked(listAuditLogs).mockResolvedValue(
-      logResp([logLine({ id: "a1", actor_username: "root" })]),
+      logResp([logLine({ id: "a1", actor_email: "root" })]),
     );
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("root")).toBeTruthy();

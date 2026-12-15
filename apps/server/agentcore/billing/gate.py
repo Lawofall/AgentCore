@@ -52,9 +52,9 @@ from agentcore.core.errors import (
     PlatformBillingUnavailableError,
 )
 from agentcore.core.logging import get_logger
+from agentcore.agents.repository import AgentRepository
 from agentcore.db.base import async_session_factory
 from agentcore.db.repositories import (
-    ConversationRepository,
     UserLlmProviderRepository,
     UserRepository,
 )
@@ -322,7 +322,7 @@ async def resolve_and_gate_compaction(
     Compaction is not product chrome. A BYOK conversation must fold on the user's
     key. A missing key still skips rather than 429 the caller.
     """
-    conv = await ConversationRepository(session).get_by_id_unscoped(conversation_id)
+    conv = await AgentRepository(session).get_by_id_unscoped(conversation_id)
     if conv is None:
         return BackgroundGateResolve()
     selection = await resolve_conversation_model_selection(session, conv, user_id)

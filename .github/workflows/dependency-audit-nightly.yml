@@ -6,7 +6,7 @@ name: Dependency audit (nightly)
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 19 * * *" # 19:00 UTC（evals 18:00 / smoke 18:30 之后）
+    - cron: "0 19 * * *" # 19:00 UTC（smoke 18:30 之后）
 
 concurrency:
   group: dependency-audit-nightly

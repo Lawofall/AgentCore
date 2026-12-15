@@ -6,9 +6,7 @@ import {
   formatBytesPerSecond,
   formatCompact,
   formatCost,
-  formatCostBill,
   formatDateDivider,
-  formatDisplayCost,
   formatDownloadProgress,
   formatDuration,
   formatDurationSec,
@@ -20,9 +18,6 @@ import {
   formatTokenFlow,
   formatTtft,
   formatUsageCount,
-  pickCostMoney,
-  splitAccountSpend,
-  splitCostMoney,
   stripDurationFaceSuffix,
   sumChunkChars,
   tailText,
@@ -104,108 +99,6 @@ describe("formatQuotaRemaining", () => {
   });
 });
 
-describe("formatDisplayCost / pickCostMoney (BYOK ¥)", () => {
-  it("prefixes ≈ only for leftover USD; billed stays 积分; BYOK CNY is ¥", () => {
-    expect(formatDisplayCost(YUAN, false)).toBe("1.00 积分");
-    expect(formatDisplayCost(YUAN, false, "CNY", "cash")).toBe("¥1.00");
-    expect(formatDisplayCost(YUAN, true, "USD")).toBe("≈$1.00");
-    expect(formatDisplayCost(0, true)).toBe("—");
-  });
-
-  it("splits a mixed turn whose total already includes the BYOK copy", () => {
-    expect(splitCostMoney({ total: 1099, estimated_total: 999 })).toEqual({
-      billed: {
-        nano: 100,
-        estimated: false,
-        currency: "CNY",
-        unit: "credit",
-      },
-      extra: { nano: 999, estimated: false, currency: "CNY", unit: "cash" },
-    });
-    expect(pickCostMoney({ total: 1099, estimated_total: 999 })).toEqual({
-      nano: 100,
-      estimated: false,
-      currency: "CNY",
-      unit: "credit",
-    });
-    expect(pickCostMoney({ total: 0, estimated_total: 999 })).toEqual({
-      nano: 999,
-      estimated: false,
-      currency: "CNY",
-      unit: "cash",
-    });
-    expect(pickCostMoney({ total: 0 })).toBeNull();
-  });
-
-  it("treats total > 0 as billed (not estimate), even with pricing_source", () => {
-    expect(pickCostMoney({ total: 100, pricing_source: "curated" })).toEqual({
-      nano: 100,
-      estimated: false,
-      currency: "CNY",
-      unit: "credit",
-    });
-  });
-
-  it("account windows keep billed and BYOK exclusive (do not subtract)", () => {
-    expect(
-      splitAccountSpend({
-        billed: 100,
-        extra: 999,
-        billedCurrency: "CNY",
-        extraCurrency: "CNY",
-      }),
-    ).toEqual({
-      billed: {
-        nano: 100,
-        estimated: false,
-        currency: "CNY",
-        unit: "credit",
-      },
-      extra: { nano: 999, estimated: false, currency: "CNY", unit: "cash" },
-    });
-    expect(
-      formatCostBill(
-        {
-          nano: YUAN,
-          estimated: false,
-          currency: "CNY",
-          unit: "credit",
-        },
-        {
-          nano: 40_000_000,
-          estimated: false,
-          currency: "CNY",
-          unit: "cash",
-        },
-      ),
-    ).toBe("1.00 积分 · ¥0.04");
-  });
-
-  // 遗留 USD 估算走 estimated_currency；缺省才回落记账币种。币种必须随金额交给调用方。
-  it("carries the estimate's own currency, falling back to the billed one", () => {
-    expect(
-      pickCostMoney({
-        total: 0,
-        currency: "CNY",
-        estimated_total: 999,
-        estimated_currency: "USD",
-      }),
-    ).toEqual({
-      nano: 999,
-      estimated: true,
-      currency: "USD",
-      unit: "cash",
-    });
-    expect(
-      pickCostMoney({ total: 0, currency: "USD", estimated_total: 999 }),
-    ).toEqual({
-      nano: 999,
-      estimated: true,
-      currency: "USD",
-      unit: "cash",
-    });
-  });
-});
 
 describe("formatAlignedCostParts", () => {
   it("puts rounding remainder on output so parts sum to the displayed total", () => {

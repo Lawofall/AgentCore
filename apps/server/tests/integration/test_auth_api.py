@@ -2,7 +2,7 @@
 
 Exercises the full HTTP chain (cookies, DI, error mapping) against a real
 PostgreSQL schema. Covers: unauthenticated 401s, the register/login/me flow,
-owner-scoped conversation CRUD, IDOR protection, refresh rotation + reuse
+owner-scoped folder CRUD, IDOR protection, refresh rotation + reuse
 detection, login lockout, and logout.
 """
 
@@ -20,14 +20,9 @@ _PW = "password123"
 _DESKTOP = client_platform_headers()
 
 
-def _ungrouped_ids(response) -> list[str]:
-    """裸聊（未分组）的 id，按 grouped 返回的顺序 —— 对话列表接口已下线，改看这里。"""
-    return [c["id"] for c in response.json()["ungrouped"]]
-
-
 async def test_protected_endpoints_require_auth(client):
-    assert (await client.get("/v1/conversations/grouped")).status_code == 401
-    assert (await client.post("/v1/conversations", json={"title": "x"})).status_code == 401
+    assert (await client.get("/v1/folders")).status_code == 401
+    assert (await client.post("/v1/folders", json={"name": "x"})).status_code == 401
     assert (await client.get("/v1/auth/me")).status_code == 401
 
 
@@ -63,48 +58,42 @@ async def test_register_closed_returns_403(client, monkeypatch):
     assert "注册已关闭" in r.text
 
 
-async def test_conversation_crud_for_owner(client):
+async def test_folder_crud_for_owner(client):
     await register_and_login(client, "carol")
 
-    r = await client.post("/v1/conversations", json={"title": "hello"})
+    r = await client.post("/v1/folders", json={"name": "hello", "mode": "cloud"})
     assert r.status_code == 201
-    conv_id = r.json()["id"]
+    folder_id = r.json()["id"]
 
-    assert _ungrouped_ids(await client.get("/v1/conversations/grouped")) == [conv_id]
+    r = await client.get(f"/v1/folders/{folder_id}")
+    assert r.status_code == 200 and r.json()["id"] == folder_id
 
-    r = await client.get(f"/v1/conversations/{conv_id}")
-    assert r.status_code == 200 and r.json()["id"] == conv_id
+    r = await client.patch(f"/v1/folders/{folder_id}", json={"name": "renamed"})
+    assert r.status_code == 200 and r.json()["name"] == "renamed"
 
-    r = await client.patch(f"/v1/conversations/{conv_id}", json={"title": "renamed"})
-    assert r.status_code == 200 and r.json()["title"] == "renamed"
-
-    assert (await client.delete(f"/v1/conversations/{conv_id}")).status_code == 200
-    assert _ungrouped_ids(await client.get("/v1/conversations/grouped")) == []
+    assert (await client.delete(f"/v1/folders/{folder_id}")).status_code == 200
+    assert (await client.get(f"/v1/folders/{folder_id}")).status_code == 404
 
 
-async def test_idor_user_cannot_touch_others_conversation(client, new_client):
+async def test_idor_user_cannot_touch_others_folder(client, new_client):
     await register_and_login(client, "owner")
-    conv_id = (await client.post("/v1/conversations", json={"title": "secret"})).json()["id"]
+    folder_id = (
+        await client.post("/v1/folders", json={"name": "secret", "mode": "cloud"})
+    ).json()["id"]
 
     async with new_client() as attacker:
         await register_and_login(attacker, "attacker")
 
-        assert (await attacker.get(f"/v1/conversations/{conv_id}")).status_code == 404
+        assert (await attacker.get(f"/v1/folders/{folder_id}")).status_code == 404
         assert (
-            await attacker.patch(f"/v1/conversations/{conv_id}", json={"title": "hacked"})
+            await attacker.patch(f"/v1/folders/{folder_id}", json={"name": "hacked"})
         ).status_code == 404
-        assert (await attacker.delete(f"/v1/conversations/{conv_id}")).status_code == 404
-        assert (
-            await attacker.post(
-                f"/v1/conversations/{conv_id}/messages",
-                json={"content": "hi", "delivery": "steer"},
-            )
-        ).status_code == 404
-        assert (await attacker.get("/v1/conversations/grouped")).json()["ungrouped"] == []
+        assert (await attacker.delete(f"/v1/folders/{folder_id}")).status_code == 404
+        assert (await attacker.get("/v1/folders")).json() == []
 
     # owner's data is untouched
-    r = await client.get(f"/v1/conversations/{conv_id}")
-    assert r.status_code == 200 and r.json()["title"] == "secret"
+    r = await client.get(f"/v1/folders/{folder_id}")
+    assert r.status_code == 200 and r.json()["name"] == "secret"
 
 
 async def test_refresh_rotates_cookie(client):
@@ -379,8 +368,10 @@ async def test_update_profile_requires_auth(client):
 
 async def test_delete_account_anonymizes_and_frees_username(client):
     await register_and_login(client, "mona")
-    # give the account data so the route's conversation cascade actually runs
-    assert (await client.post("/v1/conversations", json={"title": "to be gone"})).status_code == 201
+    # give the account data so the route's account-data cascade actually runs
+    assert (
+        await client.post("/v1/folders", json={"name": "to be gone", "mode": "cloud"})
+    ).status_code == 201
 
     r = await client.request("DELETE", "/v1/auth/me", json={"password": _PW})
     assert r.status_code == 200, r.text

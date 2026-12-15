@@ -75,24 +75,20 @@ class CredentialsRepository:
         user_id: str,
         password_hash: str,
         *,
-        must_change: bool | None = None,
         commit: bool = True,
     ) -> None:
-        """Replace the stored hash and clear any lockout. An admin reset both rotates
-        the secret and unlocks the account (a forgotten password may have tripped the
-        brute-force lock). ``must_change`` optionally sets ``password_must_change``.
+        """Replace the stored hash and clear any lockout.
 
         Pass ``commit=False`` when pairing with token revoke / re-issue in one txn.
         """
-        values: dict = {
-            "password_hash": password_hash,
-            "failed_attempts": 0,
-            "locked_until": None,
-        }
-        if must_change is not None:
-            values["password_must_change"] = must_change
         await self._session.execute(
-            update(Credentials).where(Credentials.user_id == user_id).values(**values)
+            update(Credentials)
+            .where(Credentials.user_id == user_id)
+            .values(
+                password_hash=password_hash,
+                failed_attempts=0,
+                locked_until=None,
+            )
         )
         await commit_or_flush(self._session, commit=commit)
 
@@ -268,11 +264,9 @@ class RefreshTokenRepository:
         expires_at: datetime,
         client_aud: str = "product",
         client_platform: str | None = None,
-        user_agent: str | None = None,
         ip: str | None = None,
         family_started_at: datetime | None = None,
         last_used_at: datetime | None = None,
-        persist_session: bool = True,
         commit: bool = True,
     ) -> RefreshToken:
         now = datetime.now(UTC)
@@ -284,11 +278,9 @@ class RefreshTokenRepository:
             expires_at=expires_at,
             client_aud=client_aud,
             client_platform=client_platform,
-            user_agent=user_agent,
             ip=ip,
             family_started_at=family_started_at or now,
             last_used_at=last_used_at or now,
-            persist_session=persist_session,
         )
         self._session.add(token)
         await commit_or_flush(self._session, commit=commit)

@@ -1,14 +1,14 @@
-"""At-least-once durable queue for ``cost_calls`` + ``cost_events`` ledger writes.
+"""At-least-once durable queue for ``cost_calls`` ledger writes.
 
-Shared by inference ``proxy_spend`` (per-call + materialize per-run), cloud
-in-process call metering (also materializes per-run), main-turn finalize /
-handoff sync write failure, etc. A background drain writes via the **telemetry**
-pool so spend never contends with content-write connections (as-built: 成本配额 §三).
+Shared by inference ``proxy_spend``, cloud in-process call metering, and the
+main-turn finalize / handoff fallback. A background drain writes via the
+**telemetry** pool so spend never contends with content-write connections
+(as-built: 成本配额 §三). There is one sink — ``cost_calls`` — because the
+per-run view is folded from those rows on read.
 
 Medium (G5 mid-term): Postgres table ``cost_ledger_outbox``. Drain claims with
 ``FOR UPDATE SKIP LOCKED`` (locks held until sink write + ack commit) so every
-API process can self-drain. Idempotency stays on the sink (``call_id`` /
-``run_id`` UNIQUE).
+API process can self-drain. Idempotency stays on the sink (``call_id`` UNIQUE).
 
 Disk files under ``{data_dir}/telemetry/cost_ledger_queue/`` are drained
 when enqueue could not write the DB outbox. Enqueue DB failure falls back
@@ -53,25 +53,19 @@ def _record_path(record_id: str) -> Path:
     return _queue_dir() / f"{record_id}.json"
 
 
-def _run_id_from_payload(runs: list, calls: list) -> str | None:
-    if runs:
-        return (runs[0] or {}).get("run_id")
-    if calls:
-        return (calls[0] or {}).get("run_id")
-    return None
+def _run_id_from_payload(calls: list) -> str | None:
+    return (calls[0] or {}).get("run_id") if calls else None
 
 
 def _payload_from_orm(row: Any) -> dict[str, Any]:
     return {
         "id": row.id,
         "user_id": row.user_id,
-        "conversation_id": row.conversation_id,
+        "conversation_id": row.agent_id,
         "message_id": row.message_id,
         "trace_id": row.trace_id,
         "source": row.source,
-        "runs": list(row.runs or []),
         "calls": list(row.calls or []),
-        "materialize_runs": bool(row.materialize_runs),
         "status": row.status,
     }
 
@@ -183,13 +177,11 @@ class DbOutboxBackend:
                 CostLedgerOutbox(
                     id=payload["id"],
                     user_id=payload["user_id"],
-                    conversation_id=payload.get("conversation_id") or None,
+                    agent_id=payload.get("conversation_id") or None,
                     message_id=payload.get("message_id"),
                     trace_id=payload.get("trace_id"),
                     source=payload.get("source") or "unknown",
-                    runs=payload.get("runs") or [],
                     calls=payload.get("calls") or [],
-                    materialize_runs=bool(payload.get("materialize_runs")),
                     status="pending",
                 )
             )
@@ -261,28 +253,6 @@ class CostLedgerQueue:
     def uses_shared_db_outbox(self) -> bool:
         return USES_SHARED_DB_OUTBOX
 
-    def enqueue_runs(
-        self,
-        *,
-        user_id: str,
-        conversation_id: str | None,
-        runs: list[dict[str, Any]],
-        message_id: str | None = None,
-        trace_id: str | None = None,
-        source: str = "turn",
-    ) -> str | None:
-        """Persist priced run aggregates and wake the drain. Returns record id."""
-        return self._enqueue(
-            user_id=user_id,
-            conversation_id=conversation_id,
-            message_id=message_id,
-            trace_id=trace_id,
-            source=source,
-            runs=runs,
-            calls=None,
-            materialize_runs=False,
-        )
-
     def enqueue_calls(
         self,
         *,
@@ -292,45 +262,16 @@ class CostLedgerQueue:
         message_id: str | None = None,
         trace_id: str | None = None,
         source: str = "proxy_spend",
-        materialize_runs: bool = True,
     ) -> str | None:
-        """Persist priced call details (and optionally materialize per-run aggregates)."""
+        """Persist priced call details and wake the drain."""
         return self._enqueue(
             user_id=user_id,
             conversation_id=conversation_id,
             message_id=message_id,
             trace_id=trace_id,
             source=source,
-            runs=None,
             calls=calls,
-            materialize_runs=materialize_runs,
         )
-
-    async def enqueue_runs_async(
-        self,
-        *,
-        user_id: str,
-        conversation_id: str | None,
-        runs: list[dict[str, Any]],
-        message_id: str | None = None,
-        trace_id: str | None = None,
-        source: str = "turn",
-    ) -> str | None:
-        """Await durable outbox insert (preferred from async call sites)."""
-        payload = self._build_payload(
-            user_id=user_id,
-            conversation_id=conversation_id,
-            message_id=message_id,
-            trace_id=trace_id,
-            source=source,
-            runs=runs,
-            calls=None,
-            materialize_runs=False,
-        )
-        if payload is None:
-            return None
-        await self._persist_payload(payload)
-        return str(payload["id"])
 
     async def enqueue_calls_async(
         self,
@@ -341,7 +282,6 @@ class CostLedgerQueue:
         message_id: str | None = None,
         trace_id: str | None = None,
         source: str = "proxy_spend",
-        materialize_runs: bool = True,
     ) -> str | None:
         payload = self._build_payload(
             user_id=user_id,
@@ -349,9 +289,7 @@ class CostLedgerQueue:
             message_id=message_id,
             trace_id=trace_id,
             source=source,
-            runs=None,
             calls=calls,
-            materialize_runs=materialize_runs,
         )
         if payload is None:
             return None
@@ -366,9 +304,7 @@ class CostLedgerQueue:
         message_id: str | None,
         trace_id: str | None,
         source: str,
-        runs: list[dict[str, Any]] | None,
         calls: list[dict[str, Any]] | None,
-        materialize_runs: bool,
     ) -> dict[str, Any] | None:
         """Assemble one outbox payload, or ``None`` when there is nothing to bill.
 
@@ -385,7 +321,7 @@ class CostLedgerQueue:
                 error="no_user",
             )
             return None
-        if not runs and not calls:
+        if not calls:
             return None
         record_id = new_id()
         return {
@@ -395,9 +331,7 @@ class CostLedgerQueue:
             "message_id": message_id,
             "trace_id": trace_id,
             "source": source,
-            "runs": runs or [],
             "calls": calls or [],
-            "materialize_runs": materialize_runs,
             "enqueued_at": datetime.now(UTC).isoformat(),
         }
 
@@ -409,9 +343,7 @@ class CostLedgerQueue:
         message_id: str | None,
         trace_id: str | None,
         source: str,
-        runs: list[dict[str, Any]] | None,
         calls: list[dict[str, Any]] | None,
-        materialize_runs: bool,
     ) -> str | None:
         payload = self._build_payload(
             user_id=user_id,
@@ -419,9 +351,7 @@ class CostLedgerQueue:
             message_id=message_id,
             trace_id=trace_id,
             source=source,
-            runs=runs,
             calls=calls,
-            materialize_runs=materialize_runs,
         )
         if payload is None:
             return None
@@ -472,17 +402,15 @@ class CostLedgerQueue:
         self._wake.set()
 
     def _log_enqueued(self, payload: dict[str, Any], *, medium: str) -> None:
-        runs = payload.get("runs") or []
         calls = payload.get("calls") or []
         # Per-call happy path: debug so jsonl rotation keeps llm.call. Ledger
         # truth is Postgres, not this enqueue ack.
         logger.debug(
             "cost.ledger_enqueued",
             record_id=payload.get("id"),
-            run_id=_run_id_from_payload(runs, calls),
+            run_id=_run_id_from_payload(calls),
             conversation_id=payload.get("conversation_id"),
             source=payload.get("source"),
-            run_count=len(runs),
             call_count=len(calls),
             medium=medium,
         )
@@ -652,10 +580,9 @@ class CostLedgerQueue:
         logger.debug(
             "cost.ledger_drained",
             record_id=payload.get("id"),
-            run_id=_run_id_from_payload(payload.get("runs") or [], payload.get("calls") or []),
+            run_id=_run_id_from_payload(payload.get("calls") or []),
             conversation_id=payload.get("conversation_id"),
             source=payload.get("source") or "unknown",
-            run_count=len(payload.get("runs") or []),
             call_count=len(payload.get("calls") or []),
             medium="legacy_disk",
         )
@@ -668,12 +595,11 @@ class CostLedgerQueue:
         """
         user_id = payload.get("user_id")
         conversation_id = payload.get("conversation_id") or None
-        runs = payload.get("runs") or []
         calls = payload.get("calls") or []
         record_id = payload.get("id")
         # ``conversation_id`` may legitimately be NULL (account-level spend); only a
         # missing owner or an empty batch makes a record unwritable.
-        if not user_id or (not runs and not calls):
+        if not user_id or not calls:
             logger.error(
                 "cost.ledger_record_invalid",
                 record_id=record_id,
@@ -683,38 +609,26 @@ class CostLedgerQueue:
         trace_id = payload.get("trace_id")
         message_id = payload.get("message_id")
         source = payload.get("source") or "unknown"
-        materialize_runs = bool(payload.get("materialize_runs"))
         with log_context(trace_id=trace_id, conversation_id=conversation_id):
             try:
                 from agentcore.db.base import telemetry_session_factory
-                from agentcore.db.repositories import CostEventRepository
+                from agentcore.db.repositories import CostLedgerRepository
 
                 async with telemetry_session_factory() as session:
-                    repo = CostEventRepository(session)
-                    if calls:
-                        await repo.record_calls(
-                            user_id=user_id,
-                            conversation_id=conversation_id,
-                            message_id=message_id,
-                            calls=calls,
-                            trace_id=trace_id,
-                            materialize_runs=materialize_runs,
-                        )
-                    if runs:
-                        await repo.record_runs(
-                            user_id=user_id,
-                            conversation_id=conversation_id,
-                            message_id=message_id,
-                            runs=runs,
-                            trace_id=trace_id,
-                        )
+                    await CostLedgerRepository(session).record_calls(
+                        user_id=user_id,
+                        agent_id=conversation_id,
+                        message_id=message_id,
+                        calls=calls,
+                        trace_id=trace_id,
+                    )
             except Exception as e:
                 logger.warning(
                     "cost.ledger_drain_failed",
                     user_id=user_id,
                     conversation_id=conversation_id,
                     record_id=record_id,
-                    run_id=_run_id_from_payload(runs, calls),
+                    run_id=_run_id_from_payload(calls),
                     source=source,
                     error=str(e),
                 )
@@ -724,10 +638,9 @@ class CostLedgerQueue:
         logger.debug(
             "cost.ledger_drained",
             record_id=record_id,
-            run_id=_run_id_from_payload(runs, calls),
+            run_id=_run_id_from_payload(calls),
             conversation_id=conversation_id,
             source=source,
-            run_count=len(runs),
             call_count=len(calls),
             medium="db_outbox",
         )

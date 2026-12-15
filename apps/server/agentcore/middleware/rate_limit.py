@@ -37,7 +37,6 @@ __all__ = [
     "SlidingWindowRateLimiter",
     "auth_rate_limiter",
     "get_client_ip",
-    "inference_token_mint_limiter",
     "message_rate_limiter",
     "mfa_verify_rate_limiter",
     "email_send_cooldown_limiter",
@@ -112,11 +111,6 @@ message_rate_limiter = _build_sliding_rate_limiter(
     max_requests=settings.user_message_rate_limit_max,
     window_seconds=settings.user_message_rate_limit_window_seconds,
 )
-inference_token_mint_limiter = _build_sliding_rate_limiter(
-    prefix="rl:inf",
-    max_requests=settings.inference_token_mint_max,
-    window_seconds=settings.inference_token_mint_window_seconds,
-)
 mfa_verify_rate_limiter = _build_sliding_rate_limiter(
     prefix="rl:mfa",
     max_requests=settings.mfa_verify_rate_limit_max,
@@ -143,14 +137,10 @@ def reset_rate_limit_state() -> None:
     """Clear all counters (test isolation between cases)."""
     auth_rate_limiter.reset()
     message_rate_limiter.reset()
-    inference_token_mint_limiter.reset()
     mfa_verify_rate_limiter.reset()
     email_send_cooldown_limiter.reset()
     email_send_daily_limiter.reset()
     email_send_ip_limiter.reset()
-    from agentcore.conversation.inference_rate_limit import reset_inference_proxy_turn_claims
-
-    reset_inference_proxy_turn_claims()
 
 
 def get_client_ip(request: Request) -> str:

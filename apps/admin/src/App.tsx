@@ -1,7 +1,6 @@
 import { AdminShell } from "@/components/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
-import { ForcePasswordChangePage } from "@/pages/ForcePasswordChangePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MfaSetupPage } from "@/pages/MfaSetupPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -10,7 +9,6 @@ import {
   AccountPage,
   AnalyticsPage,
   AuditPage,
-  ConversationsPage,
   NoticesPage,
   UsersPage,
 } from "@/pages/lazyPages";
@@ -25,8 +23,6 @@ import {
   Navigate,
   Route,
   Routes,
-  useLocation,
-  useSearchParams,
 } from "react-router-dom";
 
 /**
@@ -43,9 +39,6 @@ const PreviewPage = import.meta.env.DEV
 
 export function App() {
   const status = useAuthStore((s) => s.status);
-  const passwordMustChange = useAuthStore(
-    (s) => s.user?.passwordMustChange ?? false,
-  );
   const mfaSetupRequired = useAuthStore((s) => s.mfaSetupRequired);
 
   useEffect(() => {
@@ -98,10 +91,6 @@ export function App() {
     );
   }
 
-  if (passwordMustChange) {
-    return <ForcePasswordChangePage />;
-  }
-
   if (mfaSetupRequired) {
     return <MfaSetupPage />;
   }
@@ -118,15 +107,6 @@ export function App() {
           <Route path="analytics" element={<Navigate to="/analytics/cost" replace />} />
           <Route path="analytics/health" element={<Navigate to="/overview" replace />} />
           <Route path="analytics/cost" element={<AnalyticsPage />} />
-          <Route path="conversations" element={<ConversationsPage />} />
-          <Route
-            path="conversations/conversations"
-            element={<PreserveSearch to="/conversations" />}
-          />
-          <Route
-            path="conversations/turns"
-            element={<RedirectTurnsToConversations />}
-          />
           {PreviewPage ? (
             <Route path="preview" element={<PreviewPage />} />
           ) : null}
@@ -138,20 +118,6 @@ export function App() {
       </Routes>
     </BrowserRouter>
   );
-}
-
-/** Old bookmarks keep their query string (filters) when the path itself moved. */
-function PreserveSearch({ to }: { to: string }) {
-  const { search } = useLocation();
-  return <Navigate to={`${to}${search}`} replace />;
-}
-
-/** 回合流水页已撤：只把跨页还用得上的 `user_id` 带到会话名册。 */
-function RedirectTurnsToConversations() {
-  const [params] = useSearchParams();
-  const userId = params.get("user_id");
-  const qs = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
-  return <Navigate to={`/conversations${qs}`} replace />;
 }
 
 function CenteredCard({

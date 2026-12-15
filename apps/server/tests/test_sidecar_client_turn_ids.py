@@ -12,7 +12,6 @@ import pytest
 
 from agentcore.runtime.conversation_store import reset_conversation_store_for_tests
 from agentcore.runtime.turn.queue import new_queued_turn, turn_queue
-from agentcore.runtime.turn.runs import turn_runs
 from agentcore.sidecar import protocol
 from agentcore.sidecar.server import SidecarServer
 from agentcore.sidecar.server_pkg.delivery import DeliveryMixin

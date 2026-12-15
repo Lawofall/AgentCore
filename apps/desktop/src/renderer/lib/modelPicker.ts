@@ -248,7 +248,7 @@ export function clusterSettingsRows(
   }));
 }
 
-/** Settings · 模型: full catalog, grouped by channel, with picker-off flags. */
+/** 模型与服务商保留空目录，用户仍可编辑连接或手动添加模型。 */
 export function settingsChannelGroups(
   groups: readonly DefaultProviderGroup[],
   hiddenRefs?: Iterable<string>,
@@ -272,6 +272,5 @@ export function settingsChannelGroups(
           }),
         };
       }),
-    }))
-    .filter((section) => section.rows.length > 0);
+    }));
 }

@@ -29,12 +29,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const SELF: AuthUser = {
   id: "self-id",
-  username: "admin",
+  email: "admin@example.com",
   displayName: "管理员",
-  email: null,
-  emailVerifiedAt: null,
   role: "admin",
-  passwordMustChange: false,
 };
 
 beforeEach(() => {
@@ -63,10 +60,7 @@ describe("AccountPage 个人资料", () => {
     fireEvent.submit(formOf(nameField));
 
     await waitFor(() =>
-      expect(updateProfile).toHaveBeenCalledWith({
-        displayName: "新名字",
-        email: null,
-      }),
+      expect(updateProfile).toHaveBeenCalledWith({ displayName: "新名字" }),
     );
   });
 
@@ -76,42 +70,22 @@ describe("AccountPage 个人资料", () => {
     expect(updateProfile).not.toHaveBeenCalled();
   });
 
-  it("显示邮箱未验证态，不提供补验入口", () => {
+  it("邮箱只读展示，改资料只提交显示名", async () => {
     render(<AccountPage />);
-    expect(screen.getByText("邮箱 · 未填写")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "发送验证码" })).toBeNull();
-  });
 
-  it("改邮箱后显示未验证，不自动发码", async () => {
-    vi.mocked(updateProfile).mockResolvedValue({
-      ...SELF,
-      email: "new@example.com",
-      emailVerifiedAt: null,
-    });
-    useAuthStore.setState({
-      status: "authenticated",
-      user: {
-        ...SELF,
-        email: "old@example.com",
-        emailVerifiedAt: "2026-08-19T00:00:00Z",
-      },
-    });
-    render(<AccountPage />);
-    expect(screen.getByText("邮箱 · 已验证")).toBeTruthy();
+    const emailField = screen.getByLabelText("邮箱") as HTMLInputElement;
+    expect(emailField.value).toBe("admin@example.com");
+    expect(emailField.readOnly).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("邮箱 · 已验证"), {
-      target: { value: "new@example.com" },
+    vi.mocked(updateProfile).mockResolvedValue({ ...SELF, displayName: "新名字" });
+    fireEvent.change(screen.getByLabelText("显示名"), {
+      target: { value: "新名字" },
     });
     fireEvent.submit(formOf(screen.getByLabelText("显示名")));
 
     await waitFor(() =>
-      expect(updateProfile).toHaveBeenCalledWith({
-        displayName: "管理员",
-        email: "new@example.com",
-      }),
+      expect(updateProfile).toHaveBeenCalledWith({ displayName: "新名字" }),
     );
-    expect(screen.getByText("邮箱 · 未验证")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "发送验证码" })).toBeNull();
   });
 });
 
@@ -167,8 +141,8 @@ describe("AccountPage 修改密码", () => {
     // match the new credential to an existing entry.
     const passwordForm = formOf(screen.getByLabelText("当前密码"));
     const account = passwordForm.querySelector<HTMLInputElement>(
-      'input[autocomplete="username"]',
+      'input[autocomplete="email"]',
     );
-    expect(account?.value).toBe("admin");
+    expect(account?.value).toBe("admin@example.com");
   });
 });

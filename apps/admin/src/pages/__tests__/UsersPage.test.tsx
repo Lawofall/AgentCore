@@ -52,12 +52,9 @@ beforeEach(() => {
     status: "authenticated",
     user: {
       id: SELF_ID,
-      username: "admin",
+      email: "admin@example.com",
       displayName: "管理员",
-      email: null,
-      emailVerifiedAt: null,
       role: "admin",
-      passwordMustChange: false,
     },
   });
 });
@@ -71,9 +68,8 @@ function userItem(
   p: Partial<AdminUserListItem> & { id: string },
 ): AdminUserListItem {
   return {
-    username: "user",
+    email: "user@example.com",
     display_name: "",
-    email: null,
     role: "user",
     status: "active",
     deleted_at: null,
@@ -117,8 +113,8 @@ describe("UsersPage", () => {
     vi.mocked(listUsers).mockResolvedValue(
       listResp(
         [
-          userItem({ id: SELF_ID, username: "alice", display_name: "Alice" }),
-          userItem({ id: "u2", username: "bob", display_name: "Bob" }),
+          userItem({ id: SELF_ID, email: "alice@example.com", display_name: "Alice" }),
+          userItem({ id: "u2", email: "bob@example.com", display_name: "Bob" }),
         ],
         2,
       ),
@@ -126,7 +122,7 @@ describe("UsersPage", () => {
     renderUsers();
     expect(await screen.findByText("Alice")).toBeTruthy();
     expect(screen.getByText("Bob")).toBeTruthy();
-    expect(screen.getByText(/@bob/)).toBeTruthy();
+    expect(screen.getByText("bob@example.com")).toBeTruthy();
     expect(screen.getByText("(我)")).toBeTruthy(); // the signed-in admin's own row
     expect(screen.getByText(/共 2 个账号/)).toBeTruthy();
   });
@@ -134,7 +130,7 @@ describe("UsersPage", () => {
   it("guards self-row actions (role select + 停用 disabled for the signed-in admin)", async () => {
     vi.mocked(listUsers).mockResolvedValue(
       listResp([
-        userItem({ id: SELF_ID, username: "alice", display_name: "Alice", role: "admin" }),
+        userItem({ id: SELF_ID, email: "alice@example.com", display_name: "Alice", role: "admin" }),
       ]),
     );
     renderUsers();
@@ -149,8 +145,8 @@ describe("UsersPage", () => {
     vi.mocked(listUsers).mockResolvedValue(
       listResp(
         [
-          userItem({ id: SELF_ID, username: "alice", display_name: "Alice", role: "admin" }),
-          userItem({ id: "u2", username: "bob", display_name: "Bob" }),
+          userItem({ id: SELF_ID, email: "alice@example.com", display_name: "Alice", role: "admin" }),
+          userItem({ id: "u2", email: "bob@example.com", display_name: "Bob" }),
         ],
         2,
       ),
@@ -223,13 +219,13 @@ describe("UsersPage", () => {
   it("末页删光后钳回合法页并重新拉列表", async () => {
     const page2Only = userItem({
       id: "u21",
-      username: "last",
+      email: "last@example.com",
       display_name: "LastOnPage2",
     });
     const page1Users = Array.from({ length: 20 }, (_, i) =>
       userItem({
         id: `u${i + 1}`,
-        username: `user${i + 1}`,
+        email: `user${i + 1}@example.com`,
         display_name: `User${i + 1}`,
       }),
     );
@@ -291,7 +287,7 @@ describe("UsersPage", () => {
     await waitFor(() => expect(deferreds.length).toBe(1));
     deferreds[0]!.resolve(
       listResp(
-        [userItem({ id: "p2", username: "page2user", display_name: "Page2User" })],
+        [userItem({ id: "p2", email: "page2user@example.com", display_name: "Page2User" })],
         40,
       ),
     );
@@ -299,7 +295,7 @@ describe("UsersPage", () => {
     expect(screen.getByText("2 / 2")).toBeTruthy();
     expect(screen.getByText(/共 40 条/)).toBeTruthy();
 
-    fireEvent.change(screen.getByPlaceholderText("搜索用户名 / 昵称"), {
+    fireEvent.change(screen.getByPlaceholderText("搜索邮箱 / 昵称"), {
       target: { value: "alice" },
     });
 
@@ -316,7 +312,7 @@ describe("UsersPage", () => {
 
     deferreds[deferreds.length - 1]!.resolve(
       listResp(
-        [userItem({ id: "a1", username: "alice", display_name: "AliceHit" })],
+        [userItem({ id: "a1", email: "alice@example.com", display_name: "AliceHit" })],
         1,
       ),
     );
@@ -330,7 +326,7 @@ describe("UsersPage", () => {
 
   it("注销确认走统一模态：role=dialog、说清后果、Esc 可取消", async () => {
     vi.mocked(listUsers).mockResolvedValue(
-      listResp([userItem({ id: "u2", username: "bob", display_name: "Bob" })]),
+      listResp([userItem({ id: "u2", email: "bob@example.com", display_name: "Bob" })]),
     );
     renderUsers();
     await screen.findByText("Bob");
@@ -349,7 +345,7 @@ describe("UsersPage", () => {
 
   it("带筛选参数的链接直接打开即复现该视图（首个请求 + 控件回显）", async () => {
     vi.mocked(listUsers).mockResolvedValue(
-      listResp([userItem({ id: "u2", username: "bob", display_name: "Bob" })]),
+      listResp([userItem({ id: "u2", email: "bob@example.com", display_name: "Bob" })]),
     );
 
     renderUsers(
@@ -379,7 +375,7 @@ describe("UsersPage", () => {
     // filters are narrowing the roster instead of guessing.
     const value = (label: string) =>
       (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
-    expect(value("搜索用户名 / 昵称")).toBe("alice");
+    expect(value("搜索邮箱 / 昵称")).toBe("alice");
     expect(value("按 IP 筛选")).toBe("10.0.0.1");
     expect(value("按角色筛选")).toBe("admin");
     expect(value("按状态筛选")).toBe("disabled");
@@ -443,7 +439,7 @@ describe("UsersPage", () => {
 
     renderUsers();
     await screen.findByText("Bob");
-    const box = screen.getByLabelText("搜索用户名 / 昵称") as HTMLInputElement;
+    const box = screen.getByLabelText("搜索邮箱 / 昵称") as HTMLInputElement;
     box.focus();
 
     fireEvent.change(box, { target: { value: "a" } });
@@ -484,7 +480,7 @@ describe("UsersPage", () => {
     renderUsers("/users?role=admin&page=2");
     expect(await screen.findByText("没有匹配的用户")).toBeTruthy();
 
-    const box = screen.getByLabelText("搜索用户名 / 昵称") as HTMLInputElement;
+    const box = screen.getByLabelText("搜索邮箱 / 昵称") as HTMLInputElement;
     fireEvent.change(box, { target: { value: "ghost" } });
     fireEvent.click(screen.getByRole("button", { name: "清空筛选" }));
 

@@ -13,7 +13,6 @@ export const ERROR_CODES = [
   "CONFLICT",
   "CLIENT_TOO_OLD",
   "AUTH_ERROR",
-  "EMAIL_NOT_VERIFIED",
   "GONE",
   "FORBIDDEN",
   "CSRF_FAILED",

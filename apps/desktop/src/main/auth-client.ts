@@ -11,7 +11,7 @@
  */
 import type { components } from "@agentcore/contract-rest-types";
 import { net, app, session } from "electron";
-import type { AuthRefreshResult } from "../shared/outbox-contract";
+import type { AuthRefreshResult } from "../shared/auth-bridge-contract";
 import { logDesktop } from "./log-service";
 
 type TokenResponse = components["schemas"]["TokenResponse"];

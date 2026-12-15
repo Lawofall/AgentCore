@@ -1,0 +1,138 @@
+.core-art {
+  --yaw: 0;
+  --pitch: 0;
+  --blue: var(--primary);
+  --ice: color-mix(in oklab, var(--blue) 28%, var(--surface));
+  --sky: color-mix(in oklab, var(--blue) 63%, var(--surface));
+  --deep: color-mix(in oklab, var(--blue) 66%, var(--foreground));
+  --pan: sin(calc(var(--yaw) * 1rad));
+  --tilt: sin(calc(var(--pitch) * 1rad));
+  width: 100%;
+  aspect-ratio: 1000 / 540;
+  position: relative;
+  isolation: isolate;
+  pointer-events: none;
+  transition: filter .55s ease;
+}
+.core-art[data-live="true"] {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.core-art[data-live="true"]:active { cursor: grabbing; }
+.core-art[data-tone="1"] { filter: hue-rotate(48deg); }
+.core-art[data-tone="2"] { filter: grayscale(1) contrast(.91) brightness(1.08); }
+.core-art::before,
+.core-art::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.core-art::before {
+  inset: -25% -14%;
+  background: radial-gradient(ellipse closest-side, var(--ice), transparent);
+  opacity: .74;
+  z-index: -1;
+}
+.core-art::after {
+  inset: 91% 27% 0;
+  background: radial-gradient(ellipse closest-side, var(--deep), transparent);
+  filter: blur(.6rem);
+  opacity: .17;
+  z-index: -1;
+}
+.core-art .pearl {
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 40% 17% at 38% 12%, var(--surface) 8%, transparent 100%),
+    radial-gradient(ellipse 46% 28% at 62% 89%, var(--surface) 2%, transparent 100%),
+    radial-gradient(ellipse 67% 53% at 28% 26%, transparent 60%, var(--surface) 75%, transparent 89%),
+    radial-gradient(circle at 39% 31%, var(--surface), var(--ice) 32%, var(--sky) 48%, var(--deep) 64%, var(--blue) 69%, var(--ice) 74%, var(--surface) 79%, var(--sky) 86%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+.core-body {
+  position: absolute;
+  width: 40%;
+  top: 50%;
+  left: 50%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+.core-body canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.core-body::before,
+.core-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 1;
+}
+.core-body::before {
+  background:
+    radial-gradient(ellipse 34% 15% at 46% 10%, var(--surface), transparent 80%),
+    radial-gradient(ellipse 20% 32% at 13% 36%, color-mix(in srgb, var(--surface) 82%, transparent), transparent),
+    radial-gradient(circle at center, transparent 60%, color-mix(in srgb, var(--ice) 50%, transparent) 65%, var(--surface) 69%, transparent 70%);
+  opacity: .8;
+}
+.core-body::after {
+  inset: 1.6%;
+  border: 1px solid color-mix(in srgb, var(--surface) 76%, transparent);
+  box-shadow: inset 0 0 1rem var(--ice);
+}
+.core-art .orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--primary);
+  rotate: calc(var(--pan) * 10deg);
+  transform: scaleY(calc(1 + var(--tilt) * .13));
+}
+.core-art .orbit path {
+  stroke: currentColor;
+  stroke-width: 1.1;
+  opacity: .32;
+}
+.core-art .orbit g + g { opacity: .6; }
+.core-art .orbit circle { fill: currentColor; opacity: .55; }
+.core-art .near {
+  filter: drop-shadow(0 1px 0 var(--surface));
+}
+.core-satellite {
+  position: absolute;
+  width: var(--size);
+  aspect-ratio: 1;
+  left: calc(50% + var(--dx));
+  top: calc(50% + var(--dy));
+  translate: -50% -50%;
+  transform: translate(calc(var(--pan) * var(--depth) * 65%), calc(var(--tilt) * var(--depth) * 66%));
+}
+.core-satellite .pearl {
+  position: absolute;
+  inset: 0;
+}
+@keyframes drift-pearl {
+  0%, 100% { transform: translate(-7%, -11%); }
+  50% { transform: translate(8%, 13%); }
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(.984) translateY(1%); }
+  50% { transform: scale(1.015) translateY(-1%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .core-art[data-live="true"] .core-satellite .pearl {
+    animation: drift-pearl 7s ease-in-out var(--delay) infinite;
+  }
+  .core-art[data-live="true"] .core-body { animation: breathe 8s ease-in-out infinite; }
+  .core-art[data-paused="true"] :is(.core-satellite .pearl, .core-body) { animation-play-state: paused; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .core-art[data-live="true"] { cursor: auto; }
+  .core-art, .core-art * { transition: none; }
+}

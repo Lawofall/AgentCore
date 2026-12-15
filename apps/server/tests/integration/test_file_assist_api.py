@@ -14,8 +14,8 @@ import pytest
 from agentcore.config import settings
 from agentcore.core.types import new_id
 from agentcore.db.repositories import (
-    ConversationRepository,
-    CostEventRepository,
+    AgentRepository,
+    CostLedgerRepository,
 )
 from agentcore.llm import LLMResponse
 from agentcore.llm.provider_service import LlmProviderService
@@ -31,7 +31,7 @@ _REWRITTEN = "改写后的文本"
 
 async def _make_conversation(session_factory, *, user_id: str) -> str:
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(user_id=user_id, title="t")
+        conv = await AgentRepository(session).create(user_id=user_id, name="t")
         return conv.id
 
 
@@ -55,7 +55,7 @@ def _run(run_id: str, *, total: int) -> dict:
 
 async def _seed_spend(session_factory, *, user_id: str, conversation_id: str, total: int) -> None:
     async with session_factory() as session:
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_runs(
             user_id=user_id,
             conversation_id=conversation_id,
             message_id=new_id(),

@@ -87,7 +87,6 @@ function overview(p?: Partial<AdminOverview>): AdminOverview {
   return {
     active_users_today: 3,
     admins: 1,
-    billing_mode: "platform",
     cost_today: {
       cached: 0,
       cny_total: 12.5,
@@ -210,12 +209,12 @@ describe("OverviewPage", () => {
     expect(await screen.findByText("今日活跃用户")).toBeTruthy();
   });
 
-  it("sends 计费模式 to 供给·额度", async () => {
+  it("sends 供给·额度 to the supply page", async () => {
     vi.mocked(fetchOverview).mockResolvedValue(overview());
     renderOverview();
     await screen.findByText("今日活跃用户");
 
-    fireEvent.click(screen.getByRole("button", { name: /计费模式/ }));
+    fireEvent.click(screen.getByRole("button", { name: /供给/ }));
     expect(await screen.findByText("供给额度页")).toBeTruthy();
   });
 });

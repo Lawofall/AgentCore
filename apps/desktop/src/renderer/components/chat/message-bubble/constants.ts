@@ -36,7 +36,9 @@ import {
   ScanText,
   ScrollText,
   Search,
+  Send,
   Settings2,
+  Sparkles,
   Terminal,
   TestTube2,
   Trash2,
@@ -127,6 +129,12 @@ export const TOOL_META: Record<string, { Icon: LucideIcon; label: string }> = {
   host_audio_set_default: { Icon: Volume2, label: "Set default audio" },
   host_service_restart: { Icon: ListRestart, label: "Restart service" },
   host_package_install: { Icon: Package, label: "Install package" },
+  // Agent 主控原语（单消息架构）：跨会话检索 + 子 Agent 生命周期。
+  search_messages: { Icon: MessagesSquare, label: "Search messages" },
+  create_agent: { Icon: Sparkles, label: "Create agent" },
+  send_to_agent: { Icon: Send, label: "Send to agent" },
+  inspect_agent: { Icon: FileText, label: "Inspect agent" },
+  delete_agent: { Icon: Trash2, label: "Delete agent" },
 };
 
 /** `browser` 的 action → 过程行标签 / 图标（对齐旧 browser_* chrome，便于对照历史会话）。 */
@@ -227,6 +235,13 @@ export const toolMeta = (
       );
     }
     return TOOL_META.host ?? { Icon: Monitor, label: "Host" };
+  }
+  // MCP 远端工具（`mcp__<slug>__<tool>`）：过程行只报来源，具体工具名走定位芯片。
+  if (name.startsWith("mcp__")) {
+    const rest = name.slice("mcp__".length);
+    const cut = rest.indexOf("__");
+    const slug = cut > 0 ? rest.slice(0, cut) : rest;
+    return { Icon: Wrench, label: `MCP ${slug}` };
   }
   return TOOL_META[name] ?? { Icon: Wrench, label: name };
 };

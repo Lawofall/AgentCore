@@ -84,14 +84,6 @@ class LlmProvidersResponse(BaseModel):
 
     providers: list[LlmProviderView]
     default_assembly_id: str | None = None
-    billing_mode: str = Field(
-        default="byok",
-        description=(
-            "Deployment billing mode (config.billing_mode). In 'platform' a keyless "
-            "user runs on platform credit and BYOK is opt-in; in 'byok' a provider is "
-            "required (402 if missing)."
-        ),
-    )
     platform_available: bool = Field(
         default=False,
         description=(

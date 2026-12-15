@@ -66,10 +66,10 @@ describe("SearchConnectionSettings", () => {
     expect(screen.queryByRole("button", { name: "选用平台搜索" })).toBeNull();
     expect(screen.queryByRole("button", { name: "连接 DeepSeek" })).toBeNull();
     expect(screen.queryByLabelText("API Key")).toBeNull();
-    expect(screen.getByText("到设置 · 服务商连接官方 DeepSeek")).toBeTruthy();
+    expect(screen.getByText("请在「模型与服务商」中接入官方 DeepSeek")).toBeTruthy();
     expect(
-      screen.getByRole("link", { name: "去服务商" }).getAttribute("href"),
-    ).toBe("/more/providers");
+      screen.getByRole("link", { name: "管理服务商" }).getAttribute("href"),
+    ).toBe("/more/models");
   });
 
   it("selects DeepSeek from the connected card", async () => {

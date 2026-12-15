@@ -127,7 +127,7 @@ export function SettingField({
       {error && (
         <p
           className={cn(
-            "mt-1 text-xs text-muted-foreground",
+            "mt-1 text-xs text-destructive",
             inline && "md:ml-2 md:pl-24",
           )}
           role="alert"
@@ -162,7 +162,7 @@ export function SettingField({
 export type SettingsFormMessageTone = "error" | "success";
 
 const formMessageToneClass: Record<SettingsFormMessageTone, string> = {
-  error: "text-muted-foreground",
+  error: "text-destructive",
   success: "text-success",
 };
 

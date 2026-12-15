@@ -299,20 +299,14 @@ function currencySymbol(currency?: string | null): string {
  */
 export const COST_ESTIMATE_HINT = "按官网价目";
 
-/** 平台代付写积分；自己的 Key / 遗留 USD 写现金符号。 */
+/** 平台代付写积分；非 CNY 写现金符号。 */
 export type CostUnit = "credit" | "cash";
 
+/** ONE money number — nano + currency + unit. No second BYOK column. */
 export type CostMoney = {
   nano: number;
-  /** True only for leftover USD community estimates (≈$). */
-  estimated: boolean;
   currency: string;
   unit: CostUnit;
-};
-
-export type SplitCostMoney = {
-  billed: CostMoney | null;
-  extra: CostMoney | null;
 };
 
 function isCreditCurrency(currency?: string | null): boolean {
@@ -343,10 +337,9 @@ function costMoney(
   nano: number,
   currency: string,
   unit: CostUnit,
-  estimated = false,
 ): CostMoney | null {
   if (nano <= 0) return null;
-  return { nano, estimated, currency, unit };
+  return { nano, currency, unit };
 }
 
 /**
@@ -388,165 +381,10 @@ export function formatQuotaRemaining(
 }
 
 /**
- * 展示金额：平台积分走 {@link formatCost}；自己的 Key 写 ¥；仅遗留美元估算带「≈」。
- * 0 / 无值仍显「—」。
+ * 展示金额：平台积分走 {@link formatCost}。0 / 无值显「—」。
  */
-export function formatDisplayCost(
-  nano: number,
-  estimated = false,
-  currency?: string | null,
-  unit?: CostUnit,
-): string {
-  const base = formatCost(nano, currency, unit);
-  if (base === "—" || !estimated) return base;
-  return `≈${base}`;
-}
-
 export function formatCostMoney(money: CostMoney): string {
-  return formatDisplayCost(
-    money.nano,
-    money.estimated,
-    money.currency,
-    money.unit,
-  );
-}
-
-/** 平台积分在前、自己的 Key ¥ 在后；混合一轮写成 `0.01 积分 · ¥0.04`。 */
-export function formatCostBill(
-  billed: CostMoney | null | undefined,
-  extra?: CostMoney | null,
-  provisional = false,
-): string | null {
-  const parts: string[] = [];
-  if (billed && billed.nano > 0) parts.push(formatCostMoney(billed));
-  if (extra && extra.nano > 0) parts.push(formatCostMoney(extra));
-  if (parts.length === 0) return null;
-  const text = parts.join(" · ");
-  return provisional ? `${text} 至今` : text;
-}
-
-export function mergeCostMoney(
-  left: CostMoney | null | undefined,
-  right: CostMoney | null | undefined,
-): CostMoney | null {
-  if (!left || left.nano <= 0) {
-    return right && right.nano > 0 ? right : null;
-  }
-  if (!right || right.nano <= 0) return left;
-  if (
-    left.currency !== right.currency ||
-    left.estimated !== right.estimated ||
-    left.unit !== right.unit
-  ) {
-    return left;
-  }
-  return { ...left, nano: left.nano + right.nano };
-}
-
-export function mergeSplitCost(
-  left: SplitCostMoney,
-  right: SplitCostMoney,
-): SplitCostMoney {
-  return {
-    billed: mergeCostMoney(left.billed, right.billed),
-    extra: mergeCostMoney(left.extra, right.extra),
-  };
-}
-
-export function higherCostMoney(
-  left: CostMoney | null | undefined,
-  right: CostMoney | null | undefined,
-): CostMoney | null {
-  if (!left || left.nano <= 0) {
-    return right && right.nano > 0 ? right : null;
-  }
-  if (!right || right.nano <= 0) return left;
-  if (
-    left.currency !== right.currency ||
-    left.estimated !== right.estimated ||
-    left.unit !== right.unit
-  ) {
-    return left;
-  }
-  return left.nano >= right.nano ? left : right;
-}
-
-export function higherSplitCost(
-  left: SplitCostMoney,
-  right: SplitCostMoney,
-): SplitCostMoney {
-  return {
-    billed: higherCostMoney(left.billed, right.billed),
-    extra: higherCostMoney(left.extra, right.extra),
-  };
-}
-
-type CostLeafLike = {
-  total: number;
-  currency?: string | null;
-  estimated_total?: number | null;
-  estimated_currency?: string | null;
-  pricing_source?: string | null;
-};
-
-function extraMoney(nano: number, currency: string): CostMoney | null {
-  return costMoney(nano, currency, "cash", isUsd(currency));
-}
-
-/**
- * 回合 / run 叶子：`total` 已含 BYOK 名义价（与 `estimated_total` 同币可加）。
- * 拆开后平台列写积分、自己的 Key 写 ¥。
- */
-export function splitCostMoney(
-  cost: CostLeafLike | null | undefined,
-): SplitCostMoney {
-  if (!cost) return { billed: null, extra: null };
-  const billedCurrency = cost.currency || DEFAULT_CURRENCY;
-  const extraCurrency = cost.estimated_currency || billedCurrency;
-  const total = cost.total ?? 0;
-  const extra = cost.estimated_total ?? 0;
-  const sameCurrency =
-    billedCurrency.toUpperCase() === extraCurrency.toUpperCase();
-  let billedNano = 0;
-  if (total > 0) {
-    if (sameCurrency && extra > 0 && total >= extra) {
-      billedNano = total - extra;
-    } else {
-      billedNano = total;
-    }
-  }
-  return {
-    billed: costMoney(billedNano, billedCurrency, "credit"),
-    extra: extra > 0 ? extraMoney(extra, extraCurrency) : null,
-  };
-}
-
-/**
- * 账户用量窗：`cost.total` 只含平台记账，`estimated_cost.total` 是 BYOK 切片，
- * 两列互斥，不能相减。
- */
-export function splitAccountSpend(opts: {
-  billed: number;
-  billedCurrency?: string | null;
-  extra: number;
-  extraCurrency?: string | null;
-}): SplitCostMoney {
-  const billedCurrency = opts.billedCurrency || DEFAULT_CURRENCY;
-  const extraCurrency = opts.extraCurrency || billedCurrency;
-  return {
-    billed: costMoney(opts.billed, billedCurrency, "credit"),
-    extra: extraMoney(opts.extra, extraCurrency),
-  };
-}
-
-export function sumSplitCosts(
-  costs: Array<CostLeafLike | null | undefined>,
-): SplitCostMoney {
-  let acc: SplitCostMoney = { billed: null, extra: null };
-  for (const cost of costs) {
-    acc = mergeSplitCost(acc, splitCostMoney(cost));
-  }
-  return acc;
+  return formatCost(money.nano, money.currency, money.unit);
 }
 
 /**
@@ -615,13 +453,3 @@ export function formatAlignedCostParts(
   };
 }
 
-/**
- * SSE / fold `CostBreakdown` 叶子上挑一笔展示金额（签名 / 单值回落）。
- * 混合一轮请用 {@link splitCostMoney}，不要把积分和 ¥ 加成一个数。
- */
-export function pickCostMoney(
-  cost: CostLeafLike | null | undefined,
-): CostMoney | null {
-  const split = splitCostMoney(cost);
-  return split.billed ?? split.extra;
-}

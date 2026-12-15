@@ -4,7 +4,7 @@ import { CheckCircle2, CircleAlert, Eye, EyeOff, Info } from "lucide-react";
 import { useState } from "react";
 
 export const inputClass =
-  "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
+  "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20";
 
 export const checkClass =
   "mt-0.5 size-4 shrink-0 rounded border border-input accent-primary";
@@ -12,7 +12,7 @@ export const checkClass =
 export function FieldError({ children }: { children: string | null }) {
   if (!children) return null;
   return (
-    <p className="text-xs text-muted-foreground" role="alert">
+    <p className="text-xs text-destructive" role="alert">
       {children}
     </p>
   );
@@ -34,7 +34,11 @@ export function AuthOutcome({
       role={kind === "error" ? "alert" : "status"}
       className={cn(
         "flex items-start gap-1.5 text-sm",
-        kind === "success" ? "text-success" : "text-muted-foreground",
+        kind === "success"
+          ? "text-success"
+          : kind === "error"
+            ? "text-destructive"
+            : "text-muted-foreground",
       )}
     >
       <Icon size={14} className="mt-0.5 shrink-0" aria-hidden />

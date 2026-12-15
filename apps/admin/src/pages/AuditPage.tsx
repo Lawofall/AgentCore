@@ -201,7 +201,7 @@ export function AuditPage() {
   const actorOptions = useMemo<SelectOption[]>(() => {
     const options: SelectOption[] = [{ value: "", label: "全部操作者" }];
     for (const op of operators) {
-      options.push({ value: op.id, label: op.display_name || op.username });
+      options.push({ value: op.id, label: op.display_name || op.email });
     }
     // An actor picked from a row — or restored from a shared link — may have been
     // demoted since; without this the select would render blank while the filter is
@@ -222,7 +222,7 @@ export function AuditPage() {
   const outOfRange = rows.length === 0 && total > 0 && page > 1;
 
   const filterByActor = (row: AdminAuditLogLine) => {
-    setActorHint({ id: row.actor_id, name: row.actor_username });
+    setActorHint({ id: row.actor_id, name: row.actor_email });
     set({ actor_id: row.actor_id });
   };
 
@@ -340,7 +340,7 @@ export function AuditPage() {
                           onClick={() => filterByActor(row)}
                           title="按此操作者筛选"
                         >
-                          {row.actor_username}
+                          {row.actor_email}
                         </button>
                       </Td>
                       <Td>
@@ -360,7 +360,7 @@ export function AuditPage() {
                             size="sm"
                             className="-ml-3 max-w-[320px] font-mono text-xs font-normal text-muted-foreground"
                             onClick={() => setDetailRow(row)}
-                            aria-label={`查看详情：${row.actor_username} ${
+                            aria-label={`查看详情：${row.actor_email} ${
                               AUDIT_ACTION_LABELS[row.action] ?? row.action
                             }`}
                           >
@@ -390,7 +390,7 @@ export function AuditPage() {
           open
           onClose={() => setDetailRow(null)}
           title="审计详情"
-          description={`${AUDIT_ACTION_LABELS[detailRow.action] ?? detailRow.action} · ${detailRow.actor_username} · ${fmtTime(detailRow.created_at)}`}
+          description={`${AUDIT_ACTION_LABELS[detailRow.action] ?? detailRow.action} · ${detailRow.actor_email} · ${fmtTime(detailRow.created_at)}`}
           size="lg"
           footer={
             <Button variant="outline" size="sm" onClick={() => setDetailRow(null)}>

@@ -11,9 +11,8 @@ from agentcore.config import settings
 from agentcore.db.base import Base
 from agentcore.db.models import (  # noqa: F401 - ensure all models are imported
     Agent,
-    CostEvent,
+    AgentMessage,
     Credentials,
-    Message,
     RefreshToken,
     User,
 )

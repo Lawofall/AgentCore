@@ -19,7 +19,6 @@ from agentcore.api.routes.fulfill import (
 )
 from agentcore.attention.snapshot import (
     attention_entry,
-    entries_from_registry_hot_cards,
     entry_from_paused_row,
     merge_attention_entries,
 )
@@ -32,8 +31,6 @@ from agentcore.fulfill.user_signal import (
     attention_frame,
     attention_snapshot_frame,
 )
-from agentcore.runtime.events import EventSink
-from agentcore.runtime.interaction import InteractionKind, InteractionRegistry
 from agentcore.runtime.turn.queue import TurnQueue
 
 

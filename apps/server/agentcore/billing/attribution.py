@@ -21,7 +21,7 @@ from agentcore.llm.credentials import (
     INFERENCE_ROLE_HEADER,
     INFERENCE_RUN_HEADER,
 )
-from agentcore.runtime.costing import ROLE_CAPTAIN, ROLE_MEMBER
+from agentcore.costing import ROLE_CAPTAIN, ROLE_MEMBER
 
 _ALLOWED_ROLES = frozenset(
     {"captain", "member", "arena", "title", "memory", "vision", "assist"}

@@ -570,6 +570,43 @@ describe("ToolLine · 过程工具默认折叠", () => {
     expect(collapsedSubline(container)).toBeNull();
   });
 
+  it("create_agent 成功后行尾给「打开「XX」」，一键跟到新 Agent", () => {
+    render(
+      <ToolLine
+        step={step({
+          tool_name: "create_agent",
+          arguments: { name: "本地向量库调研", agent_md: "# 调研" },
+          result: '{"agent_id":"a_123","name":"本地向量库调研","started":true}',
+          display: {
+            kind: "agent_created",
+            agent_id: "a_123",
+            agent_name: "本地向量库调研",
+            started: true,
+          },
+          status: "success",
+        })}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "打开「本地向量库调研」" }),
+    );
+    expect(navigate).toHaveBeenCalledWith("/agents/a_123");
+  });
+
+  it("create_agent 没有 display 或仍在跑时不摆跳转", () => {
+    const { container } = render(
+      <ToolLine
+        step={step({
+          tool_name: "create_agent",
+          arguments: { name: "本地向量库调研" },
+          result: "错误：name 不能为空。",
+          status: "error",
+        })}
+      />,
+    );
+    expect(container.textContent).not.toContain("打开");
+  });
+
   it("read_conversation 未读完时标题写「截断」，行尾「打开」不展开正文", () => {
     const { container } = render(
       <ToolLine
@@ -893,7 +930,6 @@ describe("ToolLine · browser 单步折叠一行", () => {
           },
           status: "success",
         })}
-        conversationId="c1"
       />,
     );
     expect(screen.getByText("Navigate")).toBeTruthy();
@@ -1300,7 +1336,6 @@ describe("ToolLineGroup · 混杂组不挂浏览器胶囊", () => {
           }),
         ]}
         isStreaming={false}
-        conversationId="c1"
       />,
     );
     expect(screen.queryByText("打开浏览器")).toBeNull();
@@ -1321,7 +1356,6 @@ describe("ToolLineGroup · 混杂组不挂浏览器胶囊", () => {
           }),
         ]}
         isStreaming={false}
-        conversationId="c1"
       />,
     );
     expect(screen.queryByText("打开浏览器")).toBeNull();
@@ -1342,7 +1376,6 @@ describe("ToolLineGroup · 混杂组不挂浏览器胶囊", () => {
           }),
         ]}
         isStreaming={true}
-        conversationId="c1"
       />,
     );
     expect(screen.queryByText("查看直播")).toBeNull();
@@ -2009,21 +2042,23 @@ describe("ToolLine · git 执行相位", () => {
   // git can sit ~2min behind the repo queue, a credential lookup and a remote round
   // trip. Those waits name the leg. Ordinary local execution stays unlabeled: the
   // title sheen already says the row is in flight.
-  it.each([
-  ] as const)("shows %s as「%s」while the call is in flight", (phase, text) => {
-    render(
-      <ToolLine
-        step={step({
-          tool_name: "git",
-          arguments: { subcommand: "push" },
-          result: null,
-          status: "running",
-          phase,
-        })}
-      />,
-    );
-    expect(screen.getByText(text)).toBeTruthy();
-  });
+  it.each([] as const)(
+    "shows %s as「%s」while the call is in flight",
+    (phase, text) => {
+      render(
+        <ToolLine
+          step={step({
+            tool_name: "git",
+            arguments: { subcommand: "push" },
+            result: null,
+            status: "running",
+            phase,
+          })}
+        />,
+      );
+      expect(screen.getByText(text)).toBeTruthy();
+    },
+  );
 
   it("leaves ordinary local execution and an unknown phase unlabeled", () => {
     const { unmount } = render(

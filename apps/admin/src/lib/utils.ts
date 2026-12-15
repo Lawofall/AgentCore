@@ -35,7 +35,7 @@ const MONEY = new Intl.NumberFormat("zh-CN", {
 
 /**
  * Money in the amount's **own** major unit, with the symbol taken from the
- * backend-stamped `currency` — never guessed from `billing_mode`, never converted.
+ * backend-stamped `currency` — never guessed, never converted.
  * Tiny non-zero spend floors to "<¥0.01" so a real-but-rounding-to-zero cost never
  * reads as free; a known zero stays "¥0.00".
  */
@@ -51,25 +51,6 @@ export function fmtMoney(major: number, currency?: string | null): string {
  */
 export function fmtCny(yuan: number): string {
   return fmtMoney(yuan, DEFAULT_CURRENCY);
-}
-
-export const COST_ESTIMATE_HINT = "按产品价目，不扣额度";
-
-/** 金额：CNY 出 ¥；仅遗留美元估算带 ≈。0 →「—」。 */
-export function fmtEstimatedMoney(
-  major: number,
-  currency?: string | null,
-): string {
-  if (major <= 0) return "—";
-  const formatted = fmtMoney(major, currency);
-  if ((currency || "CNY").toUpperCase() === "USD") {
-    return `≈${formatted}`;
-  }
-  return formatted;
-}
-
-export function fmtEstimatedCny(yuan: number): string {
-  return fmtEstimatedMoney(yuan, DEFAULT_CURRENCY);
 }
 
 const COMPACT = new Intl.NumberFormat("zh-CN", {
@@ -158,20 +139,18 @@ export function nanoToYuan(nano: number): number {
   return nanoToMajor(nano);
 }
 
-/** nano → 带币种符号的展示串；0 / 无花销显「—」，`estimated` 加 ≈ 前缀。 */
+/** nano → 带币种符号的展示串；0 / 无花销显「—」。 */
 export function fmtNanoMoney(
   nano: number,
   currency?: string | null,
-  estimated = false,
 ): string {
   if (nano <= 0) return "—";
-  const body = fmtMoney(nanoToMajor(nano), currency);
-  return estimated ? `≈${body}` : body;
+  return fmtMoney(nanoToMajor(nano), currency);
 }
 
 /** 恒为人民币的 nano 金额；随接口下发币种的用 {@link fmtNanoMoney}。 */
-export function fmtNanoCny(nano: number, estimated = false): string {
-  return fmtNanoMoney(nano, DEFAULT_CURRENCY, estimated);
+export function fmtNanoCny(nano: number): string {
+  return fmtNanoMoney(nano, DEFAULT_CURRENCY);
 }
 
 /**

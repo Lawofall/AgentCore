@@ -50,12 +50,9 @@ function handlerFor(channel: string): Handler {
 
 const user: LocalStoreUser = {
   id: "u1",
-  username: "dev",
+  email: "dev@example.com",
   displayName: "Dev",
-  email: null,
-  emailVerifiedAt: null,
   role: "user",
-  avatarUrl: null,
 };
 
 const folder: LocalStoreFolderMeta = {

@@ -9,13 +9,9 @@ account lookup, not a user-to-user relationship.
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
-    Float,
-    Index,
-    Integer,
     String,
     text,
 )
@@ -41,67 +37,22 @@ class User(Base):
             "autonomy_policy in ('read', 'folder', 'computer', 'full')",
             name="ck_users_autonomy_policy",
         ),
-        CheckConstraint(
-            "seat_plan is null or seat_plan in ('starter', 'plus', 'flagship')",
-            name="ck_users_seat_plan",
-        ),
-        CheckConstraint(
-            "seat_pending_plan is null or seat_pending_plan in ('starter', 'plus', 'flagship')",
-            name="ck_users_seat_pending_plan",
-        ),
-        Index("ix_users_seat_until", "seat_until"),
     )
 
     user_id: Mapped[str] = mapped_column(
         PG_UUID(as_uuid=False), primary_key=True, default=_new_uuid
     )
-    # Public handle (IM / roster). Unique, required. Must not contain ``@`` —
-    # login treats a ``username`` field containing ``@`` as an email.
-    username: Mapped[str] = mapped_column(String(100), unique=True)
+    # Primary login identifier (verified at signup; unique & required).
+    # On self-service / admin deletion, anonymized to ``deleted_<user_id>@deleted.invalid``
+    # so the original inbox can be re-registered while the cost ledger stays intact.
+    email: Mapped[str] = mapped_column(String(255), unique=True)
     display_name: Mapped[str] = mapped_column(String(200), server_default=text("''"))
-    # Unique when set. New signups prove inbox ownership before the users row
-    # is created (pending_registrations); a timestamp here is that proof.
-    # NULL = never verified (legacy accounts still log in unless the
-    # require_email_verified setting is on).
-    email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
-    email_verified_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    # Object-storage key of the user's avatar (头像), e.g.
-    # ``avatars/<user_id>/<hash>.webp``; NULL = no avatar (UI shows the initial).
-    # Stores the storage key, not a URL — the served URL is derived at the API edge
-    # (UserResponse / IM PersonPublic.avatar_url) so the backend stays agnostic of
-    # its public origin.
-    # The bytes live in object storage (storage/assets.py), never in the row.
-    avatar_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
     role: Mapped[str] = mapped_column(String(20), default="user", server_default=text("'user'"))
     status: Mapped[str] = mapped_column(
         String(20), default="active", server_default=text("'active'")
     )
-    # --- Spend-cap columns (成本配额与计费.md §一) — **retired, not dropped** ---
-    # The account-level spend windows (daily tokens / monthly cost / daily cost /
-    # search counts) were removed in §〇·八. These columns stay as empty residue so
-    # no migration is needed; nothing reads or writes them. `is_unlimited` survives
-    # as the operator/trusted-account flag that lets a caller draw on the
-    # deployment's own key (it no longer short-circuits any spend check).
+    # Operator/trusted-account flag: allows drawing on the deployment's own key.
     is_unlimited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    quota_daily_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    quota_monthly_cost_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
-    quota_daily_cost_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
-    quota_search_daily: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    quota_search_monthly: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Paid-seat columns (基础版 / 高级版 / 旗舰版) — **retired, not dropped**
-    # (成本配额与计费 §〇·八). The seat feature was removed; these four columns
-    # stay as empty residue so no migration is needed. Nothing reads or writes
-    # them. Kept as the minimal contract if a paid tier is ever rebuilt.
-    seat_plan: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    seat_until: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    seat_pending_plan: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    seat_reminded_until: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
     # Last-picked boundary (安全权限与治理). Written when the person picks a
     # boundary in the composer; seeds conversation.permission_axes. Never-picked
     # is computer. Not a settings default.
@@ -171,21 +122,15 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), onupdate=datetime.now
     )
-    # Client IP captured at registration (加强可查). NULL for pre-column rows /
-    # seeded accounts. Same width as refresh_tokens.ip; written via get_client_ip.
+    # Client IP captured at registration (加强可查). NULL for seeded accounts.
     registration_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Last self-selected username claim/change — enforces 14-day cooldown after the
-    # first non-system handle. NULL = never self-selected or still on a system handle.
-    username_changed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    # Self-service account deletion (注销账户). NULL = live account; a timestamp marks
-    # a user-initiated deletion. On delete the row is soft-deleted + anonymized
-    # (username → "deleted_<id>", email → NULL) so the unique identifiers free up for
-    # re-registration, while the append-only cost ledger (不变量①) stays intact.
+    # Self-service / admin account deletion (注销账户). NULL = live account; a timestamp
+    # marks deletion. On delete the row is soft-deleted + anonymized
+    # (email → "deleted_<id>@deleted.invalid") so the original inbox frees up for
+    # re-registration, while the append-only cost ledger stays intact.
     # Distinct from `status='disabled'` (admin-disabled, recoverable): a deleted
-    # account is terminal. `get_current_user` already refuses non-active users, so a
-    # deletion also sets status='disabled' to kill live tokens on the next request.
+    # account is terminal. `get_current_user` refuses non-active users, so deletion
+    # also sets status='disabled' to kill live tokens on the next request.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

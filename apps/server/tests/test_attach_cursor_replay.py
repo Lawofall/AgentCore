@@ -17,7 +17,6 @@ from agentcore.runtime.events import (
 from agentcore.runtime.events.attach_replay import (
     _incremental_verdict,
     _mark_block_replacements,
-    _slice_after_cursor,
     _turn_end_close_event,
     build_cursor_replay,
     journal_rows_to_sse,
@@ -33,7 +32,6 @@ from agentcore.runtime.events.stream_checkpointer import (
     run_output_channel,
 )
 from agentcore.runtime.events.types import EventType
-from agentcore.runtime.journal.fold import runs_from_entries
 from agentcore.runtime.journal.writer import TurnJournalWriter, current_journal_writer
 
 

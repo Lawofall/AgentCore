@@ -8,11 +8,6 @@ import {
   DEVICE_IDENTITY_CHANNELS,
   type DeviceIdentityApi,
 } from "@shared/device-identity-contract";
-import {
-  FLOAT_WINDOW_CHANNELS,
-  type FloatWindowApi,
-  type FloatWindowClosedPayload,
-} from "@shared/float-window-contract";
 import { HOST_CHANNELS, type HostApi } from "@shared/host-contract";
 import {
   type ExecOutputEvent,
@@ -37,10 +32,9 @@ import {
   type ShellPresenceSnapshot,
 } from "@shared/notification-contract";
 import {
-  OUTBOX_CHANNELS,
-  type OutboxApi,
-  type OutboxSyncedPayload,
-} from "@shared/outbox-contract";
+  AUTH_BRIDGE_CHANNELS,
+  type AuthBridgeApi,
+} from "@shared/auth-bridge-contract";
 import {
   PROCESS_CHANNELS,
   type ProcessApi,
@@ -51,25 +45,13 @@ import {
   type PtyApi,
   type PtyEventPush,
 } from "@shared/pty-contract";
-import {
-  SIDECAR_CHANNELS,
-  type SidecarApi,
-  type SidecarEventPush,
-  type SidecarFulfillPush,
-  type SidecarQueueNeedStart,
-  type SidecarStatusPush,
-} from "@shared/sidecar-contract";
 import { TERMINAL_CHANNELS, type TerminalApi } from "@shared/terminal-contract";
 import {
   UPDATER_CHANNELS,
   type UpdaterApi,
   type UpdaterStatus,
 } from "@shared/updater-contract";
-import {
-  WINDOW_CHANNELS,
-  type WindowApi,
-  type WindowFramePreset,
-} from "@shared/window-contract";
+import { WINDOW_CHANNELS, type WindowApi } from "@shared/window-contract";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const deviceIdentityApi: DeviceIdentityApi = {
@@ -238,65 +220,6 @@ const fsApi: FsApi = {
     ipcRenderer.invoke(FS_CHANNELS.sweepStagingOrphans, { liveStagingIds }),
 };
 
-const sidecarApi: SidecarApi = {
-  startTurn: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.startTurn, req),
-  cancel: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.cancel, req),
-  respond: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.respond, req),
-  execOutput: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.execOutput, req),
-  runRedirect: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.runRedirect, req),
-  runStop: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.runStop, req),
-  deliverMessage: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.deliverMessage, req),
-  cancelQueuedTurn: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.cancelQueuedTurn, req),
-  listQueuedTurns: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.listQueuedTurns, req),
-  reorderQueuedTurns: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.reorderQueuedTurns, req),
-  editQueuedTurn: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.editQueuedTurn, req),
-  occupancy: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.occupancy, req),
-  resume: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.resume, req),
-  probe: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.probe, req),
-  warmMcpDiscover: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.warmMcpDiscover, req),
-  warmAccountRulesMemory: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.warmAccountRulesMemory, req),
-  warmLlmHttp: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.warmLlmHttp, req),
-  refreshLiveAccountRulesMemory: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.refreshLiveAccountRulesMemory, req),
-  recovery: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.recovery, req),
-  attach: (req) => ipcRenderer.invoke(SIDECAR_CHANNELS.attach, req),
-  turnFilesDiff: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.turnFilesDiff, req),
-  restoreTurnBaseline: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.restoreTurnBaseline, req),
-  listBrowserSessions: (req) =>
-    ipcRenderer.invoke(SIDECAR_CHANNELS.listBrowserSessions, req),
-  onEvent: (cb) => {
-    const listener = (_e: unknown, payload: SidecarEventPush) => cb(payload);
-    ipcRenderer.on(SIDECAR_CHANNELS.event, listener);
-    return () => ipcRenderer.removeListener(SIDECAR_CHANNELS.event, listener);
-  },
-  onQueueNeedStart: (cb) => {
-    const listener = (_e: unknown, payload: SidecarQueueNeedStart) =>
-      cb(payload);
-    ipcRenderer.on(SIDECAR_CHANNELS.queueNeedStart, listener);
-    return () =>
-      ipcRenderer.removeListener(SIDECAR_CHANNELS.queueNeedStart, listener);
-  },
-  onFulfillFrame: (cb) => {
-    const listener = (_e: unknown, payload: SidecarFulfillPush) => cb(payload);
-    ipcRenderer.on(SIDECAR_CHANNELS.fulfill, listener);
-    return () => ipcRenderer.removeListener(SIDECAR_CHANNELS.fulfill, listener);
-  },
-  onStatus: (cb) => {
-    const listener = (_e: unknown, payload: SidecarStatusPush) => cb(payload);
-    ipcRenderer.on(SIDECAR_CHANNELS.status, listener);
-    return () => ipcRenderer.removeListener(SIDECAR_CHANNELS.status, listener);
-  },
-};
-
 const localStoreApi: LocalStoreApi = {
   hasCache: () => ipcRenderer.invoke(LOCAL_STORE_CHANNELS.hasCache),
   getSnapshot: () => ipcRenderer.invoke(LOCAL_STORE_CHANNELS.getSnapshot),
@@ -309,18 +232,10 @@ const localStoreApi: LocalStoreApi = {
   clear: () => ipcRenderer.invoke(LOCAL_STORE_CHANNELS.clear),
 };
 
-const outboxApi: OutboxApi = {
-  flush: () => ipcRenderer.invoke(OUTBOX_CHANNELS.flush),
-  flushTurn: (req) => ipcRenderer.invoke(OUTBOX_CHANNELS.flushTurn, req),
-  status: () => ipcRenderer.invoke(OUTBOX_CHANNELS.status),
-  onSynced: (cb) => {
-    const listener = (_e: unknown, payload: OutboxSyncedPayload) => cb(payload);
-    ipcRenderer.on(OUTBOX_CHANNELS.synced, listener);
-    return () => ipcRenderer.removeListener(OUTBOX_CHANNELS.synced, listener);
-  },
-  authRefresh: () => ipcRenderer.invoke(OUTBOX_CHANNELS.authRefresh),
+const authBridgeApi: AuthBridgeApi = {
+  authRefresh: () => ipcRenderer.invoke(AUTH_BRIDGE_CHANNELS.authRefresh),
   persistAuthCookies: () =>
-    ipcRenderer.invoke(OUTBOX_CHANNELS.persistAuthCookies),
+    ipcRenderer.invoke(AUTH_BRIDGE_CHANNELS.persistAuthCookies),
 };
 
 const updaterApi: UpdaterApi = {
@@ -449,25 +364,8 @@ const windowApi: WindowApi = {
   minimize: () => ipcRenderer.send(WINDOW_CHANNELS.minimize),
   maximize: () => ipcRenderer.send(WINDOW_CHANNELS.maximize),
   close: () => ipcRenderer.send(WINDOW_CHANNELS.close),
-  applyFramePreset: (preset: WindowFramePreset) =>
-    ipcRenderer.invoke(WINDOW_CHANNELS.applyFramePreset, preset),
-  getFramePreset: () => ipcRenderer.invoke(WINDOW_CHANNELS.getFramePreset),
   setThemeSource: (theme) =>
     ipcRenderer.send(WINDOW_CHANNELS.setThemeSource, theme),
-};
-
-/** 真 OS 浮窗（方案 C）；主窗侧 open/dock/destroy + closed 订阅。 */
-const floatWindowApi: FloatWindowApi = {
-  open: (input) => ipcRenderer.invoke(FLOAT_WINDOW_CHANNELS.open, input),
-  dock: (input) => ipcRenderer.invoke(FLOAT_WINDOW_CHANNELS.dock, input),
-  destroy: (input) => ipcRenderer.invoke(FLOAT_WINDOW_CHANNELS.destroy, input),
-  onClosed: (cb) => {
-    const listener = (_e: unknown, payload: FloatWindowClosedPayload) =>
-      cb(payload);
-    ipcRenderer.on(FLOAT_WINDOW_CHANNELS.closed, listener);
-    return () =>
-      ipcRenderer.removeListener(FLOAT_WINDOW_CHANNELS.closed, listener);
-  },
 };
 
 if (!process.contextIsolated) {
@@ -479,8 +377,7 @@ if (!process.contextIsolated) {
 try {
   contextBridge.exposeInMainWorld("deviceIdentityApi", deviceIdentityApi);
   contextBridge.exposeInMainWorld("fsApi", fsApi);
-  contextBridge.exposeInMainWorld("sidecarApi", sidecarApi);
-  contextBridge.exposeInMainWorld("outboxApi", outboxApi);
+  contextBridge.exposeInMainWorld("authBridge", authBridgeApi);
   contextBridge.exposeInMainWorld("localStoreApi", localStoreApi);
   contextBridge.exposeInMainWorld("updaterApi", updaterApi);
   contextBridge.exposeInMainWorld("logApi", logApi);
@@ -492,7 +389,6 @@ try {
   contextBridge.exposeInMainWorld("mcpApi", mcpApi);
   contextBridge.exposeInMainWorld("browserApi", browserApi);
   contextBridge.exposeInMainWorld("windowApi", windowApi);
-  contextBridge.exposeInMainWorld("floatWindowApi", floatWindowApi);
 } catch (error) {
   console.error(error);
 }

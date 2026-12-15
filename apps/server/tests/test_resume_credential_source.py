@@ -187,7 +187,7 @@ def test_bind_credential_pricing_context_keeps_byok_ambient_pricing_zero():
     )
     priced = calculate_cost(DEEPSEEK_V4_FLASH, usage)
     assert priced.credential_source == "user"
-    assert priced.total > 0  # estimate exists
+    assert priced.total == 0  # BYOK carries no platform money at all
     # Platform billed column stays 0 when log_llm_call reads ambient user source.
     from structlog.testing import capture_logs
 
@@ -202,7 +202,7 @@ def test_bind_credential_pricing_context_keeps_byok_ambient_pricing_zero():
         )
     call = next(c for c in caps if c.get("event") == "llm.call")
     assert call["cost_nano"] == 0
-    assert call.get("cost_estimated_nano", 0) > 0
+    assert "cost_estimated_nano" not in call
     assert "platform_credential_id" not in call
     assert get_log_value("platform_credential_id") == ""
     clear_log_context()

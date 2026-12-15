@@ -15,8 +15,8 @@ export interface EmptyHintProps {
 
 /**
  * List / grid page empty state: title + optional hint + optional action.
- * Chat draft empty stays `DraftEmptyState`. Sidebar / drawer one-liners stay
- * one-liners — do not wrap those in this centered block.
+ * The chat entry (空态居中输入区) is its own thing — `AgentPage` + `lib/agentEntry`.
+ * Sidebar / drawer one-liners stay one-liners — do not wrap those in this centered block.
  */
 export function EmptyHint({
   title,

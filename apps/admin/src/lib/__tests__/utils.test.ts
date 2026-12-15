@@ -8,7 +8,6 @@
 
 import {
   fmtCount,
-  fmtEstimatedMoney,
   fmtInt,
   fmtMoney,
   fmtNanoMoney,
@@ -38,12 +37,10 @@ describe("fmtMoney", () => {
     expect(fmtMoney(1200, "EUR")).toBe("EUR 1,200.00");
   });
 
-  it("nano 与估算金额沿用同一分位口径", () => {
+  it("nano 与主单位金额沿用同一分位口径", () => {
     expect(fmtNanoMoney(1_234_567_890_000_000)).toBe("¥1,234,567.89");
     expect(fmtNanoMoney(0)).toBe("—");
-    expect(fmtEstimatedMoney(1234567.89, "USD")).toBe("≈$1,234,567.89");
-    expect(fmtEstimatedMoney(1.5, "CNY")).toBe("¥1.50");
-    expect(fmtEstimatedMoney(0)).toBe("—");
+    expect(fmtNanoMoney(1_234_567_890_000, "USD")).toBe("$1,234.57");
   });
 });
 

@@ -2,9 +2,9 @@
 
 Prices one proxied LLM call into a ``CallCost`` detail row (with optional run /
 persona attribution from sidecar headers), then enqueues onto the shared ledger
-outbox (Postgres ``cost_ledger_outbox``). Drain inserts ``cost_calls`` and
-materializes ``cost_events`` by run_id (as-built: 成本配额 §三). Drain / lifespan
-live on ``CostLedgerQueue``.
+outbox (Postgres ``cost_ledger_outbox``). Drain inserts ``cost_calls`` — the
+only ledger table; the per-run view is folded on read (as-built: 成本配额 §三).
+Drain / lifespan live on ``CostLedgerQueue``.
 
 Pricing / attribution field assembly is shared with in-process metering via
 :mod:`agentcore.billing.ledger_call` — this facade only stamps
@@ -62,7 +62,7 @@ class ProxySpendQueue:
         credential_source: str | None = None,
         duration_ms: int = 0,
     ) -> str | None:
-        """Price one inference call and enqueue a detail row (+ materialize run).
+        """Price one inference call and enqueue a detail row.
 
         A missing ``conversation_id`` header no longer drops the spend — the row
         goes in account-level (NULL conversation), same shape as in-process
@@ -96,7 +96,6 @@ class ProxySpendQueue:
             trace_id=trace_id,
             calls=[asdict(call)],
             source="proxy_spend",
-            materialize_runs=True,
         )
         if record_id is None:
             logger.error(

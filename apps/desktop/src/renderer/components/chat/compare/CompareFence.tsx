@@ -1,4 +1,3 @@
-import { useConversationFileSource } from "@/hooks/useConversationFileSource";
 import type { FileSource } from "@/lib/fileSource";
 import { useNarrowLayout } from "@/lib/useNarrowLayout";
 import { useState } from "react";
@@ -11,18 +10,14 @@ import { type ComparePaneSpec, parseCompareFence } from "./parseCompareFence";
  */
 export function CompareFence({
   body,
-  conversationId = null,
-  fileSource: explicitFileSource = null,
+  fileSource = null,
 }: {
   body: string;
-  conversationId?: string | null;
-  /** 显式工作区源优先于 conversationId 经 hook 解析的源。 */
+  /** 工作区文件源。为 null 时只显示源码块，不去猜任何工作区。 */
   fileSource?: FileSource | null;
 }) {
   const panes = parseCompareFence(body);
   const isNarrow = useNarrowLayout();
-  const hookSource = useConversationFileSource(conversationId);
-  const fileSource = explicitFileSource ?? hookSource;
   const [active, setActive] = useState(0);
 
   if (!panes) {

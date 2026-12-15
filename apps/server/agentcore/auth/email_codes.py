@@ -36,14 +36,3 @@ def normalize_email(raw: str | None) -> str:
     if not email or len(email) > 255 or _EMAIL_RE.match(email) is None:
         raise ValidationError("请输入有效邮箱")
     return email
-
-
-def is_legacy_register_enabled() -> bool:
-    """Public immediate-create ``/register`` hatch.
-
-    Off unless ``LEGACY_REGISTER_ENABLED`` is set. Not coupled to DEBUG — a
-    production triage ``DEBUG=true`` must not reopen unverified signup.
-    """
-    from agentcore.config import settings
-
-    return bool(settings.legacy_register_enabled)

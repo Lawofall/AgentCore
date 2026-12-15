@@ -1,4 +1,5 @@
 import { logEvent } from "@/lib/log";
+import type { OutageKind } from "@/services/auth";
 import { create } from "zustand";
 
 /**
@@ -33,6 +34,8 @@ export type ServerHealthOfflineSource =
 /** Optional fields folded into the offline-edge log (heartbeat hysteresis). */
 export type ServerHealthOfflineMeta = {
   consecutive_failures?: number;
+  /** Probe category — the log's "why"; the user copy stays in `reason`. */
+  kind?: OutageKind;
 };
 
 interface ServerHealthState {
@@ -110,9 +113,9 @@ export const useServerHealthStore = create<ServerHealthState>((set, get) => ({
     });
     logEvent("warn", "server_health.offline", {
       source,
-      reason,
       last_ok_at: prev.lastOkAt,
       from: prev.status,
+      ...(meta?.kind != null ? { kind: meta.kind } : {}),
       ...(meta?.consecutive_failures != null
         ? { consecutive_failures: meta.consecutive_failures }
         : {}),

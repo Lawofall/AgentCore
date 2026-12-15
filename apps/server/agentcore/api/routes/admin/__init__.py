@@ -12,11 +12,8 @@ from fastapi import APIRouter
 
 from . import (
     audit_logs,
-    conversations,
     notices,
-    observability,
     overview,
-    platform_credentials,
     system,
     usage,
     users,
@@ -24,16 +21,11 @@ from . import (
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-# Original definition order (overview → users → usage → system → audit →
-# conversations → observability) for stable OpenAPI path/method ordering.
 router.include_router(overview.router)
 router.include_router(users.router)
 router.include_router(usage.router)
 router.include_router(system.router)
-router.include_router(platform_credentials.router)
 router.include_router(audit_logs.router)
-router.include_router(conversations.router)
-router.include_router(observability.router)
 router.include_router(notices.router)
 
 __all__ = ["router"]

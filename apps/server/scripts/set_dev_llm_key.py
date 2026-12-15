@@ -27,20 +27,20 @@ import os
 import httpx
 
 DEFAULT_BASE_URL = os.environ.get("PROBE_BASE_URL", "http://localhost:8000")
-DEFAULT_USERNAME = os.environ.get("DEV_USERNAME", "dev")
+DEFAULT_EMAIL = os.environ.get("DEV_EMAIL", "dev@localhost.local")
 DEFAULT_PASSWORD = os.environ.get("DEV_PASSWORD", "devpassword")
 
 
-async def _login(client: httpx.AsyncClient, base_url: str, user: str, pw: str) -> str:
+async def _login(client: httpx.AsyncClient, base_url: str, email: str, pw: str) -> str:
     r = await client.post(
         f"{base_url}/v1/auth/token",
-        json={"username": user, "password": pw},
+        json={"email": email, "password": pw},
         headers={"X-Client-Platform": "desktop"},
     )
     if r.status_code == 401:
         raise SystemExit(
             "登录失败 (401)。先建 dev 账号：uv run python scripts/seed_dev_user.py"
-            f"\n或用 --user/--password 指定一个已存在账号 (当前试的是 {user!r})。"
+            f"\n或用 --email/--password 指定一个已存在账号 (当前试的是 {email!r})。"
         )
     r.raise_for_status()
     return r.json()["access_token"]
@@ -55,7 +55,7 @@ async def run(args: argparse.Namespace) -> None:
     base_url = args.base_url.rstrip("/")
     base = f"{base_url}/v1/users/me/llm-providers"
     async with httpx.AsyncClient(timeout=30.0) as client:
-        token = await _login(client, base_url, args.user, args.password)
+        token = await _login(client, base_url, args.email, args.password)
         headers = {"Authorization": f"Bearer {token}"}
 
         # Set-or-replace: reuse the first provider if one exists (keeps this idempotent),
@@ -92,7 +92,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="设置 dev 账号的 BYOK DeepSeek key 并测连通")
     parser.add_argument("--key", default=None, help="DeepSeek API key（或用 DEV_DEEPSEEK_KEY 环境变量）")
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
-    parser.add_argument("--user", default=DEFAULT_USERNAME)
+    parser.add_argument("--email", "--user", dest="email", default=DEFAULT_EMAIL)
     parser.add_argument("--password", default=DEFAULT_PASSWORD)
     args = parser.parse_args()
     asyncio.run(run(args))

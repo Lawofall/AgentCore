@@ -6,16 +6,13 @@ import { ASSEMBLY_CARD_GRID_CLASS, CatalogTile } from "@/components/ui";
 import { Switch } from "@/components/ui/Switch";
 import { refreshAssembliesAfterWrite } from "@/lib/assemblyWrite";
 import { notifyError } from "@/lib/toast";
-import { ASSEMBLY_TURN_HINT } from "@/pages/toolbox/assemblyTabs";
 import {
   type EnvelopeSwitchboard,
   draftEnvelopeBoard,
   getComposerDraftOmittedProjections,
   loadAccountEnvelopeSwitches,
-  loadConversationEnvelopeSwitches,
   omittedAfterToggle,
   saveAccountEnvelopeSwitches,
-  saveConversationEnvelopeSwitches,
   subscribeComposerDraftOmittedProjections,
 } from "@/services/envelopeSwitches";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,15 +29,8 @@ function overlay(
   };
 }
 
-function bindingCaption(
-  scope: "conversation" | "draft",
-  title?: string | null,
-): string {
-  const scopeLine =
-    scope === "draft"
-      ? "还没有这场。改的是下次新建会用的这份能力。"
-      : `改的是${title?.trim() ? `「${title.trim()}」` : "这场"}这份能力。正在生成的这一轮不换；从下一次进入回合生效。`;
-  return `${scopeLine}关掉只是不写这行，不改执行。不能改字。`;
+function bindingCaption(): string {
+  return "改的是下次回合会用的这份能力。正在生成的那一轮不换；从下一次进入回合生效。关掉只是不写这行，不改执行。不能改字。";
 }
 
 /**
@@ -48,23 +38,14 @@ function bindingCaption(
  * line. Off drops the line; execution, the boundary, and approvals stay.
  */
 export function EnvelopeSwitchList({
-  scope,
-  conversationId,
-  conversationTitle,
   showBinding = true,
-  showTurnHint = false,
   showBulk = false,
   heading,
   layout = "rows",
   locked = false,
 }: {
-  scope: "conversation" | "draft";
-  conversationId?: string;
-  conversationTitle?: string | null;
   /** 身份说明在「总」。 */
   showBinding?: boolean;
-  /** 有这场时，开关下写这一轮不换。 */
-  showTurnHint?: boolean;
   /** 组装页与节标题同一行。 */
   showBulk?: boolean;
   /** 组装页节标题，与全部打开 / 全部关闭同一行。 */
@@ -81,79 +62,40 @@ export function EnvelopeSwitchList({
     () => null,
   );
   const [board, setBoard] = useState<EnvelopeSwitchboard | null>(
-    scope === "draft" ? draftEnvelopeBoard() : null,
+    draftEnvelopeBoard(),
   );
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (scope === "draft") {
-      let alive = true;
-      setBoard(draftEnvelopeBoard());
-      setError(null);
-      void loadAccountEnvelopeSwitches()
-        .then((next) => {
-          if (alive) setBoard(next);
-        })
-        .catch(() => {
-          if (alive) setBoard(draftEnvelopeBoard());
-        });
-      return () => {
-        alive = false;
-      };
-    }
-    if (!conversationId) return;
     let alive = true;
+    setBoard(draftEnvelopeBoard());
     setError(null);
-    setBoard(null);
-    void loadConversationEnvelopeSwitches(conversationId)
+    void loadAccountEnvelopeSwitches()
       .then((next) => {
         if (alive) setBoard(next);
       })
       .catch(() => {
-        if (alive) setError("开关没加载上");
+        if (alive) setBoard(draftEnvelopeBoard());
       });
     return () => {
       alive = false;
     };
-  }, [scope, conversationId]);
+  }, []);
 
   const displayed =
-    board == null
-      ? null
-      : scope === "draft"
-        ? overlay(board, draft ?? board.omitted)
-        : board;
+    board == null ? null : overlay(board, draft ?? board.omitted);
 
   const commit = async (omitted: string[], pendingKey: string) => {
     if (!displayed || pendingId || locked) return;
-    if (scope === "draft") {
-      setPendingId(pendingKey);
-      setBoard(overlay(displayed, omitted));
-      try {
-        const saved = await saveAccountEnvelopeSwitches(omitted);
-        setBoard(saved);
-        await refreshAssembliesAfterWrite(queryClient);
-      } catch (err) {
-        setBoard(displayed);
-        notifyError(err, "开关没保存上");
-      } finally {
-        setPendingId(null);
-      }
-      return;
-    }
-    const previous = displayed;
     setPendingId(pendingKey);
     setBoard(overlay(displayed, omitted));
     try {
-      const saved = await saveConversationEnvelopeSwitches(
-        conversationId ?? "",
-        omitted,
-      );
+      const saved = await saveAccountEnvelopeSwitches(omitted);
       setBoard(saved);
-      await refreshAssembliesAfterWrite(queryClient, conversationId);
+      await refreshAssembliesAfterWrite(queryClient);
     } catch (err) {
-      setBoard(previous);
+      setBoard(displayed);
       notifyError(err, "开关没保存上");
     } finally {
       setPendingId(null);
@@ -225,34 +167,33 @@ export function EnvelopeSwitchList({
           ))}
         </div>
       ) : (
-        displayed.switches.map((row) => (
-          <div
-            key={row.id}
-            className="flex items-center gap-3 border-b border-border/60 py-2"
-          >
-            <div className="min-w-0 flex-1">
-              <span className="block text-sm text-foreground">{row.label}</span>
-              <span className="block text-xs text-muted-foreground">
-                {row.summary}
-              </span>
+        <div className="divide-y divide-border border-t border-border">
+          {displayed.switches.map((row) => (
+            <div
+              key={row.id}
+              className="flex items-center justify-between gap-4 py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="block text-sm text-foreground">
+                  {row.label}
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {row.summary}
+                </span>
+              </div>
+              <Switch
+                checked={!row.off}
+                disabled={pendingId !== null || locked}
+                label={row.label}
+                onCheckedChange={(on) => void toggle(row.id, on)}
+              />
             </div>
-            <Switch
-              checked={!row.off}
-              disabled={pendingId !== null || locked}
-              label={row.label}
-              onCheckedChange={(on) => void toggle(row.id, on)}
-            />
-          </div>
-        ))
+          ))}
+        </div>
       )}
       {showBinding ? (
         <p className="mt-2 text-xs text-muted-foreground">
-          {bindingCaption(scope, conversationTitle)}
-        </p>
-      ) : null}
-      {showTurnHint && scope === "conversation" ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {ASSEMBLY_TURN_HINT}
+          {bindingCaption()}
         </p>
       ) : null}
     </div>

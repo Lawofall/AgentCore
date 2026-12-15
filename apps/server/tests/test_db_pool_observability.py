@@ -64,11 +64,10 @@ def test_exhaustion_snapshot_includes_holder_context(monkeypatch: pytest.MonkeyP
 
     bind_log_context(
         trace_id="aabbccddeeff00112233445566778899",
-        conversation_id="conv-holder-1",
         run_id="run-holder-1",
         agent_id="agent-ceo",
         http_method="POST",
-        http_path="/v1/conversations/c1/messages",
+        http_path="/v1/workspaces/ws1/files",
         http_req_id="abc123def456",
     )
     tracker = _tracker(hold_warn_s=999.0)
@@ -84,11 +83,10 @@ def test_exhaustion_snapshot_includes_holder_context(monkeypatch: pytest.MonkeyP
     assert isinstance(holders, list) and len(holders) == 1
     holder = holders[0]
     assert holder["trace_id"] == "aabbccddeeff00112233445566778899"
-    assert holder["conversation_id"] == "conv-holder-1"
     assert holder["run_id"] == "run-holder-1"
     assert holder["agent_id"] == "agent-ceo"
     assert holder["http_method"] == "POST"
-    assert holder["http_path"] == "/v1/conversations/c1/messages"
+    assert holder["http_path"] == "/v1/workspaces/ws1/files"
     assert holder["http_req_id"] == "abc123def456"
     assert isinstance(holder["held_s"], float)
     assert holder["held_s"] >= 0.0
@@ -100,7 +98,7 @@ def test_slow_checkout_emits_warning(monkeypatch: pytest.MonkeyPatch) -> None:
 
     bind_log_context(
         trace_id="slowtrace000000000000000000000001",
-        conversation_id="conv-slow",
+        agent_id="agent-slow",
         http_method="GET",
         http_path="/v1/documents",
         http_req_id="slowreq00001",
@@ -115,7 +113,7 @@ def test_slow_checkout_emits_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     assert payload["pool"] == "primary"
     assert payload["held_s"] >= 0.01
     assert payload["trace_id"] == "slowtrace000000000000000000000001"
-    assert payload["conversation_id"] == "conv-slow"
+    assert payload["agent_id"] == "agent-slow"
     assert payload["http_method"] == "GET"
     assert payload["http_path"] == "/v1/documents"
     assert payload["http_req_id"] == "slowreq00001"
@@ -180,7 +178,7 @@ def test_do_get_wrapper_emits_snapshot_on_timeout(monkeypatch: pytest.MonkeyPatc
     holder = _FakeRecord()
     bind_log_context(
         trace_id="wraptrace00000000000000000000001",
-        conversation_id="conv-wrap",
+        agent_id="agent-wrap",
         http_path="/v1/wrap",
         http_req_id="wrapreq00001",
     )
@@ -220,7 +218,7 @@ def test_do_get_wrapper_emits_snapshot_on_timeout(monkeypatch: pytest.MonkeyPatc
     holders = payload["holders"]
     assert len(holders) == 1
     assert holders[0]["trace_id"] == "wraptrace00000000000000000000001"
-    assert holders[0]["conversation_id"] == "conv-wrap"
+    assert holders[0]["agent_id"] == "agent-wrap"
     assert holders[0]["http_path"] == "/v1/wrap"
     assert holders[0]["http_req_id"] == "wrapreq00001"
 

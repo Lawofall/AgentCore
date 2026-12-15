@@ -1,8 +1,8 @@
 /**
  * Viewport policy for narrow / Capacitor chrome — not physical capabilities.
- * 权威 → 前端技术 §五：窄屏不上工具箱 / 快捷键设置…
- * 通用露出字号与发送方式（页内藏主题 / 缩放 / 系统通知 / 开发者模式）。
- * 联网搜索是独立设置页，窄屏仍在。
+ * 权威 → 前端技术 §五：窄屏隐藏快捷键等桌面特有配置。
+ * 通用露出字号与发送方式（页内藏主题 / 缩放 / 系统通知）。
+ * 联网搜索、共享记忆、环境信封、MCP 服务均为设置子页，窄屏可访问。
  */
 
 export const NARROW_HIDDEN_SETTINGS_PATHS = new Set([
@@ -10,18 +10,12 @@ export const NARROW_HIDDEN_SETTINGS_PATHS = new Set([
   "/more/shortcuts",
 ]);
 
-const NARROW_BLOCKED_PREFIXES = ["/toolbox"] as const;
-
 export const NARROW_HIDDEN_PALETTE_IDS = new Set([
   "toggle-sidebar",
   "open-workspace-terminal",
   "connect-git",
   "open-local-project",
   "grant-readonly-folder",
-  "nav-toolbox",
-  "nav-guidelines",
-  "nav-official",
-  "nav-mcp",
   "nav-settings-shortcuts",
   "nav-preview",
   "zoom-in",
@@ -32,10 +26,7 @@ export const NARROW_HIDDEN_PALETTE_IDS = new Set([
 const NARROW_HIDDEN_THEME_IDS = new Set(["theme-dark", "theme-system"]);
 
 export function isNarrowBlockedPath(pathname: string): boolean {
-  if (NARROW_HIDDEN_SETTINGS_PATHS.has(pathname)) return true;
-  return NARROW_BLOCKED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  return NARROW_HIDDEN_SETTINGS_PATHS.has(pathname);
 }
 
 export function isNarrowHiddenPaletteId(

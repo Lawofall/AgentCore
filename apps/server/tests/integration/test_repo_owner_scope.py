@@ -18,7 +18,7 @@ import ast
 from pathlib import Path
 
 from agentcore.db.repositories import (
-    ConversationRepository,
+    AgentRepository,
     FolderRepository,
     UserRepository,
 )
@@ -28,7 +28,7 @@ _REPO_DIR = Path(__file__).resolve().parents[2] / "agentcore" / "db" / "reposito
 # repo file -> (class, methods that MUST require user_id, explicit unscoped hatches).
 _CONTRACT: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "conversations.py": (
-        "ConversationRepository",
+        "AgentRepository",
         ("get_by_id", "get_by_client_request_id", "update_title", "soft_delete"),
         ("get_by_id_unscoped", "update_title_unscoped"),
     ),
@@ -100,11 +100,11 @@ async def test_get_by_id_is_owner_scoped(session_factory) -> None:
         b = (await UserRepository(s).create(username="own-b", display_name="B")).user_id
 
     async with session_factory() as s:
-        conv = await ConversationRepository(s).create(user_id=a, title="a's chat")
+        conv = await AgentRepository(s).create(user_id=a, name="a's chat")
         folder = await FolderRepository(s).create(user_id=a, name="a's folder")
 
     async with session_factory() as s:
-        conv_repo = ConversationRepository(s)
+        conv_repo = AgentRepository(s)
         folder_repo = FolderRepository(s)
 
         # The owner sees their own rows.

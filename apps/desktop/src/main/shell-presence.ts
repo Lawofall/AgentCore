@@ -9,10 +9,7 @@ import {
 import { computeShellPresence } from "@shared/shell-presence";
 import { type BrowserWindow, ipcMain } from "electron";
 
-type FloatEntry = { win: BrowserWindow; conversationId: string };
-
 let getMainWindow: () => BrowserWindow | null = () => null;
-let listFloatEntries: () => readonly FloatEntry[] = () => [];
 const watched = new WeakSet<BrowserWindow>();
 let ipcRegistered = false;
 
@@ -42,10 +39,7 @@ export function snapshotShellPresence(): ShellPresenceSnapshot {
   const main = getMainWindow();
   return computeShellPresence({
     main: main ? bitsOf(main) : null,
-    floats: listFloatEntries().map((e) => ({
-      ...bitsOf(e.win),
-      conversationId: e.conversationId,
-    })),
+    floats: [],
   });
 }
 
@@ -60,10 +54,8 @@ export function broadcastShellPresence(): void {
 
 export function configureShellPresence(deps: {
   getMainWindow: () => BrowserWindow | null;
-  listFloatEntries: () => readonly FloatEntry[];
 }): void {
   getMainWindow = deps.getMainWindow;
-  listFloatEntries = deps.listFloatEntries;
 }
 
 export function watchWindowForShellPresence(win: BrowserWindow): void {

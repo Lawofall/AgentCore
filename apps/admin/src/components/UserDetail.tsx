@@ -1,5 +1,4 @@
 import { CostTrendBars } from "@/components/charts";
-import { ResetPasswordDialog } from "@/components/ResetPasswordDialog";
 import { SetPasswordDialog } from "@/components/SetPasswordDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -13,9 +12,7 @@ import {
 } from "@/components/ui/Table";
 import {
   cn,
-  COST_ESTIMATE_HINT,
   fmtCompact,
-  fmtEstimatedMoney,
   fmtInt,
   fmtMoney,
   fmtMs,
@@ -52,7 +49,6 @@ export function UserDetail({
   const [data, setData] = useState<AdminUserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [resetting, setResetting] = useState(false);
   const [settingPassword, setSettingPassword] = useState(false);
 
   const openReplay = (conversationId: string) => {
@@ -76,15 +72,9 @@ export function UserDetail({
   }, [load]);
 
   const user = data?.user;
-  const byok = data?.billing_mode === "byok";
-  // 行级金额（趋势 / 按模型）不带 currency——同一账本窗口内币种唯一（产品名义 CNY），
+  // 行级金额（趋势 / 按模型）不带 currency——同一账本窗口内币种唯一（产品卖价 CNY），
   // 后端无汇率换算，故符号统一取自窗口 breakdown。
   const billedCurrency = data?.month.cost.currency;
-  const estimatedCurrency =
-    data?.month.estimated_cost?.currency ??
-    data?.today.estimated_cost?.currency ??
-    null;
-  const estimateFmtCurrency = estimatedCurrency ?? billedCurrency;
 
   return (
     <div className="mx-auto max-w-[1200px] px-6 py-8">
@@ -130,7 +120,7 @@ export function UserDetail({
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-xl font-semibold text-foreground">
-                  {user.display_name || user.username}
+                  {user.display_name || user.email}
                 </h1>
                 <Badge tone={user.role === "admin" ? "primary" : "neutral"}>
                   {user.role}
@@ -150,19 +140,10 @@ export function UserDetail({
                   <KeyRound size={14} />
                   设置密码
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setResetting(true)}
-                >
-                  <KeyRound size={14} />
-                  重置密码
-                </Button>
               </div>
             </div>
             <p className="mt-1 text-muted-foreground text-sm">
-              @{user.username}
-              {user.email ? ` · ${user.email}` : ""}
+              {user.email}
               {" · 注册 "}
               {fmtTime(user.created_at)}
               {" · 注册 IP "}
@@ -180,15 +161,9 @@ export function UserDetail({
 
           <SessionsTable rows={data.sessions ?? []} />
 
-          {byok && (
-            <div className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-muted-foreground text-xs">
-              BYOK 模式：记账成本恒为 0；花费列按产品价目（不扣额度）
-            </div>
-          )}
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <WindowCard label="今日" window={data.today} byok={byok} />
-            <WindowCard label="本月" window={data.month} byok={byok} />
+            <WindowCard label="今日" window={data.today} />
+            <WindowCard label="本月" window={data.month} />
           </div>
 
           <section className="rounded-xl border border-border bg-card p-5">
@@ -208,7 +183,6 @@ export function UserDetail({
               </h2>
               <p className="mt-0.5 text-muted-foreground text-xs">
                 按 call 明细聚合（cost_calls · 成本降序）
-                {byok ? ` · ${COST_ESTIMATE_HINT}` : ""}
               </p>
             </div>
             {data.recent_by_model.length === 0 ? (
@@ -227,9 +201,6 @@ export function UserDetail({
                   </Th>
                   <Th align="right" className="whitespace-nowrap">
                     成本{billedCurrency ? `（${billedCurrency}）` : ""}
-                  </Th>
-                  <Th align="right" className="whitespace-nowrap">
-                    估算{estimatedCurrency ? `（${estimatedCurrency}）` : ""}
                   </Th>
                 </THead>
                 <tbody>
@@ -256,21 +227,6 @@ export function UserDetail({
                       >
                         {fmtNanoMoney(row.cost_total, billedCurrency)}
                       </Td>
-                      <Td
-                        align="right"
-                        className="text-muted-foreground tabular-nums"
-                        title={
-                          row.cost_estimated_total > 0
-                            ? COST_ESTIMATE_HINT
-                            : undefined
-                        }
-                      >
-                        {fmtNanoMoney(
-                          row.cost_estimated_total,
-                          estimateFmtCurrency,
-                          true,
-                        )}
-                      </Td>
                     </TableRow>
                   ))}
                 </tbody>
@@ -290,18 +246,10 @@ export function UserDetail({
             onOpen={openReplay}
           />
 
-          {resetting && (
-            <ResetPasswordDialog
-              userId={user.id}
-              username={user.username}
-              onClose={() => setResetting(false)}
-            />
-          )}
-
           {settingPassword && (
             <SetPasswordDialog
               userId={user.id}
-              username={user.username}
+              email={user.email}
               onClose={() => setSettingPassword(false)}
             />
           )}
@@ -314,25 +262,15 @@ export function UserDetail({
 function WindowCard({
   label,
   window,
-  byok,
 }: {
   label: string;
   window: UsageWindow;
-  byok: boolean;
 }) {
-  const est = window.estimated_cost;
   return (
     <div className="rounded-xl border border-border bg-card p-5">
-      <div className="text-muted-foreground text-sm">
-        {byok ? `${label}估算` : `${label}总成本`}
-      </div>
-      <div
-        className="mt-1 text-2xl font-semibold text-foreground tabular-nums"
-        title={byok && est ? COST_ESTIMATE_HINT : undefined}
-      >
-        {byok
-          ? fmtEstimatedMoney(est?.cny_total ?? 0, est?.currency)
-          : fmtMoney(window.cost.cny_total, window.cost.currency)}
+      <div className="text-muted-foreground text-sm">{label}总成本</div>
+      <div className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
+        {fmtMoney(window.cost.cny_total, window.cost.currency)}
       </div>
       <div className="mt-4 flex items-center gap-6 text-sm">
         <Stat
@@ -371,10 +309,9 @@ function SessionsTable({ rows }: { rows: SessionSummary[] }) {
           暂无活跃登录会话
         </div>
       ) : (
-        <TableFrame minWidth={820} className="rounded-none border-0">
+        <TableFrame minWidth={760} className="rounded-none border-0">
           <THead>
             <Th className="whitespace-nowrap">IP</Th>
-            <Th className="whitespace-nowrap">User-Agent</Th>
             <Th className="whitespace-nowrap">平台</Th>
             <Th className="whitespace-nowrap">最近使用</Th>
             <Th className="whitespace-nowrap">创建时间</Th>
@@ -384,11 +321,6 @@ function SessionsTable({ rows }: { rows: SessionSummary[] }) {
               <TableRow key={s.id} className="align-top">
                 <Td className="whitespace-nowrap text-foreground tabular-nums">
                   {s.ip || "—"}
-                </Td>
-                <Td className="max-w-md text-muted-foreground">
-                  <span className="line-clamp-2 break-all" title={s.user_agent ?? undefined}>
-                    {s.user_agent || "—"}
-                  </span>
                 </Td>
                 <Td className="whitespace-nowrap text-muted-foreground">
                   {s.platform || "—"}

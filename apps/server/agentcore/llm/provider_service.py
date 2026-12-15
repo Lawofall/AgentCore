@@ -99,7 +99,6 @@ class LlmProvidersView:
 
     providers: list[LlmProviderView] = field(default_factory=list)
     default_assembly_id: str | None = None
-    billing_mode: str = "byok"
     platform_available: bool = False
     platform_model: str | None = None
 
@@ -220,7 +219,6 @@ class LlmProviderService:
             default_assembly_id=(
                 getattr(user, "default_assembly_id", None) if user else None
             ),
-            billing_mode=settings.billing_mode,
             platform_available=platform_available,
             platform_model=settings.platform_model if platform_available else None,
         )

@@ -13,26 +13,9 @@
  * Bridge 未注入/不健康则不挂工具。
  */
 
-import type { Message } from "@/stores/conversation/types";
-
-/** 是否 L3 浏览器工具。单源：精确名 `browser` + 历史 `browser_*` 回放。勿另写一份前缀比较。 */
+/**
+ * 是否 L3 浏览器工具。单源：精确名 `browser` + 历史 `browser_*` 回放。勿另写一份前缀比较。
+ */
 export function isBrowserTool(name: string): boolean {
   return name === "browser" || name.startsWith("browser_");
-}
-
-/**
- * 本会话是否**曾有**浏览器活动（→ 右坞「浏览器」tab 是否显示）。
- *
- * 返回布尔 → 流式 token 期间不触发右坞重渲染（见 SidePanel 的收窄订阅纪律）。
- */
-export function conversationHasBrowserActivity(messages: Message[]): boolean {
-  for (const msg of messages) {
-    if (msg.role !== "assistant") continue;
-    if (
-      msg.process?.some((s) => s.kind === "tool" && isBrowserTool(s.tool_name))
-    ) {
-      return true;
-    }
-  }
-  return false;
 }

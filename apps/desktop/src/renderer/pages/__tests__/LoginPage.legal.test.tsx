@@ -1,7 +1,4 @@
-import {
-  REMEMBERED_USERNAME_KEY,
-  saveRememberedUsername,
-} from "@/lib/rememberedUsername";
+import { REMEMBERED_EMAIL_KEY, saveRememberedEmail } from "@/lib/rememberedEmail";
 // @vitest-environment jsdom
 import {
   __clearMemoryUiStorageForTests,
@@ -24,7 +21,6 @@ const verifyRegister = vi.fn();
 const forgotPassword = vi.fn();
 const resetPassword = vi.fn();
 const setAuthenticated = vi.fn();
-const cacheShellMeta = vi.fn();
 
 vi.mock("@/services/auth", () => ({
   login: (...args: unknown[]) => login(...args),
@@ -32,10 +28,6 @@ vi.mock("@/services/auth", () => ({
   verifyRegister: (...args: unknown[]) => verifyRegister(...args),
   forgotPassword: (...args: unknown[]) => forgotPassword(...args),
   resetPassword: (...args: unknown[]) => resetPassword(...args),
-}));
-
-vi.mock("@/services/offlineCache", () => ({
-  cacheShellMeta: (...args: unknown[]) => cacheShellMeta(...args),
 }));
 
 vi.mock("@/stores/auth", () => ({
@@ -86,10 +78,7 @@ describe("LoginPage legal gates", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
     await waitFor(() => {
-      expect(sendRegisterCode).toHaveBeenCalledWith({
-        password: "password1",
-        email: "alice@example.com",
-      });
+      expect(sendRegisterCode).toHaveBeenCalledWith("alice@example.com");
     });
     expect(screen.queryByText("请确认已年满 18 周岁")).toBeNull();
     expect(screen.queryByText("请同意用户协议和隐私政策")).toBeNull();
@@ -99,21 +88,15 @@ describe("LoginPage legal gates", () => {
     sendRegisterCode.mockResolvedValue({ expiresIn: 600 });
     verifyRegister.mockResolvedValue({
       id: "u3",
-      username: "alice",
       displayName: "Alice",
       email: "alice@example.com",
-      emailVerifiedAt: "2026-08-19T00:00:00Z",
       role: "user",
-      avatarUrl: null,
     });
     login.mockResolvedValue({
       id: "u3",
-      username: "alice",
       displayName: "Alice",
       email: "alice@example.com",
-      emailVerifiedAt: "2026-08-19T00:00:00Z",
       role: "user",
-      avatarUrl: null,
     });
     render(<LoginPage />);
 
@@ -144,6 +127,7 @@ describe("LoginPage legal gates", () => {
       expect(verifyRegister).toHaveBeenCalledWith(
         "alice@example.com",
         "123456",
+        "password1",
         undefined,
       );
     });
@@ -159,41 +143,38 @@ describe("LoginPage legal gates", () => {
     expect(screen.getByPlaceholderText("邮箱")).toBeTruthy();
   });
 
-  it("writes offline shell user via cacheShellMeta after password login", async () => {
+  it("hands the signed-in user to the auth store after password login", async () => {
     const user = {
       id: "u1",
-      username: "alice",
+      email: "alice@example.com",
       displayName: "Alice",
-      email: null,
-      emailVerifiedAt: null,
       role: "user",
-      avatarUrl: null,
     };
     login.mockResolvedValue(user);
 
     render(<LoginPage />);
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "alice" },
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "alice@example.com" },
     });
     fireEvent.change(screen.getByPlaceholderText("密码"), {
       target: { value: "secret" },
     });
-    const form = screen.getByPlaceholderText("邮箱或用户名").closest("form");
+    const form = screen.getByPlaceholderText("邮箱").closest("form");
     expect(form).not.toBeNull();
     if (!form) throw new Error("expected login form");
     fireEvent.submit(form);
 
     await waitFor(() => {
+      expect(login).toHaveBeenCalledWith("alice@example.com", "secret");
       expect(setAuthenticated).toHaveBeenCalledWith(user);
-      expect(cacheShellMeta).toHaveBeenCalledWith({ user });
     });
   });
 
   it("shows empty-password error only after login is attempted", () => {
-    saveRememberedUsername("bob");
+    saveRememberedEmail("bob@example.com");
     render(<LoginPage />);
     expect(screen.queryByText("请输入密码")).toBeNull();
-    const form = screen.getByPlaceholderText("邮箱或用户名").closest("form");
+    const form = screen.getByPlaceholderText("邮箱").closest("form");
     expect(form).not.toBeNull();
     if (!form) throw new Error("expected login form");
     fireEvent.submit(form);
@@ -201,43 +182,40 @@ describe("LoginPage legal gates", () => {
     expect(screen.getByText("请输入密码")).toBeTruthy();
   });
 
-  it("prefills remembered username and persists it after successful login", async () => {
-    saveRememberedUsername("bob");
+  it("prefills the remembered email and persists it after successful login", async () => {
+    saveRememberedEmail("bob@example.com");
     const user = {
       id: "u2",
-      username: "carol",
+      email: "carol@example.com",
       displayName: "Carol",
-      email: null,
-      emailVerifiedAt: null,
       role: "user",
-      avatarUrl: null,
     };
     login.mockResolvedValue(user);
 
     const { unmount } = render(<LoginPage />);
-    const usernameInput = screen.getByPlaceholderText(
-      "邮箱或用户名",
+    const emailInput = screen.getByPlaceholderText(
+      "邮箱",
     ) as HTMLInputElement;
-    expect(usernameInput.value).toBe("bob");
+    expect(emailInput.value).toBe("bob@example.com");
     const passwordInput = screen.getByPlaceholderText(
       "密码",
     ) as HTMLInputElement;
     expect(passwordInput.value).toBe("");
     expect(screen.queryByText("请输入密码")).toBeNull();
 
-    fireEvent.change(usernameInput, { target: { value: "carol" } });
+    fireEvent.change(emailInput, { target: { value: "carol@example.com" } });
     fireEvent.change(passwordInput, { target: { value: "secret123" } });
-    const form = usernameInput.closest("form");
+    const form = emailInput.closest("form");
     expect(form).not.toBeNull();
     if (!form) throw new Error("expected login form");
     fireEvent.submit(form);
 
     await waitFor(() => {
       expect(setAuthenticated).toHaveBeenCalledWith(user);
-      expect(uiGet<string>(REMEMBERED_USERNAME_KEY)).toBe("carol");
+      expect(uiGet<string>(REMEMBERED_EMAIL_KEY)).toBe("carol@example.com");
     });
 
-    // Stored payload is username only — no password residue in uiStorage values.
+    // Stored payload is the email only — no password residue in uiStorage values.
     for (const value of mem.values()) {
       expect(value).not.toContain("secret123");
     }
@@ -245,8 +223,8 @@ describe("LoginPage legal gates", () => {
     unmount();
     render(<LoginPage />);
     expect(
-      (screen.getByPlaceholderText("邮箱或用户名") as HTMLInputElement).value,
-    ).toBe("carol");
+      (screen.getByPlaceholderText("邮箱") as HTMLInputElement).value,
+    ).toBe("carol@example.com");
     expect(
       (screen.getByPlaceholderText("密码") as HTMLInputElement).value,
     ).toBe("");
@@ -256,21 +234,15 @@ describe("LoginPage legal gates", () => {
     sendRegisterCode.mockResolvedValue({ expiresIn: 600 });
     verifyRegister.mockResolvedValue({
       id: "u3",
-      username: "alice",
       displayName: "Alice",
       email: "alice@example.com",
-      emailVerifiedAt: "2026-08-19T00:00:00Z",
       role: "user",
-      avatarUrl: null,
     });
     login.mockResolvedValue({
       id: "u3",
-      username: "alice",
       displayName: "Alice",
       email: "alice@example.com",
-      emailVerifiedAt: "2026-08-19T00:00:00Z",
       role: "user",
-      avatarUrl: null,
     });
 
     render(<LoginPage />);
@@ -288,10 +260,7 @@ describe("LoginPage legal gates", () => {
     fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
 
     await waitFor(() => {
-      expect(sendRegisterCode).toHaveBeenCalledWith({
-        password: "password1",
-        email: "alice@example.com",
-      });
+      expect(sendRegisterCode).toHaveBeenCalledWith("alice@example.com");
     });
 
     fireEvent.change(screen.getByPlaceholderText("验证码（6 位）"), {
@@ -303,6 +272,7 @@ describe("LoginPage legal gates", () => {
       expect(verifyRegister).toHaveBeenCalledWith(
         "alice@example.com",
         "123456",
+        "password1",
         undefined,
       );
       expect(login).toHaveBeenCalledWith("alice@example.com", "password1");
@@ -348,18 +318,19 @@ describe("LoginPage legal gates", () => {
     expect(screen.getByText("密码已重置，请使用新密码登录")).toBeTruthy();
   });
 
-  it("keeps a username identifier on login and does not copy it into register email", () => {
-    saveRememberedUsername("dave");
+  it("prefills the remembered email on login and offers it to register", () => {
+    saveRememberedEmail("dave@example.com");
     render(<LoginPage />);
 
     expect(
-      (screen.getByPlaceholderText("邮箱或用户名") as HTMLInputElement).value,
-    ).toBe("dave");
+      (screen.getByPlaceholderText("邮箱") as HTMLInputElement).value,
+    ).toBe("dave@example.com");
 
     fireEvent.click(screen.getByRole("tab", { name: "注册" }));
+    // A valid login email is proposed for signup; the password is never carried over.
     expect(
       (screen.getByPlaceholderText("邮箱") as HTMLInputElement).value,
-    ).toBe("");
+    ).toBe("dave@example.com");
     expect(
       (screen.getByPlaceholderText("密码（至少 8 位）") as HTMLInputElement)
         .value,

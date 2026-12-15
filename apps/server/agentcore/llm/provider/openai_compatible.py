@@ -47,8 +47,6 @@ from agentcore.llm.errors import (
     is_non_retryable_client_status,
     is_temperature_deprecated,
     opencode_credits_product_message,
-    opencode_go_limit_name,
-    opencode_pool_account_exhausted_reason,
     opencode_structured_error_type,
     opencode_typed_client_error,
     opencode_typed_rate_limit_message,
@@ -61,7 +59,6 @@ from agentcore.llm.errors import (
 )
 from agentcore.llm.http_pool import (
     acquire_llm_http_client,
-    origin_key,
     peek_llm_http_client,
 )
 from agentcore.llm.opencode_headers import opencode_client_headers, opencode_session_headers
@@ -575,17 +572,12 @@ class OpenAICompatibleProvider:
     ) -> None:
         """If a sibling on this lane armed a slot, raise immediately — do not sleep or probe.
 
-        Turn-scale chat/agent also consult the platform-pool member remaining.
-        Background one-shots (title / compaction / …) do not: a title day-reset
-        must not skip compaction's own probe via the pool cooling stamp.
+        Background one-shots (title / compaction / …) do not consult turn-scale
+        slots: a title day-reset must not skip compaction's own probe.
         """
         slot_key = self._cooldown_slot(scenario)
         remaining = cooldown_remaining(slot_key)
-        if remaining <= 0 and scenario in TURN_SCALE_SCENARIOS:
-            remaining = self._platform_account_remaining()
         if remaining <= 0:
-            return
-        if await self._try_platform_pool_failover():
             return
         slot = peek_cooldown(slot_key)
         source = slot.source if slot is not None else RETRY_AFTER_UNKNOWN
@@ -608,123 +600,6 @@ class OpenAICompatibleProvider:
         )
         mark_llm_leaf_exhausted(err)
         raise err
-
-    def _uses_platform_pool(self) -> bool:
-        return self._name == "platform" and not self._is_inference_hop
-
-    def _enforce_declared_tool_surface(self, payload: dict) -> None:
-        """Fail locally when this pool member declared a cap the assembled tools exceed."""
-        tools = payload.get("tools")
-        if not isinstance(tools, list) or not tools:
-            return
-        if not self._uses_platform_pool():
-            return
-        from agentcore.llm.tool_surface import enforce_platform_member_tool_surface
-
-        enforce_platform_member_tool_surface(
-            tools, api_key=self._api_key, base_url=self._base_url
-        )
-
-    def _is_pool_failover_signal(self, error: LLMError) -> bool:
-        # Long attested 429s become LLMQuotaExceededError on the platform leaf;
-        # that is the fill-first switch signal, not a reason to stick to the key.
-        # 403 RegionError is a per-workspace config miss: hop before commit.
-        # CreditsError / workspace month-or-member caps: this key is empty, hop.
-        # AuthError (ban / bad key) stays off this list — must not walk the pool.
-        if isinstance(error, LLMAuthError):
-            return False
-        if isinstance(error, (LLMRateLimitError, LLMQuotaExceededError)):
-            return True
-        if isinstance(error, LLMInsufficientBalanceError):
-            return self._uses_platform_pool()
-        preview = error.details.get("upstream_body_preview")
-        if not isinstance(preview, str):
-            return False
-        kind = opencode_structured_error_type(preview)
-        if kind == "regionerror":
-            return True
-        return kind in {"monthlylimiterror", "userlimiterror"} and self._uses_platform_pool()
-
-    def _platform_account_remaining(self) -> float:
-        if not self._uses_platform_pool():
-            return 0.0
-        from agentcore.llm.platform_pool_scheduler import platform_account_remaining
-
-        return platform_account_remaining(self._api_key, self._base_url)
-
-    def _record_platform_pool_rate_limit(
-        self, *, retry_after: RetryAfter, body: bytes | str | None
-    ) -> None:
-        if not self._uses_platform_pool():
-            return
-        from agentcore.llm.platform_pool_scheduler import record_platform_rate_limit
-
-        record_platform_rate_limit(
-            api_key=self._api_key,
-            base_url=self._base_url,
-            retry_after_seconds=retry_after.declared,
-            retry_after_source=retry_after.source,
-            limit_name=opencode_go_limit_name(body),
-        )
-
-    def _record_platform_pool_block(self, *, reason: str = "upstream_401") -> None:
-        if not self._uses_platform_pool():
-            return
-        from agentcore.llm.platform_pool_scheduler import record_platform_auth_block
-
-        record_platform_auth_block(
-            api_key=self._api_key, base_url=self._base_url, reason=reason
-        )
-
-    def _record_platform_pool_exhausted(
-        self, *, reason: str, retry_after: RetryAfter | None = None
-    ) -> None:
-        if not self._uses_platform_pool():
-            return
-        from agentcore.llm.platform_pool_scheduler import record_platform_account_exhausted
-
-        declared = (
-            retry_after.declared
-            if retry_after is not None and retry_after.declared is not None
-            else None
-        )
-        record_platform_account_exhausted(
-            api_key=self._api_key,
-            base_url=self._base_url,
-            reason=reason,
-            retry_after_seconds=declared,
-        )
-
-    async def _try_platform_pool_failover(self) -> bool:
-        """Rebind to the next fill-first member. True = retry now, do not sleep."""
-        if not self._uses_platform_pool():
-            return False
-        from agentcore.llm.credentials import (
-            bind_platform_credential_id,
-            require_http_header_safe_api_key,
-        )
-        from agentcore.llm.platform_pool_scheduler import failover_member, member_for_credentials
-
-        current = member_for_credentials(self._api_key, self._base_url)
-        nxt = failover_member(api_key=self._api_key, base_url=self._base_url)
-        if nxt is None:
-            return False
-        new_key = require_http_header_safe_api_key(nxt.api_key)
-        new_url = nxt.base_url.rstrip("/")
-        from_id = current.id if current is not None else ""
-        old_origin = origin_key(self._base_url)
-        self._api_key = new_key
-        self._base_url = new_url
-        if origin_key(new_url) != old_origin:
-            self._client = acquire_llm_http_client(new_url)
-        self._cooldown_key = cooldown_key(self._name, self._api_key, self._base_url)
-        bind_platform_credential_id(nxt.id)
-        logger.info(
-            "platform_pool.failover",
-            from_credential_id=from_id,
-            to_credential_id=nxt.id,
-        )
-        return True
 
     def _rate_limit_retry_plan(
         self,
@@ -935,7 +810,6 @@ class OpenAICompatibleProvider:
 
         for attempt in range(_IO_ATTEMPT_CEILING):
             raise_if_task_cancelled()
-            self._enforce_declared_tool_surface(payload)
             # Same per-attempt narrowing as the unary loop. Streaming turns are the
             # interactive ones and carry no patience, so this is normally the
             # unchanged ``MAX_RETRY_AFTER`` — and a request that arrived carrying one
@@ -1151,13 +1025,6 @@ class OpenAICompatibleProvider:
                     )
                     yield LLMChunk(aborted=True)
                     return
-                if self._is_pool_failover_signal(e) and (
-                    await self._try_platform_pool_failover()
-                ):
-                    if yielded_ephemeral:
-                        yield LLMChunk(stream_reset=True)
-                        yielded_ephemeral = False
-                    continue
                 wait = self._rate_limit_retry_plan(
                     e,
                     attempt=attempt,
@@ -1407,7 +1274,6 @@ class OpenAICompatibleProvider:
             )
             if overlay:
                 err.message = overlay
-            self._record_platform_pool_rate_limit(retry_after=cooldown, body=body)
             raise err
         if status_code in (401, 403):
             logger.warning(
@@ -1427,23 +1293,13 @@ class OpenAICompatibleProvider:
             typed = self._opencode_typed_client_error(
                 status=status_code, body=body
             )
-            kind = opencode_structured_error_type(body)
             if typed is not None:
-                if kind == "regionerror":
-                    self._record_platform_pool_block(reason="regionerror")
-                exhausted = opencode_pool_account_exhausted_reason(body)
-                if exhausted is not None:
-                    self._record_platform_pool_exhausted(reason=exhausted)
                 raise typed
-            exhausted = opencode_pool_account_exhausted_reason(body)
-            if exhausted is not None:
-                self._record_platform_pool_exhausted(reason=exhausted)
             if is_balance_exhausted(body):
                 raise self._insufficient_balance_error(status=status_code, body=body)
             if is_auth_rejection(status_code, body):
                 # Product copy only (platform + BYOK): never echo upstream gateway
                 # tutorials (e.g. CC Switch). Upstream text stays in preview / logs.
-                self._record_platform_pool_block()
                 raise LLMAuthError(
                     provider_name=self._name,
                     display_name=self._display_name,
@@ -1459,7 +1315,6 @@ class OpenAICompatibleProvider:
                 ),
             )
         if status_code == 402:
-            self._record_platform_pool_exhausted(reason="creditserror")
             raise self._insufficient_balance_error(status=status_code, body=body)
         if status_code >= 500:
             preview = body_preview(body)
@@ -1540,7 +1395,6 @@ class OpenAICompatibleProvider:
             # That payer is spent; title chrome must see a balance error so it
             # can try the other key once.
             if is_balance_exhausted(body):
-                self._record_platform_pool_exhausted(reason="creditserror")
                 raise self._insufficient_balance_error(status=status_code, body=body)
             raise upstream_client_error(
                 client_error_message(self._display_name, status_code, body),
@@ -1682,7 +1536,6 @@ class OpenAICompatibleProvider:
         self._ensure_client_open()
         for attempt in range(_IO_ATTEMPT_CEILING):
             raise_if_task_cancelled()
-            self._enforce_declared_tool_surface(payload)
             # Recomputed each attempt: a 429 we already slept off spent part of the
             # caller's wall clock, so the next cooldown is judged against what is
             # actually left rather than the patience we started with.
@@ -1737,10 +1590,6 @@ class OpenAICompatibleProvider:
                 )
             except (LLMRateLimitError, LLMError) as e:
                 last_error = e
-                if self._is_pool_failover_signal(e) and (
-                    await self._try_platform_pool_failover()
-                ):
-                    continue
                 wait = self._rate_limit_retry_plan(
                     e,
                     attempt=attempt,

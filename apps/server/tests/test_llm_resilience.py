@@ -15,7 +15,6 @@ from agentcore.llm.resilience import (
 def test_layer_order_is_stable() -> None:
     assert LAYER_ORDER == (
         "admission",
-        "credential_pool",
         "cooldown",
         "leaf_retry",
         "stream_stall_precommit",
@@ -26,7 +25,6 @@ def test_layer_order_is_stable() -> None:
 def test_event_maps_to_layer() -> None:
     assert layer_for_event({"event": "llm.turn_auth_dead"}) == "admission"
     assert layer_for_event({"event": "llm.rate_limit_no_retry"}) == "cooldown"
-    assert layer_for_event({"event": "platform_pool.failover"}) == "credential_pool"
     assert layer_for_event({"event": "llm.call_retried"}) == "leaf_retry"
     assert layer_for_event({"event": "llm.call_retried", "reason": "LLMRateLimitError"}) == (
         "leaf_retry"
@@ -67,7 +65,6 @@ def test_degradation_counts_from_events() -> None:
             {"event": "llm.call_retried", "reason": "upstream_502"},
             {"event": "llm.call_retried", "reason": "stream_stall"},
             {"event": "llm.rate_limit_no_retry"},
-            {"event": "platform_pool.failover"},
             {"event": "llm.empty_response"},
             {"event": "llm.stream_stalled", "committed": False},
             {"event": "llm.stream_stalled", "committed": True},
@@ -79,13 +76,12 @@ def test_degradation_counts_from_events() -> None:
     counts = block["counts"]
     assert counts["admission"] == 0
     assert counts["cooldown"] == 1
-    assert counts["credential_pool"] == 1
     assert counts["leaf_retry"] == 1
     assert counts["stream_stall_precommit"] == 2  # retried(reason=stall) + stalled(pre)
     assert counts["stream_stall_salvage"] == 1
     assert counts["empty_response"] == 1
     assert "admission=" not in block["summary"]
     assert block["summary"] == (
-        "credential_pool=1 cooldown=1 leaf_retry=1 stream_stall_precommit=2 "
+        "cooldown=1 leaf_retry=1 stream_stall_precommit=2 "
         "stream_stall_salvage=1 empty_response=1"
     )

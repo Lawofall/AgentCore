@@ -2,6 +2,9 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
 } from "@/components/ui/context-menu";
 import type { FileNode, FileSource } from "@/lib/fileSource";
 import {
@@ -26,10 +29,11 @@ import {
   FolderSearch,
   Pencil,
   Scissors,
+  SlidersHorizontal,
   Terminal,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { ExportMarkdownDialog } from "./ExportMarkdownDialog";
 import type { FileTreeRowProps } from "./FileTreeRow";
 import type { BatchMenuActions } from "./fileTreeTypes";
@@ -136,11 +140,10 @@ export function FileTreeRowMenu({
     }
   };
 
-  // Groups separated systematically (a leading separator only when both sides are
-  // non-empty) so no group ever yields a double rule. The primary group (dir →
-  // 新建文件 / 新建子文件夹; file → 下载/打开) is always present when transfer or mutate is on,
-  // so 系统集成 / 编辑 just prefix a rule. `caps.edit === false` (e.g. shared-space
-  // viewer) hides mutate actions; single-file download still rides on `caps.transfer`.
+  // 一级只留「看和拿」（打开 / 下载 / 导出 / 在本机打开），动手类收进「整理」子菜单——
+  // 不是删能力，是把低频动作从和「打开」平级的位置挪开。`caps.edit === false`（如共享空间
+  // 只读）整组不出；单文件下载只靠 `caps.transfer`。系统集成三项归成一个子菜单：对「把产物
+  // 拿走」的人来说它们是同一件事。
   const canMutate = source.caps.edit;
   const canDownload = source.caps.transfer && !!source.download && !node.isDir;
   const canExport = canMutate && canExportMarkdown(source, node.path);
@@ -158,103 +161,133 @@ export function FileTreeRowMenu({
       <span className="flex-1 truncate">下载</span>
     </ContextMenuItem>
   ) : null;
+  const openItem = node.isDir ? null : (
+    <ContextMenuItem onSelect={() => onOpenFile(node.path, node.name)}>
+      <FileText size={14} className="shrink-0" />
+      <span className="flex-1 truncate">打开</span>
+    </ContextMenuItem>
+  );
+  const exportItem = canExport ? (
+    <ContextMenuItem
+      onSelect={() => {
+        // 菜单先关再出弹窗，避免两层 modal 抢 pointer-events。
+        window.setTimeout(() => setExportOpen(true), 0);
+      }}
+    >
+      <FileType size={14} className="shrink-0" />
+      <span className="flex-1 truncate">导出</span>
+    </ContextMenuItem>
+  ) : null;
+
+  /** 「整理」按段装：建 → 粘贴 → 复制/剪切 → 改名/删除。空段不占位，分隔线只落在两段之间。 */
+  const manageSections: ReactNode[] = [];
+  const pushSection = (key: string, section: ReactNode) => {
+    manageSections.push(
+      <Fragment key={key}>
+        {manageSections.length > 0 && <ContextMenuSeparator />}
+        {section}
+      </Fragment>,
+    );
+  };
+  if (node.isDir && canMutate) {
+    pushSection(
+      "create",
+      <>
+        <ContextMenuItem onSelect={() => onContextCreate(node.path, "file")}>
+          <FilePlus size={14} className="shrink-0" />
+          <span className="flex-1 truncate">新建文件</span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onContextCreate(node.path, "dir")}>
+          <FolderPlus size={14} className="shrink-0" />
+          <span className="flex-1 truncate">新建子文件夹</span>
+        </ContextMenuItem>
+      </>,
+    );
+  }
+  if (node.isDir && hasClipboard) {
+    pushSection(
+      "paste",
+      <ContextMenuItem onSelect={() => onPaste(node.path)}>
+        <ClipboardPaste size={14} className="shrink-0" />
+        <span className="flex-1 truncate">粘贴到此文件夹</span>
+      </ContextMenuItem>,
+    );
+  }
+  if (canMutate) {
+    pushSection(
+      "clipboard",
+      <>
+        {canCopy && (
+          <ContextMenuItem onSelect={() => onCopy([node.path])}>
+            <Copy size={14} className="shrink-0" />
+            <span className="flex-1 truncate">复制</span>
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onSelect={() => onCut([node.path])}>
+          <Scissors size={14} className="shrink-0" />
+          <span className="flex-1 truncate">剪切</span>
+        </ContextMenuItem>
+      </>,
+    );
+    pushSection(
+      "rename-delete",
+      <>
+        <ContextMenuItem onSelect={() => onStartRename(node.path)}>
+          <Pencil size={14} className="shrink-0" />
+          <span className="flex-1 truncate">重命名</span>
+        </ContextMenuItem>
+        <ContextMenuItem variant="danger" onSelect={() => void onDelete(node)}>
+          <Trash2 size={14} className="shrink-0" />
+          <span className="flex-1 truncate">删除</span>
+        </ContextMenuItem>
+      </>,
+    );
+  }
+
   return (
     <>
       <ContextMenuContent>
-        {node.isDir ? (
-          <>
-            {downloadItem}
-            {canMutate ? (
-              <>
-                <ContextMenuItem
-                  onSelect={() => onContextCreate(node.path, "file")}
-                >
-                  <FilePlus size={14} className="shrink-0" />
-                  <span className="flex-1 truncate">新建文件</span>
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onSelect={() => onContextCreate(node.path, "dir")}
-                >
-                  <FolderPlus size={14} className="shrink-0" />
-                  <span className="flex-1 truncate">新建子文件夹</span>
-                </ContextMenuItem>
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            {downloadItem}
-            <ContextMenuItem onSelect={() => onOpenFile(node.path, node.name)}>
-              <FileText size={14} className="shrink-0" />
-              <span className="flex-1 truncate">打开</span>
-            </ContextMenuItem>
-            {canExport && (
-              <ContextMenuItem
-                onSelect={() => {
-                  // 菜单先关再出弹窗，避免两层 modal 抢 pointer-events。
-                  window.setTimeout(() => setExportOpen(true), 0);
-                }}
-              >
-                <FileType size={14} className="shrink-0" />
-                <span className="flex-1 truncate">导出</span>
-              </ContextMenuItem>
-            )}
-          </>
-        )}
+        {openItem}
+        {downloadItem}
+        {exportItem}
         {hasOsGroup && (
-          <>
-            <ContextMenuSeparator />
-            {canOpenExternal && (
-              <ContextMenuItem onSelect={() => void openExternal()}>
-                <ExternalLink size={14} className="shrink-0" />
-                <span className="flex-1 truncate">用默认程序打开</span>
-              </ContextMenuItem>
-            )}
-            {canReveal && (
-              <ContextMenuItem onSelect={() => void reveal()}>
-                <FolderSearch size={14} className="shrink-0" />
-                <span className="flex-1 truncate">在资源管理器中显示</span>
-              </ContextMenuItem>
-            )}
-            {canOpenShell && (
-              <ContextMenuItem onSelect={() => void openShell()}>
-                <Terminal size={14} className="shrink-0" />
-                <span className="flex-1 truncate">在终端打开</span>
-              </ContextMenuItem>
-            )}
-          </>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <ExternalLink size={14} className="shrink-0" />
+              <span className="flex-1 truncate">在本机打开</span>
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              {canOpenExternal && (
+                <ContextMenuItem onSelect={() => void openExternal()}>
+                  <ExternalLink size={14} className="shrink-0" />
+                  <span className="flex-1 truncate">用默认程序打开</span>
+                </ContextMenuItem>
+              )}
+              {canReveal && (
+                <ContextMenuItem onSelect={() => void reveal()}>
+                  <FolderSearch size={14} className="shrink-0" />
+                  <span className="flex-1 truncate">在资源管理器中显示</span>
+                </ContextMenuItem>
+              )}
+              {canOpenShell && (
+                <ContextMenuItem onSelect={() => void openShell()}>
+                  <Terminal size={14} className="shrink-0" />
+                  <span className="flex-1 truncate">在终端打开</span>
+                </ContextMenuItem>
+              )}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
         )}
-        {canMutate && (
+        {manageSections.length > 0 && (
           <>
             <ContextMenuSeparator />
-            {canCopy && (
-              <ContextMenuItem onSelect={() => onCopy([node.path])}>
-                <Copy size={14} className="shrink-0" />
-                <span className="flex-1 truncate">复制</span>
-              </ContextMenuItem>
-            )}
-            <ContextMenuItem onSelect={() => onCut([node.path])}>
-              <Scissors size={14} className="shrink-0" />
-              <span className="flex-1 truncate">剪切</span>
-            </ContextMenuItem>
-            {node.isDir && hasClipboard && (
-              <ContextMenuItem onSelect={() => onPaste(node.path)}>
-                <ClipboardPaste size={14} className="shrink-0" />
-                <span className="flex-1 truncate">粘贴到此文件夹</span>
-              </ContextMenuItem>
-            )}
-            <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => onStartRename(node.path)}>
-              <Pencil size={14} className="shrink-0" />
-              <span className="flex-1 truncate">重命名</span>
-            </ContextMenuItem>
-            <ContextMenuItem
-              variant="danger"
-              onSelect={() => void onDelete(node)}
-            >
-              <Trash2 size={14} className="shrink-0" />
-              <span className="flex-1 truncate">删除</span>
-            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <SlidersHorizontal size={14} className="shrink-0" />
+                <span className="flex-1 truncate">整理</span>
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>{manageSections}</ContextMenuSubContent>
+            </ContextMenuSub>
           </>
         )}
       </ContextMenuContent>

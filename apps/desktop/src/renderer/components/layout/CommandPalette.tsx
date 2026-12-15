@@ -1,11 +1,4 @@
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { useFolders } from "@/hooks/useFolders";
 import { isNativeRuntime } from "@/lib/capabilities";
 import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import {
@@ -15,38 +8,16 @@ import {
   paletteCategoryOrder,
 } from "@/lib/paletteCommands";
 import {
-  TIME_FILTER_LABELS,
-  TIME_FILTER_ORDER,
-  type TimeFilter,
-  timeFilterSince,
-} from "@/lib/searchFilters";
-import { dedupeFoldersByLocalBinding } from "@/services/folders";
-import { jumpToMessage } from "@/services/messages";
-import {
-  type SearchItem,
-  type SearchSectionType,
-  searchAll,
-} from "@/services/search";
-import { useConversationStore } from "@/stores/conversation";
+  type AgentSummary,
+  type MessageSearchHit,
+  agentsApi,
+} from "@/services/agents";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
-import type { WindowFramePreset } from "@shared/window-contract";
 import { Command } from "cmdk";
-import {
-  Check,
-  ChevronDown,
-  Folder,
-  Loader2,
-  MessageSquare,
-  Search,
-} from "lucide-react";
+import { Bot, MessageSquare, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-/** Per-section cap for entity results. */
-const PER_TYPE_LIMIT = 8;
-/** Wait this long after the last keystroke before hitting the backend. */
-const DEBOUNCE_MS = 300;
 
 /** Shared row styling (selected state driven by cmdk). */
 const ROW_CLASS =
@@ -55,193 +26,73 @@ const ROW_CLASS =
 const GROUP_CLASS =
   "[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground/70";
 
-/** A selectable row: a Tier 2 command (local) or an entity search hit (backend). */
-type Row =
-  | { kind: "command"; cmd: PaletteCommand }
-  | { kind: "entity"; type: SearchSectionType; item: SearchItem };
-
-/** A rendered group: a heading and its rows (commands by category, or one
- * entity type — reused for the empty-query "recent conversations" list). */
-interface RenderGroup {
+/** A rendered group: one palette category and its matching commands. */
+interface CommandGroup {
   key: string;
   heading: string;
-  rows: Row[];
-}
-
-const SECTION_LABEL: Record<SearchSectionType, string> = {
-  conversation: "对话",
-  message: "消息",
-  folder: "文件夹",
-};
-
-const SECTION_ICON: Record<SearchSectionType, typeof MessageSquare> = {
-  conversation: MessageSquare,
-  message: MessageSquare,
-  folder: Folder,
-};
-
-/** Slice a snippet around its match offsets for highlighting; falls back to the
- * plain text when the offsets are missing or out of range. */
-function Snippet({ item }: { item: SearchItem }) {
-  const text = item.snippet ?? "";
-  const start = item.match_start;
-  const end = item.match_end;
-  if (
-    start == null ||
-    end == null ||
-    start < 0 ||
-    end > text.length ||
-    start >= end
-  ) {
-    return <span className="truncate text-muted-foreground">{text}</span>;
-  }
-  return (
-    <span className="truncate text-muted-foreground">
-      {text.slice(0, start)}
-      <mark className="bg-primary/20 text-foreground">
-        {text.slice(start, end)}
-      </mark>
-      {text.slice(end)}
-    </span>
-  );
+  commands: PaletteCommand[];
 }
 
 /**
- * Palette filter bar: time/workspace chips while a query is present.
- * Not mounted on an empty query so the chip row does not render empty.
- */
-function PaletteFilterBar({
-  timeFilter,
-  onTimeFilter,
-  folders,
-  folderId,
-  onFolderId,
-}: {
-  timeFilter: TimeFilter;
-  onTimeFilter: (t: TimeFilter) => void;
-  folders: { id: string; name: string }[];
-  folderId: string | null;
-  onFolderId: (id: string | null) => void;
-}) {
-  const activeFolder = folders.find((f) => f.id === folderId) ?? null;
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2">
-      <div className="flex items-center gap-1">
-        {TIME_FILTER_ORDER.map((t) => (
-          <button
-            key={t}
-            type="button"
-            aria-pressed={timeFilter === t}
-            onClick={() => onTimeFilter(t)}
-            className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
-              timeFilter === t
-                ? "bg-primary/15 text-foreground"
-                : "text-muted-foreground hover:bg-accent"
-            }`}
-          >
-            {TIME_FILTER_LABELS[t]}
-          </button>
-        ))}
-      </div>
-      {folders.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="按文件夹过滤"
-              className={`ml-auto flex max-w-[12rem] items-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors hover:bg-accent ${
-                activeFolder ? "text-foreground" : "text-muted-foreground"
-              }`}
-            >
-              <Folder size={13} className="shrink-0" />
-              <span className="min-w-0 truncate">
-                {activeFolder ? activeFolder.name : "全部文件夹"}
-              </span>
-              <ChevronDown size={13} className="shrink-0 opacity-60" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
-            <DropdownMenuItem onSelect={() => onFolderId(null)}>
-              <span className="min-w-0 flex-1 truncate">全部文件夹</span>
-              {folderId === null && <Check size={14} className="shrink-0" />}
-            </DropdownMenuItem>
-            {folders.map((f) => (
-              <DropdownMenuItem key={f.id} onSelect={() => onFolderId(f.id)}>
-                <Folder size={14} className="shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                {folderId === f.id && <Check size={14} className="shrink-0" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </div>
-  );
-}
-
-/**
- * Global command palette (Ctrl/Cmd+K) — Tier 2: commands + global search.
+ * Global command palette (Ctrl/Cmd+K) — 命令面板。
  *
- * Two result kinds share one list. **Commands** (新建对话 / 跳转页面 / 切换主题
- * 等) are matched client-side from a static registry, so they appear instantly
- * with no round-trip. **Entities** (对话 / 消息 / 文件夹) come from the debounced
- * backend keyword search (Tier 1) for a non-empty query. 空查询不再列最近对话
- * （对话列表已拆），只剩命令。
+ * Phase 1 拆除会话后，跨实体搜索（对话 / 消息）已无搜索对象，palette 只剩
+ * **Tier 2 命令**：客户端静态注册表 + 本地子串匹配，零往返，后端不可用也能开。
+ * Phase 2 建好 Agent 后在此接回实体搜索。
  *
- * Ordering: matching commands lead and entity hits follow. cmdk owns ↑/↓/Enter
- * navigation and active-item scrolling (its own filtering stays disabled — both
- * kinds are pre-filtered here). Command jumps run the action and close; entity
- * jumps: conversation → open it; message → open + scroll-to-message (load-around
- * for hits outside the window, 命中必达); folder → 打开文件页.
+ * cmdk 仍负责 ↑/↓/Enter 与活动项滚动（自身过滤关闭——命令已在此预过滤）。
  */
 export function CommandPalette() {
   const open = useUIStore((s) => s.searchOpen);
   const close = useUIStore((s) => s.closeSearch);
   const theme = useUIStore((s) => s.theme);
   const sidebarCollapsed = useSidebarStore((s) => s.collapsed);
-  const switchConversation = useConversationStore((s) => s.switchConversation);
   const navigate = useNavigate();
   const { isNarrow } = useNarrowLayoutState();
   const forceLightTheme = isNarrow || isNativeRuntime();
 
-  const foldersAll = useFolders();
-  const folders = useMemo(
-    () => dedupeFoldersByLocalBinding(foldersAll),
-    [foldersAll],
-  );
   const [query, setQuery] = useState("");
-  // 搜索结果过滤 (方向 4): time + workspace facets, applied to backend search only.
-  const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [sections, setSections] = useState<
-    { type: SearchSectionType; items: SearchItem[] }[]
-  >([]);
-  const [loading, setLoading] = useState(false);
-  const [errored, setErrored] = useState(false);
-  const [framePreset, setFramePreset] = useState<WindowFramePreset>("free");
+  const [agentHits, setAgentHits] = useState<AgentSummary[]>([]);
+  const [messageHits, setMessageHits] = useState<MessageSearchHit[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  // Guards against out-of-order responses: only the latest keystroke's result
-  // is adopted (debounce keeps the request count low, so no abort needed).
-  const seqRef = useRef(0);
 
   useEffect(() => {
-    if (!open || !import.meta.env.DEV) return;
-    const get = window.windowApi?.getFramePreset;
-    if (typeof get !== "function") return;
-    void get()
-      .then(setFramePreset)
-      .catch(() => undefined);
-  }, [open]);
+    if (!open) {
+      setAgentHits([]);
+      setMessageHits([]);
+      return;
+    }
+    const q = query.trim();
+    if (!q) {
+      setAgentHits([]);
+      setMessageHits([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        agentsApi.list(q).catch(() => ({ master_id: "", items: [] })),
+        agentsApi
+          .searchMessages(q, { limit: 8 })
+          .catch(() => ({ query: q, items: [] })),
+      ]).then(([listRes, msgRes]) => {
+        if (cancelled) return;
+        setAgentHits(listRes.items);
+        setMessageHits(msgRes.items);
+      });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query]);
 
-  // Each open adopts an optional prefilled query (e.g. FindBar → global search);
-  // otherwise starts empty. Filters reset each open so a session starts unscoped.
-  // Input focus is handled by onOpenAutoFocus.
+  // Each open adopts an optional prefilled query (e.g. deep-link into the
+  // palette); otherwise starts empty. Input focus is handled by onOpenAutoFocus.
   useEffect(() => {
     if (!open) return;
     const { searchInitialQuery } = useUIStore.getState();
     setQuery(searchInitialQuery);
-    setTimeFilter("all");
-    setFolderId(null);
     if (searchInitialQuery) {
       useUIStore.setState({
         searchInitialQuery: "",
@@ -249,56 +100,8 @@ export function CommandPalette() {
     }
   }, [open]);
 
-  // Drop a stale workspace scope if that folder vanished (deleted while the last
-  // scope lingered in a reopened palette) so search never filters on a dead id.
-  useEffect(() => {
-    if (folderId && !folders.some((f) => f.id === folderId)) setFolderId(null);
-  }, [folderId, folders]);
-
-  // Resolve the query to grouped entity results: empty → nothing (列表已拆，
-  // 空查询只剩命令); non-empty → debounced backend search.
-  useEffect(() => {
-    if (!open) return;
-    const q = query.trim();
-    if (q.length === 0) {
-      seqRef.current++;
-      setLoading(false);
-      setErrored(false);
-      setSections([]);
-      return;
-    }
-    setLoading(true);
-    setErrored(false);
-    const seq = ++seqRef.current;
-    const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          const res = await searchAll(q, {
-            limit: PER_TYPE_LIMIT,
-            updatedAfter: timeFilterSince(timeFilter),
-            folderId: folderId ?? undefined,
-          });
-          if (seq !== seqRef.current) return;
-          setSections(
-            res.sections as { type: SearchSectionType; items: SearchItem[] }[],
-          );
-          setLoading(false);
-        } catch {
-          if (seq !== seqRef.current) return;
-          setSections([]);
-          setErrored(true);
-          setLoading(false);
-        }
-      })();
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [query, open, timeFilter, folderId]);
-
-  const isEmptyQuery = query.trim().length === 0;
-
   // Commands reflect the live UI state (toggle hints, the active theme) and are
-  // filtered locally — no backend round-trip, so they show even while a search
-  // is in flight or the backend is down.
+  // filtered locally — no backend round-trip.
   const commands = useMemo(
     () =>
       buildPaletteCommands({
@@ -307,117 +110,28 @@ export function CommandPalette() {
         sidebarCollapsed,
         restrictNarrow: isNarrow,
         forceLightTheme,
-        framePreset,
       }),
-    [navigate, theme, sidebarCollapsed, isNarrow, forceLightTheme, framePreset],
-  );
-  const matchedCommands = useMemo(
-    () => commands.filter((c) => commandMatches(c, query)),
-    [commands, query],
+    [navigate, theme, sidebarCollapsed, isNarrow, forceLightTheme],
   );
 
-  const commandGroups = useMemo<RenderGroup[]>(
+  const groups = useMemo<CommandGroup[]>(
     () =>
       paletteCategoryOrder()
         .map((cat) => ({
           key: `cmd:${cat}`,
           heading: cat,
-          rows: matchedCommands
-            .filter((c) => c.category === cat)
-            .map((c) => ({ kind: "command", cmd: c }) as Row),
-        }))
-        .filter((g) => g.rows.length > 0),
-    [matchedCommands],
-  );
-
-  const entityGroups = useMemo<RenderGroup[]>(
-    () =>
-      sections
-        .filter((s) => s.items.length > 0)
-        .map((s) => ({
-          key: `ent:${s.type}`,
-          heading: SECTION_LABEL[s.type],
-          rows: s.items.map(
-            (item) => ({ kind: "entity", type: s.type, item }) as Row,
+          commands: commands.filter(
+            (c) => c.category === cat && commandMatches(c, query),
           ),
-        })),
-    [sections],
+        }))
+        .filter((g) => g.commands.length > 0),
+    [commands, query],
   );
 
-  // Empty query → recent conversations, then commands;
-  // typing → matching commands first, entity hits after.
-  const groups = useMemo<RenderGroup[]>(
-    () =>
-      isEmptyQuery
-        ? [...entityGroups, ...commandGroups]
-        : [...commandGroups, ...entityGroups],
-    [isEmptyQuery, entityGroups, commandGroups],
-  );
-  const hasRows = useMemo(
-    () => groups.some((g) => g.rows.length > 0),
-    [groups],
-  );
-
-  const applyTimeFilter = (t: TimeFilter) => {
-    setTimeFilter(t);
-    inputRef.current?.focus();
+  const runCommand = (cmd: PaletteCommand) => {
+    cmd.run();
+    if (!cmd.keepOpen) close();
   };
-  const applyFolderId = (id: string | null) => {
-    setFolderId(id);
-    inputRef.current?.focus();
-  };
-
-  const openConversation = (id: string) => {
-    switchConversation(id);
-    navigate(`/conversations/${id}`);
-    close();
-  };
-
-  const openMessage = (item: SearchItem) => {
-    const conversationId = item.conversation_id;
-    if (!conversationId) return;
-    const store = useConversationStore.getState();
-    const already = store.currentConversationId === conversationId;
-    store.switchConversation(conversationId);
-    navigate(`/conversations/${conversationId}`);
-    close();
-    if (already) {
-      // Same conversation already open: navigate is a no-op, so jump now.
-      void jumpToMessage(conversationId, item.id);
-    } else {
-      // Opening fresh: let ConversationPage load its window, then honor this.
-      store.requestMessageFocus(conversationId, item.id);
-    }
-  };
-
-  const openFolder = () => {
-    // 对话列表已拆：文件夹命中不再有「筛选对话」这一落点，一律进文件页。
-    navigate("/files");
-    close();
-  };
-
-  const runRow = (row: Row) => {
-    if (row.kind === "command") {
-      row.cmd.run();
-      if (!row.cmd.keepOpen) close();
-      return;
-    }
-    if (row.type === "conversation") openConversation(row.item.id);
-    else if (row.type === "message") openMessage(row.item);
-    else openFolder();
-  };
-
-  const rowValue = (row: Row) => {
-    if (row.kind === "command") return `cmd:${row.cmd.id}`;
-    return `${row.type}:${row.item.id}`;
-  };
-
-  const emptyMessage = (() => {
-    if (errored) return "搜索失败，请重试";
-    if (loading) return "搜索中…";
-    if (isEmptyQuery) return "还没有对话";
-    return "没有匹配结果";
-  })();
 
   return (
     <Dialog
@@ -436,9 +150,9 @@ export function CommandPalette() {
           inputRef.current?.focus();
         }}
       >
-        <DialogTitle className="sr-only">全局搜索与命令</DialogTitle>
+        <DialogTitle className="sr-only">命令面板</DialogTitle>
         <Command
-          label="全局搜索与命令"
+          label="命令面板"
           shouldFilter={false}
           loop
           className="flex flex-col overflow-hidden"
@@ -449,32 +163,71 @@ export function CommandPalette() {
               ref={inputRef}
               value={query}
               onValueChange={setQuery}
-              placeholder="搜索或运行命令…"
+              placeholder="搜索 Agent、历史消息或运行命令…"
               className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
-            {loading && (
-              <Loader2
-                size={14}
-                className="shrink-0 animate-spin text-muted-foreground"
-              />
-            )}
             <kbd className="shrink-0 text-xs text-muted-foreground">Esc</kbd>
           </div>
 
-          {!isEmptyQuery && (
-            <PaletteFilterBar
-              timeFilter={timeFilter}
-              onTimeFilter={applyTimeFilter}
-              folders={folders}
-              folderId={folderId}
-              onFolderId={applyFolderId}
-            />
-          )}
-
           <Command.List className="max-h-96 overflow-y-auto py-1.5">
-            {!hasRows ? (
+            {agentHits.length > 0 && (
+              <Command.Group heading="Agents" className={GROUP_CLASS}>
+                {agentHits.map((ag) => (
+                  <Command.Item
+                    key={`agent:${ag.id}`}
+                    value={`agent:${ag.id}`}
+                    onSelect={() => {
+                      navigate(ag.is_master ? "/" : `/agents/${ag.id}`);
+                      close();
+                    }}
+                    className={ROW_CLASS}
+                  >
+                    {ag.is_master ? (
+                      <Sparkles size={15} className="shrink-0 text-primary" />
+                    ) : (
+                      <Bot
+                        size={15}
+                        className="shrink-0 text-muted-foreground"
+                      />
+                    )}
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      {ag.name}
+                    </span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+            {messageHits.length > 0 && (
+              <Command.Group heading="历史消息" className={GROUP_CLASS}>
+                {messageHits.map((hit) => (
+                  <Command.Item
+                    key={`msg:${hit.message_id}`}
+                    value={`msg:${hit.message_id}`}
+                    onSelect={() => {
+                      navigate(`/agents/${hit.agent_id}`);
+                      close();
+                    }}
+                    className={ROW_CLASS}
+                  >
+                    <MessageSquare
+                      size={15}
+                      className="shrink-0 text-muted-foreground"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs text-muted-foreground">
+                        {hit.agent_name}
+                      </div>
+                      <div className="truncate text-sm">{hit.snippet}</div>
+                    </div>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+            {groups.length === 0 &&
+            agentHits.length === 0 &&
+            messageHits.length === 0 ? (
               <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                {emptyMessage}
+                没有匹配的结果
               </div>
             ) : (
               groups.map((group) => (
@@ -483,59 +236,31 @@ export function CommandPalette() {
                   heading={group.heading}
                   className={GROUP_CLASS}
                 >
-                  {group.rows.map((row) => {
-                    const value = rowValue(row);
-                    if (row.kind === "command") {
-                      const Icon = row.cmd.icon;
-                      return (
-                        <Command.Item
-                          key={value}
-                          value={value}
-                          onSelect={() => runRow(row)}
-                          className={ROW_CLASS}
-                        >
-                          <Icon
-                            size={16}
-                            className="shrink-0 text-muted-foreground"
-                          />
-                          <span className="min-w-0 flex-1 truncate text-sm">
-                            {row.cmd.title}
-                          </span>
-                          {row.cmd.shortcut ? (
-                            <kbd className="shrink-0 text-xs text-muted-foreground">
-                              {row.cmd.shortcut}
-                            </kbd>
-                          ) : row.cmd.hint ? (
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {row.cmd.hint}
-                            </span>
-                          ) : null}
-                        </Command.Item>
-                      );
-                    }
-                    const Icon = SECTION_ICON[row.type];
-                    const isMessage = row.type === "message";
+                  {group.commands.map((cmd) => {
+                    const Icon = cmd.icon;
                     return (
                       <Command.Item
-                        key={value}
-                        value={value}
-                        onSelect={() => runRow(row)}
+                        key={cmd.id}
+                        value={cmd.id}
+                        onSelect={() => runCommand(cmd)}
                         className={ROW_CLASS}
                       >
                         <Icon
                           size={16}
                           className="shrink-0 text-muted-foreground"
                         />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-sm">
-                            {row.item.title || "未命名"}
-                          </span>
-                          {isMessage && row.item.snippet && (
-                            <span className="flex text-xs">
-                              <Snippet item={row.item} />
-                            </span>
-                          )}
+                        <span className="min-w-0 flex-1 truncate text-sm">
+                          {cmd.title}
                         </span>
+                        {cmd.shortcut ? (
+                          <kbd className="shrink-0 text-xs text-muted-foreground">
+                            {cmd.shortcut}
+                          </kbd>
+                        ) : cmd.hint ? (
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {cmd.hint}
+                          </span>
+                        ) : null}
                       </Command.Item>
                     );
                   })}

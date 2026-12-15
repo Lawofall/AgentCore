@@ -10,11 +10,10 @@ from __future__ import annotations
 
 
 def sidecar_narrow_tickets_bound() -> bool:
-    """True when this task is a desktop sidecar turn with folders and/or account tickets."""
+    """True when this task has an account narrow ticket bound."""
     from agentcore.account.credentials import get_account_credentials
-    from agentcore.folders.credentials import get_folders_credentials
 
-    return get_folders_credentials() is not None or get_account_credentials() is not None
+    return get_account_credentials() is not None
 
 
 def raise_if_sidecar_local_db_forbidden() -> None:

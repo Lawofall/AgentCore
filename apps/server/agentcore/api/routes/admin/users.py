@@ -10,18 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentcore.admin import AdminService
 from agentcore.admin.audit import record_admin_audit
+from agentcore.agents.repository import AgentMessageRepository, AgentRepository
 from agentcore.api.account_cleanup import cleanup_account_resources
-from agentcore.api.cost_view import cost_breakdown, estimated_cost_breakdown, usage_breakdown
+from agentcore.api.cost_view import cost_breakdown, usage_breakdown
 from agentcore.api.dependencies import (
     AdminUser,
     get_admin_service,
-    get_asset_storage,
+    get_agent_message_repo,
+    get_agent_repo,
     get_auth_service,
-    get_conversation_repo,
-    get_cost_event_repo,
+    get_cost_ledger_repo,
     get_db,
-    get_message_repo,
-    get_turn_metrics_repo,
     get_user_llm_provider_repo,
     get_user_repo,
 )
@@ -32,7 +31,6 @@ from agentcore.api.routes.admin._shared import (
 )
 from agentcore.api.schemas import (
     AdminConversationLine,
-    AdminResetPasswordResponse,
     AdminSetPasswordRequest,
     AdminUpdateUserRequest,
     AdminUserDetail,
@@ -46,17 +44,12 @@ from agentcore.api.schemas import (
     UsageWindow,
 )
 from agentcore.auth import AuthService
-from agentcore.config import settings
 from agentcore.core.errors import NotFoundError
 from agentcore.db.repositories import (
-    ConversationRepository,
-    CostEventRepository,
-    MessageRepository,
-    TurnMetricsRepository,
+    CostLedgerRepository,
     UserLlmProviderRepository,
     UserRepository,
 )
-from agentcore.storage.assets import AssetStorage
 
 router = APIRouter(tags=["admin"])
 
@@ -153,29 +146,6 @@ async def update_user(
     return _admin_user_response(updated)
 
 
-@router.post("/users/{user_id}/reset-password", response_model=AdminResetPasswordResponse)
-async def reset_user_password(
-    user_id: str,
-    admin: AdminUser,
-    auth_service: AuthService = Depends(get_auth_service),
-    db: AsyncSession = Depends(get_db),
-) -> AdminResetPasswordResponse:
-    """Reset an account's password to a fresh one-off (重置密码), returned once for the
-    admin to hand over. Revokes the user's sessions (forces re-login on every device)
-    and clears any lockout. 404 for an unknown account. The credential mechanics live
-    in ``AuthService`` (password/session domain); this route is the admin-gated entry.
-    """
-    temp_password = await auth_service.admin_reset_password(user_id=user_id)
-    await record_admin_audit(
-        db,
-        actor_id=admin.user_id,
-        action="user.reset_password",
-        target_type="user",
-        target_id=user_id,
-    )
-    return AdminResetPasswordResponse(temporary_password=temp_password)
-
-
 @router.post("/users/{user_id}/set-password", response_model=StatusResponse)
 async def set_user_password(
     user_id: str,
@@ -184,17 +154,10 @@ async def set_user_password(
     auth_service: AuthService = Depends(get_auth_service),
     db: AsyncSession = Depends(get_db),
 ) -> StatusResponse:
-    """Set an account's password to an admin-chosen value (设置密码).
-
-    Revokes the user's sessions (forces re-login on every device) and clears any
-    lockout. The plaintext is never returned — the operator already knows it.
-    ``force_change`` (default true) requires the user to pick a new password on
-    next login. 404 for an unknown account.
-    """
+    """Set an account's password to an admin-chosen value (设置密码)."""
     await auth_service.admin_set_password(
         user_id=user_id,
         new_password=body.new_password,
-        force_change=body.force_change,
     )
     await record_admin_audit(
         db,
@@ -202,7 +165,6 @@ async def set_user_password(
         action="user.set_password",
         target_type="user",
         target_id=user_id,
-        detail={"force_change": body.force_change},
     )
     return StatusResponse(status="ok")
 
@@ -212,32 +174,18 @@ async def delete_user(
     user_id: str,
     admin: AdminUser,
     auth_service: AuthService = Depends(get_auth_service),
-    conversations: ConversationRepository = Depends(get_conversation_repo),
+    conversations: AgentRepository = Depends(get_agent_repo),
     llm_providers: UserLlmProviderRepository = Depends(get_user_llm_provider_repo),
-    assets: AssetStorage = Depends(get_asset_storage),
     db: AsyncSession = Depends(get_db),
 ) -> AdminUserResponse:
-    """注销 (soft-delete + anonymize) an account, admin-initiated (用户管理 强操作).
-
-    The stronger sibling of 停用 (a reversible status flip): this anonymizes the
-    account (username → ``deleted_<id>``, email/avatar cleared), disables it (live
-    tokens die on the next request), revokes its sessions, and cascades cross-domain
-    cleanup (conversations soft-deleted for the retention sweeper, BYOK key dropped,
-    avatar object removed) — the same destructive path as
-    self-service 注销, minus the password. Refuses self-deletion (no self-lockout →
-    ≥1 active admin always remains); 404 for an unknown account. The append-only cost
-    ledger is intentionally retained. Returns the tombstone record (carries
-    ``deleted_at``) so the client can flag the row 「已注销」or drop it from the roster.
-    """
-    updated, avatar_key = await auth_service.admin_delete_account(
+    """注销 (soft-delete + anonymize) an account, admin-initiated (用户管理 强操作)."""
+    updated = await auth_service.admin_delete_account(
         actor_id=admin.user_id, user_id=user_id
     )
     await cleanup_account_resources(
         user_id,
-        avatar_key=avatar_key,
         conversations=conversations,
         llm_providers=llm_providers,
-        assets=assets,
     )
     await record_admin_audit(
         db,
@@ -254,10 +202,9 @@ async def user_detail(
     user_id: str,
     admin: AdminUser,
     users: UserRepository = Depends(get_user_repo),
-    cost_repo: CostEventRepository = Depends(get_cost_event_repo),
-    conversations: ConversationRepository = Depends(get_conversation_repo),
-    messages_repo: MessageRepository = Depends(get_message_repo),
-    metrics_repo: TurnMetricsRepository = Depends(get_turn_metrics_repo),
+    cost_repo: CostLedgerRepository = Depends(get_cost_ledger_repo),
+    conversations: AgentRepository = Depends(get_agent_repo),
+    messages_repo: AgentMessageRepository = Depends(get_agent_message_repo),
     llm_providers: UserLlmProviderRepository = Depends(get_user_llm_provider_repo),
     auth_service: AuthService = Depends(get_auth_service),
     session: AsyncSession = Depends(get_db),
@@ -315,11 +262,11 @@ async def user_detail(
     # Recent conversations (live list, newest-activity first) + their message counts
     # in one batched query (no per-row N+1).
     convs, _ = await conversations.list_by_user(user_id, limit=_USER_CONVERSATIONS)
-    counts = await messages_repo.counts_for_conversations([c.id for c in convs])
+    counts = await messages_repo.counts_for_agents([c.id for c in convs])
     conversation_lines = [
         AdminConversationLine(
             id=c.id,
-            title=c.title or None,
+            title=c.name or None,
             created_at=c.created_at,
             updated_at=c.updated_at,
             messages=counts.get(c.id, 0),
@@ -327,7 +274,7 @@ async def user_detail(
         for c in convs
     ]
 
-    recent_turns = await metrics_repo.list_recent_for_user(user_id, limit=_USER_RECENT_TURNS)
+    recent_turns: list = []
 
     # Active login devices (refresh-token families). Admin is never "current".
     auth_sessions = await auth_service.list_sessions(user_id=user_id, current_family=None)
@@ -335,7 +282,6 @@ async def user_detail(
         SessionSummary(
             id=s.id,
             platform=s.platform,
-            user_agent=s.user_agent,
             ip=s.ip,
             created_at=s.created_at,
             last_used_at=s.last_used_at,
@@ -351,13 +297,11 @@ async def user_detail(
         today=UsageWindow(
             usage=usage_breakdown(today["usage"]),
             cost=cost_breakdown(today["cost"]),
-            estimated_cost=estimated_cost_breakdown(cost=today.get("estimated_cost") or {}),
             requests=today["turns"],
         ),
         month=UsageWindow(
             usage=usage_breakdown(month["usage"]),
             cost=cost_breakdown(month["cost"]),
-            estimated_cost=estimated_cost_breakdown(cost=month.get("estimated_cost") or {}),
             requests=month["turns"],
         ),
         recent_by_model=[
@@ -366,7 +310,6 @@ async def user_detail(
                 calls=int(row["calls"]),
                 tokens_total=int(row["tokens_total"]),
                 cost_total=int(row["cost_total"]),
-                cost_estimated_total=int(row.get("cost_estimated_total", 0) or 0),
             )
             for row in recent_by_model
         ],
@@ -374,5 +317,4 @@ async def user_detail(
         conversations=conversation_lines,
         recent_turns=[TurnMetricLine.model_validate(r) for r in recent_turns],
         sessions=session_lines,
-        billing_mode=settings.billing_mode,
     )

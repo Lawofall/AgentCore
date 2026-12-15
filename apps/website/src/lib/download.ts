@@ -37,6 +37,17 @@ export const RELEASES_LATEST = `${RELEASES_REPO}/releases/latest` as const;
 
 export type PlatformId = "win" | "mac" | "linux" | "android";
 
+/** Only offer a direct installer when it matches the visitor's device. */
+export function detectPlatform(): PlatformId | null {
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes("android")) return "android";
+  if (/iphone|ipad|ipod/.test(ua) || (ua.includes("mac") && navigator.maxTouchPoints > 1)) return null;
+  if (ua.includes("mac")) return "mac";
+  if (ua.includes("linux")) return "linux";
+  if (ua.includes("windows")) return "win";
+  return null;
+}
+
 /**
  * 平台的「事实」：是否已发布、直链、文件名。
  * 展示文案（平台名、系统要求、安装步骤）在 content/download.ts，勿在此处写死。

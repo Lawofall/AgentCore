@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Tests for 设置·通用 — 外观、发送方式、系统通知、开发者模式。
+ * Tests for 设置·通用 — 外观、发送方式、系统通知。
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +21,6 @@ beforeEach(() => {
   vi.mocked(useNarrowLayout).mockReturnValue(false);
   useUIStore.setState({
     theme: "light",
-    developerMode: false,
     fontSize: "md",
     zoom: 1,
     sendOnEnter: true,
@@ -46,19 +45,19 @@ describe("GeneralSettings · 主题", () => {
     expect(screen.queryByRole("heading", { name: "进阶" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "允许本机执行" })).toBeNull();
 
-    const light = screen.getByRole("button", { name: /^浅色/ });
-    const dark = screen.getByRole("button", { name: /^深色/ });
-    expect(light.getAttribute("aria-pressed")).toBe("true");
-    expect(dark.getAttribute("aria-pressed")).toBe("false");
+    const light = screen.getByRole("tab", { name: "浅色" });
+    const dark = screen.getByRole("tab", { name: "深色" });
+    expect(light.getAttribute("aria-selected")).toBe("true");
+    expect(dark.getAttribute("aria-selected")).toBe("false");
 
     fireEvent.click(dark);
     expect(useUIStore.getState().theme).toBe("dark");
   });
 
-  it("tells the 跟随系统 row what it currently resolves to", async () => {
+  it("tells the user what 跟随系统 currently resolves to", async () => {
+    useUIStore.setState({ theme: "system" });
     await renderSettings();
-    const system = screen.getByRole("button", { name: /^跟随系统/ });
-    expect(system.textContent).toContain("当前解析为");
+    expect(screen.getByText(/当前解析为/)).toBeTruthy();
   });
 });
 
@@ -111,25 +110,14 @@ describe("GeneralSettings · 系统通知", () => {
 });
 
 describe("GeneralSettings · 窄屏", () => {
-  it("keeps 字号 and 发送, hides theme / zoom / OS notify / developer mode / search", async () => {
+  it("keeps 字号 and 发送, hides theme / zoom / OS notify / search", async () => {
     vi.mocked(useNarrowLayout).mockReturnValue(true);
     await renderSettings();
     expect(screen.getByRole("tab", { name: "默认" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Enter 发送" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "联网搜索" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^浅色/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "浅色" })).toBeNull();
     expect(screen.queryByRole("button", { name: "放大界面" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "系统通知" })).toBeNull();
-    expect(screen.queryByRole("switch", { name: "开发者模式" })).toBeNull();
-  });
-});
-
-describe("GeneralSettings · 开发者模式", () => {
-  it("starts off and writes the switch", async () => {
-    await renderSettings();
-    const toggle = screen.getByRole("switch", { name: "开发者模式" });
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(toggle);
-    expect(useUIStore.getState().developerMode).toBe(true);
   });
 });

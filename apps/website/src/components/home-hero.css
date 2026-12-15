@@ -1,0 +1,85 @@
+.story-stage {
+  overflow: clip;
+  min-height: 94svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--site-head) 0 clamp(1rem, 3.75svh, 3rem);
+  background: linear-gradient(var(--background), var(--surface) 45%);
+}
+.story-sky {
+  width: 100%;
+  flex: 1 0 13rem;
+  position: relative;
+  container-type: size;
+}
+.story-core {
+  width: min(96cqw, 180cqh, 65rem);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+.story-intro {
+  position: relative;
+  text-align: center;
+  padding-inline: 1rem;
+}
+.story-intro h1 {
+  font-size: clamp(3rem, min(5.6vw, 8.9svh), 6.75rem);
+  line-height: 1.14;
+  font-weight: 600;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.story-intro h1 span {
+  display: inline-block;
+  color: var(--primary);
+  background: linear-gradient(112deg, var(--primary), color-mix(in oklab, var(--primary) 78%, var(--foreground)));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.story-intro:lang(zh) h1 span { margin-inline-end: -.54em; }
+.story-intro p {
+  margin-top: clamp(1rem, 2.25svh, 1.5rem);
+  color: var(--muted-foreground);
+  font-size: clamp(1rem, 1.3vw, 1.25rem);
+  line-height: 1.8;
+  text-wrap: balance;
+}
+.story-intro .home-actions { margin-top: clamp(1.5rem, 3.8svh, 2.5rem); }
+.story-tools {
+  margin-top: clamp(1.5rem, 4svh, 4rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.story-next {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .875rem;
+  color: var(--muted-foreground);
+  min-height: 2.75rem;
+}
+.story-next:hover { color: var(--primary); }
+
+@media (max-width: 52rem), (max-aspect-ratio: 4/5) {
+  .story-sky { flex: 0 0 clamp(12rem, min(76vw, 42svh), 34rem); margin-top: auto; }
+  .story-core { width: min(110cqw, 180cqh); }
+  .story-core .core-body { width: 45%; }
+  .story-intro { margin-bottom: auto; }
+  .story-intro h1 { font-size: clamp(2.5rem, min(9.8vw, 6.7svh), 4rem); }
+  .story-intro p {
+    margin: 1rem auto 0;
+    max-width: 28em;
+    font-size: 1rem;
+  }
+}
+@media (max-width: 40rem) {
+  .story-intro h1 span { display: block; }
+  .story-intro h1 { font-size: clamp(2.5rem, min(12vw, 6.7svh), 4rem); }
+  .story-intro:lang(zh) h1 { text-indent: .55em; }
+  .story-intro:lang(zh) h1 span { text-indent: 0; }
+  .story-next { font-size: .75rem; gap: .25rem; }
+}

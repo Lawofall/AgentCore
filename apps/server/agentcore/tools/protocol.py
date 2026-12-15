@@ -21,29 +21,17 @@ from agentcore.core.text import truncate_head_tail
 from agentcore.core.types import ToolApproval, ToolEffect, ToolFace
 from agentcore.tools.file_products import FileProduct
 
-if TYPE_CHECKING:
-    from agentcore.desktop.channel import DesktopClientChannel
-    from agentcore.workspace.channel import WorkspaceChannel
-    from agentcore.workspace.protocol import WorkspaceBackend
-    from agentcore.workspace.write_claims import WriteCoordinator
-
 
 @dataclass
 class WorkspaceSlot:
-    """Shared mutable workspace root for one conversation turn.
+    """Shared mutable workspace root for one turn."""
 
-    ``dataclasses.replace`` on :class:`ToolContext` copies this object by
-    reference, so a mid-turn rebind (``ctx.backend = new``) is visible to every
-    snapshot that still shares the slot. Callers that deliberately sit on another
-    desk (``apply_target_desktop``) must pass a fresh slot.
-    """
-
-    backend: WorkspaceBackend
+    backend: Any
     material_paths: frozenset[str] = field(default_factory=frozenset)
 
 
 def fork_workspace_slot(
-    backend: WorkspaceBackend,
+    backend: Any,
     *,
     material_paths: frozenset[str] | None = None,
 ) -> WorkspaceSlot:

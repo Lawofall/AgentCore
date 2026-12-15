@@ -1,4 +1,3 @@
-import { useGroupedConversations } from "@/hooks/useConversations";
 import { startAndroidUpdates } from "@/lib/androidUpdates";
 import { bindAppNavigate } from "@/lib/appNavigate";
 import { AssemblyMcpBridge } from "@/lib/assemblyMcp";
@@ -12,37 +11,27 @@ import {
 } from "@/lib/shortcuts";
 import { useApplyTheme } from "@/lib/theme";
 import { useApplyAppearance } from "@/lib/useApplyAppearance";
-import {
-  startAmbientNotifications,
-  startNativeNotificationRouting,
-} from "@/services/ambientNotifications";
+import { agentStreamManager } from "@/services/agentStream";
 import { primeDeviceId } from "@/services/deviceIdentity";
-import {
-  startFulfillStream,
-  stopFulfillStream,
-} from "@/services/fulfillStream";
 import { startRealtime, stopRealtime } from "@/services/realtime";
 import { startServerHealthMonitor } from "@/services/serverHealth";
-import { stopAllConversationFollows } from "@/services/turns/conversationFollow";
+import { useAgentStore } from "@/stores/agents";
 import { useProductNoticesStore } from "@/stores/productNotices";
 import { useSidePanelStore } from "@/stores/sidePanel";
 import { startUpdates } from "@/stores/updates";
 import { useUsageStore } from "@/stores/usage";
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { CreateAgentDialog } from "@/components/agent/CreateAgentDialog";
 import { Sidebar } from "../sidebar/Sidebar";
-import { MergeLandingReviewHost } from "../workspace/MergeLandingReview";
 import { CommandPalette } from "./CommandPalette";
-import { DevSchemeGate } from "./DevSchemeGate";
 import { ForceUpdateGate } from "./ForceUpdateGate";
 import { NarrowTopBar } from "./NarrowTopBar";
 import { OutdatedAndroidBanner } from "./OutdatedAndroidBanner";
 import { ProductNoticeBanner } from "./ProductNoticeBanner";
 import { ProductNoticeModal } from "./ProductNoticeModal";
-import { SidePanelFloatHost } from "./SidePanelFloatHost";
 import { TitleBar } from "./TitleBar";
 import { UpdateAvailableDialog } from "./UpdateAvailableDialog";
-import { WorkspaceChannelBanner } from "./WorkspaceChannelBanner";
 
 export function AppShell() {
   return (
@@ -78,13 +67,6 @@ function AppShellFrame() {
     return () => window.removeEventListener("keydown", onKey);
   }, [isNarrow, conversationDrawerOpen, setConversationDrawerOpen]);
 
-  // Warm the grouped query (folders + conversations) at the shell on mount so
-  // the sidebar list is ready before it renders — even if the sidebar starts
-  // collapsed, the route hasn't mounted a list yet, etc. React Query owns both
-  // halves now (folders via useFolders, conversations via useConversations), so
-  // there's no store to hydrate here; this call only kicks off the shared fetch.
-  useGroupedConversations();
-
   // Load the account usage summary once on mount so the 用量 dashboard has a
   // warm snapshot before the user opens it. Best-effort: soft error on failure.
   useEffect(() => {
@@ -93,23 +75,16 @@ function AppShellFrame() {
 
   // Open the per-user realtime firehose for the whole authenticated session
   // (通知与实时通道.md §二). It lives at the shell, not on any one page, so
-  // ai_attention signals land even while the user is elsewhere;
-  // it self-manages 401→refresh→reconnect and re-syncs on each (re)connect.
-  // Device-level fulfill firehose (`GET /v1/fulfill`) co-lives here: CLIENT_TOOL
-  // ops must reach this install even when no conversation SSE is open.
-  // Priming the device id here (not only inside the fulfill connect) means the
-  // very first turn already carries `X-Client-Device`, so its local ops are
-  // pinned to this machine instead of any online install.
-  // 对话级订阅（云对话多端同权 B2）挂在会话上、由 hydrate 起停，但它跨路由存活；
-  // shell 卸载 = 退出登录 / 关窗，一并硬关，别把一条 SSE 留给下一个账号。
+  // account-level signals land even while the user is elsewhere; it self-manages
+  // 401→refresh→reconnect and re-syncs on each (re)connect. Priming the device id
+  // here means the very first turn already carries `X-Client-Device`.
   useEffect(() => {
     primeDeviceId();
     startRealtime();
-    startFulfillStream();
     return () => {
       stopRealtime();
-      stopFulfillStream();
-      stopAllConversationFollows();
+      agentStreamManager.resetAll();
+      useAgentStore.getState().reset();
     };
   }, []);
 
@@ -135,15 +110,20 @@ function AppShellFrame() {
   useEffect(() => startAndroidUpdates(), []);
 
   // 环境感知 (前端UX设计.md §一): 壳 × 场面选出口。订阅挂在壳上，跨路由常驻。
+  useEffect(() => startShellPresence(), []);
+
+  // 点击 OS 系统通知时直接跳转到对应 Agent
   useEffect(() => {
-    const stopPresence = startShellPresence();
-    const stopActivity = startAmbientNotifications();
-    const stopNativeRouting = startNativeNotificationRouting();
-    return () => {
-      stopActivity();
-      stopNativeRouting();
-      stopPresence();
-    };
+    const api =
+      typeof window !== "undefined" ? window.notificationApi : undefined;
+    if (!api?.onClicked) return;
+    return api.onClicked(({ conversationId }) => {
+      if (!conversationId) return;
+      const masterId = useAgentStore.getState().masterId;
+      navigateRef.current(
+        conversationId === masterId ? "/" : `/agents/${conversationId}`,
+      );
+    });
   }, []);
 
   // Global keyboard shortcuts (§二) — dispatched off the single-source table in
@@ -159,17 +139,11 @@ function AppShellFrame() {
     return () => bindAppNavigate(null);
   }, [navigate]);
 
-  // The offline preview (#/preview) is a full-window dev surface with its own
-  // scenario navigator, so the app's conversation sidebar is pure chrome there.
-  // Hide it (the TitleBar stays) to give every replayed AI state — the canvas
-  // view especially — the full window width.
-  const { pathname } = useLocation();
-  const hideSidebar =
-    pathname === "/preview" || pathname.startsWith("/preview/");
-
   // 生产 web 客户端不画桌面窗口顶栏（浏览器自带窗口 chrome）——品牌/折叠改由侧栏顶部
-  // 承载（见 Sidebar）。搜索假入口两端都在侧栏。桌面 Electron 外壳与离线预览 #/preview 仍保留顶栏。
+  // 承载（见 Sidebar）。搜索假入口两端都在侧栏。
   const webClient = isWebClient();
+  const { pathname } = useLocation();
+  const isSettingsRoute = pathname.startsWith("/more");
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -187,23 +161,22 @@ function AppShellFrame() {
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden">
-      {!webClient && !isNarrow && <TitleBar />}
+      {!webClient && !isNarrow && (
+        <TitleBar isSettingsRoute={isSettingsRoute} />
+      )}
       <AssemblyMcpBridge />
-      <WorkspaceChannelBanner />
       <OutdatedAndroidBanner />
       <ProductNoticeBanner />
       <NarrowTopBar />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden bg-background">
-        {!hideSidebar && !isNarrow && <Sidebar />}
+        {!isNarrow && !isSettingsRoute && <Sidebar />}
         <main className="relative flex min-h-0 flex-1 overflow-hidden">
           <Outlet />
-          {/* 浮窗壳：宽屏桌面常挂（UX §四，⊥ SidePanel.open）；窄屏 / Capacitor 不挂。 */}
-          {!floatsDisabled && <SidePanelFloatHost />}
         </main>
       </div>
 
-      {isNarrow && conversationDrawerOpen && !hideSidebar && (
+      {isNarrow && conversationDrawerOpen && (
         <div className="absolute inset-0 z-40">
           <button
             type="button"
@@ -218,9 +191,8 @@ function AppShellFrame() {
       <ProductNoticeModal />
       <UpdateAvailableDialog />
       <ForceUpdateGate />
-      <DevSchemeGate />
       <CommandPalette />
-      <MergeLandingReviewHost />
+      <CreateAgentDialog />
     </div>
   );
 }

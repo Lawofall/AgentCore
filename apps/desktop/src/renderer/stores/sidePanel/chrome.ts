@@ -1,6 +1,5 @@
 import { detachLocalBrowserHost } from "@/lib/detachLocalBrowserHost";
 import { uiGet, uiSet } from "@/lib/uiStorage";
-import { useConversationStore } from "../conversation";
 import { browserStillInDock } from "./helpers";
 import {
   DEFAULT_WIDTH,
@@ -28,11 +27,10 @@ export function loadWidth(): number {
 }
 
 /**
- * 草稿（`currentConversationId == null`）不可用右坞：不出现、不能打开。
- * 有会话后才允许 reveal；进草稿由 `closePanel` / 页面层强制关。
+ * 右坞是否可 reveal。Phase 1 拆除会话后不再有「草稿」这一态，右坞随时可开。
  */
 export function canRevealSidePanel(): boolean {
-  return useConversationStore.getState().currentConversationId != null;
+  return true;
 }
 
 export function persistOpen(open: boolean): void {

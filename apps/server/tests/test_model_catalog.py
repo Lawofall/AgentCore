@@ -401,7 +401,7 @@ async def test_catalog_platform_allowlist_drives_rows(monkeypatch):
     assert platform_ids == ["glm-5.2", "doubao/doubao-seed-2-1-turbo-260628"]
     assert all(m.available and m.price is not None for m in cat.models if m.origin == "platform")
     assert all(m.price.get("currency") == "CNY" for m in cat.models if m.origin == "platform")
-    assert all(m.price.get("multiplier") == "1" for m in cat.models if m.origin == "platform")
+    assert all("multiplier" not in m.price for m in cat.models if m.origin == "platform")
 
 
 async def test_catalog_first_wave_platform_sell_cards(monkeypatch):
@@ -428,17 +428,17 @@ async def test_catalog_first_wave_platform_sell_cards(monkeypatch):
         "glm-5.3-flash",
         "kimi-k3",
     ]
-    assert platform["deepseek-v4.1-flash"].price["multiplier"] == "0.25"
-    assert platform["deepseek-v4.1-flash"].price["quota_multiplier"] == "1"
+    flash_v41 = platform["deepseek-v4.1-flash"]
+    assert flash_v41.price["quota_multiplier"] == "1"
+    assert flash_v41.price["cache_miss"] == "0.25"
+    assert flash_v41.price["output"] == "1"
     glm = platform["glm-5.3"]
     assert glm.display_name == "GLM-5.3"
-    assert glm.price["multiplier"] == "2"
     assert glm.price["quota_multiplier"] == "58"
     assert glm.price["cache_miss"] == "16"
     assert glm.price["output"] == "56"
     flash = platform["glm-5.3-flash"]
     assert flash.display_name == "GLM-5.3 Flash"
-    assert flash.price["multiplier"] == "2"
     assert flash.price["quota_multiplier"] == "6"
     assert flash.price["cache_miss"] == "1.6"
     assert flash.price["output"] == "5.6"
@@ -446,7 +446,6 @@ async def test_catalog_first_wave_platform_sell_cards(monkeypatch):
     assert "vision" not in glm.capabilities
     kimi = platform["kimi-k3"]
     assert kimi.display_name == "Kimi K3"
-    assert kimi.price["multiplier"] == "2"
     assert kimi.price["quota_multiplier"] == "192"
     assert kimi.price["cache_miss"] == "40"
     assert kimi.price["output"] == "200"
@@ -531,7 +530,6 @@ async def test_catalog_priced_claude_gpt_are_selectable(monkeypatch):
     assert opus.available is True
     assert opus.unavailable_reason is None
     assert opus.display_name == "Claude Opus 5.5"
-    assert opus.price["multiplier"] == "0.3"
     assert opus.price["quota_multiplier"] == "41"
     assert opus.price["cache_miss"] == "8.64"
     assert opus.price["output"] == "43.2"
@@ -550,7 +548,6 @@ async def test_catalog_priced_claude_gpt_are_selectable(monkeypatch):
 
     astra = platform["gpt-6-astra"]
     assert astra.available is True
-    assert astra.price["multiplier"] == "0.18"
     assert astra.price["quota_multiplier"] == "62"
     assert astra.price["cache_miss"] == "12.96"
 

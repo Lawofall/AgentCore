@@ -8,10 +8,9 @@ state into a ledger row. Money is integer nano-CNY throughout.
 """
 
 from dataclasses import asdict
-from datetime import UTC, datetime
 
 from agentcore.llm.pricing import calculate_cost
-from agentcore.llm.profiles import DEEPSEEK_V4_FLASH, DEEPSEEK_V4_PRO
+from agentcore.llm.profiles import DEEPSEEK_V4_FLASH
 from agentcore.llm.provider.protocol import TokenUsage
 from agentcore.runtime.costing import (
     ROLE_CAPTAIN,
@@ -19,15 +18,13 @@ from agentcore.runtime.costing import (
     WorkerResultAccumulator,
     aggregate_cost,
     aggregate_usage_tokens,
-    captain_run_cost_from_state,
-    member_run_cost,
     priced_call_cost,
 )
 
 
 def test_resolve_run_models_arena_falls_back_to_main_not_worker():
     from agentcore.llm.profiles import TurnProfiles
-    from agentcore.runtime.costing import ROLE_ARENA, ROLE_MEMBER, resolve_run_models
+    from agentcore.runtime.costing import ROLE_ARENA, resolve_run_models
 
     profiles = TurnProfiles(
         model="main-pro",
@@ -59,14 +56,13 @@ def test_aggregate_cost_empty_is_zero():
         "cached": 0,
         "output": 0,
         "total": 0,
-        "estimated_total": 0,
         "currency": "CNY",
-        "estimated_currency": "CNY",
         "pricing_source": "curated",
     }
 
 
-def test_aggregate_cost_byok_nominal_lands_on_display_total():
+def test_aggregate_cost_byok_prices_to_zero():
+    """A BYOK call carries no money at all — ``total`` is 0, not a nominal copy."""
     usage = TokenUsage(cache_miss_tokens=1_000, output_tokens=100)
     priced = calculate_cost(DEEPSEEK_V4_FLASH, usage, credential_source="user")
     call = priced_call_cost(
@@ -74,11 +70,11 @@ def test_aggregate_cost_byok_nominal_lands_on_display_total():
     )
     row = asdict(call)
     agg = aggregate_cost([row])
+    assert priced.total == 0
     assert call.cost_total_nano == 0
-    assert agg["total"] == priced.total
-    assert agg["estimated_total"] == priced.total
+    assert agg["total"] == 0
     assert agg["currency"] == "CNY"
-    assert agg["pricing_source"] == "curated"
+    assert agg["pricing_source"] == "unpriced"
 
 
 def test_aggregate_usage_tokens_sums_ledger_rows():

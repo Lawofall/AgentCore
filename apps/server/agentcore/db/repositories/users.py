@@ -1,15 +1,14 @@
-"""User / account data access: profile, roster, blocks, directory privacy."""
+"""User / account data access."""
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from uuid import UUID
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from agentcore.core.types import new_id
-from agentcore.db.models import CostEvent, RefreshToken, User
+from agentcore.db.models import CostCall, RefreshToken, User
 
 from ._base import _UNSET, _ilike_pattern, _sum_int, commit_or_flush
 
@@ -22,56 +21,18 @@ class UserRepository:
         result = await self._session.execute(select(User).where(User.user_id == user_id))
         return result.scalar_one_or_none()
 
-    async def get_by_username(self, username: str) -> User | None:
-        lowered = username.strip().lower()
-        result = await self._session.execute(
-            select(User).where(func.lower(User.username) == lowered)
-        )
-        return result.scalar_one_or_none()
-
     async def get_by_email(self, email: str) -> User | None:
-        """Find an account by exact email (case-insensitive) — the uniqueness
-        pre-check for profile edits (个人资料编辑). ``email`` is a unique column, so a
-        non-None match identifies the sole holder; the service rejects a change that
-        would collide with another user.
-        """
+        """Find an account by exact email (case-insensitive)."""
         result = await self._session.execute(
             select(User).where(func.lower(User.email) == email.strip().lower())
         )
         return result.scalar_one_or_none()
 
     async def get_by_ids(self, user_ids: Sequence[str]) -> dict[str, User]:
-        """Fetch users by id, keyed by id — batch lookup for the chat list (avoids
-        an N+1 when resolving dm peers / message senders).
-        """
         if not user_ids:
             return {}
         result = await self._session.execute(select(User).where(User.user_id.in_(user_ids)))
         return {u.user_id: u for u in result.scalars().all()}
-
-    async def search(self, query: str, *, limit: int = 20) -> Sequence[User]:
-        """Look an account up to invite it (collaboration-desk search).
-
-        Exact match only — case-insensitive username or exact ``user_id`` — no fuzzy
-        prefix, so the account directory cannot be enumerated by scanning. Disabled
-        (``status != active``) accounts are excluded.
-        """
-        q = query.strip()
-        if not q:
-            return []
-        try:
-            UUID(q)
-            by_id = await self.get_by_id(q)
-        except ValueError:
-            by_id = None
-        if by_id is not None and by_id.status == "active":
-            return [by_id]
-        result = await self._session.execute(
-            select(User)
-            .where(func.lower(User.username) == q.lower(), User.status == "active")
-            .limit(limit)
-        )
-        return result.scalars().all()
 
     async def list_all(
         self,
@@ -103,10 +64,10 @@ class UserRepository:
         pagination). The total reflects the same filters. Returns
         ``([(user, cost_total_nano)], total)``.
 
-        Cost is a LEFT JOIN onto a per-user SUM of ``cost_events.cost_total_nano`` (a
-        never-spent account reads 0). MVP aggregates the ledger per roster page — fine
-        at single-deploy scale (``cost_events`` is indexed on ``user_id``); a cached
-        rollup is the escape hatch if the ledger outgrows it.
+        Cost is a LEFT JOIN onto a per-user SUM of ``cost_calls.cost_total_nano`` (a
+        never-spent account reads 0). MVP aggregates the call ledger per roster page —
+        fine at single-deploy scale (``cost_calls`` is indexed on ``user_id``); a
+        cached rollup is the escape hatch if the ledger outgrows it.
         """
         conditions: list[ColumnElement[bool]] = []
         if not include_deleted:
@@ -114,7 +75,7 @@ class UserRepository:
         q = (query or "").strip()
         if q:
             pattern = _ilike_pattern(q)
-            conditions.append(or_(User.username.ilike(pattern), User.display_name.ilike(pattern)))
+            conditions.append(or_(User.email.ilike(pattern), User.display_name.ilike(pattern)))
         if role is not None:
             conditions.append(User.role == role)
         if status is not None:
@@ -140,10 +101,10 @@ class UserRepository:
         # Per-user lifetime spend; LEFT-joined so an account with no ledger row is 0.
         cost_subq = (
             select(
-                CostEvent.user_id.label("uid"),
-                _sum_int(CostEvent.cost_total_nano).label("cost_total"),
+                CostCall.user_id.label("uid"),
+                _sum_int(CostCall.cost_total_nano).label("cost_total"),
             )
-            .group_by(CostEvent.user_id)
+            .group_by(CostCall.user_id)
             .subquery()
         )
         cost_col = func.coalesce(cost_subq.c.cost_total, 0)
@@ -191,21 +152,18 @@ class UserRepository:
     async def create(
         self,
         *,
-        username: str,
+        email: str,
         display_name: str | None = None,
-        email: str | None = None,
-        email_verified_at: datetime | None = None,
         role: str = "user",
         status: str = "active",
         registration_ip: str | None = None,
         commit: bool = True,
     ) -> User:
+        normalized_email = email.strip().lower()
         user = User(
             user_id=new_id(),
-            username=username,
+            email=normalized_email,
             display_name=display_name or "",
-            email=email,
-            email_verified_at=email_verified_at,
             role=role,
             status=status,
             registration_ip=registration_ip,
@@ -498,30 +456,12 @@ class UserRepository:
         user_id: str,
         *,
         display_name: str | object = _UNSET,
-        email: str | None | object = _UNSET,
-        email_verified_at: datetime | None | object = _UNSET,
-        username: str | object = _UNSET,
-        username_changed_at: datetime | None | object = _UNSET,
         commit: bool = True,
     ) -> User | None:
-        """Patch a user's profile fields (个人资料编辑), returning the updated row.
-
-        Only the fields actually passed are written (``_UNSET`` = leave unchanged), so
-        the caller can change display name without touching email. An explicit ``None``
-        email clears it. Uniqueness (email) is validated one layer up in the service.
-        Returns ``None`` for an unknown id.
-        """
+        """Patch a user's profile fields (个人资料编辑), returning the updated row."""
         values: dict[str, object | None] = {}
         if display_name is not _UNSET:
             values["display_name"] = display_name
-        if email is not _UNSET:
-            values["email"] = email
-        if email_verified_at is not _UNSET:
-            values["email_verified_at"] = email_verified_at
-        if username is not _UNSET:
-            values["username"] = username
-        if username_changed_at is not _UNSET:
-            values["username_changed_at"] = username_changed_at
         if values:
             await self._session.execute(
                 update(User).where(User.user_id == user_id).values(**values)
@@ -529,39 +469,21 @@ class UserRepository:
             await commit_or_flush(self._session, commit=commit)
         return await self.get_by_id(user_id)
 
-    async def set_avatar(self, user_id: str, avatar_key: str | None) -> User | None:
-        """Set or clear the user's avatar storage key (头像), returning the row.
-
-        ``None`` clears it (removed avatar / account anonymization). The object bytes
-        themselves are managed by the caller (asset storage lives outside this layer).
-        Returns ``None`` for an unknown id.
-        """
-        await self._session.execute(
-            update(User).where(User.user_id == user_id).values(avatar_key=avatar_key)
-        )
-        await self._session.commit()
-        return await self.get_by_id(user_id)
-
     async def soft_delete(self, user_id: str, *, commit: bool = True) -> User | None:
         """Soft-delete + anonymize an account (注销账户), returning the updated row.
 
         Stamps ``deleted_at``, disables the account (so ``get_current_user`` refuses it
-        on the next request — live tokens die), and frees the unique identifiers for
-        re-registration by anonymizing ``username`` → ``deleted_<id>``, clearing
-        ``email`` and dropping the avatar key (the object is purged by the caller). The
-        append-only cost ledger (不变量①) is intentionally untouched. Returns ``None``
-        for an unknown id.
-
-        Pass ``commit=False`` when pairing with refresh-token revoke in one txn.
+        on the next request — live tokens die), and frees the original inbox for
+        re-registration by anonymizing ``email`` → ``deleted_<id>@deleted.invalid``.
+        The append-only cost ledger is intentionally untouched. Returns ``None`` for
+        an unknown id.
         """
         user = await self.get_by_id(user_id)
         if user is None:
             return None
         user.deleted_at = datetime.now(UTC)
         user.status = "disabled"
-        user.username = f"deleted_{user_id}"
-        user.email = None
-        user.avatar_key = None
+        user.email = f"deleted_{user_id}@deleted.invalid"
         await commit_or_flush(self._session, commit=commit)
         await self._session.refresh(user)
         return user

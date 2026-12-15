@@ -1,11 +1,6 @@
-import {
-  patchConversationCache,
-  useConversations,
-} from "@/hooks/useConversations";
 import { useLlmModelProfiles } from "@/hooks/useLlmModelProfiles";
 import { llmModelProfileKeys } from "@/lib/queryKeys";
 import { uiGet, uiSet } from "@/lib/uiStorage";
-import { setConversationModelProfile } from "@/services/conversations";
 import {
   type LlmModelProfileListResponse,
   type LlmModelProfileView,
@@ -14,7 +9,6 @@ import {
   setDefaultLlmModelProfile,
   updateLlmModelProfile,
 } from "@/services/llmModelProfiles";
-import { useConversationStore } from "@/stores/conversation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 
@@ -113,11 +107,9 @@ export function AssemblyMcpBridge() {
   return null;
 }
 
-/** Conversation's assembly when it is a real row; otherwise the silent fallback. */
+/** The assembly the next turn will use, when it is a real row; else the silent fallback. */
 export function useAssemblyPlugController() {
   const profiles = useLlmModelProfiles();
-  const conversationId = useConversationStore((s) => s.currentConversationId);
-  const conversations = useConversations();
   const queryClient = useQueryClient();
 
   const targetId = useMemo(() => {
@@ -127,16 +119,12 @@ export function useAssemblyPlugController() {
         (row) =>
           row.id === id && (row.kind === "user" || row.kind === "system"),
       );
-    const pinned = conversations.find(
-      (row) => row.id === conversationId,
-    )?.assemblyId;
     return (
-      liveRow(pinned)?.id ??
       liveRow(resolveDefaultProfile(profiles.data)?.id)?.id ??
       liveRow(profiles.data?.default_assembly_id)?.id ??
       null
     );
-  }, [profiles.data, conversations, conversationId]);
+  }, [profiles.data]);
 
   const enabledIds = useMemo(() => {
     const row = profiles.data?.data.find((item) => item.id === targetId);
@@ -154,17 +142,7 @@ export function useAssemblyPlugController() {
       enabled_mcp_server_ids: [...next],
     });
     if (updated.id !== targetId) {
-      if (conversationId) {
-        const saved = await setConversationModelProfile(
-          conversationId,
-          updated.id,
-        );
-        patchConversationCache(conversationId, {
-          assemblyId: saved.assemblyId ?? updated.id,
-        });
-      } else {
-        await rememberAssemblySelection(updated.id);
-      }
+      await rememberAssemblySelection(updated.id);
     }
     const rows = profiles.data.data.map((item) =>
       item.id === updated.id ? updated : item,

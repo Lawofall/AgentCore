@@ -13,11 +13,6 @@ import { lazy } from "react";
 export const UsersPage = lazy(() =>
   import("@/pages/UsersPage").then((m) => ({ default: m.UsersPage })),
 );
-export const ConversationsPage = lazy(() =>
-  import("@/pages/ConversationsPage").then((m) => ({
-    default: m.ConversationsPage,
-  })),
-);
 export const AnalyticsPage = lazy(() =>
   import("@/pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })),
 );

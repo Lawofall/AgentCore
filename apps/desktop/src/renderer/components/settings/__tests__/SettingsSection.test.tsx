@@ -27,11 +27,19 @@ describe("SettingsSection", () => {
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("主题");
   });
 
-  it("offers the two title sizes and a danger tone", () => {
+  it("locks headings to one caption scale and supports danger tone and divided rows", () => {
     const { container, rerender } = render(
-      <SettingsSection title="主题" titleSize="base" />,
+      <SettingsSection title="主题" divided>
+        <div>A</div>
+      </SettingsSection>,
     );
-    expect(container.querySelector("h2")?.className).toContain("text-base");
+    expect(container.querySelector("h2")?.className).toContain("text-xs");
+    expect(container.querySelector("h2")?.className).toContain(
+      "text-muted-foreground",
+    );
+    expect(container.querySelector("section > div:last-child")?.className).toContain(
+      "divide-y",
+    );
 
     rerender(<SettingsSection title="危险区域" tone="danger" />);
     expect(container.querySelector("h2")?.className).toContain(
@@ -77,6 +85,6 @@ describe("SettingsStack", () => {
     );
     const stack = container.firstElementChild as HTMLElement;
     expect(stack.className).toContain("mt-6");
-    expect(stack.className).toContain("space-y-8");
+    expect(stack.className).toContain("space-y-6");
   });
 });

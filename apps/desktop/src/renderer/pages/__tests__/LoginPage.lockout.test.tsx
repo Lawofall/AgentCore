@@ -37,13 +37,13 @@ afterEach(() => {
 });
 
 function submitLogin(identifier: string, password: string) {
-  fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
+  fireEvent.change(screen.getByPlaceholderText("邮箱"), {
     target: { value: identifier },
   });
   fireEvent.change(screen.getByPlaceholderText("密码"), {
     target: { value: password },
   });
-  const form = screen.getByPlaceholderText("邮箱或用户名").closest("form");
+  const form = screen.getByPlaceholderText("邮箱").closest("form");
   if (!form) throw new Error("expected login form");
   fireEvent.submit(form);
 }
@@ -65,7 +65,7 @@ describe("LoginPage lockout", () => {
       ),
     );
     render(<LoginPage />);
-    submitLogin("alice", "wrong");
+    submitLogin("alice@example.com", "wrong");
 
     expect(
       await screen.findByText(
@@ -80,7 +80,7 @@ describe("LoginPage lockout", () => {
 
     fireEvent.submit(
       screen
-        .getByPlaceholderText("邮箱或用户名")
+        .getByPlaceholderText("邮箱")
         .closest("form") as HTMLFormElement,
     );
     await waitFor(() => {
@@ -104,11 +104,11 @@ describe("LoginPage lockout", () => {
       ),
     );
     render(<LoginPage />);
-    submitLogin("alice", "wrong");
+    submitLogin("alice@example.com", "wrong");
     expect(await screen.findByText(/请 15 分钟后再试/)).toBeTruthy();
 
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "bob" },
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "bob@example.com" },
     });
     expect(screen.queryByText(/临时锁定/)).toBeNull();
     expect(
@@ -116,8 +116,8 @@ describe("LoginPage lockout", () => {
         .disabled,
     ).toBe(false);
 
-    fireEvent.change(screen.getByPlaceholderText("邮箱或用户名"), {
-      target: { value: "alice" },
+    fireEvent.change(screen.getByPlaceholderText("邮箱"), {
+      target: { value: "alice@example.com" },
     });
     expect(screen.getByText(/请 15 分钟后再试/)).toBeTruthy();
   });

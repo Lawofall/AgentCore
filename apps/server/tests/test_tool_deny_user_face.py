@@ -29,7 +29,6 @@ from agentcore.runtime.engine.tool_failure_face import _CURATED_BY_CODE
 from agentcore.runtime.events import EventSink, EventType
 from agentcore.runtime.safety_breaker import evaluate_tool_call
 from agentcore.tools.protocol import (
-    RetrievalBudgetState,
     ToolContext,
     ToolResult,
     ToolSchema,

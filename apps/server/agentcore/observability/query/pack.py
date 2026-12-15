@@ -19,9 +19,9 @@ from agentcore.observability.query.journal_redact import (
     summarize_redacted_journal,
 )
 from agentcore.observability.query.store import (
-    ConversationStore,
-    ExportConversationStore,
-    PostgresConversationStore,
+    AgentStore,
+    ExportAgentStore,
+    PostgresAgentStore,
 )
 from agentcore.observability.query.timeline import TimelineQueryResult
 
@@ -103,14 +103,15 @@ def _preview_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def _load_full_messages(
-    store: ConversationStore,
+    store: AgentStore,
     conversation_id: str,
 ) -> list[dict[str, Any]]:
     """Maintainer ``--full``: message text only — no reasoning, no tool_calls dump."""
-    if isinstance(store, ExportConversationStore):
+    if isinstance(store, ExportAgentStore):
         rows: list[dict[str, Any]] = []
         for row in _read_jsonl(store.export_dir / "messages.jsonl"):
-            if str(row.get("conversation_id")) != conversation_id:
+            # 导出列跟着表走（messages.agent_id），与 store.get_messages 同一口径。
+            if str(row.get("agent_id")) != conversation_id:
                 continue
             content = row.get("content") or ""
             rows.append(
@@ -129,7 +130,7 @@ async def _load_full_messages(
         rows.sort(key=lambda x: str(x.get("timestamp") or ""))
         return rows
 
-    if isinstance(store, PostgresConversationStore):
+    if isinstance(store, PostgresAgentStore):
         from sqlalchemy import text
 
         async with store._engine.connect() as conn:
@@ -172,7 +173,7 @@ _MESSAGE_STDOUT_NOTE = (
 
 
 async def message_text_document(
-    store: ConversationStore,
+    store: AgentStore,
     *,
     conversation_id: str,
     trace_id: str | None = None,
@@ -225,7 +226,7 @@ async def write_investigation_pack(
     result: TimelineQueryResult,
     *,
     out_dir: Path,
-    store: ConversationStore | None = None,
+    store: AgentStore | None = None,
     full: bool = False,
     log_file: Path | None = None,
     export_dir: Path | None = None,

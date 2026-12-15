@@ -1,4 +1,4 @@
-"""Conversation.auto_desk_folder_id atomic first-write + clear (integration)."""
+"""Agent.auto_desk_folder_id atomic first-write + clear (integration)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from agentcore.db.repositories import ConversationRepository, FolderRepository, UserRepository
+from agentcore.db.repositories import AgentRepository, FolderRepository, UserRepository
 
 
 @pytest.mark.asyncio
@@ -21,13 +21,13 @@ async def test_set_auto_desk_folder_id_conditional_first_write_wins(session_fact
         uid = user.user_id
         desk_a_id = (await FolderRepository(session).create(user_id=uid, name="A")).id
         desk_b_id = (await FolderRepository(session).create(user_id=uid, name="B")).id
-        conv = await ConversationRepository(session).create(
-            user_id=uid, title="裸聊", folder_id=None
+        conv = await AgentRepository(session).create(
+            user_id=uid, name="裸聊", folder_id=None
         )
         cid = conv.id
 
     async with session_factory() as session:
-        repo = ConversationRepository(session)
+        repo = AgentRepository(session)
         won = await repo.set_auto_desk_folder_id(cid, desk_a_id, user_id=uid)
         lost = await repo.set_auto_desk_folder_id(cid, desk_b_id, user_id=uid)
 
@@ -35,7 +35,7 @@ async def test_set_auto_desk_folder_id_conditional_first_write_wins(session_fact
     assert lost == (desk_a_id, False)
 
     async with session_factory() as session:
-        conv = await ConversationRepository(session).get_by_id(cid, user_id=uid)
+        conv = await AgentRepository(session).get_by_id(cid, user_id=uid)
     assert conv is not None
     assert conv.auto_desk_folder_id == desk_a_id
 
@@ -52,14 +52,14 @@ async def test_set_auto_desk_folder_id_concurrent_writers(session_factory):
         uid = user.user_id
         desk_x = (await FolderRepository(session).create(user_id=uid, name="X")).id
         desk_y = (await FolderRepository(session).create(user_id=uid, name="Y")).id
-        conv = await ConversationRepository(session).create(
-            user_id=uid, title="裸聊", folder_id=None
+        conv = await AgentRepository(session).create(
+            user_id=uid, name="裸聊", folder_id=None
         )
         cid = conv.id
 
     async def _write(folder_id: str) -> tuple[str | None, bool]:
         async with session_factory() as session:
-            return await ConversationRepository(session).set_auto_desk_folder_id(
+            return await AgentRepository(session).set_auto_desk_folder_id(
                 cid, folder_id, user_id=uid
             )
 
@@ -83,16 +83,16 @@ async def test_clear_auto_desk_folder_id_cas(session_factory):
         folder = await FolderRepository(session).create(user_id=uid, name="dead")
         dead_id = folder.id
         fresh_id = (await FolderRepository(session).create(user_id=uid, name="fresh")).id
-        conv = await ConversationRepository(session).create(
-            user_id=uid, title="裸聊", folder_id=None
+        conv = await AgentRepository(session).create(
+            user_id=uid, name="裸聊", folder_id=None
         )
         cid = conv.id
-        await ConversationRepository(session).set_auto_desk_folder_id(
+        await AgentRepository(session).set_auto_desk_folder_id(
             cid, dead_id, user_id=uid
         )
 
     async with session_factory() as session:
-        repo = ConversationRepository(session)
+        repo = AgentRepository(session)
         assert await repo.clear_auto_desk_folder_id(
             cid, user_id=uid, expected_folder_id=dead_id
         )
@@ -106,7 +106,7 @@ async def test_clear_auto_desk_folder_id_cas(session_factory):
 
     # CAS: wrong expected must not clear a fresh pointer
     async with session_factory() as session:
-        repo = ConversationRepository(session)
+        repo = AgentRepository(session)
         await repo.set_auto_desk_folder_id(cid, fresh_id, user_id=uid)
         assert not await repo.clear_auto_desk_folder_id(
             cid, user_id=uid, expected_folder_id=dead_id

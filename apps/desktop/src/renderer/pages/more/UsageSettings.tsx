@@ -4,16 +4,16 @@ import {
   SettingsSection,
   SettingsStack,
 } from "@/components/settings";
-import { Button, Card, IconButton, PageHeader } from "@/components/ui";
+import { Button, IconButton, PageHeader } from "@/components/ui";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { formatCompact, formatCost, formatDisplayCost } from "@/lib/format";
+import { formatCompact, formatCost } from "@/lib/format";
 import { UsageActivity } from "@/pages/more/usage/UsageActivity";
 import { useUsageStore } from "@/stores/usage";
 import {
   CACHE_BILLED_AS_MISS_LABEL,
   cacheUsageDisplay,
 } from "@agentcore/protocol-fold-kit";
-import { KeyRound, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
 /**
@@ -34,7 +34,6 @@ export function UsageSettings() {
   }, [fetchSummary]);
 
   const refresh = () => void fetchSummary();
-  const byok = summary?.billing_mode === "byok";
 
   return (
     <div>
@@ -44,13 +43,13 @@ export function UsageSettings() {
           summary ? (
             <SimpleTooltip label="刷新">
               <IconButton
-                size="md"
+                size="sm"
                 aria-label="刷新"
                 onClick={refresh}
                 disabled={loading}
               >
                 <RefreshCw
-                  size={16}
+                  size={15}
                   className={loading ? "animate-spin" : undefined}
                 />
               </IconButton>
@@ -62,7 +61,6 @@ export function UsageSettings() {
       {summary ? (
         <Dashboard
           summary={summary}
-          byok={byok}
           banner={
             error ? (
               <RefreshErrorBanner message={error} onRetry={refresh} />
@@ -90,12 +88,12 @@ function RefreshErrorBanner({
   onRetry: () => void;
 }) {
   return (
-    <Card className="flex items-center justify-between gap-3 border-border bg-muted/40 px-4 py-2.5">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-2.5">
       <p className="text-xs text-muted-foreground">{message}</p>
-      <Button variant="neutral" onClick={onRetry}>
+      <Button variant="outline" size="sm" onClick={onRetry}>
         重试
       </Button>
-    </Card>
+    </div>
   );
 }
 
@@ -105,35 +103,49 @@ type Summary = NonNullable<
 
 function Dashboard({
   summary,
-  byok,
   banner,
 }: {
   summary: Summary;
-  byok: boolean;
   banner: ReactNode;
 }) {
   const { today, month } = summary;
   const moneyCurrency = month.cost.currency ?? today.cost.currency;
+  const cache = cacheUsageDisplay(today.usage);
 
   return (
     <SettingsStack>
       {banner}
-      {byok ? (
-        <ByokNote />
-      ) : (
-        <Card>
+
+      {/* Flat horizontal KPI strip (zero nested cards) */}
+      <div className="grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="py-4 sm:pr-4">
+          <div className="text-xs text-muted-foreground">本月已用</div>
+          <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
+            {formatCost(month.cost.total, moneyCurrency)}
+          </div>
+        </div>
+        <div className="py-4 sm:px-4">
+          <div className="text-xs text-muted-foreground">今日已用</div>
+          <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
+            {formatCost(today.cost.total, moneyCurrency)}
+          </div>
+        </div>
+        <div className="py-4 sm:pl-4">
+          <div className="text-xs text-muted-foreground">本月 tokens</div>
+          <div className="mt-1 text-sm font-medium tabular-nums text-foreground">
+            输入 {formatCompact(month.usage.input)} · 输出{" "}
+            {formatCompact(month.usage.output)}
+          </div>
+        </div>
+      </div>
+
+      {cache.billedAsMiss && (
+        <div className="border-b border-border">
           <SettingRow
-            surface="list"
-            label="本月已用"
-            value={formatCost(month.cost.total, moneyCurrency)}
+            label="今日缓存"
+            value={`${CACHE_BILLED_AS_MISS_LABEL} · ${formatCompact(cache.cacheMiss)}`}
           />
-          <SettingRow
-            surface="list"
-            divider
-            label="今日已用"
-            value={formatCost(today.cost.total, moneyCurrency)}
-          />
-        </Card>
+        </div>
       )}
 
       {summary.recent_daily_cost.some((p) => p.cost_total > 0) && (
@@ -143,24 +155,8 @@ function Dashboard({
         />
       )}
 
-      <UsageDetail summary={summary} byok={byok} />
-
       <UsageActivity models={summary.month_by_model ?? []} />
     </SettingsStack>
-  );
-}
-
-function ByokNote() {
-  return (
-    <Card variant="muted" className="flex items-start gap-2.5 px-4 py-3">
-      <KeyRound size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">
-          当前为「自带 Key」模式：对话走你配置的模型与端点。下方以 token
-          为主；有产品价目的模型按官网价写成人民币。
-        </p>
-      </div>
-    </Card>
   );
 }
 
@@ -293,59 +289,5 @@ function CostTrend({
         </div>
       </div>
     </SettingsSection>
-  );
-}
-
-function UsageDetail({
-  summary,
-  byok,
-}: {
-  summary: Summary;
-  byok: boolean;
-}) {
-  const { today, month } = summary;
-  const cache = cacheUsageDisplay(today.usage);
-  const monthEst = month.estimated_cost?.total ?? 0;
-
-  const rows: { label: string; value: string }[] = [];
-  if (cache.billedAsMiss) {
-    rows.push({
-      label: "今日缓存",
-      value: `${CACHE_BILLED_AS_MISS_LABEL} · ${formatCompact(cache.cacheMiss)}`,
-    });
-  }
-  if (byok) {
-    rows.push({
-      label: "本月 tokens",
-      value: `输入 ${formatCompact(month.usage.input)} · 输出 ${formatCompact(month.usage.output)}`,
-    });
-    if (monthEst > 0) {
-      const currency = month.estimated_cost?.currency;
-      rows.push({
-        label: "本月花费",
-        value: formatDisplayCost(
-          monthEst,
-          (currency || "CNY").toUpperCase() === "USD",
-          currency,
-          "cash",
-        ),
-      });
-    }
-  }
-
-  if (rows.length === 0) return null;
-
-  return (
-    <Card>
-      {rows.map((row, i) => (
-        <SettingRow
-          key={row.label}
-          surface="list"
-          divider={i > 0}
-          label={row.label}
-          value={row.value}
-        />
-      ))}
-    </Card>
   );
 }

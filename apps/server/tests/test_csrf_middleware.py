@@ -47,14 +47,14 @@ async def test_csrf_blocks_mutating_request_without_header(csrf_enabled, csrf_lo
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
-        r = await client.post("/v1/conversations", json={"title": "nope"})
+        r = await client.post("/v1/folders", json={"name": "nope", "mode": "cloud"})
         assert r.status_code == 403
         assert r.json()["error"]["code"] == ErrorCode.CSRF_FAILED
 
     rejected = csrf_log.get("security.csrf_rejected")
     assert rejected["reason"] == CsrfRejectReason.MISSING
     assert rejected["user_id"] == user_id
-    assert rejected["path"] == "/v1/conversations"
+    assert rejected["path"] == "/v1/folders"
     assert rejected["method"] == "POST"
 
 
@@ -69,8 +69,8 @@ async def test_csrf_allows_mutating_request_with_valid_header(csrf_enabled):
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         # Auth will 401 (no DB user) — CSRF must pass first; we only assert not 403.
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "ok"},
+            "/v1/folders",
+            json={"name": "ok", "mode": "cloud"},
             headers={CSRF_HEADER: csrf},
         )
         assert r.status_code != 403
@@ -89,8 +89,8 @@ async def test_csrf_rejects_token_minted_for_another_user(csrf_enabled, csrf_log
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "nope"},
+            "/v1/folders",
+            json={"name": "nope", "mode": "cloud"},
             headers={CSRF_HEADER: foreign_csrf},
         )
         assert r.status_code == 403
@@ -114,8 +114,8 @@ async def test_csrf_rejects_expired_token(csrf_enabled, csrf_log):
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "nope"},
+            "/v1/folders",
+            json={"name": "nope", "mode": "cloud"},
             headers={CSRF_HEADER: stale},
         )
         assert r.status_code == 403
@@ -132,8 +132,8 @@ async def test_csrf_rejects_malformed_token(csrf_enabled, csrf_log):
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "nope"},
+            "/v1/folders",
+            json={"name": "nope", "mode": "cloud"},
             headers={CSRF_HEADER: "garbage"},
         )
         assert r.status_code == 403
@@ -153,8 +153,8 @@ async def test_csrf_enforced_when_cookie_present_despite_bearer_header(csrf_enab
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "nope"},
+            "/v1/folders",
+            json={"name": "nope", "mode": "cloud"},
             headers={"Authorization": "Bearer anything"},
         )
         assert r.status_code == 403
@@ -168,8 +168,8 @@ async def test_csrf_exempt_for_pure_bearer_client_without_cookie(csrf_enabled):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "ok"},
+            "/v1/folders",
+            json={"name": "ok", "mode": "cloud"},
             headers={"Authorization": "Bearer anything"},
         )
         assert r.status_code != 403
@@ -194,7 +194,7 @@ async def test_reads_hand_out_no_token(csrf_enabled):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
-        r = await client.get("/v1/conversations/grouped")
+        r = await client.get("/v1/folders")
         assert CSRF_HEADER not in r.headers
 
 
@@ -208,8 +208,8 @@ async def test_accepted_mutating_request_hands_out_no_token(csrf_enabled):
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "ok"},
+            "/v1/folders",
+            json={"name": "ok", "mode": "cloud"},
             headers={CSRF_HEADER: sign_csrf_token(user_id)},
         )
         assert r.status_code != 403
@@ -227,7 +227,7 @@ async def test_rejection_response_carries_a_fresh_token(csrf_enabled):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
-        r = await client.post("/v1/conversations", json={"title": "nope"})
+        r = await client.post("/v1/folders", json={"name": "nope", "mode": "cloud"})
         assert r.status_code == 403
         assert verify_csrf_token(user_id, r.headers[CSRF_HEADER])
 
@@ -250,8 +250,8 @@ async def test_signature_mismatch_rejection_withholds_a_fresh_token(csrf_enabled
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
         r = await client.post(
-            "/v1/conversations",
-            json={"title": "nope"},
+            "/v1/folders",
+            json={"name": "nope", "mode": "cloud"},
             headers={CSRF_HEADER: foreign_csrf},
         )
         assert r.status_code == 403
@@ -264,12 +264,12 @@ async def test_no_token_for_a_request_with_no_decodable_session(csrf_enabled):
     none to bind to, so it is neither checked nor armed (downstream auth 401s it)."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        r = await client.post("/v1/conversations", json={"title": "anon"})
+        r = await client.post("/v1/folders", json={"name": "anon", "mode": "cloud"})
         assert r.status_code != 403
         assert CSRF_HEADER not in r.headers
 
         client.cookies.set(ACCESS_TOKEN_COOKIE, "not-a-jwt")
-        r = await client.post("/v1/conversations", json={"title": "forged"})
+        r = await client.post("/v1/folders", json={"name": "forged", "mode": "cloud"})
         assert r.status_code != 403
         assert CSRF_HEADER not in r.headers
 
@@ -283,7 +283,7 @@ async def test_disabled_middleware_neither_checks_nor_issues(monkeypatch):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         client.cookies.set(ACCESS_TOKEN_COOKIE, token)
-        r = await client.post("/v1/conversations", json={"title": "unguarded"})
+        r = await client.post("/v1/folders", json={"name": "unguarded", "mode": "cloud"})
         assert r.status_code != 403
         assert CSRF_HEADER not in r.headers
 

@@ -1,8 +1,9 @@
 import { useLlmProviders } from "@/hooks/useLlmProviders";
+import { APP_PATHS } from "@/lib/appPaths";
 import { Navigate } from "react-router-dom";
 
 /**
- * `/more` index 落点：还没接上模型 → 服务商；已经能聊 → 用量。
+ * `/more` index 落点：还没接上模型 → 模型与服务商；已经能聊 → 用量。
  * 能力在工具箱，窄屏从设置里的「能力」进。
  */
 export function MoreIndexRedirect() {
@@ -18,5 +19,5 @@ export function MoreIndexRedirect() {
   if (hasPlatform || hasProviders) {
     return <Navigate to="/more/usage" replace />;
   }
-  return <Navigate to="/more/providers" replace />;
+  return <Navigate to={APP_PATHS.more.models} replace />;
 }

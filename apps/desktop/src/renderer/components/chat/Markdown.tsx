@@ -351,11 +351,7 @@ export const Markdown = memo(function Markdown({
       }
       if (lang === "compare") {
         return (
-          <CompareFence
-            body={nodeText(child)}
-            conversationId={conversationId}
-            fileSource={fileSource}
-          />
+          <CompareFence body={nodeText(child)} fileSource={fileSource} />
         );
       }
       return <CodeBlock {...props} />;

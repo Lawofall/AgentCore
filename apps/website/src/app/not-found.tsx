@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import NotFoundView from "@/components/NotFoundView";
 
 export const metadata: Metadata = {
-  title: "页面不存在 — AgentCore",
+  title: "页面不存在 — NEXUS",
   robots: { index: false, follow: true },
 };
 

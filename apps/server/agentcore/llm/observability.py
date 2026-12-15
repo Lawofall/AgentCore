@@ -113,9 +113,9 @@ def log_llm_call(
         model=model,
     )
     priced = calculate_cost(model, u, credential_source=source)
-    # cost_nano = platform/vendor billed nano (quota-facing); user estimates stay separate.
-    cost_nano = 0 if priced.credential_source == "user" else priced.total
-    cost_estimated_nano = priced.total if priced.credential_source == "user" else 0
+    # BYOK prices to 0 at the source (user pays their vendor), so this is the
+    # billed nano for every call — no second estimate column to keep in sync.
+    cost_nano = priced.total
     extra: dict[str, Any] = {}
     if tool_names:
         extra["tool_names"] = tool_names
@@ -140,19 +140,6 @@ def log_llm_call(
         pass
     if not u.cache_hit_tokens and not u.cache_miss_tokens and u.usage_keys:
         extra["usage_keys"] = u.usage_keys
-    try:
-        from agentcore.core.log_context import get_log_value
-        from agentcore.observability.session_llm_header import record_session_header
-
-        record_session_header(
-            conversation_id=str(get_log_value("conversation_id") or ""),
-            scenario=scenario,
-            model=model,
-            messages=messages,
-            tools=tools,
-        )
-    except Exception:  # noqa: BLE001
-        pass
     logger.info(
         "llm.call",
         scenario=scenario,
@@ -167,7 +154,6 @@ def log_llm_call(
         cache_hit_tokens=u.cache_hit_tokens,
         cache_miss_tokens=u.cache_miss_tokens,
         cost_nano=cost_nano,
-        cost_estimated_nano=cost_estimated_nano,
         pricing_source=priced.pricing_source,
         **extra,
     )
@@ -189,13 +175,6 @@ def log_llm_call(
                 credential_source=source,
             )
         except Exception:  # noqa: BLE001 — metering must never break the LLM path
-            pass
-        # Turn 级累计：仅当 pipeline 绑定了 meter（用户回合）才记账；后台 title/memory 等无 meter。
-        try:
-            from agentcore.runtime.turn.token_budget import record_turn_tokens
-
-            record_turn_tokens(usage.fuse_tokens)
-        except Exception:  # noqa: BLE001 — budget meter must never break the LLM path
             pass
 
     if not settings.log_llm_bodies:

@@ -28,7 +28,7 @@ from agentcore.core.errors import GoneError
 from agentcore.db.models import (
     PAUSED_TURN_EXPIRED,
     PAUSED_TURN_SETTLED,
-    Conversation,
+    Agent,
     PausedTurnRow,
 )
 from agentcore.db.repositories import PausedTurnRepository, TurnJournalRepository
@@ -43,8 +43,8 @@ from agentcore.runtime.suspension import retention as retention_mod
 
 async def _own(session_factory, cid: str, uid: str | None = None) -> None:
     async with session_factory() as s:
-        if await s.get(Conversation, cid) is None:
-            s.add(Conversation(id=cid, user_id=uid or str(uuid4())))
+        if await s.get(Agent, cid) is None:
+            s.add(Agent(id=cid, user_id=uid or str(uuid4())))
             await s.commit()
 
 
@@ -387,8 +387,8 @@ async def test_list_pending_for_user_oldest_first(session_factory):
     c1, c2 = str(uuid4()), str(uuid4())
     m1, m2, m3 = str(uuid4()), str(uuid4()), str(uuid4())
     async with session_factory() as s:
-        s.add(Conversation(id=c1, user_id=u1, title="c1"))
-        s.add(Conversation(id=c2, user_id=u1, title="c2"))
+        s.add(Agent(id=c1, user_id=u1, name="c1"))
+        s.add(Agent(id=c2, user_id=u1, name="c2"))
         await s.commit()
         repo = PausedTurnRepository(s)
         await repo.upsert(message_id=m1, conversation_id=c1, user_id=u1, frame={"n": 1})
@@ -409,10 +409,10 @@ async def test_list_pending_for_user_skips_soft_deleted_and_missing(session_fact
     c_live, c_del = str(uuid4()), str(uuid4())
     m_live, m_del = str(uuid4()), str(uuid4())
     async with session_factory() as s:
-        s.add(Conversation(id=c_live, user_id=u1, title="live"))
+        s.add(Agent(id=c_live, user_id=u1, name="live"))
         s.add(
-            Conversation(
-                id=c_del, user_id=u1, title="deleted", deleted_at=datetime.now(UTC)
+            Agent(
+                id=c_del, user_id=u1, name="deleted", deleted_at=datetime.now(UTC)
             )
         )
         await s.commit()

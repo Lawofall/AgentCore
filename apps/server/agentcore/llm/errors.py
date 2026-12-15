@@ -713,9 +713,6 @@ _OPENCODE_NON_AUTH = frozenset(
     }
 )
 _OPENCODE_LIMIT_NAME = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
-# Scheduler reads the same field but must accept the upstream tokens with a
-# space (``5 hour``). Product-copy sanitizer above stays ASCII-token only.
-_OPENCODE_GO_LIMIT_NAME = re.compile(r"^[A-Za-z0-9._ -]{1,32}$")
 _OPENCODE_WORKSPACE_GO_URL = re.compile(
     r"https://opencode\.ai/workspace/[A-Za-z0-9_-]+/go"
 )
@@ -800,21 +797,6 @@ def _opencode_limit_name(body: bytes | str | None) -> str | None:
         return None
     token = name.strip()
     return token if _OPENCODE_LIMIT_NAME.fullmatch(token) else None
-
-
-def opencode_go_limit_name(body: bytes | str | None) -> str | None:
-    """Raw ``metadata.limitName`` for the pool state machine (may contain spaces)."""
-    err = _opencode_error_object(body)
-    if err is None:
-        return None
-    meta = err.get("metadata")
-    if not isinstance(meta, dict):
-        return None
-    name = meta.get("limitName")
-    if not isinstance(name, str):
-        return None
-    token = name.strip()
-    return token if token and _OPENCODE_GO_LIMIT_NAME.fullmatch(token) else None
 
 
 def opencode_region_product_message(
@@ -922,29 +904,6 @@ def is_balance_exhausted(body: bytes | str | None) -> bool:
         return True
     extracted = _extract_upstream_message(preview) or ""
     return bool(extracted and _BALANCE_MARKERS.search(extracted))
-
-
-_POOL_ACCOUNT_EXHAUSTED_KINDS = frozenset(
-    {
-        "creditserror",
-        "monthlylimiterror",
-        "userlimiterror",
-    }
-)
-
-
-def opencode_pool_account_exhausted_reason(body: bytes | str | None) -> str | None:
-    """Structured type that means *this* OpenCode workspace is out of funds/quota.
-
-    Platform-pool fill-first hops on these (commit 前). ``AuthError`` / ``ModelError``
-    stay off the list — ban vs bad key, and model allowlist, are not "next key".
-    """
-    kind = opencode_structured_error_type(body)
-    if kind in _POOL_ACCOUNT_EXHAUSTED_KINDS:
-        return kind
-    if is_balance_exhausted(body):
-        return "creditserror"
-    return None
 
 
 def is_auth_rejection(status_code: int, body: bytes | str | None) -> bool:
@@ -1213,6 +1172,6 @@ def error_context_from(exc: BaseException) -> dict[str, int | str | float | None
     # Operator-upstream account diagnosis stays on the log surface
     # (``llm.upstream_error``); this dict is the user-visible SSE / REST error
     # context.
-    # Same posture: ``platform_credential_id`` (which pool member paid) is
+    # Same posture: ``platform_credential_id`` (which platform key paid) is
     # logs + ``cost_calls`` only — never copied onto this wire context.
     return ctx or None

@@ -35,33 +35,16 @@ class ToolSwitch:
 
 
 SWITCHES: tuple[ToolSwitch, ...] = (
-    ToolSwitch("files", "改文件", "在这个文件夹里写、改、删文件。", "write"),
-    ToolSwitch("run", "跑命令", "在这个文件夹里跑命令。", "run"),
-    ToolSwitch("browser", "浏览器", "打开网页、点击、输入。", "browser"),
-    ToolSwitch("web", "上网", "搜索，以及打开网页正文。", "web_search"),
+    ToolSwitch("files", "改文件", "在工作目录或活档案里写入、修改文件。", "write"),
+    ToolSwitch("look", "看文件", "读取文件、列出目录与全文检索。", "read"),
+    ToolSwitch("run", "跑命令", "在本地执行 Shell 命令（高风险命令触发审批）。", "run"),
+    ToolSwitch("web", "上网", "联网搜索，以及抓取网页正文。", "web_search"),
     ToolSwitch(
         "ask_user",
         "问你",
-        "停下来等你拍板。",
+        "关键决策时停下来等你确认。",
         "ask_user",
-        "关掉之后不再停下来等你拍板。",
-    ),
-    ToolSwitch(
-        "delegate",
-        "派人",
-        "叫人一起做。",
-        "delegate",
-        "关掉之后不再叫人，这场只剩主管自己干。",
-    ),
-    ToolSwitch("host", "本机", "操作这台电脑。", "host"),
-    ToolSwitch("look", "看文件", "读这个文件夹里的文件、列出和搜索。", "read"),
-    ToolSwitch("folders", "文件夹", "列出或解析云文件夹。", "folders"),
-    ToolSwitch(
-        "chats",
-        "对话",
-        "检索并阅读这个账号里的旧对话。",
-        "search_conversations",
-        "关掉之后这场不能自己去翻旧对话。",
+        "关掉之后 Agent 不再主动弹提问卡片。",
     ),
 )
 
@@ -86,29 +69,15 @@ def normalize_disabled_tools(raw: object) -> tuple[str, ...]:
 def group_tool_names(switch_id: str) -> frozenset[str]:
     """Model-facing tool names one switch removes. Empty for an unknown id."""
     if switch_id == "files":
-        from agentcore.tools.builtin import file_mutation_tool_names
-
-        return file_mutation_tool_names()
+        return frozenset({"write_file", "edit_file"})
+    if switch_id == "look":
+        return frozenset({"read_file", "list_dir", "grep_search"})
     if switch_id == "run":
-        return frozenset({"run"})
-    if switch_id == "browser":
-        return frozenset({"browser"})
+        return frozenset({"run_command"})
     if switch_id == "web":
         return frozenset({"web_search", "web_fetch"})
     if switch_id == "ask_user":
         return frozenset({"ask_user"})
-    if switch_id == "delegate":
-        return frozenset({"delegate"})
-    if switch_id == "host":
-        from agentcore.tools.registration import host_class_tool_names
-
-        return host_class_tool_names()
-    if switch_id == "look":
-        return frozenset({"read", "file_list", "glob", "grep"})
-    if switch_id == "folders":
-        return frozenset({"folders"})
-    if switch_id == "chats":
-        return frozenset({"search_conversations", "read_conversation"})
     return frozenset()
 
 

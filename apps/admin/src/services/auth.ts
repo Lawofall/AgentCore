@@ -12,12 +12,9 @@ type MfaConfirmResponse = components["schemas"]["MfaConfirmResponse"];
 function toUser(u: BackendUser): AuthUser {
   return {
     id: u.id,
-    username: u.username,
-    displayName: u.display_name,
     email: u.email,
-    emailVerifiedAt: u.email_verified_at ?? null,
+    displayName: u.display_name,
     role: u.role,
-    passwordMustChange: u.password_must_change,
   };
 }
 
@@ -45,16 +42,11 @@ export async function fetchMe(): Promise<AuthUser> {
 }
 
 export async function login(
-  username: string,
+  email: string,
   password: string,
-  persistSession = false,
 ): Promise<LoginOutcome> {
   return parseLoginResponse(
-    await api.post<LoginResponse>("/v1/auth/login", {
-      username,
-      password,
-      persist_session: persistSession,
-    }),
+    await api.post<LoginResponse>("/v1/auth/login", { email, password }),
   );
 }
 
@@ -118,13 +110,11 @@ export async function changePassword(
 
 export interface ProfileUpdate {
   displayName?: string;
-  email?: string | null;
 }
 
-/** Update profile; returns refreshed user for the auth store. */
+/** Update the signed-in operator's display name; returns the refreshed user. */
 export async function updateProfile(update: ProfileUpdate): Promise<AuthUser> {
   const body: Record<string, unknown> = {};
   if (update.displayName !== undefined) body.display_name = update.displayName;
-  if (update.email !== undefined) body.email = update.email;
   return toUser(await api.patch<BackendUser>("/v1/auth/me", body));
 }

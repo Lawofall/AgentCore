@@ -30,16 +30,6 @@ _TMP_REAP_AGE_S = 6 * 3600
 
 
 @pytest.fixture(autouse=True)
-def _reset_turn_queue_durable():
-    """Keep a test that installs the restart copy from leaking into the next test."""
-    from agentcore.runtime.turn.durable import reset_turn_queue_durable
-
-    reset_turn_queue_durable()
-    yield
-    reset_turn_queue_durable()
-
-
-@pytest.fixture(autouse=True)
 def _mark_test_traffic():
     """Tag all pytest log lines as synthetic (``traffic=test``); restore on teardown.
 
@@ -84,15 +74,6 @@ def _flash_go_meter_off_peak(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_prompt_profile():
-    """No leaked eval prompt variant may rewrite base / CEO core for a later test."""
-    from agentcore.runtime.resolve.profile import use_profile
-
-    with use_profile(None):
-        yield
-
-
-@pytest.fixture(autouse=True)
 async def _reset_llm_http_pool():
     """Drop origin-pooled LLM httpx clients so the next test's loop is clean."""
     yield
@@ -113,31 +94,6 @@ def _isolate_llm_cooldown_gate():
     reset_cooldown_gate()
     yield
     reset_cooldown_gate()
-
-
-@pytest.fixture(autouse=True)
-def _isolate_platform_credential_pool():
-    """Empty the in-memory platform-pool snapshot around every test.
-
-    ``platform_llm_credentials`` reads this snapshot synchronously; a leaked
-    enabled member would silently replace the env key the rest of the suite
-    expects.
-    """
-    from agentcore.llm.platform_pool import replace_platform_pool_snapshot
-
-    replace_platform_pool_snapshot(())
-    yield
-    replace_platform_pool_snapshot(())
-
-
-@pytest.fixture(autouse=True)
-def _isolate_platform_pool_state():
-    """Drop fill-first / 429 cooling / sticky pins so suite order cannot leak."""
-    from agentcore.llm.platform_pool_state import reset_pool_state_store
-
-    reset_pool_state_store()
-    yield
-    reset_pool_state_store()
 
 
 @pytest.fixture(autouse=True)
@@ -165,85 +121,6 @@ def _pin_smtp_unconfigured(monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "")
     monkeypatch.setattr(settings, "smtp_from_address", "")
     yield
-
-
-@pytest.fixture(autouse=True)
-def _reset_cloud_sandbox_health():
-    """Clear the boot-probe cache so a failed/ok injection cannot leak across tests."""
-    from agentcore.tools.sandbox.cloud_health import reset_cloud_sandbox_health_for_tests
-
-    reset_cloud_sandbox_health_for_tests()
-    yield
-    reset_cloud_sandbox_health_for_tests()
-
-
-@pytest.fixture(autouse=True)
-def _reset_sandboxd_client():
-    from agentcore.tools.sandbox.sandboxd.client import reset_sandboxd_client_for_tests
-
-    reset_sandboxd_client_for_tests()
-    yield
-    reset_sandboxd_client_for_tests()
-
-
-@pytest.fixture(autouse=True)
-def _reset_desk_sessions():
-    from agentcore.tools.sandbox.gvisor import reset_desk_sessions_for_tests
-
-    reset_desk_sessions_for_tests()
-    yield
-    reset_desk_sessions_for_tests()
-
-
-@pytest.fixture(autouse=True)
-def _capture_client_tool_deliveries(monkeypatch, request):
-    """Make every CLIENT_TOOL fulfill delivery report DELIVERED and record the frame.
-
-    Channel tests (workspace / host / mcp / board / terminal / …) drive a round trip by
-    reading the delivered frame's ``request_id`` and settling the interaction registry,
-    so they need ``deliver_client_tool`` to succeed without a real device attached.
-    Owned here rather than copied per file: the capture buffer is a module global, and a
-    single autouse owner is what guarantees it is cleared before every test. Read it via
-    ``tests.client_tool_fulfill_testutil.await_captured_event``.
-
-    A test that asserts the REAL dispatch outcome either wins on its own (a module- or
-    test-level patch applies after this one; a directly imported function object is
-    unreachable by ``setattr``) or opts out with ``@pytest.mark.real_fulfill_dispatch``.
-    Opting out matters for the NO_FULFILLER path specifically: under this default the
-    channel believes the frame landed and waits out its full timeout instead.
-    """
-    if "real_fulfill_dispatch" in request.keywords:
-        yield
-        return
-    from tests.client_tool_fulfill_testutil import install_deliver_capture
-
-    install_deliver_capture(monkeypatch)
-    yield
-
-
-def _cloud_conversation_store():
-    from agentcore.conversation.store.cloud import get_cloud_store
-
-    return get_cloud_store()
-
-
-@pytest.fixture(autouse=True)
-def _reset_conversation_store():
-    """Restore CloudStore after sidecar tests swap in a local OutboxStore.
-
-    A leaked OutboxStore makes later EventSink checkpointers keep dirty forever
-    under a no-op pacing wait (flush never settles).
-    """
-    from agentcore.runtime.conversation_store import (
-        reset_conversation_store_for_tests,
-        set_conversation_store_factory,
-    )
-    from agentcore.sidecar.server_pkg.core import reset_active_sidecar_for_tests
-
-    set_conversation_store_factory(_cloud_conversation_store)
-    yield
-    reset_conversation_store_for_tests()
-    reset_active_sidecar_for_tests()
 
 
 @pytest_asyncio.fixture(autouse=True)

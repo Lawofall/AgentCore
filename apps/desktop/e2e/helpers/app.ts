@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-const USER = process.env.E2E_USER ?? "dev";
+const USER = process.env.E2E_USER ?? "dev@example.com";
 const PASS = process.env.E2E_PASS ?? "devpassword";
 
 /** Open the production webapp entry (main.webapp.tsx + real AuthGate). */
@@ -10,10 +10,11 @@ export async function openWebapp(page: Page): Promise<void> {
 
 /** Land on the webapp shell and finish AuthGate (login form or already authed). */
 export async function ensureAuthed(page: Page): Promise<void> {
-  const userBox = page.getByPlaceholder("邮箱或用户名");
+  const userBox = page.getByPlaceholder("邮箱");
   const composer = page.getByPlaceholder(/输入消息/);
-  // exact: the reason line also contains this phrase (strict-mode violation otherwise).
-  const outage = page.getByText("服务暂时不可用", { exact: true });
+  // 不可用页的标题就是诊断本身（连不上服务 / 服务正在启动 / 服务暂时不可用），
+  // 所以锚在页面上，不锚某一句文案——文案会随诊断变。
+  const outage = page.getByTestId("service-unavailable");
   await Promise.race([
     userBox.waitFor({ state: "visible", timeout: 30_000 }),
     composer.waitFor({ state: "visible", timeout: 30_000 }),

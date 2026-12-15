@@ -1,17 +1,11 @@
 "use client";
 
 import { useLang } from "@/components/LangProvider";
-import PaperFooter from "@/components/PaperFooter";
+import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
-import { NOT_FOUND } from "@/content/home";
-import { DOWNLOAD_PAGE_PATH, WEB_APP_URL } from "@/lib/download";
+import { COMMON_CTA, NOT_FOUND } from "@/content/home";
+import { DOWNLOAD_PAGE_PATH } from "@/lib/download";
 
-/**
- * 404。
- *
- * 与首页 Hero 同构（深靛黑 + 星野 + 极光），只是内容换成一句道歉和几个出口——
- * 走丢的人最需要的是路，不是一张创意插画。
- */
 export default function NotFoundView() {
   const { t } = useLang();
 
@@ -19,87 +13,38 @@ export default function NotFoundView() {
     <>
       <SiteHeader home={false} />
 
-      <main className="relative z-10">
-        <section className="relative z-0 flex min-h-[82vh] flex-col justify-center overflow-hidden bg-[var(--ink-deep)] pb-24 pt-24">
-          <div
-            aria-hidden="true"
-            className="starfield pointer-events-none absolute inset-0 opacity-80"
-          />
-          <div
-            aria-hidden="true"
-            className="aurora pointer-events-none absolute inset-0"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[12.5rem] bg-gradient-to-t from-background via-background/70 to-transparent"
-          />
+      <main className="relative overflow-hidden py-24 sm:py-32">
+        <div
+          aria-hidden="true"
+          className="paper-grid pointer-events-none absolute inset-x-0 top-0 h-[24rem]"
+        />
+        <div className="editorial-container relative text-center">
+          <p className="kicker mb-4 justify-center">
+            <span className="kicker-num">404</span>
+            <span>{t(NOT_FOUND.eyebrow)}</span>
+          </p>
+          <h1 className="editorial-h1 mx-auto max-w-[32rem]">
+            {t(NOT_FOUND.title)}
+          </h1>
+          <p className="editorial-lead mx-auto mt-5 max-w-[30rem]">
+            {t(NOT_FOUND.lead)}
+          </p>
 
-          <div className="container-x relative z-[2] text-center">
-            <p
-              className="float-in m-0 font-bold leading-none tracking-[-0.04em]"
-              style={{
-                fontSize: "clamp(5rem, 18vw, 11rem)",
-                background: "var(--blue-gradient)",
-                WebkitBackgroundClip: "text",
-                backgroundClip: "text",
-                color: "transparent",
-              }}
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <a href="/" className="btn-ink w-full sm:w-auto">
+              ← {t(COMMON_CTA.backHome)}
+            </a>
+            <a
+              href={DOWNLOAD_PAGE_PATH}
+              className="btn-paper w-full sm:w-auto"
             >
-              404
-            </p>
-
-            <h1
-              className="display-title float-in mx-auto mt-4 max-w-[34rem]"
-              style={{ animationDelay: "80ms" }}
-            >
-              {t(NOT_FOUND.title)}
-            </h1>
-
-            <p
-              className="float-in display-lead mx-auto mt-5 max-w-[30rem] text-dim"
-              style={{ animationDelay: "160ms" }}
-            >
-              {t(NOT_FOUND.lead)}
-            </p>
-
-            <div
-              className="float-in mt-10 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap"
-              style={{ animationDelay: "240ms" }}
-            >
-              <a href="/" className="btn-grad max-sm:min-h-[3.25rem]">
-                <span>{t(NOT_FOUND.home)}</span>
-                <span aria-hidden="true" className="text-[0.75rem]">
-                  ↗
-                </span>
-              </a>
-              <a
-                href={WEB_APP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-outline max-sm:min-h-[3.25rem]"
-                style={{
-                  background:
-                    "linear-gradient(var(--ink-deep), var(--ink-deep)) padding-box, var(--blue-gradient) border-box",
-                }}
-              >
-                {t(NOT_FOUND.app)}
-              </a>
-              <a
-                href={DOWNLOAD_PAGE_PATH}
-                className="btn-outline max-sm:min-h-[3.25rem]"
-                style={{
-                  background:
-                    "linear-gradient(var(--ink-deep), var(--ink-deep)) padding-box, var(--blue-gradient) border-box",
-                }}
-              >
-                {t(NOT_FOUND.download)}
-              </a>
-            </div>
+              {t(COMMON_CTA.downloadDesktop)}
+            </a>
           </div>
-        </section>
+        </div>
       </main>
 
-      <PaperFooter home={false} />
+      <SiteFooter home={false} />
     </>
   );
 }

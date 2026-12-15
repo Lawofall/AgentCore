@@ -1,5 +1,4 @@
 import { CostTrendBars } from "@/components/charts";
-import { GoWindowsCard } from "@/components/GoWindowsCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, Page, PageHeader, SectionHeader } from "@/components/ui/Page";
@@ -20,24 +19,20 @@ import {
 } from "@/components/ui/Table";
 import {
   cn,
-  COST_ESTIMATE_HINT,
   fmtCompact,
-  fmtEstimatedMoney,
   fmtInt,
   fmtMoney,
   fmtNanoMoney,
   UTC_WINDOW_HINT,
 } from "@/lib/utils";
 import {
-  type AdminGoWindows,
   type AdminUsageSummary,
   type ModelCostLine,
   type UsageWindow,
-  fetchGoWindows,
   fetchUsageSummary,
 } from "@/services/adminUsage";
 import { errorMessage } from "@/services/api";
-import { Coins, Info, RefreshCw } from "lucide-react";
+import { Coins, RefreshCw } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -138,8 +133,6 @@ function CostPanel({
   onOpenUser: (userId: string) => void;
 }) {
   const [data, setData] = useState<AdminUsageSummary | null>(null);
-  const [goWindows, setGoWindows] = useState<AdminGoWindows | null>(null);
-  const [goError, setGoError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -147,24 +140,12 @@ function CostPanel({
     setLoading(true);
     onLoadingChange(true);
     setError(null);
-    setGoError(null);
     try {
-      const [usageResult, goResult] = await Promise.allSettled([
-        fetchUsageSummary(),
-        fetchGoWindows(),
-      ]);
-      if (usageResult.status === "fulfilled") {
-        setData(usageResult.value);
-      } else {
-        setData(null);
-        setError(errorMessage(usageResult.reason));
-      }
-      if (goResult.status === "fulfilled") {
-        setGoWindows(goResult.value);
-      } else {
-        setGoWindows(null);
-        setGoError(errorMessage(goResult.reason));
-      }
+      const usageResult = await fetchUsageSummary();
+      setData(usageResult);
+    } catch (e) {
+      setData(null);
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
       onLoadingChange(false);
@@ -183,40 +164,17 @@ function CostPanel({
     );
   }
 
-  const byok = data.billing_mode === "byok";
-  // 行级金额不带 currency——同一账本窗口内币种唯一（产品名义 CNY），无汇率换算。
+  // 行级金额不带 currency——同一账本窗口内币种唯一（产品卖价 CNY），无汇率换算。
   const billedCurrency = data.month.cost.currency;
-  const estimatedCurrency =
-    data.month.estimated_cost?.currency ??
-    data.today.estimated_cost?.currency ??
-    null;
-  const estimateFmtCurrency = estimatedCurrency ?? billedCurrency;
 
   return (
     <div className="flex flex-col gap-5">
       {error && <StaleDataNotice message={error} onRetry={() => void load()} />}
 
       <Refreshing active={loading} className="flex flex-col gap-5">
-        {byok && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-            <Info size={16} className="mt-0.5 shrink-0 text-primary" />
-            <span>
-              当前为 <strong className="text-foreground">BYOK（自带 Key）</strong>
-              模式：记账成本恒为 0；下方花费按产品价目（不扣额度）
-              {estimatedCurrency ? `（${estimatedCurrency}）` : ""}。
-            </span>
-          </div>
-        )}
-
-        <GoWindowsCard
-          data={goWindows}
-          error={goError}
-          onRetry={() => void load()}
-        />
-
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <CostWindowCard label="今日" window={data.today} byok={byok} />
-          <CostWindowCard label="本月" window={data.month} byok={byok} />
+          <CostWindowCard label="今日" window={data.today} />
+          <CostWindowCard label="本月" window={data.month} />
         </div>
 
         <Card>
@@ -235,9 +193,7 @@ function CostPanel({
         <Card className="overflow-hidden">
           <SectionHeader
             title="本月各模型用量"
-            description={`全站按 call 明细聚合（cost_calls · 成本降序）${
-              byok ? ` · ${COST_ESTIMATE_HINT}` : ""
-            }`}
+            description="全站按 call 明细聚合（cost_calls · 成本降序）"
           />
           <TableFrame minWidth={760} className="rounded-none border-0">
             <THead>
@@ -245,9 +201,6 @@ function CostPanel({
               <Th align="right">调用次数</Th>
               <Th align="right">Tokens</Th>
               <Th align="right">本月成本（{billedCurrency}）</Th>
-              <Th align="right">
-                估算{estimatedCurrency ? `（${estimatedCurrency}）` : ""}
-              </Th>
             </THead>
             <tbody>
               {data.month_by_model.map((row: ModelCostLine) => (
@@ -267,23 +220,10 @@ function CostPanel({
                   >
                     {fmtNanoMoney(row.cost_total, billedCurrency)}
                   </Td>
-                  <Td
-                    align="right"
-                    className="text-muted-foreground tabular-nums"
-                    title={
-                      row.cost_estimated_total > 0 ? COST_ESTIMATE_HINT : undefined
-                    }
-                  >
-                    {fmtNanoMoney(
-                      row.cost_estimated_total,
-                      estimateFmtCurrency,
-                      true,
-                    )}
-                  </Td>
                 </TableRow>
               ))}
               {data.month_by_model.length === 0 && (
-                <TableMessageRow colSpan={5}>
+                <TableMessageRow colSpan={4}>
                   <EmptyState
                     icon={Coins}
                     title="本月暂无模型调用记录"
@@ -312,15 +252,15 @@ function CostPanel({
                 <TableRow
                   key={row.user_id}
                   onActivate={() => onOpenUser(row.user_id)}
-                  label={`打开用户详情 ${row.display_name || row.username}`}
+                  label={`打开用户详情 ${row.display_name || row.email}`}
                 >
                   <Td className="text-muted-foreground tabular-nums">{i + 1}</Td>
                   <Td>
                     <div className="font-medium text-foreground">
-                      {row.display_name || row.username}
+                      {row.display_name || row.email}
                     </div>
                     <div className="text-muted-foreground text-xs">
-                      @{row.username}
+                      {row.email}
                     </div>
                   </Td>
                   <Td align="right" className="font-medium text-foreground tabular-nums">
@@ -351,26 +291,18 @@ function CostPanel({
 function CostWindowCard({
   label,
   window,
-  byok,
 }: {
   label: string;
   window: UsageWindow;
-  byok: boolean;
 }) {
-  const est = window.estimated_cost;
   // `cny_total` 是后端沿用的旧字段名，实为该 breakdown 自己 `currency` 的主单位。
   return (
     <Card padded>
       <div className="text-muted-foreground text-sm" title={UTC_WINDOW_HINT}>
-        {byok ? `${label}估算` : `${label}总成本`}（UTC）
+        {label}总成本（UTC）
       </div>
-      <div
-        className="mt-1 text-2xl font-semibold text-foreground tabular-nums"
-        title={byok && est ? COST_ESTIMATE_HINT : undefined}
-      >
-        {byok
-          ? fmtEstimatedMoney(est?.cny_total ?? 0, est?.currency)
-          : fmtMoney(window.cost.cny_total, window.cost.currency)}
+      <div className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
+        {fmtMoney(window.cost.cny_total, window.cost.currency)}
       </div>
       <div className="mt-4 flex items-center gap-6 text-sm">
         <Stat

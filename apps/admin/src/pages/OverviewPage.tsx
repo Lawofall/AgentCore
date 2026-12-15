@@ -89,7 +89,6 @@ export function OverviewPage() {
       : today.error_rate <= 0.05
         ? "warning"
         : "destructive";
-  const byok = data?.billing_mode === "byok";
 
   return (
     <Page>
@@ -153,7 +152,6 @@ export function OverviewPage() {
               <MetricCard
                 label="今日成本"
                 value={fmtMoney(data.cost_today.cny_total, data.cost_today.currency)}
-                sub={byok ? "BYOK 记账恒为 0，估算见供给·成本" : undefined}
                 onClick={() => navigate("/analytics/cost")}
               />
               <MetricCard
@@ -175,12 +173,8 @@ export function OverviewPage() {
                 onClick={() => navigate("/quota")}
                 className="flex items-center gap-2 rounded-lg px-2 py-2 text-left outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="text-muted-foreground">计费模式</span>
-                <Badge tone="primary">{byok ? "BYOK · 自带 Key" : "平台付费"}</Badge>
-                <span className="inline-flex items-center gap-0.5 text-muted-foreground text-xs">
-                  供给 · 额度
-                  <ChevronRight size={14} />
-                </span>
+                <span className="text-muted-foreground">供给 · 额度</span>
+                <ChevronRight size={14} className="text-muted-foreground" />
               </button>
             </div>
 

@@ -1,22 +1,26 @@
 import { NarrowBackHeader } from "@/components/layout/NarrowBackHeader";
 import { NarrowMenuButton } from "@/components/layout/NarrowMenuButton";
-import { SectionLabel, SurfaceNavLink } from "@/components/ui";
+import { SectionLabel, SurfaceNavLink, SurfaceRowButton } from "@/components/ui";
+import { APP_PATHS } from "@/lib/appPaths";
 import { useNarrowLayoutState } from "@/lib/narrowLayout";
 import { NARROW_HIDDEN_SETTINGS_PATHS } from "@/lib/narrowProduct";
 import { cn } from "@/lib/utils";
 import { getLegalDoc } from "@/pages/legal/content";
 import {
+  ArrowLeft,
+  BookOpen,
   Box,
   Gauge,
   Globe,
   Info,
-  KeyRound,
   Keyboard,
-  Layers,
   type LucideIcon,
+  Radio,
   SlidersHorizontal,
+  Unplug,
   UserCog,
 } from "lucide-react";
+import { useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 interface NavItem {
@@ -30,8 +34,7 @@ interface NavGroup {
   items: NavItem[];
 }
 
-// Settings are grouped by intent: 账户（含用量 / 订阅）、能力、模型（名单 / 服务商 / 联网搜索）、偏好（含关于）。
-// 宽屏能力在工具箱，侧栏不放「能力」，模型组是「模型」「服务商」和「联网搜索」。窄屏没有工具箱，设置里保留「能力」。
+// 宽屏能力在工具箱，窄屏设置里保留「能力」。模型名单与服务商接入共用一页。
 // 旧 /more/feedback 书签见 router 重定向。
 // 「外观」→「通用」（主题 / 字号 / 缩放 / 发送 / 系统通知 + 原本藏在关于页的诊断类开关）；旧路径见 router 重定向。
 // Opening /more 宽屏落点见 MoreIndexRedirect；窄屏 /more 是设置列表，不重定向。
@@ -47,23 +50,30 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "能力",
-    items: [{ icon: Layers, label: "能力", path: "/more/model" }],
+    label: "工作空间",
+    items: [
+      {
+        icon: BookOpen,
+        label: "共享记忆",
+        path: APP_PATHS.more.knowledge,
+      },
+      { icon: Radio, label: "环境信封", path: APP_PATHS.more.envelope },
+    ],
   },
   {
-    label: "模型",
+    label: "连接",
     items: [
-      { icon: Box, label: "模型", path: "/more/models" },
-      { icon: KeyRound, label: "服务商", path: "/more/providers" },
-      { icon: Globe, label: "联网搜索", path: "/more/search" },
+      { icon: Box, label: "模型与服务商", path: APP_PATHS.more.models },
+      { icon: Globe, label: "联网搜索", path: APP_PATHS.more.search },
+      { icon: Unplug, label: "MCP 服务", path: APP_PATHS.more.mcp },
     ],
   },
   {
     label: "偏好",
     items: [
-      { icon: SlidersHorizontal, label: "通用", path: "/more/general" },
-      { icon: Keyboard, label: "快捷键", path: "/more/shortcuts" },
-      { icon: Info, label: "关于", path: "/more/about" },
+      { icon: SlidersHorizontal, label: "通用", path: APP_PATHS.more.general },
+      { icon: Keyboard, label: "快捷键", path: APP_PATHS.more.shortcuts },
+      { icon: Info, label: "关于", path: APP_PATHS.more.about },
     ],
   },
 ];
@@ -74,16 +84,14 @@ function visibleGroups(narrow: boolean): NavGroup[] {
   return NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter(
-      (item) =>
-        (narrow || item.path !== "/more/model") &&
-        (!narrow || !NARROW_HIDDEN_SETTINGS_PATHS.has(item.path)),
+      (item) => !narrow || !NARROW_HIDDEN_SETTINGS_PATHS.has(item.path),
     ),
   })).filter((group) => group.items.length > 0);
 }
 
 function MoreNav({ groups }: { groups: NavGroup[] }) {
   return (
-    <nav className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30 py-4">
+    <nav className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-background py-4">
       <div className="space-y-4 px-2">
         {groups.map((group) => (
           <div key={group.label}>
@@ -115,10 +123,17 @@ function titleForPath(pathname: string, groups: NavGroup[]): string {
 
 export function MorePage() {
   const { isNarrow } = useNarrowLayoutState();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const groups = visibleGroups(isNarrow);
   const isIndex = pathname === "/more";
+  const initialFrom = (state as { from?: unknown } | null)?.from;
+  const returnToRef = useRef<string>(
+    typeof initialFrom === "string" && !initialFrom.startsWith("/more")
+      ? initialFrom
+      : "/",
+  );
+  const isWideContent = pathname.startsWith("/more/usage");
 
   if (isNarrow) {
     if (isIndex) {
@@ -141,7 +156,7 @@ export function MorePage() {
           onBack={() => navigate("/more")}
         />
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="w-full max-w-3xl px-4 py-6">
+          <div className="mx-auto w-full max-w-2xl px-4 py-6">
             <Outlet />
           </div>
         </div>
@@ -150,30 +165,47 @@ export function MorePage() {
   }
 
   return (
-    <div className="flex h-full w-full">
-      {/* Secondary navigation */}
-      <nav className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-r border-border bg-muted/30 py-4">
-        <div className="space-y-4 px-2">
-          {groups.map((group) => (
-            <div key={group.label}>
-              <SectionLabel className="px-3 pb-1">{group.label}</SectionLabel>
-              <div className="space-y-0.5">
-                {group.items.map((item) => (
-                  <NavRow key={item.path} item={item} />
-                ))}
-              </div>
-            </div>
-          ))}
+    <div className="flex h-full w-full bg-background">
+      {/* Single settings sidebar (replaces main workspace sidebar on desktop) */}
+      <aside
+        className="flex w-[220px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+        style={{ backgroundImage: "var(--sidebar-gradient)" }}
+      >
+        <div className="shrink-0 px-2 pb-2 pt-3">
+          <SurfaceRowButton
+            variant="sidebar"
+            onClick={() => navigate(returnToRef.current)}
+            className="gap-2 text-sidebar-foreground"
+          >
+            <ArrowLeft size={15} className="shrink-0 text-sidebar-muted" />
+            <span className="truncate font-medium">返回应用</span>
+          </SurfaceRowButton>
         </div>
-      </nav>
+        <div className="mx-3 shrink-0 border-t border-sidebar-border" />
+        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto py-3">
+          <div className="space-y-4 px-2">
+            {groups.map((group) => (
+              <div key={group.label}>
+                <SectionLabel className="px-3 pb-1 text-sidebar-muted">
+                  {group.label}
+                </SectionLabel>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => (
+                    <NavRow key={item.path} item={item} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </nav>
+      </aside>
 
-      {/* Content area — a left-anchored reading column (split layout, so it sets
-          its own width rather than the centered content gradient). */}
-      <div className="h-full w-full overflow-y-auto">
+      {/* Centered reading column (Linear / Apple settings rhythm) */}
+      <div className="min-w-0 flex-1 overflow-y-auto">
         <div
           className={cn(
-            "w-full px-6 py-6",
-            "max-w-3xl",
+            "mx-auto w-full px-6 py-6 md:px-10",
+            isWideContent ? "max-w-3xl" : "max-w-2xl",
           )}
         >
           <Outlet />

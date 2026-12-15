@@ -34,26 +34,22 @@ def test_blank_display_name_is_omitted():
     assert script.read_display_name(["--display-name", "  演练  "]) == "演练"
 
 
-async def test_allocate_skips_a_taken_handle():
+async def test_allocate_skips_a_taken_email():
     users = SimpleNamespace(
-        get_by_username=AsyncMock(side_effect=[SimpleNamespace(), None])
+        get_by_email=AsyncMock(side_effect=[SimpleNamespace(), None])
     )
-    with patch.object(
-        script,
-        "generate_username_handle",
-        side_effect=["user_aaaaaaaa", "user_bbbbbbbb"],
-    ):
-        assert await script.allocate_fresh_username(users) == "user_bbbbbbbb"
+    with patch.object(script.secrets, "token_hex", side_effect=["aaaaaaaa", "bbbbbbbb"]):
+        assert await script.allocate_fresh_email(users) == "dev_bbbbbbbb@localhost.local"
 
 
 async def test_allocate_gives_up_after_the_attempt_budget():
-    users = SimpleNamespace(get_by_username=AsyncMock(return_value=SimpleNamespace()))
+    users = SimpleNamespace(get_by_email=AsyncMock(return_value=SimpleNamespace()))
     with (
-        patch.object(script, "generate_username_handle", return_value="user_aaaaaaaa"),
+        patch.object(script.secrets, "token_hex", return_value="aaaaaaaa"),
         pytest.raises(ValidationError),
     ):
-        await script.allocate_fresh_username(users)
-    assert users.get_by_username.await_count == script.ALLOCATE_ATTEMPTS
+        await script.allocate_fresh_email(users)
+    assert users.get_by_email.await_count == script._ALLOCATE_ATTEMPTS
 
 
 async def test_mint_creates_a_default_quota_user():
@@ -63,16 +59,16 @@ async def test_mint_creates_a_default_quota_user():
         created.update(kwargs)
         return SimpleNamespace(
             user_id="uid-1",
-            username=kwargs["username"],
+            email=kwargs["email"],
             display_name=kwargs["display_name"],
             is_unlimited=False,
         )
 
-    users = SimpleNamespace(get_by_username=AsyncMock(return_value=None), create=_create)
+    users = SimpleNamespace(get_by_email=AsyncMock(return_value=None), create=_create)
     creds = SimpleNamespace(create=AsyncMock())
     session = SimpleNamespace(commit=AsyncMock())
 
-    with patch.object(script, "generate_username_handle", return_value="user_aabbccdd"):
+    with patch.object(script.secrets, "token_hex", return_value="aabbccdd"):
         user = await script.mint_fresh_user(
             session=session,
             users=users,
@@ -80,11 +76,10 @@ async def test_mint_creates_a_default_quota_user():
             password="local-pass-1",
         )
 
-    assert user.username == "user_aabbccdd"
-    assert created["display_name"] == "user_aabbccdd"
+    assert user.email == "dev_aabbccdd@localhost.local"
+    assert created["display_name"] == "dev_aabbccdd"
     assert created["role"] == "user"
     assert created["commit"] is False
-    assert "email" not in created
     assert "is_unlimited" not in created
     assert user.is_unlimited is False
     password_hash = creds.create.await_args.kwargs["password_hash"]
@@ -96,15 +91,15 @@ async def test_mint_keeps_the_optional_display_name():
     async def _create(**kwargs):
         return SimpleNamespace(
             user_id="uid-2",
-            username=kwargs["username"],
+            email=kwargs["email"],
             display_name=kwargs["display_name"],
             is_unlimited=False,
         )
 
-    users = SimpleNamespace(get_by_username=AsyncMock(return_value=None), create=_create)
+    users = SimpleNamespace(get_by_email=AsyncMock(return_value=None), create=_create)
     session = SimpleNamespace(commit=AsyncMock())
 
-    with patch.object(script, "generate_username_handle", return_value="user_ccddeeff"):
+    with patch.object(script.secrets, "token_hex", return_value="ccddeeff"):
         user = await script.mint_fresh_user(
             session=session,
             users=users,

@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from agentcore.tools.on_demand import is_mcp_tool_name
+
+def is_mcp_tool_name(name: str) -> bool:
+    return (name or "").strip().startswith("mcp__")
 
 # Infrequent factory names. MCP actions ride the same stamp via prefix.
 # Core loop tools (read / write / edit / grep / glob / file_list / run /
@@ -22,8 +24,6 @@ from agentcore.tools.on_demand import is_mcp_tool_name
 # browser / file_delete / file_batch) are never in this set.
 DEFERRED_OPENING_TOOL_NAMES: frozenset[str] = frozenset(
     {
-        "search_conversations",
-        "read_conversation",
         "folders",
     }
 )

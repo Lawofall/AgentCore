@@ -370,12 +370,6 @@ def _capture_record_runs(monkeypatch, tmp_path, *, raises: bool = False):
             calls.append(kw)
             return len(kw.get("calls") or [])
 
-        async def record_runs(self, **kw):
-            if raises:
-                raise RuntimeError("ledger boom")
-            calls.append(kw)
-            return len(kw.get("runs") or [])
-
     monkeypatch.setattr(queue_mod, "telemetry_session_factory", lambda: _FakeSession(), raising=False)
     # Drain imports these lazily from agentcore.db.*; patch at the source modules.
     monkeypatch.setattr(
@@ -383,7 +377,7 @@ def _capture_record_runs(monkeypatch, tmp_path, *, raises: bool = False):
         lambda: _FakeSession(),
     )
     monkeypatch.setattr(
-        "agentcore.db.repositories.CostEventRepository",
+        "agentcore.db.repositories.CostLedgerRepository",
         _FakeCostRepo,
     )
     return calls, queue
@@ -410,7 +404,6 @@ async def test_record_proxy_spend_prices_and_records(monkeypatch, tmp_path):
     assert kw["conversation_id"] == "c1"
     # Off-turn shape: lands in account/conversation totals, out of per-message payroll.
     assert kw["message_id"] is None
-    assert kw["materialize_runs"] is True
     (row,) = kw["calls"]
     assert row["role"] == inference.ROLE_CAPTAIN
     # Priced server-side off the real usage (not trusted from the client).
@@ -743,15 +736,12 @@ async def test_record_proxy_spend_binds_trace_into_log_context(monkeypatch, tmp_
             seen["conversation_id"] = get_log_value("conversation_id")
             return 1
 
-        async def record_runs(self, **_kw):
-            return 0
-
     monkeypatch.setattr(
         "agentcore.db.base.telemetry_session_factory",
         lambda: _FakeSession(),
     )
     monkeypatch.setattr(
-        "agentcore.db.repositories.CostEventRepository",
+        "agentcore.db.repositories.CostLedgerRepository",
         _FakeCostRepo,
     )
 

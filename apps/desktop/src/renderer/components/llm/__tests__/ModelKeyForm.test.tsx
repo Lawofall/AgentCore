@@ -48,7 +48,7 @@ function renderForm(props: Partial<ComponentProps<typeof ModelKeyForm>> = {}) {
   const onSaved = vi.fn();
   const result = render(
     <TooltipProvider>
-      <ModelKeyForm onSaved={onSaved} {...props} />
+      <ModelKeyForm onSaved={onSaved} onCancel={vi.fn()} {...props} />
     </TooltipProvider>,
   );
   return { ...result, onSaved };
@@ -83,11 +83,10 @@ describe("ModelKeyForm", () => {
     expect(screen.queryByText("连接测试用模型")).toBeNull();
     expect(screen.getByText("厂商预设")).toBeTruthy();
     expect(screen.getByText("名称")).toBeTruthy();
-    expect(screen.getByText(/^API Key/)).toBeTruthy();
+    expect(screen.getByText("API Key")).toBeTruthy();
     expect(screen.queryByText("高级选项")).toBeNull();
-    expect(
-      screen.getByText(/选择后将预填名称与端点；日常选模型在输入框/),
-    ).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "添加服务商" })).toBeTruthy();
+    expect(screen.getByText(/API Key 会加密保存/)).toBeTruthy();
     expect(screen.getByLabelText("Base URL")).toBeTruthy();
   });
 
@@ -136,6 +135,8 @@ describe("ModelKeyForm", () => {
     fireEvent.change(providerSelect(), { target: { value: "custom" } });
 
     expect(screen.getByLabelText("Base URL").tagName).toBe("INPUT");
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("link", { name: /创建 API Key/ })).toBeNull();
     expect(screen.queryByText("高级选项")).toBeNull();
     expect(screen.queryByText("连接测试用模型")).toBeNull();
     expect(screen.getByText(/只填域名会补 \/v1/)).toBeTruthy();

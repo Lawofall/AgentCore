@@ -26,14 +26,17 @@ describe("MorePage narrow", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("link", { name: "账户设置" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "能力" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "共享记忆" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "环境信封" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "MCP 服务" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "消息隐私" })).toBeNull();
     expect(screen.getByRole("link", { name: "关于" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "订阅" })).toBeNull();
     expect(screen.queryByRole("link", { name: "快捷键" })).toBeNull();
     expect(screen.getByRole("link", { name: "通用" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "联网搜索" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "模型" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "模型与服务商" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "服务商" })).toBeNull();
     expect(screen.queryByRole("link", { name: "反馈" })).toBeNull();
   });
 
@@ -49,7 +52,7 @@ describe("MorePage narrow", () => {
     );
     expect(screen.getByRole("button", { name: "返回" })).toBeTruthy();
     expect(screen.getByText("账户正文")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "模型" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "模型与服务商" })).toBeNull();
   });
 
   it("legal doc uses the document title in the back header", () => {

@@ -8,7 +8,7 @@ re-testing surfaces already covered by ``test_billing_preference`` /
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -23,7 +23,6 @@ from agentcore.billing.turn_ledger import (
     drain_cost_ledger_before_reconcile,
     reconcile_turn_cost_ledger,
 )
-from agentcore.config import settings
 from agentcore.core.log_context import log_context
 from agentcore.llm.credentials import (
     INFERENCE_AGENT_HEADER,
@@ -43,19 +42,17 @@ class _FakeSession:
 
 
 class _IdempotentLedgerRepo:
-    """Minimal sink mimicking UNIQUE ``call_id`` / ``run_id`` + materialize upsert."""
+    """Minimal sink mimicking UNIQUE ``call_id`` (the only ledger table)."""
 
     def __init__(self, _session=None):
         pass
 
     # Shared across drain retries within one test (repo constructed per write).
     calls_by_id: dict[str, dict] = {}
-    runs_by_id: dict[str, dict] = {}
 
     @classmethod
     def reset(cls) -> None:
         cls.calls_by_id = {}
-        cls.runs_by_id = {}
 
     async def record_calls(self, **kw) -> int:
         written = 0
@@ -65,32 +62,7 @@ class _IdempotentLedgerRepo:
                 continue
             self.calls_by_id[cid] = dict(call)
             written += 1
-        if kw.get("materialize_runs"):
-            by_run: dict[str, list[dict]] = {}
-            for call in self.calls_by_id.values():
-                rid = str(call.get("run_id") or "")
-                if rid:
-                    by_run.setdefault(rid, []).append(call)
-            for rid, rows in by_run.items():
-                total = sum(int(r.get("cost_total_nano", 0) or 0) for r in rows)
-                # DO UPDATE: always refresh aggregate from calls.
-                self.runs_by_id[rid] = {
-                    "run_id": rid,
-                    "cost_total_nano": total,
-                    "role": rows[0].get("role"),
-                }
         return written
-
-    async def record_runs(self, **kw) -> int:
-        written = 0
-        for run in kw.get("runs") or []:
-            rid = str(run["run_id"])
-            if rid in self.runs_by_id:
-                continue  # DO NOTHING on run_id conflict
-            self.runs_by_id[rid] = dict(run)
-            written += 1
-        return written
-
 
 @pytest.fixture
 def ledger_queue(monkeypatch, tmp_path):
@@ -116,7 +88,7 @@ async def test_drain_redrain_same_call_id_does_not_double_nano(monkeypatch, ledg
     """At-least-once drain + UNIQUE call_id → stored nano stays single-shot."""
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
     monkeypatch.setattr(
-        "agentcore.db.repositories.CostEventRepository",
+        "agentcore.db.repositories.CostLedgerRepository",
         _IdempotentLedgerRepo,
     )
 
@@ -136,7 +108,6 @@ async def test_drain_redrain_same_call_id_does_not_double_nano(monkeypatch, ledg
         conversation_id="c1",
         calls=[call],
         source="inprocess_call",
-        materialize_runs=True,
     )
     assert await ledger_queue.drain_once() == 1
     await ledger_queue.enqueue_calls_async(
@@ -144,52 +115,18 @@ async def test_drain_redrain_same_call_id_does_not_double_nano(monkeypatch, ledg
         conversation_id="c1",
         calls=[call],
         source="inprocess_call",
-        materialize_runs=True,
     )
     assert await ledger_queue.drain_once() == 1
 
     assert list(_IdempotentLedgerRepo.calls_by_id) == ["call-fixed"]
     assert _IdempotentLedgerRepo.calls_by_id["call-fixed"]["cost_total_nano"] == 500
-    assert _IdempotentLedgerRepo.runs_by_id["run-1"]["cost_total_nano"] == 500
+
+
+# --- turn 对账（物化已删除：账本只有 call 行） -------------------------------
 
 
 @pytest.mark.asyncio
-async def test_drain_redrain_same_run_id_record_runs_do_nothing(monkeypatch, ledger_queue):
-    monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr(
-        "agentcore.db.repositories.CostEventRepository",
-        _IdempotentLedgerRepo,
-    )
-
-    run = {
-        "run_id": "run-idem",
-        "role": ROLE_CAPTAIN,
-        "model": "m",
-        "tokens": {},
-        "cost": {},
-        "cost_total_nano": 200,
-        "currency": "USD",
-        "rounds": 1,
-        "duration_ms": 1,
-    }
-    await ledger_queue.enqueue_runs_async(
-        user_id="u1", conversation_id="c1", runs=[run], source="turn"
-    )
-    assert await ledger_queue.drain_once() == 1
-    await ledger_queue.enqueue_runs_async(
-        user_id="u1", conversation_id="c1", runs=[run], source="turn"
-    )
-    assert await ledger_queue.drain_once() == 1
-
-    assert list(_IdempotentLedgerRepo.runs_by_id) == ["run-idem"]
-    assert _IdempotentLedgerRepo.runs_by_id["run-idem"]["cost_total_nano"] == 200
-
-
-# --- turn 对账 / materialize --------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_reconcile_drains_outbox_before_materialize(monkeypatch):
+async def test_reconcile_drains_outbox_before_reading_ledger(monkeypatch):
     order: list[str] = []
     open_main_sessions = 0
 
@@ -200,18 +137,17 @@ async def test_reconcile_drains_outbox_before_materialize(monkeypatch):
             return 0
 
     repo = MagicMock()
-    repo.materialize_message_runs = AsyncMock(
-        side_effect=lambda **_kw: (order.append("materialize") or set())
+    repo.list_for_message = AsyncMock(
+        side_effect=lambda *_a, **_kw: (order.append("read") or [])
     )
-    repo.record_runs = AsyncMock(return_value=0)
-    repo.list_for_message = AsyncMock(return_value=[])
+    repo.record_run_summaries = AsyncMock(return_value=0)
 
     monkeypatch.setattr(
         "agentcore.billing.cost_ledger_queue.get_cost_ledger_queue",
         lambda: _Queue(),
     )
     monkeypatch.setattr(
-        "agentcore.billing.turn_ledger.CostEventRepository",
+        "agentcore.billing.turn_ledger.CostLedgerRepository",
         lambda _s: repo,
     )
 
@@ -231,9 +167,9 @@ async def test_reconcile_drains_outbox_before_materialize(monkeypatch):
         )
     finally:
         open_main_sessions -= 1
-    assert order == ["drain", "materialize"]
-    repo.materialize_message_runs.assert_awaited_once()
-    repo.record_runs.assert_not_awaited()
+    assert order == ["drain", "read"]
+    repo.list_for_message.assert_awaited_once()
+    repo.record_run_summaries.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -248,16 +184,15 @@ async def test_reconcile_does_not_drain_while_holding_session(monkeypatch):
             return 0
 
     repo = MagicMock()
-    repo.materialize_message_runs = AsyncMock(return_value=set())
-    repo.record_runs = AsyncMock(return_value=0)
     repo.list_for_message = AsyncMock(return_value=[])
+    repo.record_run_summaries = AsyncMock(return_value=0)
 
     monkeypatch.setattr(
         "agentcore.billing.cost_ledger_queue.get_cost_ledger_queue",
         lambda: _Queue(),
     )
     monkeypatch.setattr(
-        "agentcore.billing.turn_ledger.CostEventRepository",
+        "agentcore.billing.turn_ledger.CostLedgerRepository",
         lambda _s: repo,
     )
 
@@ -282,35 +217,39 @@ def test_cost_ledger_drained_not_constructible_directly():
 
 
 @pytest.mark.asyncio
-async def test_reconcile_empty_cost_runs_still_materializes(monkeypatch):
-    """Interrupt / empty fold: calls still land via materialize when message_id set."""
+async def test_reconcile_returns_folded_rows_for_an_empty_fold(monkeypatch):
+    """Interrupt / empty in-memory fold: the turn's spend still comes back.
+
+    The rows are read straight off ``cost_calls``, so a caller that lost every
+    ``cost_runs`` entry still gets the captain + worker lines for ``cost.recorded``.
+    """
+    from agentcore.costing import RunCost
+
     session = MagicMock()
     repo = MagicMock()
-    repo.materialize_message_runs = AsyncMock(return_value={"w1"})
-    repo.record_runs = AsyncMock(return_value=0)
-    event = MagicMock(
+    repo.record_run_summaries = AsyncMock(return_value=0)
+    worker = RunCost(
         run_id="w1",
         parent_run_id="cap_1",
         agent_id="w1",
         role=ROLE_MEMBER,
-        persona="调研员",
         model="m",
         tokens={"input": 1, "output": 1},
-        cost={"total": 10},
+        cost={"input": 5, "cached": 0, "output": 5, "total": 10},
         cost_total_nano=10,
-        cost_estimated_nano=0,
         currency="USD",
         rounds=1,
         duration_ms=1,
+        persona="调研员",
     )
-    repo.list_for_message = AsyncMock(return_value=[event])
+    repo.list_for_message = AsyncMock(return_value=[worker])
 
     monkeypatch.setattr(
         "agentcore.billing.cost_ledger_queue.get_cost_ledger_queue",
         lambda: MagicMock(drain_once=AsyncMock(return_value=0)),
     )
     monkeypatch.setattr(
-        "agentcore.billing.turn_ledger.CostEventRepository",
+        "agentcore.billing.turn_ledger.CostLedgerRepository",
         lambda _s: repo,
     )
     drained = await drain_cost_ledger_before_reconcile(conversation_id="c1", message_id="m1")
@@ -322,9 +261,10 @@ async def test_reconcile_empty_cost_runs_still_materializes(monkeypatch):
         message_id="m1",
         cost_runs=[],
     )
-    repo.materialize_message_runs.assert_awaited_once()
+    repo.record_run_summaries.assert_not_awaited()
     assert [r["run_id"] for r in rows] == ["w1"]
     assert rows[0]["role"] == ROLE_MEMBER
+    assert rows[0]["persona"] == "调研员"
 
 
 # --- attribution 注入 ---------------------------------------------------------
@@ -373,84 +313,3 @@ def test_resolve_ledger_role_prefer_explicit():
     assert resolve_ledger_role(role="arena", agent_id="CEO") == "arena"
     assert resolve_ledger_role(role="memory") == "memory"
     assert resolve_ledger_role(role=None, agent_id="del_1") == ROLE_MEMBER
-
-
-# --- upsert 幂等（materialize DO UPDATE vs record_runs DO NOTHING） ------------
-
-
-@pytest.mark.asyncio
-async def test_materialize_upsert_updates_aggregate_while_record_runs_skips(
-    monkeypatch, ledger_queue
-):
-    """Calls path refreshes cost_events; bare record_runs never overwrites."""
-    monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr(
-        "agentcore.db.repositories.CostEventRepository",
-        _IdempotentLedgerRepo,
-    )
-
-    await ledger_queue.enqueue_runs_async(
-        user_id="u1",
-        conversation_id="c1",
-        runs=[
-            {
-                "run_id": "run-u",
-                "role": ROLE_CAPTAIN,
-                "model": "m",
-                "tokens": {},
-                "cost": {},
-                "cost_total_nano": 1,  # stale undercount
-                "currency": "USD",
-                "rounds": 1,
-                "duration_ms": 1,
-            }
-        ],
-        source="turn",
-    )
-    assert await ledger_queue.drain_once() == 1
-    assert _IdempotentLedgerRepo.runs_by_id["run-u"]["cost_total_nano"] == 1
-
-    # Second record_runs with higher total must NOT overwrite (DO NOTHING).
-    await ledger_queue.enqueue_runs_async(
-        user_id="u1",
-        conversation_id="c1",
-        runs=[
-            {
-                "run_id": "run-u",
-                "role": ROLE_CAPTAIN,
-                "model": "m",
-                "tokens": {},
-                "cost": {},
-                "cost_total_nano": 999,
-                "currency": "USD",
-                "rounds": 1,
-                "duration_ms": 1,
-            }
-        ],
-        source="turn",
-    )
-    assert await ledger_queue.drain_once() == 1
-    assert _IdempotentLedgerRepo.runs_by_id["run-u"]["cost_total_nano"] == 1
-
-    # Calls + materialize DO UPDATE replaces the undercount from call authority.
-    await ledger_queue.enqueue_calls_async(
-        user_id="u1",
-        conversation_id="c1",
-        calls=[
-            {
-                "call_id": "call-u1",
-                "run_id": "run-u",
-                "role": ROLE_CAPTAIN,
-                "model": "m",
-                "tokens": {},
-                "cost": {},
-                "cost_total_nano": 777,
-                "currency": "USD",
-                "duration_ms": 1,
-            }
-        ],
-        source="inprocess_call",
-        materialize_runs=True,
-    )
-    assert await ledger_queue.drain_once() == 1
-    assert _IdempotentLedgerRepo.runs_by_id["run-u"]["cost_total_nano"] == 777

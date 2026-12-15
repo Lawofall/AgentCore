@@ -58,7 +58,6 @@ const EMPTY_ACTIVITY = {
     cny_total: 0,
     pricing_source: "curated" as const,
   },
-  estimated_cost: null,
   page: 1,
   page_size: 20,
   window: "month" as const,
@@ -95,7 +94,6 @@ function makeSummary(
     dayRequests?: number;
     cacheHit?: number;
     cacheMiss?: number;
-    billingMode?: UsageSummary["billing_mode"];
   } = {},
 ): UsageSummary {
   const monthCost = over.monthCost ?? 1_000_000_000;
@@ -113,7 +111,6 @@ function makeSummary(
     },
     recent_daily_cost: [],
     month_by_model: [],
-    billing_mode: over.billingMode ?? "platform",
   };
 }
 
@@ -159,14 +156,6 @@ describe("UsageSettings 本月与今日已用", () => {
     expect(screen.queryByText(/接近/)).toBeNull();
   });
 
-  it("frames BYOK with the 自带 Key note instead of spend rows", async () => {
-    mockGet.mockResolvedValue(makeSummary({ billingMode: "byok" }));
-    renderPage();
-
-    expect(await screen.findByText(/当前为「自带 Key」模式/)).toBeTruthy();
-    expect(screen.queryByText("本月已用")).toBeNull();
-  });
-
   it("refresh failure banner stays muted, not destructive", async () => {
     useUsageStore.setState({
       summary: makeSummary(),
@@ -198,11 +187,12 @@ describe("UsageSettings 明细", () => {
     expect(screen.queryByText("请求数")).toBeNull();
   });
 
-  it("lists 本月 tokens for BYOK", async () => {
-    mockGet.mockResolvedValue(makeSummary({ billingMode: "byok" }));
+  it("always lists 本月 tokens next to the money rows", async () => {
+    mockGet.mockResolvedValue(makeSummary());
     renderPage();
 
-    expect(await screen.findByText("本月 tokens")).toBeTruthy();
+    await screen.findByText("本月已用");
+    expect(screen.getByText("本月 tokens")).toBeTruthy();
   });
 
   it("shows cache hit rate on the activity summary when there was a hit", async () => {
@@ -267,14 +257,14 @@ describe("UsageSettings 近 30 日趋势", () => {
     expect(screen.queryByTestId("cost-trend-line")).toBeNull();
   });
 
-  it("keeps the trend in BYOK — spend is still observable there", async () => {
+  it("keeps the trend when the window has spend", async () => {
     mockGet.mockResolvedValue({
-      ...makeSummary({ billingMode: "byok" }),
+      ...makeSummary(),
       recent_daily_cost: TREND_WEEK,
     });
     renderPage();
 
-    await screen.findByText(/当前为「自带 Key」模式/);
+    await screen.findByText("本月已用");
     expect(screen.getByText("近 30 日成本")).toBeTruthy();
   });
 });
@@ -316,7 +306,6 @@ describe("UsageSettings 按模型与活动", () => {
           calls: 3,
           tokens_total: 12000,
           cost_total: 2_400_000_000,
-          cost_estimated_total: 0,
         },
       ],
     });
@@ -364,8 +353,7 @@ describe("UsageSettings 按模型与活动", () => {
           models: ["deepseek-v4-pro"],
           usage: usageBd(6184, 4716, 2976, 3208),
           cost: costBd(15_000_000),
-          estimated_cost: null,
-          last_at: "2026-10-19T03:04:00Z",
+            last_at: "2026-10-19T03:04:00Z",
           turns: 1,
         },
       ],
@@ -411,8 +399,7 @@ describe("UsageSettings 按模型与活动", () => {
           models: ["deepseek-v4-flash"],
           usage: usageBd(20, 10),
           cost: costBd(1_000_000),
-          estimated_cost: null,
-          last_at: "2026-10-19T03:04:00Z",
+            last_at: "2026-10-19T03:04:00Z",
           turns: 0,
         },
       ],
@@ -439,8 +426,7 @@ describe("UsageSettings 按模型与活动", () => {
           models: ["deepseek-v4-pro"],
           usage: usageBd(10, 4),
           cost: costBd(15_000_000),
-          estimated_cost: null,
-          last_at: "2026-10-19T03:04:00Z",
+            last_at: "2026-10-19T03:04:00Z",
           turns: 1,
         },
       ],
@@ -470,8 +456,7 @@ describe("UsageSettings 按模型与活动", () => {
           models: ["deepseek-v4-flash"],
           usage: usageBd(8, 3),
           cost: costBd(9_000_000),
-          estimated_cost: null,
-          last_at: "2026-10-18T03:04:00Z",
+            last_at: "2026-10-18T03:04:00Z",
           turns: 1,
         },
       ],

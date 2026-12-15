@@ -33,7 +33,6 @@ from agentcore.runtime.events import (
 )
 from agentcore.runtime.journal.fold import runs_from_entries
 from agentcore.runtime.journal.seq_space import (
-    JOURNAL_OVERFLOW_SEQ_START,
     next_overflow_seq,
     replace_prefix_map,
     seqs_from_map,

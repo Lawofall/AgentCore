@@ -4,7 +4,7 @@
 # COPY --from the image; changing Python routes must not re-download Chromium.
 #
 # Build: docker buildx bake guest  (pins via --set / build-pins.env)
-# Authority → docs/05-平台与运维/部署拓扑与环境.md · 云端执行
+# Authority → docs/spec/部署与发布门禁.md · gVisor
 
 ARG PYTHON_IMAGE
 FROM ${PYTHON_IMAGE}

@@ -14,6 +14,8 @@ export const conversationKeys = {
  * `conversationKeys.grouped`; the recycle bin is an extra trip. */
 export const folderKeys = {
   all: ["folders"] as const,
+  /** 全部项目（`GET /v1/folders`）— 侧栏的 folder 列表. */
+  list: ["folders", "list"] as const,
   /** 最近删除（`GET /v1/folders/trash`）— 已删项目 + 保留天数. */
   trash: ["folders", "trash"] as const,
 };

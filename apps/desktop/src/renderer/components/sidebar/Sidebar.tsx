@@ -1,48 +1,13 @@
 import { BrandMarkIcon } from "@/components/brand/BrandMark";
-import {
-  Button,
-  IconButton,
-  SearchTrigger,
-  SurfaceRowButton,
-} from "@/components/ui";
-import { SimpleTooltip } from "@/components/ui/tooltip";
+import { Button, IconButton, SearchTrigger } from "@/components/ui";
 import { isWebClient } from "@/lib/capabilities";
-import { startNewConversation } from "@/lib/newConversation";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarStore } from "@/stores/sidebar";
 import { useUIStore } from "@/stores/ui";
-import {
-  Files,
-  MessageSquare,
-  PanelLeft,
-  PanelLeftClose,
-  Wrench,
-  X,
-} from "lucide-react";
-import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { PanelLeft, PanelLeftClose, X } from "lucide-react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { AgentSidebarList, MasterAgentRow } from "./AgentSidebarList";
 import { UserMenu } from "./UserMenu";
-
-const NAV_ITEMS = [
-  { icon: MessageSquare, label: "新对话", route: "/" },
-  { icon: Files, label: "文件", route: "/files" },
-  { icon: Wrench, label: "工具箱", route: "/toolbox" },
-] as const;
-
-/** 折叠侧栏图标按钮：右侧 tip，与 UserMenu 习惯一致。 */
-function CollapsedNavTip({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <SimpleTooltip label={label} side="right">
-      {children}
-    </SimpleTooltip>
-  );
-}
 
 export function Sidebar({
   overlay = false,
@@ -60,27 +25,10 @@ export function Sidebar({
   const resetWidth = useSidebarStore((s) => s.resetWidth);
   const toggleCollapsed = useSidebarStore((s) => s.toggleCollapsed);
   const openSearch = useUIStore((s) => s.openSearch);
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
 
   // 浏览器版没有桌面顶栏（AppShell 已隐藏），品牌 / 折叠按钮改由侧栏顶部承载。
   // 搜索假入口两端都在侧栏（桌面顶栏不再放）。桌面 & 离线预览仍用顶栏放品牌/折叠。
   const webClient = isWebClient();
-  const navItems = overlay
-    ? NAV_ITEMS.filter((item) => item.route !== "/toolbox")
-    : NAV_ITEMS;
-
-  // 顶栏区段跟路由。`/` 兼「新建」与对话区段指示；其余导航落在该区段（含子路由）即亮。
-  const isNavActive = (route: string) =>
-    route === "/"
-      ? pathname === "/"
-      : pathname === route || pathname.startsWith(`${route}/`);
-
-  const goNav = (route: string) => {
-    if (route === "/") startNewConversation(navigate);
-    else navigate(route);
-    onDismiss?.();
-  };
 
   const onResizeStart = (e: ReactPointerEvent) => {
     if (collapsed || overlay) return;
@@ -168,53 +116,23 @@ export function Sidebar({
         </div>
       )}
 
-      {/* 搜索假入口与主导航同一栈（字段感靠浅底 + ⌘K，不是单独成块/分隔线）。 */}
-      <nav className="space-y-0.5 px-2 pt-2 pb-2">
-        <SearchTrigger
-          collapsed={collapsed}
-          onClick={() => {
-            openSearch();
-            onDismiss?.();
-          }}
-        />
-        {navItems.map((item) => {
-          const active = isNavActive(item.route);
-          // 折叠仅图标：补 aria-label + SimpleTooltip，与用户区习惯一致。
-          if (collapsed) {
-            return (
-              <CollapsedNavTip key={item.route} label={item.label}>
-                <SurfaceRowButton
-                  active={active}
-                  aria-label={item.label}
-                  onClick={() => goNav(item.route)}
-                  className="touch-row relative h-8 justify-center px-0 font-medium"
-                >
-                  <item.icon size={16} className="shrink-0" />
-                </SurfaceRowButton>
-              </CollapsedNavTip>
-            );
-          }
-          return (
-            <SurfaceRowButton
-              key={item.route}
-              active={active}
-              onClick={() => goNav(item.route)}
-              // 宽屏与对话行同高（h-8）。窄屏 / 粗指针用 touch-row 抬到 44px，
-              // 与对话行同一热区；层级仍靠分隔线 + font-medium + 图标。
-              className="touch-row relative h-8 font-medium"
-            >
-              <item.icon size={16} className="shrink-0" />
-              <span>{item.label}</span>
-            </SurfaceRowButton>
-          );
-        })}
+      <nav className="flex min-h-0 flex-1 flex-col px-2">
+        <div className="shrink-0 space-y-0.5 py-2">
+          <SearchTrigger
+            collapsed={collapsed}
+            onClick={() => {
+              openSearch();
+              onDismiss?.();
+            }}
+          />
+          <MasterAgentRow collapsed={collapsed} onDismiss={onDismiss} />
+        </div>
+        <div className="mx-2 shrink-0 border-t border-sidebar-border" />
+        <AgentSidebarList collapsed={collapsed} onDismiss={onDismiss} />
+        <div className="mx-2 shrink-0 border-t border-sidebar-border" />
       </nav>
 
-      {/* 列表区已拆除，留弹性空档把用户区压到底部。 */}
-      <div className="flex-1" />
-
-      {/* Footer: User menu */}
-      <UserMenu />
+      <UserMenu collapsed={collapsed} onDismiss={onDismiss} />
     </aside>
   );
 }

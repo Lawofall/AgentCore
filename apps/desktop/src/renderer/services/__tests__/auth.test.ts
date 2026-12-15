@@ -4,21 +4,15 @@ import {
   bootstrapAuth,
   changePassword,
   deleteAccount,
-  deleteAvatar,
   fetchMe,
   forgotPassword,
-  listSessions,
   login,
   logout,
   probeReadyz,
   resetPassword,
   revokeOtherSessions,
-  revokeSession,
-  sendEmailCode,
   sendRegisterCode,
   updateProfile,
-  uploadAvatar,
-  verifyEmail,
   verifyRegister,
 } from "../auth";
 
@@ -28,9 +22,8 @@ const READYZ = "/readyz";
 
 const backendUser = {
   id: "u1",
-  username: "dev",
   display_name: "Dev",
-  email: null,
+  email: "dev@example.com",
   role: "admin",
   created_at: "2024-01-01T00:00:00Z",
 };
@@ -84,7 +77,7 @@ describe("bootstrapAuth", () => {
 
     expect(result.kind).toBe("authenticated");
     if (result.kind === "authenticated") {
-      expect(result.user.username).toBe("dev");
+      expect(result.user.email).toBe("dev@example.com");
     }
   });
 
@@ -121,7 +114,7 @@ describe("bootstrapAuth", () => {
 
     expect(result.kind).toBe("authenticated");
     if (result.kind === "authenticated") {
-      expect(result.user.username).toBe("dev");
+      expect(result.user.email).toBe("dev@example.com");
     }
     expect(meCalls).toBe(2); // probed, refreshed, then re-probed successfully
   });
@@ -139,7 +132,8 @@ describe("bootstrapAuth", () => {
 
     expect(result.kind).toBe("unavailable");
     if (result.kind === "unavailable") {
-      expect(result.reason).toContain("AgentCore");
+      // 数据库没起来 = 服务器答了但没就绪，用「服务正在启动」区别于「连不上服务」。
+      expect(result.reason).toBe("服务正在启动");
       expect(result.reason).not.toContain("请确认数据库");
     }
   });
@@ -167,7 +161,7 @@ describe("bootstrapAuth", () => {
 
     expect(result.kind).toBe("unavailable");
     if (result.kind === "unavailable") {
-      expect(result.reason).toContain("连不上 AgentCore");
+      expect(result.reason).toContain("连不上服务");
     }
   });
 
@@ -185,7 +179,7 @@ describe("bootstrapAuth", () => {
 
     expect(result.kind).toBe("unavailable");
     if (result.kind === "unavailable") {
-      expect(result.reason).toContain("连不上 AgentCore");
+      expect(result.reason).toContain("连不上服务");
     }
   });
 });
@@ -209,7 +203,7 @@ describe("probeReadyz", () => {
     if (diagnosis.ok) return;
     expect(diagnosis.kind).toBe("parse");
     expect(diagnosis.http_status).toBe(200);
-    expect(diagnosis.reason).toContain("暂时不可用");
+    expect(diagnosis.reason).toBe("服务暂时不可用");
     expect(diagnosis.reason).not.toContain("连不上");
   });
 
@@ -225,7 +219,8 @@ describe("probeReadyz", () => {
     if (diagnosis.ok) return;
     expect(diagnosis.kind).toBe("http");
     expect(diagnosis.http_status).toBe(503);
-    expect(diagnosis.reason).toContain("暂时不可用");
+    // 服务器答了、只是没就绪：文案要区别于「连不上」，也不得复述页面状态。
+    expect(diagnosis.reason).toBe("服务正在启动");
   });
 
   it("classifies a fetch TypeError as network", async () => {
@@ -238,7 +233,7 @@ describe("probeReadyz", () => {
     expect(diagnosis.ok).toBe(false);
     if (diagnosis.ok) return;
     expect(diagnosis.kind).toBe("network");
-    expect(diagnosis.reason).toContain("连不上 AgentCore");
+    expect(diagnosis.reason).toContain("连不上服务");
   });
 
   it("classifies AbortSignal timeout as timeout", async () => {
@@ -255,7 +250,7 @@ describe("probeReadyz", () => {
     expect(diagnosis.ok).toBe(false);
     if (diagnosis.ok) return;
     expect(diagnosis.kind).toBe("timeout");
-    expect(diagnosis.reason).toContain("连不上 AgentCore");
+    expect(diagnosis.reason).toContain("连不上服务");
   });
 });
 
@@ -343,33 +338,6 @@ describe("updateProfile", () => {
     expect(calls[0].body).toEqual({ display_name: "New Name" });
     expect(user.displayName).toBe("New Name");
   });
-
-  it("PATCHes username when claiming a handle", async () => {
-    const calls = captureFetch(json({ ...backendUser, username: "alice" }));
-
-    const user = await updateProfile({ username: "alice" });
-
-    expect(calls[0].body).toEqual({ username: "alice" });
-    expect(user.username).toBe("alice");
-  });
-
-  it("sends an explicit null to clear the email", async () => {
-    const calls = captureFetch(json({ ...backendUser, email: null }));
-
-    await updateProfile({ email: null });
-
-    expect(calls[0].body).toEqual({ email: null });
-  });
-
-  it("rejects with ApiError when the email is taken", async () => {
-    captureFetch(
-      json({ error: { code: "validation", message: "该邮箱已被占用" } }, 422),
-    );
-
-    await expect(
-      updateProfile({ email: "taken@example.com" }),
-    ).rejects.toBeInstanceOf(ApiError);
-  });
 });
 
 describe("deleteAccount", () => {
@@ -381,112 +349,6 @@ describe("deleteAccount", () => {
     expect(calls[0].url).toContain("/v1/auth/me");
     expect(calls[0].method).toBe("DELETE");
     expect(calls[0].body).toEqual({ password: "my-password" });
-  });
-});
-
-describe("uploadAvatar", () => {
-  it("POSTs the raw file body and resolves the returned avatar URL", async () => {
-    const calls = captureFetch(
-      json({ ...backendUser, avatar_url: "/v1/users/u1/avatar?v=abc" }),
-    );
-    const file = new File([new Uint8Array([1, 2, 3])], "a.png", {
-      type: "image/png",
-    });
-
-    const user = await uploadAvatar(file);
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain("/v1/users/me/avatar");
-    expect(calls[0].method).toBe("POST");
-    // Raw bytes, not JSON — the File rides through as the body untouched.
-    expect(calls[0].body).toBe(file);
-    // Relative server URL gets resolved against the API base for <img src>.
-    expect(user.avatarUrl).toBe(`${BASE_URL}/v1/users/u1/avatar?v=abc`);
-  });
-
-  it("rejects with ApiError when the image is rejected", async () => {
-    captureFetch(
-      json({ error: { code: "validation", message: "图片无法解码" } }, 422),
-    );
-    const file = new File([new Uint8Array([0])], "bad.txt", {
-      type: "image/png",
-    });
-
-    await expect(uploadAvatar(file)).rejects.toBeInstanceOf(ApiError);
-  });
-
-  it("sends the CSRF token — raw bytes are still a mutating cookie request", async () => {
-    const calls = recordFetch((url) =>
-      url.endsWith("/v1/auth/me")
-        ? json(backendUser, 200, { "X-CSRF-Token": "tok-from-me" })
-        : json({ ...backendUser, avatar_url: null }),
-    );
-    await fetchMe(); // hands the client its token, like login does
-
-    await uploadAvatar(
-      new File([new Uint8Array([1])], "a.png", { type: "image/png" }),
-    );
-
-    const upload = calls[1];
-    expect(upload.url).toContain("/v1/users/me/avatar");
-    expect(upload.headers["X-CSRF-Token"]).toBe("tok-from-me");
-    // …without losing the raw-bytes content type the backend decodes by.
-    expect(upload.headers["Content-Type"]).toBe("image/png");
-  });
-
-  it("refreshes the CSRF token from its own response headers", async () => {
-    const calls = recordFetch((url) =>
-      url.endsWith("/avatar")
-        ? json({ ...backendUser, avatar_url: null }, 200, {
-            "X-CSRF-Token": "tok-rotated",
-          })
-        : json({ status: "ok" }),
-    );
-
-    await uploadAvatar(
-      new File([new Uint8Array([1])], "a.png", { type: "image/png" }),
-    );
-    await revokeOtherSessions();
-
-    // The upload used to read the body and drop the headers, so the next write
-    // went out on whatever token login handed over — stale after any rotation.
-    expect(calls[1].headers["X-CSRF-Token"]).toBe("tok-rotated");
-  });
-
-  it("replays a CSRF-rejected upload once, on the token the 403 handed back", async () => {
-    let attempts = 0;
-    const calls = recordFetch((url) => {
-      if (!url.endsWith("/avatar")) return json({ status: "ok" });
-      attempts += 1;
-      return attempts === 1
-        ? json({ error: { code: "CSRF_FAILED", message: "无效令牌" } }, 403, {
-            "X-CSRF-Token": "tok-reissued",
-          })
-        : json({ ...backendUser, avatar_url: null });
-    });
-
-    await uploadAvatar(
-      new File([new Uint8Array([1])], "a.png", { type: "image/png" }),
-    );
-
-    // Without the replay this one raw-bytes write hard-fails on a stale token
-    // while every `api.*` write self-heals — "everything works except my picture".
-    expect(calls).toHaveLength(2);
-    expect(calls[0].headers["X-CSRF-Token"]).toBeUndefined();
-    expect(calls[1].headers["X-CSRF-Token"]).toBe("tok-reissued");
-  });
-
-  it("does not replay a 403 the server declined to re-arm", async () => {
-    const calls = recordFetch(() =>
-      json({ error: { code: "CSRF_FAILED", message: "无效令牌" } }, 403),
-    );
-
-    await expect(
-      uploadAvatar(
-        new File([new Uint8Array([1])], "a.png", { type: "image/png" }),
-      ),
-    ).rejects.toBeInstanceOf(ApiError);
-    expect(calls).toHaveLength(1);
   });
 });
 
@@ -533,74 +395,49 @@ describe("logout", () => {
   });
 });
 
-describe("deleteAvatar", () => {
-  it("DELETEs the avatar and clears the mapped URL", async () => {
-    const calls = captureFetch(json({ ...backendUser, avatar_url: null }));
-
-    const user = await deleteAvatar();
-
-    expect(calls[0].url).toContain("/v1/users/me/avatar");
-    expect(calls[0].method).toBe("DELETE");
-    expect(user.avatarUrl).toBeNull();
-  });
-});
-
-describe("email register / reset / catch-up", () => {
-  it("POSTs register send-code and returns expires_in", async () => {
+describe("email register / reset", () => {
+  it("POSTs register send-code with the inbox only and returns expires_in", async () => {
     const calls = captureFetch(json({ status: "accepted", expires_in: 900 }));
-    const result = await sendRegisterCode({
-      password: "password1",
-      email: "alice@example.com",
-    });
+    const result = await sendRegisterCode("alice@example.com");
     expect(calls[0].url).toContain("/v1/auth/register/send-code");
     expect(calls[0].method).toBe("POST");
-    expect(calls[0].body).toEqual({
-      password: "password1",
-      email: "alice@example.com",
-    });
+    expect(calls[0].body).toEqual({ email: "alice@example.com" });
     expect(result.expiresIn).toBe(900);
   });
 
   it("falls back when register send-code omits expires_in", async () => {
     captureFetch(new Response(null, { status: 202 }));
-    const result = await sendRegisterCode({
-      password: "password1",
-      email: "alice@example.com",
-    });
+    const result = await sendRegisterCode("alice@example.com");
     expect(result.expiresIn).toBe(600);
   });
 
-  it("POSTs register verify and maps email_verified_at", async () => {
+  it("POSTs register verify with email + code + password", async () => {
     const calls = captureFetch(
-      json({
-        ...backendUser,
-        email: "alice@example.com",
-        email_verified_at: "2026-08-19T00:00:00Z",
-      }),
+      json({ ...backendUser, email: "alice@example.com" }),
     );
-    const user = await verifyRegister("alice@example.com", "123456");
+    const user = await verifyRegister(
+      "alice@example.com",
+      "123456",
+      "password1",
+    );
     expect(calls[0].url).toContain("/v1/auth/register/verify");
     expect(calls[0].body).toEqual({
       email: "alice@example.com",
       code: "123456",
+      password: "password1",
     });
     expect(user.email).toBe("alice@example.com");
-    expect(user.emailVerifiedAt).toBe("2026-08-19T00:00:00Z");
   });
 
   it("POSTs register verify with display_name when nickname is provided", async () => {
     const calls = captureFetch(
-      json({
-        ...backendUser,
-        email: "alice@example.com",
-        display_name: "小艾",
-        email_verified_at: "2026-08-19T00:00:00Z",
-      }),
+      json({ ...backendUser, email: "alice@example.com", display_name: "小艾" }),
     );
-    await verifyRegister("alice@example.com", "123456", "小艾");
+    await verifyRegister("alice@example.com", "123456", "password1", "小艾");
     expect(calls[0].body).toEqual({
       email: "alice@example.com",
       code: "123456",
+      password: "password1",
       display_name: "小艾",
     });
   });
@@ -620,67 +457,9 @@ describe("email register / reset / catch-up", () => {
       new_password: "newpass12",
     });
   });
-
-  it("POSTs logged-in email send-code / verify", async () => {
-    const send = captureFetch(new Response(null, { status: 202 }));
-    await sendEmailCode("alice@example.com");
-    expect(send[0].url).toContain("/v1/auth/email/send-code");
-    expect(send[0].body).toEqual({ email: "alice@example.com" });
-
-    const verify = captureFetch(
-      json({
-        ...backendUser,
-        email: "alice@example.com",
-        email_verified_at: "2026-08-19T00:00:00Z",
-      }),
-    );
-    const user = await verifyEmail("alice@example.com", "654321");
-    expect(verify[0].url).toContain("/v1/auth/email/verify");
-    expect(verify[0].body).toEqual({
-      email: "alice@example.com",
-      code: "654321",
-    });
-    expect(user.emailVerifiedAt).toBe("2026-08-19T00:00:00Z");
-  });
-
-  it("maps a missing email_verified_at to null", async () => {
-    captureFetch(json({ ...backendUser, email: "legacy@example.com" }));
-    const user = await fetchMe();
-    expect(user.emailVerifiedAt).toBeNull();
-  });
 });
 
-describe("listSessions / revokeSession / revokeOtherSessions", () => {
-  const session = {
-    id: "fam-1",
-    platform: "desktop",
-    user_agent: "Mozilla/5.0",
-    ip: "127.0.0.1",
-    created_at: "2026-07-01T00:00:00Z",
-    last_used_at: "2026-07-12T00:00:00Z",
-    current: true,
-  };
-
-  it("GETs /auth/sessions and returns the list payload", async () => {
-    const calls = captureFetch(json({ data: [session], total: 1 }));
-
-    const res = await listSessions();
-
-    expect(calls[0].url).toContain("/v1/auth/sessions");
-    expect(calls[0].method).toBeUndefined(); // GET default
-    expect(res.total).toBe(1);
-    expect(res.data[0].id).toBe("fam-1");
-  });
-
-  it("DELETEs /auth/sessions/{family_id}", async () => {
-    const calls = captureFetch(json({ status: "ok" }));
-
-    await revokeSession("fam-1");
-
-    expect(calls[0].url).toContain("/v1/auth/sessions/fam-1");
-    expect(calls[0].method).toBe("DELETE");
-  });
-
+describe("revokeOtherSessions", () => {
   it("POSTs /auth/sessions/revoke-others", async () => {
     const calls = captureFetch(json({ status: "ok" }));
 
@@ -692,15 +471,16 @@ describe("listSessions / revokeSession / revokeOtherSessions", () => {
 });
 
 describe("login", () => {
-  it("cookie login sends persist_session true", async () => {
+  it("cookie login posts email + password", async () => {
     const calls = captureFetch(json({ user: backendUser }));
 
-    await login("dev", "secret");
+    await login("dev@example.com", "secret");
 
     expect(calls[0].url).toContain("/v1/auth/login");
     expect(calls[0].method).toBe("POST");
-    expect(calls[0].body).toEqual(
-      expect.objectContaining({ persist_session: true }),
-    );
+    expect(calls[0].body).toEqual({
+      email: "dev@example.com",
+      password: "secret",
+    });
   });
 });

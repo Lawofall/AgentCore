@@ -1,4 +1,4 @@
-"""ConversationStore Protocol + D7 merge-rule unit tests."""
+"""AgentStore Protocol + D7 merge-rule unit tests."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from agentcore.conversation.store.merge import (
     visible_failed_assistant_content,
 )
 from agentcore.runtime.events import FinishReason
-from agentcore.runtime.ports import ConversationStore
+from agentcore.runtime.ports import AgentStore
 
 pytestmark = pytest.mark.anyio
 
@@ -310,9 +310,9 @@ def test_visible_failed_assistant_content_keeps_partial_only():
 # --- Protocol shape ---
 
 
-def test_cloud_store_satisfies_conversation_store_protocol():
+def test_cloud_store_satisfies_agent_store_protocol():
     store = CloudStore()
-    assert isinstance(store, ConversationStore)
+    assert isinstance(store, AgentStore)
     assert get_cloud_store() is get_cloud_store()
 
 
@@ -1028,7 +1028,7 @@ async def test_finalize_local_settles_empty_error_with_error_code(monkeypatch):
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", _persist_journal)
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))
@@ -1118,7 +1118,7 @@ async def test_finalize_local_synthesizes_error_when_missing(monkeypatch):
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", _persist_journal)
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))
@@ -1204,7 +1204,7 @@ async def test_finalize_local_merges_error_into_incomplete_progressive_journal(
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", _persist_journal)
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))
@@ -1305,7 +1305,7 @@ async def test_finalize_local_keeps_existing_partial_on_empty_error(monkeypatch)
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", AsyncMock())
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))
@@ -1455,7 +1455,7 @@ async def test_finalize_local_fills_journal_via_persist(monkeypatch):
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", fake_persist)
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))
@@ -1606,7 +1606,7 @@ async def test_finalize_local_end_turn_does_not_emit_stage_card(monkeypatch):
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", AsyncMock())
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))
@@ -1685,7 +1685,7 @@ async def test_finalize_local_skips_stage_when_not_end_turn(monkeypatch):
 
     monkeypatch.setattr(cloud_mod, "async_session_factory", lambda: CM())
     monkeypatch.setattr(cloud_mod, "MessageRepository", MsgRepo)
-    monkeypatch.setattr(cloud_mod, "ConversationRepository", ConvRepo)
+    monkeypatch.setattr(cloud_mod, "AgentRepository", ConvRepo)
     monkeypatch.setattr(cloud_mod, "persist_turn_journal", AsyncMock())
     monkeypatch.setattr(cloud_mod, "TurnMetricsRepository", _NoopMetricsRepo)
     monkeypatch.setattr(cloud_mod, "schedule_compaction_if_due", AsyncMock(return_value=None))

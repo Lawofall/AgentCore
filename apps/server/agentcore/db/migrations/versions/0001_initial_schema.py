@@ -2,7 +2,7 @@
 
 Revision ID: 0001
 Revises: 
-Create Date: 2026-12-14 03:53:08.038956
+Create Date: 2026-12-14 15:41:33.631689
 
 """
 from typing import Sequence, Union
@@ -43,6 +43,21 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('user_id')
     )
+    op.create_table('agents',
+    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
+    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
+    sa.Column('name', sa.String(length=200), server_default=sa.text("''"), nullable=False),
+    sa.Column('is_master', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+    sa.Column('pinned', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+    sa.Column('has_unread', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index('ix_agents_user_active', 'agents', ['user_id', 'pinned', 'updated_at'], unique=False)
+    op.create_index(op.f('ix_agents_user_id'), 'agents', ['user_id'], unique=False)
+    op.create_index('uq_agents_user_master', 'agents', ['user_id'], unique=True, postgresql_where=sa.text('is_master IS TRUE AND deleted_at IS NULL'))
     op.create_table('assemblies',
     sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
@@ -82,7 +97,6 @@ def upgrade() -> None:
     sa.Column('tokens', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
     sa.Column('cost', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
     sa.Column('cost_total_nano', sa.BigInteger(), server_default=sa.text('0'), nullable=False),
-    sa.Column('cost_estimated_nano', sa.BigInteger(), server_default=sa.text('0'), nullable=False),
     sa.Column('currency', sa.String(length=8), server_default=sa.text("'USD'"), nullable=False),
     sa.Column('duration_ms', sa.Integer(), server_default=sa.text('0'), nullable=False),
     sa.Column('trace_id', sa.String(length=32), nullable=True),
@@ -99,35 +113,6 @@ def upgrade() -> None:
     op.create_index(op.f('ix_cost_calls_trace_id'), 'cost_calls', ['trace_id'], unique=False)
     op.create_index('ix_cost_calls_user_created', 'cost_calls', ['user_id', 'created_at'], unique=False)
     op.create_index(op.f('ix_cost_calls_user_id'), 'cost_calls', ['user_id'], unique=False)
-    op.create_table('cost_events',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('message_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('run_id', sa.String(length=128), nullable=False),
-    sa.Column('parent_run_id', sa.String(length=128), nullable=True),
-    sa.Column('actor_id', sa.String(length=128), nullable=True),
-    sa.Column('role', sa.String(length=20), nullable=False),
-    sa.Column('persona', sa.String(length=128), nullable=True),
-    sa.Column('model', sa.String(length=50), nullable=False),
-    sa.Column('tokens', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('cost', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('cost_total_nano', sa.BigInteger(), server_default=sa.text('0'), nullable=False),
-    sa.Column('cost_estimated_nano', sa.BigInteger(), server_default=sa.text('0'), nullable=False),
-    sa.Column('currency', sa.String(length=8), server_default=sa.text("'USD'"), nullable=False),
-    sa.Column('rounds', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('duration_ms', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("role in ('captain', 'member', 'arena', 'title', 'memory', 'vision', 'assist')", name='ck_cost_events_role'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('run_id')
-    )
-    op.create_index(op.f('ix_cost_events_agent_id'), 'cost_events', ['agent_id'], unique=False)
-    op.create_index('ix_cost_events_message', 'cost_events', ['message_id'], unique=False)
-    op.create_index(op.f('ix_cost_events_trace_id'), 'cost_events', ['trace_id'], unique=False)
-    op.create_index('ix_cost_events_user_created', 'cost_events', ['user_id', 'created_at'], unique=False)
-    op.create_index(op.f('ix_cost_events_user_id'), 'cost_events', ['user_id'], unique=False)
     op.create_table('cost_ledger_outbox',
     sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
@@ -135,9 +120,7 @@ def upgrade() -> None:
     sa.Column('message_id', sa.UUID(as_uuid=False), nullable=True),
     sa.Column('trace_id', sa.String(length=32), nullable=True),
     sa.Column('source', sa.String(length=64), server_default=sa.text("'turn'"), nullable=False),
-    sa.Column('runs', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
     sa.Column('calls', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('materialize_runs', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('status', sa.String(length=16), server_default=sa.text("'pending'"), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("status in ('pending', 'corrupt')", name='ck_cost_ledger_outbox_status'),
@@ -149,7 +132,6 @@ def upgrade() -> None:
     sa.Column('password_hash', sa.String(length=255), nullable=False),
     sa.Column('failed_attempts', sa.Integer(), server_default=sa.text('0'), nullable=False),
     sa.Column('locked_until', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('password_must_change', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('user_id')
@@ -165,7 +147,7 @@ def upgrade() -> None:
     sa.Column('consumed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("purpose in ('register', 'password_reset', 'email_verify')", name='ck_email_challenges_purpose'),
+    sa.CheckConstraint("purpose in ('register', 'password_reset')", name='ck_email_challenges_purpose'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('purpose', 'email', name='uq_email_challenges_purpose_email')
     )
@@ -185,33 +167,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_folders_user_id'), 'folders', ['user_id'], unique=False)
     op.create_index('uq_folders_user_rel_path_live', 'folders', ['user_id', sa.literal_column('lower(rel_path)')], unique=True, postgresql_where=sa.text('deleted_at IS NULL AND rel_path IS NOT NULL'))
-    op.create_table('pending_registrations',
-    sa.Column('email', sa.String(length=255), nullable=False),
-    sa.Column('username', sa.String(length=100), nullable=False),
-    sa.Column('password_hash', sa.String(length=255), nullable=False),
-    sa.Column('display_name', sa.String(length=200), server_default=sa.text("''"), nullable=False),
-    sa.Column('registration_ip', sa.String(length=64), nullable=True),
-    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.PrimaryKeyConstraint('email'),
-    sa.UniqueConstraint('username')
-    )
-    op.create_table('platform_credentials',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('label', sa.String(length=100), server_default=sa.text("''"), nullable=False),
-    sa.Column('api_key_enc', sa.LargeBinary(), nullable=False),
-    sa.Column('base_url', sa.String(length=500), nullable=False),
-    sa.Column('subscription_day', sa.Integer(), nullable=False),
-    sa.Column('enabled', sa.Boolean(), server_default=sa.text('true'), nullable=False),
-    sa.Column('tool_surface_limits', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("jsonb_typeof(tool_surface_limits) = 'object'", name='ck_platform_credentials_tool_surface_limits_object'),
-    sa.CheckConstraint('subscription_day >= 1 AND subscription_day <= 31', name='ck_platform_credentials_subscription_day'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index('ix_platform_credentials_enabled_created', 'platform_credentials', ['enabled', 'created_at'], unique=False)
     op.create_table('platform_search_uses',
     sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
@@ -261,11 +216,9 @@ def upgrade() -> None:
     sa.Column('token_family', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('client_aud', sa.String(length=20), server_default=sa.text("'product'"), nullable=False),
     sa.Column('client_platform', sa.String(length=20), nullable=True),
-    sa.Column('user_agent', sa.String(length=512), nullable=True),
     sa.Column('ip', sa.String(length=64), nullable=True),
     sa.Column('last_used_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('family_started_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('persist_session', sa.Boolean(), server_default=sa.text('true'), nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('rotated_at', sa.DateTime(timezone=True), nullable=True),
@@ -274,53 +227,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_refresh_tokens_token_family'), 'refresh_tokens', ['token_family'], unique=False)
     op.create_index(op.f('ix_refresh_tokens_user_id'), 'refresh_tokens', ['user_id'], unique=False)
-    op.create_table('turn_metrics',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('turn_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('actor_id', sa.String(length=128), nullable=True),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('kind', sa.String(length=16), server_default=sa.text("'turn'"), nullable=False),
-    sa.Column('mode', sa.String(length=16), server_default=sa.text("'cloud'"), nullable=False),
-    sa.Column('status', sa.String(length=8), server_default=sa.text("'ok'"), nullable=False),
-    sa.Column('finish_reason', sa.String(length=32), nullable=True),
-    sa.Column('error', sa.Text(), nullable=True),
-    sa.Column('error_code', sa.String(length=64), nullable=True),
-    sa.Column('error_type', sa.String(length=128), nullable=True),
-    sa.Column('rounds', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('duration_ms', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('delegated', sa.Boolean(), server_default=sa.text('false'), nullable=False),
-    sa.Column('workers', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('input_tokens', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('output_tokens', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('prompt_tokens', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('boundary_yields', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('scope_signals', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('revises', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('escalations', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('audit_drops', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("kind in ('turn', 'resume')", name='ck_turn_metrics_kind'),
-    sa.CheckConstraint("mode in ('cloud', 'local')", name='ck_turn_metrics_mode'),
-    sa.CheckConstraint("status in ('ok', 'partial', 'paused', 'error')", name='ck_turn_metrics_status'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index('ix_turn_metrics_agent_created', 'turn_metrics', ['agent_id', 'created_at'], unique=False)
-    op.create_index(op.f('ix_turn_metrics_agent_id'), 'turn_metrics', ['agent_id'], unique=False)
-    op.create_index('ix_turn_metrics_created', 'turn_metrics', ['created_at'], unique=False)
-    op.create_index(op.f('ix_turn_metrics_trace_id'), 'turn_metrics', ['trace_id'], unique=False)
-    op.create_index(op.f('ix_turn_metrics_turn_id'), 'turn_metrics', ['turn_id'], unique=False)
-    op.create_index(op.f('ix_turn_metrics_user_id'), 'turn_metrics', ['user_id'], unique=False)
-    op.create_table('turn_stream_state',
-    sa.Column('turn_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('channel', sa.String(length=128), nullable=False),
-    sa.Column('generation', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('text', sa.Text(), server_default=sa.text("''"), nullable=False),
-    sa.PrimaryKeyConstraint('turn_id', 'channel')
-    )
-    op.create_index('ix_turn_stream_state_updated', 'turn_stream_state', ['updated_at'], unique=False)
     op.create_table('user_llm_providers',
     sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
@@ -391,23 +297,11 @@ def upgrade() -> None:
     op.create_index('ix_user_search_providers_user', 'user_search_providers', ['user_id'], unique=False)
     op.create_table('users',
     sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('username', sa.String(length=100), nullable=False),
+    sa.Column('email', sa.String(length=255), nullable=False),
     sa.Column('display_name', sa.String(length=200), server_default=sa.text("''"), nullable=False),
-    sa.Column('email', sa.String(length=255), nullable=True),
-    sa.Column('email_verified_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('avatar_key', sa.String(length=512), nullable=True),
     sa.Column('role', sa.String(length=20), server_default=sa.text("'user'"), nullable=False),
     sa.Column('status', sa.String(length=20), server_default=sa.text("'active'"), nullable=False),
     sa.Column('is_unlimited', sa.Boolean(), server_default=sa.text('false'), nullable=False),
-    sa.Column('quota_daily_tokens', sa.BigInteger(), nullable=True),
-    sa.Column('quota_monthly_cost_cny', sa.Float(), nullable=True),
-    sa.Column('quota_daily_cost_cny', sa.Float(), nullable=True),
-    sa.Column('quota_search_daily', sa.Integer(), nullable=True),
-    sa.Column('quota_search_monthly', sa.Integer(), nullable=True),
-    sa.Column('seat_plan', sa.String(length=20), nullable=True),
-    sa.Column('seat_until', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('seat_pending_plan', sa.String(length=20), nullable=True),
-    sa.Column('seat_reminded_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('autonomy_policy', sa.String(length=32), server_default=sa.text("'computer'"), nullable=False),
     sa.Column('search_provider_id', sa.UUID(as_uuid=False), nullable=True),
     sa.Column('default_assembly_id', sa.UUID(as_uuid=False), nullable=True),
@@ -420,60 +314,32 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('registration_ip', sa.String(length=64), nullable=True),
-    sa.Column('username_changed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint("autonomy_policy in ('read', 'folder', 'computer', 'full')", name='ck_users_autonomy_policy'),
     sa.CheckConstraint("role in ('user', 'admin')", name='ck_users_role'),
-    sa.CheckConstraint("seat_pending_plan is null or seat_pending_plan in ('starter', 'plus', 'flagship')", name='ck_users_seat_pending_plan'),
-    sa.CheckConstraint("seat_plan is null or seat_plan in ('starter', 'plus', 'flagship')", name='ck_users_seat_plan'),
     sa.CheckConstraint("status in ('active', 'disabled')", name='ck_users_status'),
     sa.PrimaryKeyConstraint('user_id'),
-    sa.UniqueConstraint('email'),
-    sa.UniqueConstraint('username')
+    sa.UniqueConstraint('email')
     )
-    op.create_index('ix_users_seat_until', 'users', ['seat_until'], unique=False)
-    op.create_table('agents',
+    op.create_table('agent_messages',
     sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('name', sa.String(length=500), server_default=sa.text("''"), nullable=False),
-    sa.Column('is_master', sa.Boolean(), server_default=sa.text('false'), nullable=False),
-    sa.Column('purpose', sa.Text(), server_default=sa.text("''"), nullable=False),
-    sa.Column('summary', sa.Text(), server_default=sa.text("''"), nullable=False),
-    sa.Column('status', sa.String(length=16), server_default=sa.text("'active'"), nullable=False),
-    sa.Column('merged_into_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('merged_context', sa.Text(), nullable=True),
-    sa.Column('created_by_agent_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('pinned', sa.Boolean(), server_default=sa.text('false'), nullable=False),
-    sa.Column('summary_updated_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('mode', sa.String(length=20), server_default=sa.text("'chat'"), nullable=False),
-    sa.Column('permission_axes', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text('\'{"boundary":"computer"}\'::jsonb'), nullable=False),
-    sa.Column('assembly_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('model_override', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('folder_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('auto_desk_folder_id', sa.UUID(as_uuid=False), nullable=True),
-    sa.Column('local_container_root_id', sa.String(length=200), nullable=True),
-    sa.Column('local_root_id', sa.String(length=200), nullable=True),
-    sa.Column('local_subpath', sa.String(length=400), nullable=True),
-    sa.Column('compaction_summary', sa.Text(), nullable=True),
-    sa.Column('compacted_through', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('compaction_input_tokens', sa.Integer(), nullable=True),
-    sa.Column('context_cut_undo', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('client_request_id', sa.String(length=100), nullable=True),
+    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
+    sa.Column('role', sa.String(length=16), nullable=False),
+    sa.Column('source', sa.String(length=32), server_default=sa.text("'user'"), nullable=False),
+    sa.Column('status', sa.String(length=16), server_default=sa.text("'completed'"), nullable=False),
+    sa.Column('content', sa.Text(), server_default=sa.text("''"), nullable=False),
+    sa.Column('attachments', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
+    sa.Column('reasoning', sa.Text(), nullable=True),
+    sa.Column('tool_steps', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
+    sa.Column('pending_interaction', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+    sa.Column('usage', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("status in ('active', 'archived', 'merged')", name='ck_agents_status'),
-    sa.ForeignKeyConstraint(['auto_desk_folder_id'], ['folders.id'], name='fk_agents_auto_desk_folder_id', ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['folder_id'], ['folders.id'], name='fk_agents_folder_id', ondelete='RESTRICT'),
+    sa.CheckConstraint("role in ('user', 'assistant')", name='ck_agent_messages_role'),
+    sa.CheckConstraint("status in ('running', 'waiting_user', 'completed', 'interrupted', 'error')", name='ck_agent_messages_status'),
+    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_agent_messages_agent_id', ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_agents_auto_desk_folder_id'), 'agents', ['auto_desk_folder_id'], unique=False)
-    op.create_index(op.f('ix_agents_created_by_agent_id'), 'agents', ['created_by_agent_id'], unique=False)
-    op.create_index(op.f('ix_agents_folder_id'), 'agents', ['folder_id'], unique=False)
-    op.create_index(op.f('ix_agents_merged_into_id'), 'agents', ['merged_into_id'], unique=False)
-    op.create_index(op.f('ix_agents_user_id'), 'agents', ['user_id'], unique=False)
-    op.create_index('uq_agents_user_client_request', 'agents', ['user_id', 'client_request_id'], unique=True, postgresql_where=sa.text('client_request_id IS NOT NULL'))
-    op.create_index('uq_agents_user_master', 'agents', ['user_id'], unique=True, postgresql_where=sa.text('is_master IS TRUE AND deleted_at IS NULL'))
+    op.create_index('ix_agent_messages_agent_created', 'agent_messages', ['agent_id', 'created_at'], unique=False)
     op.create_table('documents',
     sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
@@ -506,61 +372,6 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['notice_id'], ['product_notices.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('notice_id', 'user_id')
     )
-    op.create_table('agent_audit_events',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.String(length=64), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('turn_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('execution_id', sa.String(length=64), nullable=True),
-    sa.Column('run_id', sa.String(length=128), nullable=True),
-    sa.Column('parent_run_id', sa.String(length=128), nullable=True),
-    sa.Column('seq', sa.Integer(), nullable=False),
-    sa.Column('category', sa.String(length=32), nullable=False),
-    sa.Column('action', sa.String(length=64), nullable=False),
-    sa.Column('actor_kind', sa.String(length=16), nullable=False),
-    sa.Column('target_type', sa.String(length=32), nullable=True),
-    sa.Column('target_ref', sa.String(length=512), nullable=True),
-    sa.Column('outcome', sa.String(length=16), nullable=False),
-    sa.Column('detail', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("actor_kind in ('captain', 'member', 'system')", name='ck_agent_audit_events_actor_kind'),
-    sa.CheckConstraint("category in ('orchestration', 'tool', 'approval', 'comm', 'state', 'failure', 'permission')", name='ck_agent_audit_events_category'),
-    sa.CheckConstraint("outcome in ('ok', 'denied', 'failed', 'skipped')", name='ck_agent_audit_events_outcome'),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_agent_audit_events_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('turn_id', 'seq', name='uq_agent_audit_events_turn_seq')
-    )
-    op.create_index(op.f('ix_agent_audit_events_action'), 'agent_audit_events', ['action'], unique=False)
-    op.create_index('ix_agent_audit_events_agent_created', 'agent_audit_events', ['agent_id', 'created_at'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_agent_id'), 'agent_audit_events', ['agent_id'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_category'), 'agent_audit_events', ['category'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_created_at'), 'agent_audit_events', ['created_at'], unique=False)
-    op.create_index('ix_agent_audit_events_created_category_action', 'agent_audit_events', ['created_at', 'category', 'action'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_execution_id'), 'agent_audit_events', ['execution_id'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_run_id'), 'agent_audit_events', ['run_id'], unique=False)
-    op.create_index('ix_agent_audit_events_target_file', 'agent_audit_events', ['target_type', 'target_ref'], unique=False, postgresql_where=sa.text("target_type = 'file'"))
-    op.create_index(op.f('ix_agent_audit_events_trace_id'), 'agent_audit_events', ['trace_id'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_turn_id'), 'agent_audit_events', ['turn_id'], unique=False)
-    op.create_index(op.f('ix_agent_audit_events_user_id'), 'agent_audit_events', ['user_id'], unique=False)
-    op.create_table('agent_external_grants',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('alias', sa.String(length=64), nullable=False),
-    sa.Column('root_id', sa.String(length=64), nullable=False),
-    sa.Column('device_id', sa.String(length=128), nullable=True),
-    sa.Column('label', sa.String(length=500), server_default=sa.text("''"), nullable=False),
-    sa.Column('mode', sa.String(length=16), server_default=sa.text("'readonly'"), nullable=False),
-    sa.Column('working_root', sa.Boolean(), server_default=sa.text('false'), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_agent_external_grants_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('agent_id', 'alias', name='uq_agent_external_grants_agent_alias'),
-    sa.UniqueConstraint('agent_id', 'root_id', name='uq_agent_external_grants_agent_root')
-    )
-    op.create_index('ix_agent_external_grants_agent', 'agent_external_grants', ['agent_id'], unique=False)
-    op.create_index('uq_agent_external_grants_one_working_root', 'agent_external_grants', ['agent_id'], unique=True, postgresql_where=sa.text('working_root IS TRUE'))
     op.create_table('assembly_skills',
     sa.Column('assembly_id', sa.UUID(as_uuid=False), nullable=False),
     sa.Column('document_id', sa.UUID(as_uuid=False), nullable=False),
@@ -571,181 +382,19 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('assembly_id', 'document_id')
     )
     op.create_index('ix_assembly_skills_document', 'assembly_skills', ['document_id'], unique=False)
-    op.create_table('memory_updates',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('kind', sa.String(length=32), server_default=sa.text("'semantic'"), nullable=False),
-    sa.Column('summary', sa.Text(), nullable=True),
-    sa.Column('items', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('anchor_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_memory_updates_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index('ix_memory_updates_agent', 'memory_updates', ['agent_id', 'created_at'], unique=False)
-    op.create_index('ix_memory_updates_user', 'memory_updates', ['user_id', 'created_at'], unique=False)
-    op.create_table('messages',
-    sa.Column('id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('role', sa.String(length=20), nullable=False),
-    sa.Column('content', sa.Text(), nullable=True),
-    sa.Column('reasoning_content', sa.Text(), nullable=True),
-    sa.Column('usage', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('attachments', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('agent_mentions', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('citations', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('evidence_ledger', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('cost', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('baseline_snapshot_id', sa.String(length=64), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_messages_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index('ix_messages_agent_created', 'messages', ['agent_id', 'created_at'], unique=False)
-    op.create_index(op.f('ix_messages_trace_id'), 'messages', ['trace_id'], unique=False)
-    op.create_index('uq_messages_execution_harvest', 'messages', [sa.literal_column("(usage ->> 'execution_id')")], unique=True, postgresql_where=sa.text("role = 'user' AND usage ->> 'origin' = 'execution_harvest' AND COALESCE(usage ->> 'execution_id', '') <> '' AND created_at >= TIMESTAMPTZ '2026-08-18 06:00:00+00'"))
-    op.create_table('paused_turn_outcomes',
-    sa.Column('message_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('outcome', sa.String(length=16), nullable=False),
-    sa.Column('card_kind', sa.String(length=32), server_default=sa.text("''"), nullable=False),
-    sa.Column('checkpoint_id', sa.String(length=64), server_default=sa.text("''"), nullable=False),
-    sa.Column('decision', sa.String(length=32), server_default=sa.text("''"), nullable=False),
-    sa.Column('settled_by', sa.String(length=64), server_default=sa.text("''"), nullable=False),
-    sa.Column('decided_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("outcome <> 'settled' OR checkpoint_id <> ''", name='ck_paused_turn_outcomes_settled_checkpoint'),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_paused_turn_outcomes_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('message_id')
-    )
-    op.create_index('ix_paused_turn_outcomes_agent', 'paused_turn_outcomes', ['agent_id'], unique=False)
-    op.create_table('paused_turns',
-    sa.Column('message_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('frame', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_paused_turns_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('message_id')
-    )
-    op.create_index('ix_paused_turns_agent', 'paused_turns', ['agent_id'], unique=False)
-    op.create_index('ix_paused_turns_updated', 'paused_turns', ['updated_at'], unique=False)
-    op.create_index(op.f('ix_paused_turns_user_id'), 'paused_turns', ['user_id'], unique=False)
-    op.create_table('turn_journal',
-    sa.Column('turn_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('band', sa.String(length=8), server_default=sa.text("'live'"), nullable=False),
-    sa.Column('seq', sa.Integer(), nullable=False),
-    sa.Column('kind', sa.String(length=40), nullable=False),
-    sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('ts', sa.String(length=40), nullable=True),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("band in ('live', 'overflow')", name='ck_turn_journal_band'),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_turn_journal_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('turn_id', 'band', 'seq')
-    )
-    op.create_index('ix_turn_journal_agent', 'turn_journal', ['agent_id'], unique=False)
-    op.create_table('turn_leases',
-    sa.Column('message_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('owner_id', sa.String(length=64), nullable=False),
-    sa.Column('phase', sa.String(length=40), server_default=sa.text("'running'"), nullable=False),
-    sa.Column('meta', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
-    sa.Column('heartbeat_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_turn_leases_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('message_id')
-    )
-    op.create_index('ix_turn_leases_agent', 'turn_leases', ['agent_id'], unique=False)
-    op.create_index('ix_turn_leases_heartbeat', 'turn_leases', ['heartbeat_at'], unique=False)
-    op.create_index(op.f('ix_turn_leases_user_id'), 'turn_leases', ['user_id'], unique=False)
-    op.create_table('turn_queue_items',
-    sa.Column('queue_id', sa.String(length=64), nullable=False),
-    sa.Column('agent_id', sa.UUID(as_uuid=False), nullable=False),
-    sa.Column('user_id', sa.String(length=64), server_default=sa.text("''"), nullable=False),
-    sa.Column('position', sa.Integer(), nullable=False),
-    sa.Column('content', sa.Text(), server_default=sa.text("''"), nullable=False),
-    sa.Column('attachments', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('agent_mentions', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb"), nullable=False),
-    sa.Column('requires_tools', sa.Boolean(), server_default=sa.text('false'), nullable=False),
-    sa.Column('x_client_platform', sa.String(length=32), nullable=True),
-    sa.Column('origin_device_id', sa.String(length=64), nullable=True),
-    sa.Column('interjection_id', sa.String(length=64), nullable=True),
-    sa.Column('user_message_id', sa.String(length=64), nullable=True),
-    sa.Column('message_id', sa.String(length=64), nullable=True),
-    sa.Column('trace_id', sa.String(length=32), nullable=True),
-    sa.Column('engine', sa.String(length=16), nullable=False),
-    sa.Column('local_root_id', sa.String(length=200), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], name='fk_turn_queue_items_agent_id', ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('queue_id')
-    )
-    op.create_index('ix_turn_queue_items_agent', 'turn_queue_items', ['agent_id'], unique=False)
-    op.create_index('ix_turn_queue_items_holder_order', 'turn_queue_items', ['engine', 'local_root_id', 'user_id', 'position'], unique=False)
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
-    op.drop_index('ix_turn_queue_items_holder_order', table_name='turn_queue_items')
-    op.drop_index('ix_turn_queue_items_agent', table_name='turn_queue_items')
-    op.drop_table('turn_queue_items')
-    op.drop_index(op.f('ix_turn_leases_user_id'), table_name='turn_leases')
-    op.drop_index('ix_turn_leases_heartbeat', table_name='turn_leases')
-    op.drop_index('ix_turn_leases_agent', table_name='turn_leases')
-    op.drop_table('turn_leases')
-    op.drop_index('ix_turn_journal_agent', table_name='turn_journal')
-    op.drop_table('turn_journal')
-    op.drop_index(op.f('ix_paused_turns_user_id'), table_name='paused_turns')
-    op.drop_index('ix_paused_turns_updated', table_name='paused_turns')
-    op.drop_index('ix_paused_turns_agent', table_name='paused_turns')
-    op.drop_table('paused_turns')
-    op.drop_index('ix_paused_turn_outcomes_agent', table_name='paused_turn_outcomes')
-    op.drop_table('paused_turn_outcomes')
-    op.drop_index('uq_messages_execution_harvest', table_name='messages', postgresql_where=sa.text("role = 'user' AND usage ->> 'origin' = 'execution_harvest' AND COALESCE(usage ->> 'execution_id', '') <> '' AND created_at >= TIMESTAMPTZ '2026-08-18 06:00:00+00'"))
-    op.drop_index(op.f('ix_messages_trace_id'), table_name='messages')
-    op.drop_index('ix_messages_agent_created', table_name='messages')
-    op.drop_table('messages')
-    op.drop_index('ix_memory_updates_user', table_name='memory_updates')
-    op.drop_index('ix_memory_updates_agent', table_name='memory_updates')
-    op.drop_table('memory_updates')
     op.drop_index('ix_assembly_skills_document', table_name='assembly_skills')
     op.drop_table('assembly_skills')
-    op.drop_index('uq_agent_external_grants_one_working_root', table_name='agent_external_grants', postgresql_where=sa.text('working_root IS TRUE'))
-    op.drop_index('ix_agent_external_grants_agent', table_name='agent_external_grants')
-    op.drop_table('agent_external_grants')
-    op.drop_index(op.f('ix_agent_audit_events_user_id'), table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_turn_id'), table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_trace_id'), table_name='agent_audit_events')
-    op.drop_index('ix_agent_audit_events_target_file', table_name='agent_audit_events', postgresql_where=sa.text("target_type = 'file'"))
-    op.drop_index(op.f('ix_agent_audit_events_run_id'), table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_execution_id'), table_name='agent_audit_events')
-    op.drop_index('ix_agent_audit_events_created_category_action', table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_created_at'), table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_category'), table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_agent_id'), table_name='agent_audit_events')
-    op.drop_index('ix_agent_audit_events_agent_created', table_name='agent_audit_events')
-    op.drop_index(op.f('ix_agent_audit_events_action'), table_name='agent_audit_events')
-    op.drop_table('agent_audit_events')
     op.drop_table('product_notice_dismissals')
     op.drop_index('ix_documents_user_parent', table_name='documents')
     op.drop_index('ix_documents_user_folder', table_name='documents')
     op.drop_table('documents')
-    op.drop_index('uq_agents_user_master', table_name='agents', postgresql_where=sa.text('is_master IS TRUE AND deleted_at IS NULL'))
-    op.drop_index('uq_agents_user_client_request', table_name='agents', postgresql_where=sa.text('client_request_id IS NOT NULL'))
-    op.drop_index(op.f('ix_agents_user_id'), table_name='agents')
-    op.drop_index(op.f('ix_agents_merged_into_id'), table_name='agents')
-    op.drop_index(op.f('ix_agents_folder_id'), table_name='agents')
-    op.drop_index(op.f('ix_agents_created_by_agent_id'), table_name='agents')
-    op.drop_index(op.f('ix_agents_auto_desk_folder_id'), table_name='agents')
-    op.drop_table('agents')
-    op.drop_index('ix_users_seat_until', table_name='users')
+    op.drop_index('ix_agent_messages_agent_created', table_name='agent_messages')
+    op.drop_table('agent_messages')
     op.drop_table('users')
     op.drop_index('ix_user_search_providers_user', table_name='user_search_providers')
     op.drop_table('user_search_providers')
@@ -755,15 +404,6 @@ def downgrade() -> None:
     op.drop_table('user_mcp_oauth_pending')
     op.drop_index('ix_user_llm_providers_user', table_name='user_llm_providers')
     op.drop_table('user_llm_providers')
-    op.drop_index('ix_turn_stream_state_updated', table_name='turn_stream_state')
-    op.drop_table('turn_stream_state')
-    op.drop_index(op.f('ix_turn_metrics_user_id'), table_name='turn_metrics')
-    op.drop_index(op.f('ix_turn_metrics_turn_id'), table_name='turn_metrics')
-    op.drop_index(op.f('ix_turn_metrics_trace_id'), table_name='turn_metrics')
-    op.drop_index('ix_turn_metrics_created', table_name='turn_metrics')
-    op.drop_index(op.f('ix_turn_metrics_agent_id'), table_name='turn_metrics')
-    op.drop_index('ix_turn_metrics_agent_created', table_name='turn_metrics')
-    op.drop_table('turn_metrics')
     op.drop_index(op.f('ix_refresh_tokens_user_id'), table_name='refresh_tokens')
     op.drop_index(op.f('ix_refresh_tokens_token_family'), table_name='refresh_tokens')
     op.drop_table('refresh_tokens')
@@ -773,9 +413,6 @@ def downgrade() -> None:
     op.drop_table('product_notices')
     op.drop_index('ix_platform_search_uses_user_created', table_name='platform_search_uses')
     op.drop_table('platform_search_uses')
-    op.drop_index('ix_platform_credentials_enabled_created', table_name='platform_credentials')
-    op.drop_table('platform_credentials')
-    op.drop_table('pending_registrations')
     op.drop_index('uq_folders_user_rel_path_live', table_name='folders', postgresql_where=sa.text('deleted_at IS NULL AND rel_path IS NOT NULL'))
     op.drop_index(op.f('ix_folders_user_id'), table_name='folders')
     op.drop_table('folders')
@@ -784,12 +421,6 @@ def downgrade() -> None:
     op.drop_table('credentials')
     op.drop_index('ix_cost_ledger_outbox_pending_created', table_name='cost_ledger_outbox', postgresql_where=sa.text("status = 'pending'"))
     op.drop_table('cost_ledger_outbox')
-    op.drop_index(op.f('ix_cost_events_user_id'), table_name='cost_events')
-    op.drop_index('ix_cost_events_user_created', table_name='cost_events')
-    op.drop_index(op.f('ix_cost_events_trace_id'), table_name='cost_events')
-    op.drop_index('ix_cost_events_message', table_name='cost_events')
-    op.drop_index(op.f('ix_cost_events_agent_id'), table_name='cost_events')
-    op.drop_table('cost_events')
     op.drop_index(op.f('ix_cost_calls_user_id'), table_name='cost_calls')
     op.drop_index('ix_cost_calls_user_created', table_name='cost_calls')
     op.drop_index(op.f('ix_cost_calls_trace_id'), table_name='cost_calls')
@@ -800,6 +431,10 @@ def downgrade() -> None:
     op.drop_table('cost_calls')
     op.drop_index('ix_llm_model_profiles_user', table_name='assemblies')
     op.drop_table('assemblies')
+    op.drop_index('uq_agents_user_master', table_name='agents', postgresql_where=sa.text('is_master IS TRUE AND deleted_at IS NULL'))
+    op.drop_index(op.f('ix_agents_user_id'), table_name='agents')
+    op.drop_index('ix_agents_user_active', table_name='agents')
+    op.drop_table('agents')
     op.drop_table('admin_mfa')
     op.drop_index(op.f('ix_admin_audit_logs_target_id'), table_name='admin_audit_logs')
     op.drop_index(op.f('ix_admin_audit_logs_created_at'), table_name='admin_audit_logs')

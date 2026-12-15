@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock
 from agentcore.conversation.store.merge import pick_longest, pick_monotonic_content
 from agentcore.conversation.store.overlay import (
     overlay_message_fields,
-    overlay_runs_with_segments,
     should_overlay_stream_state,
 )
 from agentcore.runtime.events import (
@@ -25,10 +24,7 @@ from agentcore.runtime.events.stream_checkpointer import (
     CHANNEL_CAPTAIN_REASONING,
     FLUSH_BYTES,
     StreamCheckpointer,
-    run_output_channel,
-    run_reasoning_channel,
 )
-from agentcore.runtime.events.types import EventType
 
 # --- ① flush triggers + same-gen monotonic ---
 

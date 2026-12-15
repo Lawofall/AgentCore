@@ -29,7 +29,7 @@ Postgres; turn traces live in logs/dev.jsonl (+ rotation backups) or
 ``--export-dir`` (``events.jsonl`` is the current API json-file ring, not a
 ``--days`` archive, plus joinable ``turn_metrics.jsonl`` /
 ``cost_events.jsonl``; journal is redacted by default after ``pnpm sync:logs``).
-See docs/06-工程规则/日志与凭据.md.
+See docs/rules/日志与凭据.md.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ from agentcore.observability.query.pack import (  # noqa: E402
     message_text_document,
     write_investigation_pack,
 )
-from agentcore.observability.query.store import open_conversation_store  # noqa: E402
+from agentcore.observability.query.store import open_agent_store  # noqa: E402
 from agentcore.observability.query.timeline import (  # noqa: E402
     extract_conversation_id,
     load_conversation_spine_events,
@@ -679,7 +679,7 @@ async def main() -> None:
     if full and pack_dir is None:
         raise SystemExit("--full 仅用于排查包：请同时传 --pack <dir>")
 
-    store = open_conversation_store(export_dir=export_dir)
+    store = open_agent_store(export_dir=export_dir)
 
     try:
         if args[0] == "--recent":

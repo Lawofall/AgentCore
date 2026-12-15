@@ -1,6 +1,5 @@
 /**
- * AgentCore 桌面端打包配置（P2-1；docs/05-平台与运维/发布与门禁.md §1.6、
- * docs/04-前端/前端技术与架构.md §7.6；通道定案 §1.6c）。
+ * AgentCore 桌面端打包配置（docs/spec/部署与发布门禁.md）。
  *
  * 出 Windows(NSIS) / macOS(DMG+zip, arm64) / Linux(AppImage)；
  * MVP 不签名（内测；正式发布前再申请代码签名 / Mac 公证）。Win 优先。

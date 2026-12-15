@@ -1,7 +1,12 @@
-import { SettingsAsync } from "@/components/settings";
-import { Button, Card, ConfirmDialog, PageHeader } from "@/components/ui";
+import {
+  SettingsAsync,
+  SettingsSection,
+  SettingsStack,
+} from "@/components/settings";
+import { Button, ConfirmDialog, PageHeader } from "@/components/ui";
+import { buttonClassName } from "@/components/ui/button";
+import { APP_PATHS } from "@/lib/appPaths";
 import { notifyError } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import {
   type SearchConnectionResponse,
@@ -18,10 +23,7 @@ import { Link } from "react-router-dom";
 type Slot = NonNullable<SearchConnectionResponse["deepseek"]>;
 
 /**
- * 设置 · 联网搜索（/more/search）。
- *
- * 账号级选用，和这场用哪份能力无关。平台搜索始终在。DeepSeek 一个服务位：
- * 用已连接的官方 DeepSeek 服务商 Key。没有服务商则去设置 · 服务商。
+ * 设置 · 联网搜索（/more/search）— 零卡片平面连接列表。
  */
 export function SearchConnectionSettings() {
   const [view, setView] = useState<SearchConnectionResponse | null>(null);
@@ -64,31 +66,32 @@ export function SearchConnectionSettings() {
   return (
     <div>
       <PageHeader title="联网搜索" />
-      {view == null ? (
-        <SettingsAsync
-          className="mt-6"
-          loading={loadError == null}
-          error={loadError ?? undefined}
-        />
-      ) : (
-        <div className="mt-6 space-y-4">
-          <PlatformCard
-            selected={view.selected === "platform"}
-            busy={busy}
-            onSelect={() => choose("platform")}
+      <SettingsStack>
+        {view == null ? (
+          <SettingsAsync
+            loading={loadError == null}
+            error={loadError ?? undefined}
           />
-          <EngineCard
-            label="DeepSeek"
-            slot={view.deepseek ?? null}
-            providerLabel={view.official_deepseek_provider?.label ?? null}
-            selected={view.selected === "deepseek"}
-            busy={busy}
-            onSelect={() => choose("deepseek")}
-            onConnect={connectFromProvider}
-            onDisconnect={() => setPendingDisconnect(true)}
-          />
-        </div>
-      )}
+        ) : (
+          <SettingsSection title="搜索引擎" divided>
+            <PlatformRow
+              selected={view.selected === "platform"}
+              busy={busy}
+              onSelect={() => choose("platform")}
+            />
+            <EngineRow
+              label="DeepSeek"
+              slot={view.deepseek ?? null}
+              providerLabel={view.official_deepseek_provider?.label ?? null}
+              selected={view.selected === "deepseek"}
+              busy={busy}
+              onSelect={() => choose("deepseek")}
+              onConnect={connectFromProvider}
+              onDisconnect={() => setPendingDisconnect(true)}
+            />
+          </SettingsSection>
+        )}
+      </SettingsStack>
       <ConfirmDialog
         open={pendingDisconnect}
         onOpenChange={(open) => {
@@ -118,7 +121,7 @@ export function SearchConnectionSettings() {
   );
 }
 
-function PlatformCard({
+function PlatformRow({
   selected,
   busy,
   onSelect,
@@ -127,16 +130,16 @@ function PlatformCard({
   busy: boolean;
   onSelect: () => void;
 }) {
-  const description = "平台代付的联网搜索，开箱可用";
   return (
-    <EngineSurface
+    <EngineFlatRow
       label="平台搜索"
-      description={description}
+      description="平台代付的联网搜索，开箱可用"
       selected={selected}
       actions={
         selected ? null : (
           <Button
             type="button"
+            variant="outline"
             size="sm"
             disabled={busy}
             aria-label="选用平台搜索"
@@ -150,7 +153,7 @@ function PlatformCard({
   );
 }
 
-function EngineCard({
+function EngineRow({
   label,
   slot,
   providerLabel,
@@ -173,7 +176,7 @@ function EngineCard({
   const hasProvider = providerLabel != null;
   const emptyHint = hasProvider
     ? `用已连接的服务商「${providerLabel}」的 Key`
-    : "到设置 · 服务商连接官方 DeepSeek";
+    : "请在「模型与服务商」中接入官方 DeepSeek";
   const actions =
     slot == null ? (
       hasProvider ? (
@@ -194,6 +197,7 @@ function EngineCard({
         {!selected && !reconnect ? (
           <Button
             type="button"
+            variant="outline"
             size="sm"
             disabled={busy}
             aria-label={`选用 ${label}`}
@@ -206,7 +210,7 @@ function EngineCard({
           hasProvider ? (
             <Button
               type="button"
-              variant="neutral"
+              variant="outline"
               size="sm"
               disabled={busy}
               aria-label={`重新连接 ${label}`}
@@ -220,7 +224,7 @@ function EngineCard({
         ) : null}
         <Button
           type="button"
-          variant="neutral"
+          variant="ghost"
           size="sm"
           disabled={busy}
           aria-label={`断开 ${label}`}
@@ -232,7 +236,7 @@ function EngineCard({
     );
 
   return (
-    <EngineSurface
+    <EngineFlatRow
       label={label}
       description={
         slot == null ? emptyHint : slotDescription(slot, providerLabel)
@@ -246,16 +250,15 @@ function EngineCard({
 function ProvidersLink() {
   return (
     <Link
-      to="/more/providers"
-      className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-      aria-label="去服务商"
+      to={APP_PATHS.more.models}
+      className={buttonClassName({ variant: "outline", size: "sm" })}
     >
-      去服务商
+      管理服务商
     </Link>
   );
 }
 
-function EngineSurface({
+function EngineFlatRow({
   label,
   description,
   selected,
@@ -267,32 +270,28 @@ function EngineSurface({
   actions?: ReactNode;
 }) {
   return (
-    <Card
-      className={cn("px-4 py-3", selected && "border-primary/40 bg-primary/5")}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-medium text-foreground">
-              {label}
-            </p>
-            {selected ? (
-              <span
-                role="img"
-                className="inline-flex shrink-0 text-primary"
-                aria-label={`当前使用 ${label}`}
-              >
-                <Check size={16} aria-hidden />
-              </span>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">{description}</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="truncate text-sm text-foreground">{label}</p>
+          {selected ? (
+            <span
+              role="img"
+              className="inline-flex shrink-0 items-center text-primary"
+              aria-label={`当前使用 ${label}`}
+            >
+              <Check size={15} aria-hidden />
+            </span>
+          ) : null}
         </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
       </div>
       {actions ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {actions}
+        </div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 

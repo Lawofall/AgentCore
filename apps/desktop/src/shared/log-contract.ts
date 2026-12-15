@@ -12,12 +12,14 @@
  * 鉴权可观测：`auth.bootstrap`（冷启动）、`auth.refresh`（静默刷新失败/歧义 cookie）、
  * `auth.session_kicked`（中途踢回登录页）。
  * 后端连通性（composer 断线只读红条）：`server_health.offline`（边沿；`source`=
- * heartbeat|api_outage|browser_offline|bootstrap，`reason`/`last_ok_at`/`from`；
+ * heartbeat|api_outage|browser_offline|bootstrap，`kind`/`last_ok_at`/`from`；
  * heartbeat 另可带 `consecutive_failures`）/ `server_health.online`（仅从 offline
  * 恢复；`since_offline_ms`）。心跳探活成功不打。软失败（未达阈值、UI 未翻红）：
  * `server_health.probe_failed`（第 1 次 `debug`、之后 `warn`；`consecutive_failures`/
- * `failure_threshold`/`reason`/`kind`/`duration_ms`/`http_status?`/`status`）→
- * 自愈未翻红则 `server_health.probe_recovered`。``debug`` 探活不进复制排查包。会话中 API 5xx/断传输
+ * `failure_threshold`/`kind`/`duration_ms`/`http_status?`/`status`）→
+ * 自愈未翻红则 `server_health.probe_recovered`。`kind` 是探活类别（network/timeout/
+ * http/parse/fallback），**诊断文案只进 UI 不进日志**——文案会改，日志语义不能跟着改。
+ * ``debug`` 探活不进复制排查包。会话中 API 5xx/断传输
  * 但 `/readyz` 仍健康：`server_health.api_outage_ignored`（不标 offline）。
  * 自动更新可观测（主进程直写）：`updater.configure` / `updater.schedule_start` /
  * `updater.policy` / `updater.check_begin|end` / `updater.phase` /

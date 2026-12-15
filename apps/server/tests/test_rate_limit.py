@@ -63,7 +63,7 @@ def _app(limiter: FixedWindowRateLimiter) -> FastAPI:
     async def _me():
         return {"ok": True}
 
-    @app.post("/v1/conversations")
+    @app.post("/v1/folders")
     async def _convos():
         return {"ok": True}
 
@@ -92,7 +92,7 @@ async def test_middleware_ignores_get_and_non_auth_paths():
             assert (await c.get("/v1/auth/me")).status_code == 200
         # ...and a non-auth POST is never throttled.
         for _ in range(5):
-            assert (await c.post("/v1/conversations")).status_code == 200
+            assert (await c.post("/v1/folders")).status_code == 200
 
 
 # --- client-key derivation (X-Forwarded-For trust, SEC-008) ---

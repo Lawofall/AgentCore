@@ -2,13 +2,10 @@ import { create } from "zustand";
 
 export interface AuthUser {
   id: string;
-  username: string;
+  /** The account's only login identifier — verified, required, read-only. */
+  email: string;
   displayName: string;
-  email: string | null;
-  /** ISO timestamp when the email was verified; null = unverified. */
-  emailVerifiedAt: string | null;
   role: string;
-  passwordMustChange: boolean;
 }
 
 /**

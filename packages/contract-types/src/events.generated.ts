@@ -16,7 +16,7 @@ export interface SSEEvent<T = unknown> {
 
 export interface MessageStartPayload {
   message_id: string;
-  conversation_id: string;
+  agent_id: string;
   /** The turn's log correlation id (32-hex), for one-step log lookup. Omitted when the turn ran without a trace context (e.g. conformance vectors built outside a turn). */
   trace_id?: string;
   /** This frame opens a FULL REPLAY of the turn (an attach catch-up segment), not a live turn: the client MUST reset the local streaming state it holds for this `message_id` (streamed content / reasoning / process timeline) and then fold the frames that follow as the turn's whole story. Absent (or false) on a live first frame and on a repeated same-id stamp, which stay「同回合重开」(keep the bubble). The instruction is the server's — clients must not infer it by comparing the id against whatever bubble is on screen. */
@@ -71,10 +71,8 @@ export interface ToolProgressPayload {
 
 /** A running tool's coarse EXECUTION phase (工具执行阶段进度). Known values:
  * web_search → queued / querying / fallback; web_fetch → fetching / reading /
- * blocked; code_execute / test_run → executing; git → git_queued (waiting behind
- * another write on the same repo) / git_credentials (PAT / gh token lookup) /
- * git_remote (push·pull·fetch network leg, create_pr's GitHub REST) / executing
- * (local git command). Kept as a widened `string` on the wire so the backend can
+ * blocked; code_execute / test_run → executing / executing (local git command).
+ * Kept as a widened `string` on the wire so the backend can
  * add phases without a client bump — an unknown value maps to a generic「处理中」. */
 export type ToolPhase =
   | "queued"
@@ -83,10 +81,7 @@ export type ToolPhase =
   | "fetching"
   | "reading"
   | "executing"
-  | "blocked"
-  | "git_queued"
-  | "git_credentials"
-  | "git_remote";
+  | "blocked";
 
 /** A running tool reported an EXECUTION phase — emitted between `tool_use_start` and
  * `tool_use_end` so the waiting UI shows a live, honest state instead of a bare spinner.
@@ -162,7 +157,7 @@ export type ApprovalDecision =
 
 export interface ApprovalRequiredPayload {
   approval_id: string;
-  conversation_id: string;
+  agent_id: string;
   tool_call_id: string;
   tool_name: string;
   arguments: Record<string, unknown>;
@@ -188,7 +183,7 @@ export type CheckpointDecision =
  * `action` marks an option that the desktop client fulfils with a
  * native client action instead of a plain text answer (unknown/absent → plain option):
  * `open_local_project` / `register_local_project` / `bind_local_folder` are
- * **本机传统** wire enums（桌面默认同通道；云协作是选项：「云上做完再写入」/「从 Git 克隆」；
+ * **本机传统** wire enums（桌面默认同通道；云协作是选项：「从 Git 克隆」/ 新建云文件夹；
  * ≠离线；
  * 网页/手机无本机盘；新开云文件夹走「我的文件」）。
  * ``review_kind`` / ``body`` / ``slug`` / ``section`` remain on the wire for
@@ -222,7 +217,7 @@ export type CheckpointIntent = "decision";
 /** The CEO paused the turn on an ask_user checkpoint (blocking). */
 export interface CheckpointRequiredPayload {
   checkpoint_id: string;
-  conversation_id: string;
+  agent_id: string;
   question: string;
   questions: AskQuestion[];
   intent?: CheckpointIntent;
@@ -262,12 +257,12 @@ export interface InteractionOrphanedPayload {
 }
 
 export interface WorkspaceLockWaitPayload {
-  conversation_id: string;
+  agent_id: string;
   waiting: boolean;
 }
 
 export interface DeskProvisionWaitPayload {
-  conversation_id: string;
+  agent_id: string;
   waiting: boolean;
 }
 
@@ -301,7 +296,7 @@ export interface TurnQueuedPayload {
   queue_id: string;
   position: number;
   queue_depth: number;
-  conversation_id: string;
+  agent_id: string;
   degraded_from?: "steer";
 }
 
@@ -311,8 +306,8 @@ export interface MessageAttachment {
   path: string;
   text?: string;
   truncated?: boolean;
-  kind?: "file" | "dir" | "conversation" | "document";
-  conversation_id?: string | null;
+  kind?: "file" | "dir" | "agent" | "document";
+  agent_id?: string | null;
   document_id?: string | null;
   binary?: boolean;
   workspace_path?: string | null;
@@ -327,7 +322,7 @@ export interface AgentMention {
 /** FIFO dequeue, early timeline insert for connections that already have this frame. */
 export interface TurnQueueStartedPayload {
   queue_id: string;
-  conversation_id: string;
+  agent_id: string;
   remaining_depth: number;
   content: string;
   user_message_id?: string;
@@ -338,20 +333,20 @@ export interface TurnQueueStartedPayload {
 /** Per-item queue cancel ack (multi-client UI clear). */
 export interface TurnQueueCancelledPayload {
   queue_id: string;
-  conversation_id: string;
+  agent_id: string;
 }
 
 /** Cold resume deferred while a live turn holds the slot. */
 export interface ResumeDeferredPayload {
   message_id: string;
-  conversation_id: string;
+  agent_id: string;
   busy_reason: "wrap_up" | "live_turn";
 }
 
 /** Cold resume that found its frame already consumed. */
 export interface ResumeSettledPayload {
   message_id: string;
-  conversation_id: string;
+  agent_id: string;
   kind: "ask_user";
   checkpoint_id: string;
   decision: string;
@@ -375,7 +370,8 @@ export interface UsageBreakdown {
 /** A run's / turn's cost in integer nano-money (1 unit = 1e9).
  * 
  * ``currency`` labels ``input``/``cached``/``output``/``total`` — curated CNY
- * nominal. Clients must read it to pick a symbol. */
+ * selling price. Clients must read it to pick a symbol. One money number: a
+ * BYOK call reports 0 here (the user pays their vendor), never a second copy. */
 export interface CostBreakdown {
   input: number;
   cached: number;
@@ -383,8 +379,6 @@ export interface CostBreakdown {
   total: number;
   currency: string;
   pricing_source?: string;
-  estimated_total?: number;
-  estimated_currency?: string;
 }
 
 /** 回合调研台账条目（辩论 ``EvidenceLedgerEntry`` 超集）。
@@ -488,7 +482,7 @@ export interface ErrorPayload {
 }
 
 export interface TitleGeneratedPayload {
-  conversation_id: string;
+  agent_id: string;
   title: string;
 }
 
@@ -512,7 +506,7 @@ export interface BrowserLiveFramePayload {
 /** Live channel status on ``browser_live_status`` (D14).
  * 
  * ``started`` — a live browser session exists and screencast is now flowing to viewers;
- * ``no_session`` — the viewer attached but the conversation has no live browser session;
+ * ``no_session`` — the viewer attached but the agent has no live browser session;
  * ``session_closed`` — the watched session was recycled / closed (idle only when unwatched,
  * or max-lifetime). */
 export interface BrowserLiveStatusPayload {
@@ -548,7 +542,7 @@ export interface CitationsPayload {
  * desktop can AbortSignal the IPC op; derived from the outer tool deadline. */
 export interface WorkspaceOpRequiredPayload {
   request_id: string;
-  conversation_id: string;
+  agent_id: string;
   root_id: string;
   op: string;
   args: Record<string, unknown>;
@@ -559,12 +553,12 @@ export interface WorkspaceOpRequiredPayload {
  * Path transport exception — may carry `path` / `well_known`+`target_name` for
  * desktop resolve; success result must not include abs. ``mode`` is omitted
  * on readonly; ``organize`` / ``attach_rw`` request a write upgrade.
- * Confirm vs silent is the conversation boundary on desktop. ``root_id``
+ * Confirm vs silent is the agent boundary on desktop. ``root_id``
  * upgrades an existing session root (no picker).
  * NOT journaled. */
 export interface ExternalMountRequiredPayload {
   request_id: string;
-  conversation_id: string;
+  agent_id: string;
   path?: string;
   well_known?: string;
   target_name?: string;
@@ -576,7 +570,7 @@ export interface ExternalMountRequiredPayload {
  * (`host_*` tools). NOT journaled. */
 export interface HostOpRequiredPayload {
   request_id: string;
-  conversation_id: string;
+  agent_id: string;
   op: string;
   args?: Record<string, unknown>;
 }
@@ -585,7 +579,7 @@ export interface HostOpRequiredPayload {
  * desktop (stdio list_tools / call_tool). NOT journaled. */
 export interface McpOpRequiredPayload {
   request_id: string;
-  conversation_id: string;
+  agent_id: string;
   op: string;
   args?: Record<string, unknown>;
 }

@@ -4,7 +4,7 @@
  *
  * This page kept four hand-rolled `<table>`s inside `overflow-hidden` cards — the one
  * shape in this console that clips instead of scrolling, and the page the skeleton-layer
- * pass missed. At 375 the 登录会话 columns (User-Agent / 平台 / 最近使用 / 创建时间) ran
+ * pass missed. At 375 the 登录会话 columns (IP / 平台 / 最近使用 / 创建时间) ran
  * past the right edge with no scrollbar and no way to swipe to them, so the data was
  * simply unreachable. These pin that every table now sits in `TableFrame`, and that the
  * two drill-in tables kept their row activation across the swap. The leading block
@@ -23,8 +23,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/adminUsers", () => ({
   fetchUserDetail: vi.fn(),
-  // Pulled in by the password dialogs this page mounts on demand.
-  resetUserPassword: vi.fn(),
+  // Pulled in by the 设置密码 dialog this page mounts on demand.
   setUserPassword: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -59,15 +58,12 @@ function session(p: Partial<SessionSummary> & { id: string }): SessionSummary {
     ip: "203.0.113.9",
     last_used_at: "2026-08-13T09:30:00Z",
     platform: "windows",
-    user_agent:
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) AgentCore/0.3.1 Chrome/126 Electron/31 Safari/537.36",
     ...p,
   };
 }
 
 function detail(p?: Partial<AdminUserDetail>): AdminUserDetail {
   return {
-    billing_mode: "platform",
     conversations: [
       {
         created_at: "2026-08-10T00:00:00Z",
@@ -83,7 +79,6 @@ function detail(p?: Partial<AdminUserDetail>): AdminUserDetail {
     recent_by_model: [
       {
         calls: 3,
-        cost_estimated_total: 0,
         cost_total: 1_000_000_000,
         model: "anthropic/claude-sonnet-4-5-20250929-thinking-max",
         tokens_total: 4200,
@@ -116,13 +111,12 @@ function detail(p?: Partial<AdminUserDetail>): AdminUserDetail {
       created_at: "2026-06-01T00:00:00Z",
       deleted_at: null,
       display_name: "Alice",
-      email: null,
+      email: "alice@example.com",
       id: "u1",
       is_unlimited: false,
       registration_ip: "203.0.113.9",
       role: "user",
       status: "active",
-      username: "alice",
     },
     ...p,
   };

@@ -263,26 +263,20 @@ def test_tail_metrics_error_codes_print_on_error_line() -> None:
     assert "error_type=OurServiceUnavailableError" in text
 
 
-def test_spine_cost_line_shows_byok_estimate() -> None:
+def test_spine_cost_line_shows_byok_zero() -> None:
     events = _events_delegated_ok()
     spine = build_decision_spine(
         events,
         cost_events={
             "total_nano": 0,
-            "estimated_nano": 9_001,
-            "estimated_currency": "USD",
             "billing": "BYOK",
             "runs": 3,
         },
     )
     assert spine["cost"]["total_nano"] == 0
-    assert spine["cost"]["estimated_nano"] == 9_001
     assert spine["cost"]["billing"] == "BYOK"
     text = format_decision_spine(spine)
-    assert (
-        "Cost  source=cost_events  total_nano=0  estimated_nano=9001  "
-        "billing=BYOK  estimated_currency=USD  runs=3"
-    ) in text
+    assert "Cost  source=cost_events  total_nano=0  billing=BYOK  runs=3" in text
 
 
 def test_drift_l2_marks_mismatch() -> None:
@@ -941,16 +935,8 @@ def test_spine_degradation_keys_complete_when_present() -> None:
         },
         {
             "type": "log",
-            "event": "platform_pool.failover",
-            "timestamp": "2026-08-26T07:00:02Z",
-            "trace_id": tid,
-            "from_credential_id": "a",
-            "to_credential_id": "b",
-        },
-        {
-            "type": "log",
             "event": "llm.stream_stalled",
-            "timestamp": "2026-08-26T07:00:03Z",
+            "timestamp": "2026-08-26T07:00:02Z",
             "trace_id": tid,
             "committed": False,
         },
@@ -968,13 +954,11 @@ def test_spine_degradation_keys_complete_when_present() -> None:
     assert deg["layers"] == list(LAYER_ORDER)
     assert set(deg["counts"]) == set(COUNT_KEYS)
     assert deg["counts"]["leaf_retry"] == 1
-    assert deg["counts"]["credential_pool"] == 1
     assert deg["counts"]["stream_stall_precommit"] == 1
     assert deg["counts"]["admission"] == 0
     text = format_decision_spine(spine)
     assert "Degraded" in text
     assert "leaf_retry=1" in text
-    assert "credential_pool=1" in text
     assert "stream_stall_precommit=1" in text
 
 

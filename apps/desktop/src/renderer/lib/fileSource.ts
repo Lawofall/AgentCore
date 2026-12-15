@@ -1,7 +1,7 @@
 /**
  * 统一文件源抽象（文件中枢统一 §二）。
  *
- * 文件页（本地 OS 根，经 `window.fsApi`）与对话工作区面板（服务端 REST，经
+ * 本地 OS 根（经 `window.fsApi`）与对话工作区面板（服务端 REST，经
  * `services/workspace`）本质都是「一棵带预览 + 增删改的文件树」。`FileSource`
  * 是让**同一套树/预览组件**渲染任意一种的接缝：源暴露 read/list/CRUD 核心 +
  * 能力位（watch / transfer / edit / snapshots），UI 据能力位决定挂哪些可选

@@ -74,7 +74,7 @@ describe("SettingField", () => {
     );
   });
 
-  it("announces the error and keeps the hint", () => {
+  it("announces the error in destructive tone and keeps the hint", () => {
     render(
       <SettingField label="PAT" hint="明文加密落库" error="保存失败，请重试">
         <input aria-label="PAT" />
@@ -82,7 +82,7 @@ describe("SettingField", () => {
     );
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toBe("保存失败，请重试");
-    expect(alert.className).toContain("text-muted-foreground");
+    expect(alert.className).toContain("text-destructive");
     expect(screen.getByText("明文加密落库")).toBeTruthy();
   });
 
@@ -148,11 +148,11 @@ describe("SettingField", () => {
 });
 
 describe("SettingsFormMessage", () => {
-  it("announces a failure assertively", () => {
+  it("announces a failure assertively in destructive tone", () => {
     render(<SettingsFormMessage>保存失败，请重试</SettingsFormMessage>);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toBe("保存失败，请重试");
-    expect(alert.className).toContain("text-muted-foreground");
+    expect(alert.className).toContain("text-destructive");
   });
 
   it("announces success politely", () => {

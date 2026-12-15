@@ -63,28 +63,20 @@ function ProfileSection() {
   const user = useAuthStore((s) => s.user);
   const setAuthenticated = useAuthStore((s) => s.setAuthenticated);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const trimmedName = displayName.trim();
-  const trimmedEmail = email.trim();
-  const dirty =
-    trimmedName !== (user?.displayName ?? "") ||
-    trimmedEmail !== (user?.email ?? "");
+  const dirty = trimmedName !== (user?.displayName ?? "");
   const canSave = dirty && trimmedName.length > 0 && !saving;
 
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      const updated = await updateProfile({
-        displayName: trimmedName,
-        email: trimmedEmail || null,
-      });
+      const updated = await updateProfile({ displayName: trimmedName });
       setAuthenticated(updated);
       setDisplayName(updated.displayName);
-      setEmail(updated.email ?? "");
       toast.success("资料已更新");
     } catch (e) {
       setError(errorMessageOr(e, "保存失败，请重试"));
@@ -100,12 +92,12 @@ function ProfileSection() {
         if (canSave) void save();
       }}
     >
-      <LabeledField label="用户名">
+      <LabeledField label="邮箱" hint="登录账号，不可修改。">
         <Input
-          value={user?.username ?? ""}
+          type="email"
+          value={user?.email ?? ""}
           readOnly
-          autoComplete="username"
-          title="用户名不可修改"
+          autoComplete="email"
           className="opacity-60"
         />
       </LabeledField>
@@ -116,26 +108,6 @@ function ProfileSection() {
           placeholder="你的显示名"
           autoComplete="nickname"
           onChange={(e) => setDisplayName(e.target.value)}
-          disabled={saving}
-        />
-      </LabeledField>
-      <LabeledField
-        label={
-          user?.emailVerifiedAt
-            ? "邮箱 · 已验证"
-            : user?.email
-              ? "邮箱 · 未验证"
-              : "邮箱 · 未填写"
-        }
-        hint="用于找回密码；未验证不影响登录。更改后需重新验证。"
-      >
-        <Input
-          type="email"
-          value={email}
-          maxLength={255}
-          placeholder="you@example.com"
-          autoComplete="email"
-          onChange={(e) => setEmail(e.target.value)}
           disabled={saving}
         />
       </LabeledField>
@@ -155,7 +127,7 @@ function ProfileSection() {
 }
 
 function PasswordSection() {
-  const username = useAuthStore((s) => s.user?.username) ?? "";
+  const email = useAuthStore((s) => s.user?.email) ?? "";
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -204,13 +176,13 @@ function PasswordSection() {
         is anonymous and the saved credential silently goes stale.
       */}
       <input
-        type="text"
-        name="username"
-        value={username}
+        type="email"
+        name="email"
+        value={email}
         readOnly
         tabIndex={-1}
         aria-hidden
-        autoComplete="username"
+        autoComplete="email"
         className="sr-only"
       />
       <LabeledField label="当前密码">

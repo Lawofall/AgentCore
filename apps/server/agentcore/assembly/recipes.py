@@ -117,20 +117,15 @@ class AssemblySurface:
 
     @property
     def omit_factory_catalog(self) -> bool:
-        """True when every current official HOW name is on the omit list."""
-        from agentcore.runtime.skills.factory_switches import all_factory_skill_names
-
-        names = all_factory_skill_names()
-        omitted = set(self.omitted_factory_skills)
-        return bool(names) and all(name in omitted for name in names)
+        """Legacy flag; factory skills catalog is retired."""
+        return False
 
 
 def surface_from_recipe(recipe: CapabilityRecipe) -> AssemblySurface:
-    from agentcore.runtime.context.envelope_switches import (
+    from agentcore.agents.envelope_switches import (
         all_projection_ids,
         normalize_omitted_projections,
     )
-    from agentcore.runtime.skills.factory_switches import omitted_factory_skills_from_flag
     from agentcore.tools.switchboard import all_switch_ids, normalize_disabled_tools
 
     if recipe.allowed_tools is None:
@@ -152,7 +147,7 @@ def surface_from_recipe(recipe: CapabilityRecipe) -> AssemblySurface:
     return AssemblySurface(
         disabled_tools=disabled,
         omitted_projections=omitted,
-        omitted_factory_skills=omitted_factory_skills_from_flag(recipe.omit_factory_catalog),
+        omitted_factory_skills=(),
         omit_desk_rules=recipe.omit_desk_rules,
         recipe=recipe.key,
     )
@@ -163,10 +158,7 @@ def surface_from_row(row: object) -> AssemblySurface:
     recipe = capability_recipe_for_key(getattr(row, "recipe", None))
     if recipe is not None:
         return surface_from_recipe(recipe)
-    from agentcore.runtime.context.envelope_switches import normalize_omitted_projections
-    from agentcore.runtime.skills.factory_switches import (
-        normalize_omitted_factory_skills,
-    )
+    from agentcore.agents.envelope_switches import normalize_omitted_projections
     from agentcore.tools.switchboard import normalize_disabled_tools
 
     raw_omitted = getattr(row, "omitted_projections", ()) or ()
@@ -175,10 +167,13 @@ def surface_from_row(row: object) -> AssemblySurface:
     raw_factory = getattr(row, "omitted_factory_skills", ()) or ()
     if not isinstance(raw_factory, list):
         raw_factory = list(raw_factory) if isinstance(raw_factory, tuple) else []
+    clean_factory = tuple(
+        dict.fromkeys(s.strip() for s in raw_factory if isinstance(s, str) and s.strip())
+    )
     return AssemblySurface(
         disabled_tools=normalize_disabled_tools(getattr(row, "disabled_tools", ())),
         omitted_projections=normalize_omitted_projections(raw_omitted),
-        omitted_factory_skills=normalize_omitted_factory_skills(raw_factory),
+        omitted_factory_skills=clean_factory,
         omit_desk_rules=bool(getattr(row, "omit_desk_rules", False)),
         recipe=None,
     )

@@ -1,11 +1,19 @@
 import { SettingField, SettingsFormMessage } from "@/components/settings";
 import {
   Button,
-  Card,
   IconButton,
   Input,
+  Select,
   fieldSurfaceClass,
 } from "@/components/ui";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   type ByokProviderId,
@@ -26,10 +34,6 @@ import {
 } from "@/services/llmProviders";
 import { ExternalLink, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-
-/** Shared chrome for `<select>` (no L2 Select yet). */
-export const MODEL_CONFIG_INPUT_CLASS =
-  "h-8 w-full rounded-lg border border-input bg-background px-2 font-mono text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring";
 
 /** Same phrasing as LoginPage / lib/errors — admin sessions cannot use product APIs. */
 export const ADMIN_PRODUCT_FORBIDDEN_MESSAGE =
@@ -68,26 +72,6 @@ export function modelConfigApiErrorMessage(
   return fallback;
 }
 
-/** Saved-key fingerprint chip — prefix…suffix from the server, never plaintext. */
-export function MaskedKeyChip({
-  value,
-  className,
-}: {
-  value: string;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex max-w-full truncate rounded-full bg-muted px-2.5 py-1 font-mono text-sm text-foreground",
-        className,
-      )}
-    >
-      {value}
-    </span>
-  );
-}
-
 export type ModelKeyFormProps = {
   /** Present = 编辑该服务商（PATCH）；缺省 = 新增一个服务商（POST）。 */
   providerId?: string;
@@ -98,17 +82,13 @@ export type ModelKeyFormProps = {
   /** Server fingerprint of the stored key (prefix…suffix). Edit only. */
   initialMaskedKey?: string | null;
   onSaved: (provider: LlmProviderView) => void;
-  onCancel?: () => void;
+  onCancel: () => void;
   /** Override primary CTA label (defaults: 保存 / 添加). */
   submitLabel?: string;
-  /** Busy label while saving. */
-  savingLabel?: string;
-  /** When true, hide the post-save「建议测试连接」hint. */
-  hideTestHint?: boolean;
 };
 
 /**
- * BYOK 服务商表单 — 设置·服务商的「添加服务商」/「编辑服务商」共用单一真相源。
+ * 模型与服务商共用的接入、编辑弹窗。关闭时销毁表单和未提交的密钥。
  *
  * 主路径 = 厂商 + 名称 + Key + Base URL。
  * 预设厂商预填官方端点；自定义端点 Base URL 必填。
@@ -123,8 +103,6 @@ export function ModelKeyForm({
   onSaved,
   onCancel,
   submitLabel,
-  savingLabel = "保存中…",
-  hideTestHint = false,
 }: ModelKeyFormProps) {
   const isEdit = !!providerId;
   const formId = useId();
@@ -161,8 +139,6 @@ export function ModelKeyForm({
 
   const isCustom = isCustomByokProvider(providerPreset);
   const preset = !isCustom ? getByokProviderPreset(providerPreset) : null;
-  const keyHelpUrl =
-    preset?.keyHelpUrl ?? "https://platform.openai.com/api-keys";
   const savedFingerprint = isEdit ? (initialMaskedKey ?? "").trim() : "";
   const showSavedChip = Boolean(savedFingerprint) && !replacingKey;
 
@@ -171,15 +147,19 @@ export function ModelKeyForm({
   }, [replacingKey]);
 
   const selectProvider = (next: ByokProviderId) => {
+    if (next === providerPreset) return;
     setProviderPreset(next);
-    if (!isCustomByokProvider(next)) {
+    if (isCustomByokProvider(next)) {
+      setBaseUrl("");
+      setLabel("");
+    } else {
       const p = getByokProviderPreset(next);
       setBaseUrl(p.baseUrl);
       setLabel(p.label);
     }
   };
 
-  const keyOk = isEdit || apiKey.trim().length > 0;
+  const keyOk = (isEdit && !replacingKey) || apiKey.trim().length > 0;
   const canSave = keyOk && baseUrl.trim().length > 0 && !saving;
   const cta = submitLabel ?? (isEdit ? "保存" : "添加");
 
@@ -214,34 +194,26 @@ export function ModelKeyForm({
     }
   };
 
-  return (
-    <Card className="p-4">
-      <p className="text-sm font-medium text-foreground">
-        {isEdit ? "编辑服务商" : "添加服务商"}
-      </p>
-      <div className="mt-3 space-y-3">
+  const fields = (
+    <DialogBody className="py-2">
+      <fieldset disabled={saving} className="min-w-0 space-y-4">
         <SettingField
           label="厂商预设"
           htmlFor={providerPresetId}
           layout="inline"
-          hint={
-            !isCustom
-              ? "选择后将预填名称与端点；日常选模型在输入框。"
-              : undefined
-          }
         >
-          <select
+          <Select
             id={providerPresetId}
             value={providerPreset}
             onChange={(e) => selectProvider(e.target.value as ByokProviderId)}
-            className={`${MODEL_CONFIG_INPUT_CLASS} font-sans`}
+            className="touch-row"
           >
             {listByokProviderOptions().map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         </SettingField>
         <SettingField label="名称" htmlFor={labelId} layout="inline">
           <Input
@@ -250,17 +222,34 @@ export function ModelKeyForm({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="如 DeepSeek、火山方舟"
+            className="touch-row"
             autoComplete="off"
             spellCheck={false}
           />
         </SettingField>
-        <SettingField label="API Key" htmlFor={apiKeyId}>
+        <SettingField
+          label="API Key"
+          htmlFor={apiKeyId}
+          action={
+            preset?.keyHelpUrl ? (
+              <a
+                href={preset.keyHelpUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
+              >
+                前往 {preset.label} 创建 API Key
+                <ExternalLink size={14} />
+              </a>
+            ) : undefined
+          }
+        >
           <div>
             {showSavedChip ? (
               <div
                 className={cn(
                   fieldSurfaceClass,
-                  "flex h-8 w-full items-center gap-1 pl-2.5 pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring",
+                  "touch-row flex h-8 w-full items-center gap-1 pl-2.5 pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring",
                 )}
                 // biome-ignore lint/a11y/useSemanticElements: saved-key chip plus replace control, not a form fieldset.
                 role="group"
@@ -271,7 +260,7 @@ export function ModelKeyForm({
                 </span>
                 <button
                   type="button"
-                  className="inline-flex h-6 shrink-0 items-center rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none"
+                  className="touch-target inline-flex h-6 shrink-0 items-center rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none"
                   onClick={() => setReplacingKey(true)}
                 >
                   更换
@@ -289,13 +278,13 @@ export function ModelKeyForm({
                   autoComplete="off"
                   spellCheck={false}
                   aria-labelledby={`${apiKeyId}-label`}
-                  className="w-full pr-9 font-mono"
+                  className="touch-row w-full pr-12 font-mono"
                 />
                 <SimpleTooltip label={reveal ? "隐藏" : "显示"}>
                   <IconButton
                     onClick={() => setReveal((r) => !r)}
                     aria-label={reveal ? "隐藏" : "显示"}
-                    className="absolute right-1 top-1/2 size-6 -translate-y-1/2"
+                    className="touch-target absolute right-1 top-1/2 size-6 -translate-y-1/2"
                   >
                     {reveal ? <EyeOff size={14} /> : <Eye size={14} />}
                   </IconButton>
@@ -305,7 +294,7 @@ export function ModelKeyForm({
             {isEdit && savedFingerprint && !showSavedChip ? (
               <button
                 type="button"
-                className="mt-1 text-xs text-muted-foreground hover:underline"
+                className="touch-row mt-2 text-xs text-muted-foreground hover:underline"
                 onClick={() => {
                   setApiKey("");
                   setReveal(false);
@@ -330,49 +319,65 @@ export function ModelKeyForm({
             }
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="touch-row font-mono"
           />
         </SettingField>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-        {onCancel && (
-          <Button
-            variant="neutral"
-            size="md"
-            disabled={saving}
-            onClick={onCancel}
-          >
-            取消
-          </Button>
-        )}
-        <Button
-          size="md"
-          disabled={!canSave}
-          icon={
-            saving ? <Loader2 size={14} className="animate-spin" /> : undefined
-          }
-          onClick={() => void save()}
-        >
-          {saving ? savingLabel : cta}
-        </Button>
-      </div>
-      <SettingsFormMessage className="mt-3">{error}</SettingsFormMessage>
-      <a
-        href={keyHelpUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-3 inline-flex items-center gap-1 text-xs text-primary hover:underline"
-      >
-        <ExternalLink size={14} />
-        {isCustom
-          ? "前往厂商控制台创建 API Key"
-          : `前往 ${preset?.label ?? "厂商"} 创建 API Key`}
-      </a>
-      {!hideTestHint && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          保存后建议点「测试连接」确认可用，并查看是否支持工具调用。
+        <p className="text-xs text-muted-foreground">
+          API Key 会加密保存。连接测试仅检查服务商，具体模型还需相应的访问权限。
         </p>
-      )}
-    </Card>
+      </fieldset>
+    </DialogBody>
+  );
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onCancel();
+      }}
+    >
+      <DialogContent
+        size="lg"
+        showClose={!saving}
+        aria-describedby={undefined}
+        className="flex max-h-[min(80vh,40rem)] w-[calc(100%-2rem)] flex-col"
+      >
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "编辑服务商" : "添加服务商"}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="flex min-h-0 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSave) void save();
+          }}
+        >
+          {fields}
+          <SettingsFormMessage className="px-5 pt-2">{error}</SettingsFormMessage>
+          <DialogFooter className="shrink-0">
+            <Button
+              variant="outline"
+              size="md"
+              className="touch-row"
+              disabled={saving}
+              onClick={onCancel}
+            >
+              取消
+            </Button>
+            <Button
+              type="submit"
+              size="md"
+              className="touch-row"
+              disabled={!canSave}
+              icon={
+                saving ? <Loader2 size={14} className="animate-spin" /> : undefined
+              }
+            >
+              {saving ? "保存中…" : cta}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

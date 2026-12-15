@@ -17,7 +17,7 @@ left ``messages`` long ago). Works in monorepo and Docker (``/app/scripts/…``)
 ``pnpm sync:logs`` uses that by default. ``--skip-journal`` writes an empty file.
 Raw journal is the no-flag default (local maintainer dump / ``sync:logs --full``).
 ``--days N`` is an activity window: conversations created in-window, *or* with
-messages / turn_metrics / cost_events (and journal, when those columns exist)
+messages / turn_metrics / cost_calls (and journal, when those columns exist)
 after the cutoff. Soft-deleted rows stay out.
 """
 
@@ -94,9 +94,8 @@ _COST_KEEP = (
     "tokens",
     "cost",
     "cost_total_nano",
-    "cost_estimated_nano",
     "currency",
-    "rounds",
+    "call_id",
     "duration_ms",
     "trace_id",
     "created_at",
@@ -203,10 +202,10 @@ async def _live_columns(conn: Any, table_name: str) -> set[str]:
 
 def _conversation_window_clause(cutoff: datetime, *, journal_activity: bool):
     """Created in-window, or still active after cutoff (messages / metrics / costs)."""
+    from agentcore.db.models.conversations import Conversation, Message
     from sqlalchemy import exists, or_, select
 
-    from agentcore.db.models.billing import CostEvent
-    from agentcore.db.models.conversations import Conversation, Message
+    from agentcore.db.models.billing import CostCall
     from agentcore.db.models.runs import TurnJournalRow, TurnMetricsRow
 
     def _has_rows(id_col: Any, created_col: Any):
@@ -218,7 +217,7 @@ def _conversation_window_clause(cutoff: datetime, *, journal_activity: bool):
         Conversation.created_at >= cutoff,
         _has_rows(Message.conversation_id, Message.created_at),
         _has_rows(TurnMetricsRow.conversation_id, TurnMetricsRow.created_at),
-        _has_rows(CostEvent.conversation_id, CostEvent.created_at),
+        _has_rows(CostCall.agent_id, CostCall.created_at),
     ]
     if journal_activity:
         clauses.append(
@@ -234,10 +233,10 @@ async def export_conversations(
     skip_journal: bool = False,
     journal_redacted: bool = False,
 ) -> None:
+    from agentcore.db.models.conversations import Conversation, Message
     from sqlalchemy import select
 
-    from agentcore.db.models.billing import CostEvent
-    from agentcore.db.models.conversations import Conversation, Message
+    from agentcore.db.models.billing import CostCall
     from agentcore.db.models.runs import TurnJournalRow, TurnMetricsRow
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -256,9 +255,9 @@ async def export_conversations(
             await _live_columns(conn, "messages"),
         )
         cost_cols = _cols(
-            CostEvent.__table__,
+            CostCall.__table__,
             _COST_KEEP,
-            await _live_columns(conn, "cost_events"),
+            await _live_columns(conn, "cost_calls"),
         )
         tm_cols = _cols(
             TurnMetricsRow.__table__,
@@ -287,7 +286,7 @@ async def export_conversations(
 
         empty_targets: list[tuple[str, object]] = [
             ("messages.jsonl", msg_cols),
-            ("cost_events.jsonl", cost_cols),
+            ("cost_calls.jsonl", cost_cols),
             ("turn_metrics.jsonl", tm_cols),
         ]
         if tj_cols is not None:
@@ -310,9 +309,9 @@ async def export_conversations(
                 _mapping_rows(await conn.execute(msg_stmt)),
             )
 
-            cost_stmt = select(*cost_cols).where(CostEvent.conversation_id.in_(conv_ids))
+            cost_stmt = select(*cost_cols).where(CostCall.agent_id.in_(conv_ids))
             cost_count = _write_jsonl(
-                output_dir / "cost_events.jsonl",
+                output_dir / "cost_calls.jsonl",
                 _mapping_rows(await conn.execute(cost_stmt)),
             )
 
@@ -348,7 +347,7 @@ async def export_conversations(
     stats = [
         ("conversations.jsonl", conv_count),
         ("messages.jsonl", msg_count),
-        ("cost_events.jsonl", cost_count),
+        ("cost_calls.jsonl", cost_count),
         ("turn_metrics.jsonl", tm_count),
         ("turn_journal.jsonl", tj_count),
     ]

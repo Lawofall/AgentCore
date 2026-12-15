@@ -30,7 +30,7 @@ from agentcore.api.routes.folders import (
 )
 from agentcore.config import settings
 from agentcore.core.errors import ConflictError, NotFoundError
-from agentcore.db.repositories.conversations import ConversationRepository
+from agentcore.db.repositories import AgentRepository
 from agentcore.db.repositories.folders import (
     FOLDER_DELETE_ORIGIN_AUTO_DESK_RECLAIM,
     FOLDER_DELETE_ORIGIN_USER,
@@ -626,7 +626,7 @@ async def test_list_ids_by_folder_does_not_filter_conversation_user_id():
     """彻底删除须含成员开的帖：SQL 只按 folder_id，不滤 Conversation.user_id。"""
     session = _RecordingSession()
 
-    await ConversationRepository(session).list_ids_by_folder(FOLDER_ID, user_id=USER_ID)
+    await AgentRepository(session).list_ids_by_folder(FOLDER_ID, user_id=USER_ID)
 
     sql = _selects(session)[0]
     assert f"conversations.folder_id = '{FOLDER_ID}'" in sql

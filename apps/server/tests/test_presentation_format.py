@@ -6,7 +6,6 @@ import pytest
 
 from agentcore.llm.provider.protocol import LLMMessage
 from agentcore.runtime.events import EventSink
-from agentcore.runtime.facts import FactKind, TurnFactLog, TurnPausedFact, current_fact_log
 from agentcore.runtime.suspension import captain_transcript
 from agentcore.tools.builtin.ask_user import AskUserTool
 from agentcore.tools.protocol import ToolContext

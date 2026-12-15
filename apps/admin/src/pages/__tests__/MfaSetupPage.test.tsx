@@ -32,12 +32,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ADMIN = {
   id: "u1",
-  username: "root",
+  email: "root@example.com",
   displayName: "Root",
-  email: null,
-  emailVerifiedAt: null,
   role: "admin",
-  passwordMustChange: false,
 };
 
 beforeEach(() => {

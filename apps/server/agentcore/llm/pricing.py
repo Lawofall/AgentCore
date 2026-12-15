@@ -3,28 +3,24 @@
 Every place that needs a cost calls :func:`calculate_cost` — there is no other
 price table and no per-site arithmetic.
 
-**There is no live FX.** The ledger is curated **selling CNY** (1 积分 = ¥1 卖价).
-Flash SKUs start from DeepSeek's official 中文列表价 (peak/off-peak by call
-time) then apply the platform sell multiplier (0.25). GLM-5.3 / GLM-5.3-Flash /
-Kimi K3 platform sell is official × 2. Claude / GPT platform cards freeze
-Anthropic / OpenAI USD list at 7.2 CNY/USD (no live FX) then × 0.3 / 0.18.
-Other models stay 国内官价 × their own multiplier (default 1). ``credential_source`` only routes the
-number: platform/vendor → ``cost_total_nano`` (quota / 积分); user →
-``cost_estimated_nano`` (official card, never quota). Upstream cash paid is
-not this meter.
+**One model, one final price.** Each curated id carries exactly one card
+(``cache_hit`` / ``cache_miss`` / ``output``, **selling CNY per 1M tokens**) —
+what the platform charges for that model. There is no official-vs-sell
+multiplier, no ×2 / ×0.3 / ×0.18 matrix, no frozen FX, and no second price book:
+when a vendor reprices, that model's row is edited in place. The ledger is
+curated **selling CNY** (1 积分 = ¥1).
 
-- **curated** ``_PRICING`` — 国内官价, **CNY** (glm / 豆包 / kimi vision).
-- **Flash** — official DeepSeek CNY, peak/off-peak (common aliases share the meter).
+``credential_source`` no longer chooses a price — it only decides *whether* the
+call is billed at all:
 
-Money is never a float. Costs are computed in :class:`~decimal.Decimal` and
-returned as integer **nano-units of** ``Cost.currency`` (``1 unit = 1e9 nano``).
-``NANO_PER_CNY`` names that scale for the CNY ledger / quota; the scale itself is
-currency-independent, and display divides by it via :func:`nano_to_major`.
+- platform / vendor → the card (the operator paid upstream, the user pays 积分);
+- user (BYOK) → ``unpriced`` (0): the user pays their vendor directly, so the
+  platform records tokens and never invents a price for someone else's bill.
 
-Card resolve does **not** depend on who pays:
+Card resolve does **not** depend on who pays beyond that zero:
 
-- Curated hit → ``pricing_source=curated`` (BYOK included).
-- User + no card → ``unpriced`` (0; never glm fallback).
+- Curated hit → ``pricing_source=curated`` (exact, then date-stem).
+- User → ``unpriced`` (0; never a fallback card).
 - Platform/vendor + no card → glm-5.2 fallback + ``cost.pricing_fallback``.
 
 Dated curated revisions log ``cost.pricing_prefix_match`` (match_kind=date_stem);
@@ -50,14 +46,13 @@ from agentcore.llm.provider.protocol import TokenUsage
 
 logger = get_logger(__name__)
 
-# Call-level credential origin for pricing (replaces deployment ``billing_mode``).
-# user = BYOK; platform = operator main key; vendor = doubao/kimi/zhipu extras.
+# Call-level credential origin. Only decides billed (platform/vendor) vs
+# unbilled (user); it never scales a price.
 CredentialSource = Literal["user", "platform", "vendor"]
-PricingSource = Literal["curated", "estimated", "unpriced"]
+PricingSource = Literal["curated", "unpriced"]
 # ISO-4217 code carried next to every amount. Not an enum on the wire (schemas
-# keep ``str``) so a future table can add one without a lockstep client release.
+# keep ``str``) so a future change can land without a lockstep client release.
 CURRENCY_CNY = "CNY"
-CURRENCY_USD = "USD"
 # How a curated card was chosen (wire ``pricing_source`` stays ``curated``; this is
 # for logs / tests so exact vs dated-stem is observable without expanding the enum).
 CuratedMatchKind = Literal["exact", "date_stem"]
@@ -67,8 +62,8 @@ _VENDOR_PREFIXES = frozenset({"doubao", "kimi", "zhipu"})
 # Month/day must be calendar-plausible so bare ``-123456`` tails do not become stems.
 _DATE_SUFFIX_RE = re.compile(r"^(?P<stem>.+)-(?P<ymd>\d{8}|\d{6})$")
 
-# 1 major unit expressed in nano. The billed ledger / quota speak nano-CNY, hence
-# the name; the scale is the same for every currency (a USD estimate is nano-USD).
+# 1 major unit expressed in nano. The billed ledger speaks nano-CNY, hence the
+# name; display divides by it via :func:`nano_to_major`.
 NANO_PER_CNY = 1_000_000_000
 
 # 豆包 (Volcengine 方舟) routed model id — keyed WITH the ``doubao/`` prefix because
@@ -83,11 +78,11 @@ DOUBAO_SEED_TURBO = "doubao/doubao-seed-2-1-turbo-260628"
 QWEN_VL_MAX = "qwen-vl-max"
 
 # Platform upstream reference model id (OpenAI-compatible). Constant kept for
-# imports; no curated card this step (USD list withdrawn).
+# imports; no curated card this step.
 PLATFORM_GPT_4O = "gpt-4o"
 
-# Platform catalog SKUs (billing_mode=platform allowlist, 成本配额与计费 §〇·六 F4).
-PLATFORM_RELAY_GLM_52 = "glm-5.2"  # 无卡回落；bigmodel.cn 人民币列表价直写
+# Platform catalog SKUs (平台目录 allowlist, 成本配额与计费 §〇·六 F4).
+PLATFORM_RELAY_GLM_52 = "glm-5.2"  # 无卡回落；bigmodel.cn 列表价直写
 PLATFORM_RELAY_GLM_53 = "glm-5.3"
 PLATFORM_RELAY_GLM_53_FLASH = "glm-5.3-flash"
 PLATFORM_RELAY_KIMI_K3 = "kimi-k3"
@@ -101,10 +96,10 @@ PLATFORM_RELAY_GROK_45 = "grok-4.5"  # id 常量保留；本步无 curated CNY �
 # fall back to glm-5.2. Keep OFF PLATFORM_MODELS — not a user-selectable chat model.
 PLATFORM_RELAY_KIMI_K25 = "kimi-k2.5"
 
-# CNY per 1M tokens (F4). glm / 豆包 / kimi vision = 国内官价直写.
-# gpt-4o / grok-4.5 / qwen-vl-max / retired Pro — 仍无 curated（不上架）.
-# Claude Opus / Fable / GPT-6 Astra / Sol — USD list × frozen 7.2.
-# Flash：DeepSeek 中文官价，峰谷随调用时间；不进本表。
+# Final selling price, CNY per 1M tokens. Every row is the number the platform
+# charges — no multiplier is applied on top. Rows derived from a vendor USD list
+# were frozen at 7.2 CNY/USD × the retired sell rate and written out once, so a
+# price change is now a one-line edit of this table.
 _FLASH_METER_IDS = frozenset(
     {
         DEEPSEEK_V4_FLASH,
@@ -114,48 +109,20 @@ _FLASH_METER_IDS = frozenset(
         "deepseek-v4.1-flash-expires-on-0910",
     }
 )
-# Official DeepSeek V4.1 Flash (api-docs.deepseek.com/zh-cn/quick_start/pricing).
-# Peak hours: DeepSeek official list — Mon–Fri UTC 01:00–04:00 ∪ 06:00–10:00
-# (Beijing 9–12 / 14–18); weekends off-peak. Chinese public holidays are not
-# encoded. Half-open so 04:00 and 10:00 UTC are off-peak.
+# DeepSeek Flash has an official peak/off-peak split — two cards, still one
+# model. Peak hours: Mon–Fri UTC 01:00–04:00 ∪ 06:00–10:00 (Beijing 9–12 / 14–18);
+# weekends off-peak. Chinese public holidays are not encoded. Half-open so 04:00
+# and 10:00 UTC are off-peak. Numbers below are selling CNY (official × 0.25).
 _FLASH_OFF_PEAK_CNY: dict[str, Decimal] = {
-    "cache_hit": Decimal("0.02"),
-    "cache_miss": Decimal("1"),
-    "output": Decimal("4"),
+    "cache_hit": Decimal("0.005"),
+    "cache_miss": Decimal("0.25"),
+    "output": Decimal("1"),
 }
 _FLASH_PEAK_CNY: dict[str, Decimal] = {
-    "cache_hit": Decimal("0.04"),
-    "cache_miss": Decimal("2"),
-    "output": Decimal("8"),
+    "cache_hit": Decimal("0.01"),
+    "cache_miss": Decimal("0.5"),
+    "output": Decimal("2"),
 }
-# Platform/vendor Flash sell rate vs the official card above. BYOK stays 1.
-_FLASH_SELL_MULTIPLIER = Decimal("0.25")
-# GLM-5.3 / GLM-5.3-Flash / Kimi K3: sell ×2 vs that model's official CNY card.
-# BYOK stays 1.
-_OFFICIAL_X2_SELL_MULTIPLIER = Decimal("2")
-_OFFICIAL_X2_SELL_IDS = frozenset(
-    {
-        PLATFORM_RELAY_GLM_53,
-        PLATFORM_RELAY_GLM_53_FLASH,
-        PLATFORM_RELAY_KIMI_K3,
-    }
-)
-# Frozen ops FX for Anthropic / OpenAI USD list → curated CNY. Not a live rate.
-_USD_CNY_FREEZE = Decimal("7.2")
-_CLAUDE_SELL_MULTIPLIER = Decimal("0.3")
-_GPT_SELL_MULTIPLIER = Decimal("0.18")
-_CLAUDE_SELL_IDS = frozenset({CLAUDE_OPUS_46, CLAUDE_OPUS_55, CLAUDE_FABLE_51})
-_GPT_SELL_IDS = frozenset({GPT_6_ASTRA, GPT_6_1_SOL})
-
-
-def _usd_official_cny(*, miss: str, output: str, hit: str) -> dict[str, Decimal]:
-    fx = _USD_CNY_FREEZE
-    return {
-        "cache_hit": Decimal(hit) * fx,
-        "cache_miss": Decimal(miss) * fx,
-        "output": Decimal(output) * fx,
-    }
-
 
 _PRICING: dict[str, dict[str, Decimal]] = {
     # 豆包 doubao-seed-2.1-turbo via 火山方舟. Volcengine 豆包1.6 统一定价,
@@ -168,38 +135,62 @@ _PRICING: dict[str, dict[str, Decimal]] = {
         "cache_miss": Decimal("0.8"),
         "output": Decimal("8"),
     },
-    # Unpriced fallback "glm-5.2" — F4 curated = 智谱开放平台（bigmodel.cn）
-    # 人民币列表价直写。Source: bigmodel.cn/pricing
-    # GLM-5.2：输入 ¥8/1M、缓存命中 ¥2/1M、输出 ¥28/1M。
+    # Unpriced fallback "glm-5.2" — F4 curated = 智谱开放平台（bigmodel.cn）价直写。
+    # Source: bigmodel.cn/pricing — 输入 ¥8/1M、缓存命中 ¥2/1M、输出 ¥28/1M.
     PLATFORM_RELAY_GLM_52: {
         "cache_hit": Decimal("2"),
         "cache_miss": Decimal("8"),
         "output": Decimal("28"),
     },
-    # GLM-5.3 / 5.3-Flash — bigmodel.cn 人民币列表价（标准价，不含限时折扣）.
+    # GLM-5.3 / 5.3-Flash — bigmodel.cn 列表价 ×2 卖价，直接写成终价。
     PLATFORM_RELAY_GLM_53: {
-        "cache_hit": Decimal("2"),
-        "cache_miss": Decimal("8"),
-        "output": Decimal("28"),
+        "cache_hit": Decimal("4"),
+        "cache_miss": Decimal("16"),
+        "output": Decimal("56"),
     },
     PLATFORM_RELAY_GLM_53_FLASH: {
-        "cache_hit": Decimal("0.23"),
-        "cache_miss": Decimal("0.8"),
-        "output": Decimal("2.8"),
+        "cache_hit": Decimal("0.46"),
+        "cache_miss": Decimal("1.6"),
+        "output": Decimal("5.6"),
     },
-    # Kimi K3 — platform.kimi.com 人民币列表价.
+    # Kimi K3 — platform.kimi.com 列表价 ×2 卖价。
     PLATFORM_RELAY_KIMI_K3: {
-        "cache_hit": Decimal("2"),
-        "cache_miss": Decimal("20"),
-        "output": Decimal("100"),
+        "cache_hit": Decimal("4"),
+        "cache_miss": Decimal("40"),
+        "output": Decimal("200"),
     },
-    # Anthropic USD list × frozen FX. Cache hit = cache read (not 5m write).
-    CLAUDE_OPUS_46: _usd_official_cny(miss="5", output="25", hit="0.5"),
-    CLAUDE_OPUS_55: _usd_official_cny(miss="4", output="20", hit="0.2"),
-    CLAUDE_FABLE_51: _usd_official_cny(miss="10", output="50", hit="0.25"),
-    # OpenAI standard short-context USD list × frozen FX.
-    GPT_6_ASTRA: _usd_official_cny(miss="10", output="50", hit="1"),
-    GPT_6_1_SOL: _usd_official_cny(miss="2", output="10", hit="0.1"),
+    # Anthropic USD list × 7.2 × 0.3, frozen into the card (cache hit = cache read,
+    # not 5m write): hit 0.5 / miss 5 / out 25 USD → 1.08 / 10.8 / 54 CNY.
+    CLAUDE_OPUS_46: {
+        "cache_hit": Decimal("1.08"),
+        "cache_miss": Decimal("10.8"),
+        "output": Decimal("54"),
+    },
+    # 0.2 / 4 / 20 USD → 0.432 / 8.64 / 43.2 CNY.
+    CLAUDE_OPUS_55: {
+        "cache_hit": Decimal("0.432"),
+        "cache_miss": Decimal("8.64"),
+        "output": Decimal("43.2"),
+    },
+    # 0.25 / 10 / 50 USD → 0.54 / 21.6 / 108 CNY.
+    CLAUDE_FABLE_51: {
+        "cache_hit": Decimal("0.54"),
+        "cache_miss": Decimal("21.6"),
+        "output": Decimal("108"),
+    },
+    # OpenAI standard short-context USD list × 7.2 × 0.18:
+    # 1 / 10 / 50 USD → 1.296 / 12.96 / 64.8 CNY.
+    GPT_6_ASTRA: {
+        "cache_hit": Decimal("1.296"),
+        "cache_miss": Decimal("12.96"),
+        "output": Decimal("64.8"),
+    },
+    # 0.1 / 2 / 10 USD → 0.1296 / 2.592 / 12.96 CNY.
+    GPT_6_1_SOL: {
+        "cache_hit": Decimal("0.1296"),
+        "cache_miss": Decimal("2.592"),
+        "output": Decimal("12.96"),
+    },
     # Historical role=vision ledger (kimi-k2.5 on the then-operator relay).
     # Effective CNY/1M from relay /models: in ¥4 / out ¥21 / cache_read ¥0.8.
     PLATFORM_RELAY_KIMI_K25: {
@@ -216,6 +207,10 @@ _DEFAULT_MODEL = PLATFORM_RELAY_GLM_52
 
 # tokens × (CNY / 1M tokens) → nano-CNY  ==  tokens × cny_per_million × 1000.
 _PER_MILLION_TO_NANO = Decimal(1000)
+
+# 1M input + 1M output at the Flash off-peak **sell** card — the「1x」of the
+# credit-burn ratio surfaced on the model picker. Derived, never hand-maintained.
+_QUOTA_BASE_SELL_CNY = _FLASH_OFF_PEAK_CNY["cache_miss"] + _FLASH_OFF_PEAK_CNY["output"]
 
 
 def _plausible_ymd(ymd: str) -> bool:
@@ -282,7 +277,7 @@ def _is_flash_peak(ts: datetime) -> bool:
     return is_deepseek_official_peak(ts)
 
 
-def _flash_official_cny_card(at: datetime) -> dict[str, Decimal]:
+def _flash_cny_card(at: datetime) -> dict[str, Decimal]:
     return dict(_FLASH_PEAK_CNY) if _is_flash_peak(at) else dict(_FLASH_OFF_PEAK_CNY)
 
 
@@ -294,47 +289,16 @@ def decimal_wire(value: Decimal) -> str:
     return text or "0"
 
 
-def _scale_card(card: dict[str, Decimal], multiplier: Decimal) -> dict[str, Decimal]:
-    if multiplier == 1:
-        return dict(card)
-    return {key: value * multiplier for key, value in card.items()}
-
-
-def sell_multiplier_for(
-    model: str,
-    *,
-    credential_source: CredentialSource,
-) -> Decimal:
-    """Sell rate vs that model's official CNY card.
-
-    User (BYOK) is always 1 — they pay the vendor. Platform/vendor Flash is 0.25;
-    GLM-5.3 / GLM-5.3-Flash / Kimi K3 are 2; Claude 0.3; GPT-6 0.18;
-    every other curated id defaults to 1.
-    """
-    if credential_source == "user":
-        return Decimal("1")
-    if _flash_meter_id(model):
-        return _FLASH_SELL_MULTIPLIER
-    key = (model or "").strip()
-    if key in _OFFICIAL_X2_SELL_IDS:
-        return _OFFICIAL_X2_SELL_MULTIPLIER
-    if key in _CLAUDE_SELL_IDS:
-        return _CLAUDE_SELL_MULTIPLIER
-    if key in _GPT_SELL_IDS:
-        return _GPT_SELL_MULTIPLIER
-    return Decimal("1")
-
-
 def quota_multiplier_for(
     model: str,
     *,
     credential_source: CredentialSource,
 ) -> Decimal | None:
-    """Credit-spend rate vs Flash off-peak: 1M input + 1M output sell.
+    """Credit-spend ratio vs Flash off-peak (1M input + 1M output), integer.
 
-    Billing still uses :func:`sell_multiplier_for`. Null on BYOK / unpriced.
-    1 = same 积分 burn as platform Flash. Integer (half-up) so the card stays
-    ``41x`` not ``41.47x``.
+    Derived from the final card — ``1`` = the same 积分 burn as platform Flash.
+    Null on BYOK / unpriced (nothing billed, nothing to compare).
+    Half-up rounded so the card stays ``29x``, not ``28.8x``.
     """
     if credential_source != "platform":
         return None
@@ -342,19 +306,16 @@ def quota_multiplier_for(
         return None
     if _flash_meter_id(model):
         return Decimal("1")
-    sell = pricing_for_model(model, credential_source="platform")
-    if sell is None:
+    card = pricing_for_model(model, credential_source="platform")
+    if card is None:
         return None
-    miss = sell.get("cache_miss")
-    output = sell.get("output")
+    miss = card.get("cache_miss")
+    output = card.get("output")
     if miss is None or output is None:
         return None
-    base_miss = _FLASH_OFF_PEAK_CNY["cache_miss"] * _FLASH_SELL_MULTIPLIER
-    base_out = _FLASH_OFF_PEAK_CNY["output"] * _FLASH_SELL_MULTIPLIER
-    base = base_miss + base_out
-    if base <= 0:
-        return None
-    return ((miss + output) / base).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return ((miss + output) / _QUOTA_BASE_SELL_CNY).quantize(
+        Decimal("1"), rounding=ROUND_HALF_UP
+    )
 
 
 def curated_pricing_for(
@@ -390,11 +351,11 @@ class Cost:
     ``output`` already includes reasoning tokens (reasoning is a billed subset of
     completion, not a separate line). ``total == input + output``.
 
-    ``currency`` is the price card's own currency — curated ``CNY``. Every
-    consumer that shows one of these numbers must show this alongside it.
+    ``currency`` is the price card's own currency — curated ``CNY``.
 
     ``pricing_source`` records which price layer produced the numbers.
-    ``credential_source`` rides along for ledger routing (user → estimated column).
+    ``credential_source`` rides along for **attribution only** (admin 复盘 shows
+    which key paid); it no longer routes money into a second column.
     """
 
     input: int
@@ -425,7 +386,7 @@ def _nano(tokens: int, price_per_million: Decimal) -> int:
     """Price ``tokens`` at ``price_per_million`` per 1M, as integer nano-units.
 
     Currency-agnostic: the card's currency rides on :class:`ResolvedCard`, and
-    both scales are 1 unit = 1e9 nano.
+    the scale is 1 unit = 1e9 nano.
     """
     if tokens <= 0:
         return 0
@@ -436,15 +397,13 @@ def _nano(tokens: int, price_per_million: Decimal) -> int:
 def resolve_credential_source(
     *,
     credential_source: CredentialSource | None = None,
-    billing_mode: str | None = None,
     provider_name: str | None = None,
     model: str | None = None,
 ) -> CredentialSource:
-    """Resolve call-level pricing source (never reads deployment ``billing_mode``).
+    """Resolve who funded this call (billed vs unbilled).
 
     Precedence: explicit ``credential_source`` → provider name → model vendor
-    prefix → legacy ``billing_mode`` alias (byok→user, else platform) → ambient
-    log-context ``credential_source`` → ``platform`` (charge).
+    prefix → ambient log-context ``credential_source`` → ``platform`` (charge).
     """
     if credential_source is not None:
         return credential_source
@@ -458,8 +417,6 @@ def resolve_credential_source(
         prefix, _, _rest = model.partition("/")
         if prefix in _VENDOR_PREFIXES:
             return "vendor"
-    if billing_mode is not None:
-        return "user" if billing_mode == "byok" else "platform"
     try:
         from agentcore.core.log_context import get_log_value
 
@@ -477,25 +434,21 @@ def resolve_price_card(
     credential_source: CredentialSource,
     at: datetime | None = None,
 ) -> ResolvedCard:
-    """Resolve the price card + its currency for one call.
+    """Resolve the one price card for a model (BYOK resolves to nothing).
 
-    Flash starts from official DeepSeek CNY (peak/off-peak from ``at``) then
-    applies :func:`sell_multiplier_for` (platform Flash 0.25; Claude 0.3;
-    GPT-6 0.18; GLM-5.3 / K3 × 2; BYOK 1). Other ids use curated CNY
-    (exact, then date-stem) × their multiplier.
-    ``credential_source`` also decides the miss path — user stays ``unpriced``
-    (never default-tier); platform/vendor fall back to glm-5.2.
+    Flash reads the current peak/off-peak card; other ids use curated CNY
+    (exact, then date-stem). An unknown platform/vendor id falls back to
+    glm-5.2; BYOK stays ``unpriced`` so the platform never bills someone else's
+    key.
 
     An ``unpriced`` result still names CNY so callers never have to invent a
     currency for a zero.
     """
+    if credential_source == "user":
+        return ResolvedCard(None, "unpriced", CURRENCY_CNY)
     if _flash_meter_id(model):
         when = at if at is not None else _now_utc()
-        official = _flash_official_cny_card(when)
-        multiplier = sell_multiplier_for(model, credential_source=credential_source)
-        return ResolvedCard(
-            _scale_card(official, multiplier), "curated", CURRENCY_CNY
-        )
+        return ResolvedCard(_flash_cny_card(when), "curated", CURRENCY_CNY)
     curated, match_kind, matched_key = curated_pricing_for(model)
     if curated is not None:
         if match_kind == "date_stem":
@@ -506,12 +459,7 @@ def resolve_price_card(
                 matched_key=matched_key,
                 match_kind=match_kind,
             )
-        multiplier = sell_multiplier_for(model, credential_source=credential_source)
-        return ResolvedCard(
-            _scale_card(curated, multiplier), "curated", CURRENCY_CNY
-        )
-    if credential_source == "user":
-        return ResolvedCard(None, "unpriced", CURRENCY_CNY)
+        return ResolvedCard(dict(curated), "curated", CURRENCY_CNY)
     return ResolvedCard(_PRICING[_DEFAULT_MODEL], "curated", CURRENCY_CNY, used_fallback=True)
 
 
@@ -542,12 +490,9 @@ def pricing_for_model(
     model: str,
     *,
     credential_source: CredentialSource | None = None,
-    billing_mode: str | None = None,
 ) -> dict[str, Decimal] | None:
-    """Price card for ``model``, or ``None`` when user path is unpriced."""
-    source = resolve_credential_source(
-        credential_source=credential_source, billing_mode=billing_mode, model=model
-    )
+    """Price card for ``model``, or ``None`` when the call is not billed (BYOK)."""
+    source = resolve_credential_source(credential_source=credential_source, model=model)
     resolved = resolve_price_card(model, credential_source=source)
     if resolved.pricing_source == "unpriced":
         return None
@@ -590,7 +535,6 @@ def calculate_cost(
     usage: TokenUsage,
     *,
     credential_source: CredentialSource | None = None,
-    billing_mode: str | None = None,
     provider_name: str | None = None,
     at: datetime | None = None,
 ) -> Cost:
@@ -598,18 +542,16 @@ def calculate_cost(
 
     Input is split by cache hit/miss (DeepSeek pre-splits the counts); output is
     priced whole (reasoning already included). Returns integer nano-units of
-    ``Cost.currency`` — always CNY. Flash is official DeepSeek CNY (peak from
-    ``at``, default now). Other curated cards are 国内官价.
+    ``Cost.currency`` (always CNY) off that model's single final card.
 
-    Platform/vendor Flash is official × 0.25 (selling CNY / 积分). BYOK Flash
-    keeps the official card and never hits quota. Call-level ``credential_source``
-    routes billed vs estimated ledger columns.
+    BYOK (``credential_source=user``) returns a zero ``unpriced`` cost: the user
+    pays their vendor, so the platform records tokens and no money.
 
     Two guards keep the bill honest when upstream usage is imperfect:
 
     - **Cache-split reconciliation**: pricing the input by hit/miss alone silently
       bills it as 0 whenever the cache split is absent but the prompt isn't — e.g.
-      a BYOK ``base_url`` pointing at a proxy/gateway that returns standard
+      a ``base_url`` pointing at a proxy/gateway that returns standard
       OpenAI usage without DeepSeek's ``prompt_cache_{hit,miss}_tokens``, a model
       swap, or a dropped field. So the uncached count is reconciled to
       ``max(input_tokens − cache_hit, cache_miss)``: on the native DeepSeek path
@@ -622,7 +564,6 @@ def calculate_cost(
     """
     source = resolve_credential_source(
         credential_source=credential_source,
-        billing_mode=billing_mode,
         provider_name=provider_name,
         model=model,
     )
@@ -671,18 +612,14 @@ def cache_savings(
     usage: TokenUsage,
     *,
     credential_source: CredentialSource | None = None,
-    billing_mode: str | None = None,
 ) -> int:
     """Nano-CNY saved by prefix-cache hits this run vs. paying the miss price.
 
     ``cache_hit_tokens × (miss_price − hit_price)`` — powers the「前缀缓存替你省了
-    ¥X」彩蛋 (§七E). Zero when nothing hit the cache.
+    ¥X」彩蛋 (§七E). Zero when nothing hit the cache, and zero for BYOK (the
+    platform holds no price for it).
     """
-    p = pricing_for_model(
-        model,
-        credential_source=credential_source,
-        billing_mode=billing_mode,
-    )
+    p = pricing_for_model(model, credential_source=credential_source)
     if p is None:
         return 0
     full = _nano(usage.cache_hit_tokens, p["cache_miss"])
@@ -694,8 +631,8 @@ def nano_to_major(nano: int) -> float:
     """Convert integer nano-money to its major unit, rounded to 2 decimals.
 
     ``nano / NANO_PER_CNY`` — a pure scale change, **never** FX. The caller owns
-    the currency: nano-CNY yields 元, nano-USD yields dollars. Wire field
-    ``cny_total`` carries this value for whatever ``CostBreakdown.currency`` says.
+    the currency: nano-CNY yields 元. Wire field ``cny_total`` carries this value
+    for whatever ``CostBreakdown.currency`` says.
     """
     major = Decimal(nano) / Decimal(NANO_PER_CNY)
     return float(major.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))

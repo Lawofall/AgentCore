@@ -78,17 +78,37 @@ describe("SettingRow", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it("clickable card rows reuse Card's interactive chrome", () => {
-    render(<SettingRow variant="nav" label="已拉黑" onClick={() => {}} />);
-    const cls = screen.getByRole("button", { name: /已拉黑/ }).className;
+  it("defaults to zero-card flat chrome and preserves explicit card chrome when requested", () => {
+    const { rerender } = render(
+      <SettingRow variant="nav" label="已拉黑" onClick={() => {}} />,
+    );
+    const flatCls = screen.getByRole("button", { name: /已拉黑/ }).className;
+    expect(flatCls).not.toContain("border-border");
+    expect(flatCls).toContain("hover:bg-accent/50");
+
+    rerender(
+      <SettingRow
+        surface="card"
+        variant="nav"
+        label="已拉黑"
+        onClick={() => {}}
+      />,
+    );
+    const cardCls = screen.getByRole("button", { name: /已拉黑/ }).className;
     for (const token of cardVariantClass.interactive.split(" ")) {
-      expect(cls).toContain(token);
+      expect(cardCls).toContain(token);
     }
   });
 
   it("selected card rows drop the hover tint for the chosen chrome", () => {
     render(
-      <SettingRow variant="select" label="浅色" selected onClick={() => {}} />,
+      <SettingRow
+        surface="card"
+        variant="select"
+        label="浅色"
+        selected
+        onClick={() => {}}
+      />,
     );
     const cls = screen.getByRole("button", { name: /浅色/ }).className;
     expect(cls).toContain("border-primary/40");

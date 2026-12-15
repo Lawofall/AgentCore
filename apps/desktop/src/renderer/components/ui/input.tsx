@@ -7,7 +7,7 @@ import {
 
 /** Keyboard ring + mouse border — L2 层叠与焦点. */
 export const fieldFocusClass =
-  "focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "transition-colors focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20";
 
 /** Shared form-control surface (border + radius + focus ring) — also the base
  *  for `Select`, so every text-ish field reads identically. */
@@ -20,7 +20,7 @@ export const Input = forwardRef<
   return (
     <input
       ref={ref}
-      className={cn(fieldSurfaceClass, "h-8 px-2.5", className)}
+      className={cn(fieldSurfaceClass, "h-9 w-full px-3", className)}
       {...props}
     />
   );
@@ -35,7 +35,7 @@ export const Textarea = forwardRef<
       ref={ref}
       className={cn(
         fieldSurfaceClass,
-        "resize-none px-2.5 py-1.5 text-xs max-md:text-sm",
+        "w-full resize-none px-3 py-2 text-sm leading-relaxed",
         className,
       )}
       {...props}

@@ -354,12 +354,12 @@ export function UsersPage() {
         />
         <Input
           type="search"
-          placeholder="搜索用户名 / 昵称"
+          placeholder="搜索邮箱 / 昵称"
           value={qInput}
           onChange={(e) => setQInput(e.target.value)}
           disabled={freezeFilters}
           className="w-64 pl-8"
-          aria-label="搜索用户名 / 昵称"
+          aria-label="搜索邮箱 / 昵称"
         />
       </div>
       <Select
@@ -509,10 +509,8 @@ export function UsersPage() {
                 // their role/status controls are meaningless (and re-enabling a
                 // `deleted_<id>` account would be wrong), so the row is read-only.
                 const isDeleted = !!u.deleted_at;
-                const name = u.display_name || u.username;
-                const handle = `@${u.username}${
-                  !isDeleted && u.email ? ` · ${u.email}` : ""
-                }`;
+                const name = u.display_name || u.email;
+                const handle = u.email;
                 return (
                   <TableRow
                     key={u.id}
@@ -560,7 +558,7 @@ export function UsersPage() {
                             )
                           }
                           title={isSelf ? "不能修改自己的角色" : undefined}
-                          aria-label={`${u.username} 的角色`}
+                          aria-label={`${u.email} 的角色`}
                           className="h-8"
                           options={ROLE_OPTIONS}
                         />
@@ -725,14 +723,14 @@ function DeleteUserDialog({
         <p>
           将注销{" "}
           <span className="font-medium text-foreground">
-            {user.display_name || user.username}
+            {user.display_name || user.email}
           </span>
-          （@{user.username}）。确认后立即生效：
+          （{user.email}）。确认后立即生效：
         </p>
         <ul className="flex list-disc flex-col gap-1.5 pl-5">
           <li>
             账号<span className="font-medium text-foreground">匿名化</span>
-            ：用户名 / 邮箱 / 头像清除，此后无法登录，也无法恢复。
+            ：邮箱 / 昵称清除，此后无法登录，也无法恢复。
           </li>
           <li>
             <span className="font-medium text-foreground">

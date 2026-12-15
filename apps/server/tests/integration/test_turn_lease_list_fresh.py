@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from agentcore.db.models import Conversation
+from agentcore.db.models import Agent
 from agentcore.runtime.leases.repo import TurnLeaseRepository
 
 
@@ -16,10 +16,10 @@ async def test_list_fresh_for_user_skips_soft_deleted_and_missing(session_factor
     m_live, m_del = str(uuid4()), str(uuid4())
     cutoff = datetime.now(UTC) - timedelta(hours=1)
     async with session_factory() as s:
-        s.add(Conversation(id=c_live, user_id=u1, title="live"))
+        s.add(Agent(id=c_live, user_id=u1, name="live"))
         s.add(
-            Conversation(
-                id=c_del, user_id=u1, title="deleted", deleted_at=datetime.now(UTC)
+            Agent(
+                id=c_del, user_id=u1, name="deleted", deleted_at=datetime.now(UTC)
             )
         )
         await s.commit()

@@ -10,20 +10,24 @@ offsets, and owner-scoping (a non-owner's data never appears — IDOR-safe).
 
 import httpx
 
-from agentcore.db.repositories import MessageRepository
+from agentcore.db.repositories import AgentRepository, MessageRepository
 from tests.integration.conftest import register_and_login
 
 
-async def _new_conversation(client: httpx.AsyncClient, title: str) -> str:
-    r = await client.post("/v1/conversations", json={"title": title})
-    assert r.status_code == 201, r.text
-    return r.json()["id"]
+async def _new_conversation(
+    session_factory, user_id: str, title: str, folder_id: str | None = None
+) -> str:
+    async with session_factory() as session:
+        conv = await AgentRepository(session).create(
+            user_id=user_id, name=title, folder_id=folder_id
+        )
+        return conv.id
 
 
 async def _seed_message(session_factory, conversation_id: str, content: str) -> None:
     async with session_factory() as session:
         await MessageRepository(session).create(
-            conversation_id=conversation_id, role="user", content=content
+            agent_id=conversation_id, role="user", content=content
         )
 
 
@@ -42,9 +46,9 @@ async def test_search_requires_query(client):
 
 
 async def test_search_fans_out_over_all_entity_types(client, session_factory):
-    await register_and_login(client, "searchuser1")
+    user_id = await register_and_login(client, "searchuser1")
 
-    conv = await _new_conversation(client, "Deploy checklist")
+    conv = await _new_conversation(session_factory, user_id, "Deploy checklist")
     await _seed_message(session_factory, conv, "remember to deploy on friday")
     await client.post("/v1/folders", json={"name": "Deploy notes", "mode": "cloud"})
 
@@ -62,8 +66,8 @@ async def test_search_fans_out_over_all_entity_types(client, session_factory):
 async def test_search_message_snippet_carries_highlight_offsets(
     client, session_factory
 ):
-    await register_and_login(client, "searchuser2")
-    conv = await _new_conversation(client, "ctx")
+    user_id = await register_and_login(client, "searchuser2")
+    conv = await _new_conversation(session_factory, user_id, "ctx")
     await _seed_message(session_factory, conv, "the DEPLOYMENT pipeline needs review")
 
     body = (
@@ -77,8 +81,8 @@ async def test_search_message_snippet_carries_highlight_offsets(
 
 
 async def test_search_types_filter_narrows_sections(client, session_factory):
-    await register_and_login(client, "searchuser3")
-    conv = await _new_conversation(client, "alpha conversation")
+    user_id = await register_and_login(client, "searchuser3")
+    conv = await _new_conversation(session_factory, user_id, "alpha conversation")
     await _seed_message(session_factory, conv, "alpha message body")
     await client.post("/v1/folders", json={"name": "alpha folder", "mode": "cloud"})
 
@@ -89,17 +93,17 @@ async def test_search_types_filter_narrows_sections(client, session_factory):
 
 
 async def test_search_omits_empty_sections(client):
-    await register_and_login(client, "searchuser4")
-    await _new_conversation(client, "nothing relevant here")
+    user_id = await register_and_login(client, "searchuser4")
+    await _new_conversation(session_factory, user_id, "nothing relevant here")
 
     body = (await client.get("/v1/search", params={"q": "zzz-no-such-term"})).json()
     assert body["sections"] == []
 
 
 async def test_search_limit_caps_each_section(client):
-    await register_and_login(client, "searchuser5")
+    user_id = await register_and_login(client, "searchuser5")
     for i in range(3):
-        await _new_conversation(client, f"capme {i}")
+        await _new_conversation(session_factory, user_id, f"capme {i}")
 
     body = (await client.get("/v1/search", params={"q": "capme", "limit": 2})).json()
     assert len(_sections(body)["conversation"]) == 2
@@ -108,16 +112,12 @@ async def test_search_limit_caps_each_section(client):
 async def test_search_folder_id_scopes_to_workspace(client, session_factory):
     """``folder_id`` (工作区过滤) keeps only in-folder conversation/message hits and
     drops the folder section (searching *inside* a workspace, not *for* a folder)."""
-    await register_and_login(client, "searchuser7")
+    user_id = await register_and_login(client, "searchuser7")
 
     folder = (await client.post("/v1/folders", json={"name": "scoped ws", "mode": "cloud"})).json()["id"]
-    inside = (
-        await client.post(
-            "/v1/conversations", json={"title": "scoped alpha", "folder_id": folder}
-        )
-    ).json()["id"]
+    inside = await _new_conversation(session_factory, user_id, "scoped alpha", folder_id=folder)
     await _seed_message(session_factory, inside, "scoped alpha body")
-    outside = await _new_conversation(client, "scoped alpha outside")
+    outside = await _new_conversation(session_factory, user_id, "scoped alpha outside")
     await _seed_message(session_factory, outside, "scoped alpha body outside")
 
     body = (
@@ -133,8 +133,8 @@ async def test_search_folder_id_scopes_to_workspace(client, session_factory):
 
 async def test_search_updated_after_filters_by_time(client):
     """``updated_after`` (时间过滤) bounds results to recent activity."""
-    await register_and_login(client, "searchuser8")
-    await _new_conversation(client, "timed alpha")
+    user_id = await register_and_login(client, "searchuser8")
+    await _new_conversation(session_factory, user_id, "timed alpha")
 
     # A far-future bound excludes the just-created row entirely.
     future = (
@@ -157,8 +157,8 @@ async def test_search_updated_after_filters_by_time(client):
 
 async def test_search_is_owner_scoped(client, new_client, session_factory):
     """A user's search never surfaces another user's conversations/messages/folders."""
-    await register_and_login(client, "searchowner")
-    conv = await _new_conversation(client, "confidential roadmap")
+    user_id = await register_and_login(client, "searchowner")
+    conv = await _new_conversation(session_factory, user_id, "confidential roadmap")
     await _seed_message(session_factory, conv, "confidential launch date")
     await client.post("/v1/folders", json={"name": "confidential folder", "mode": "cloud"})
 
@@ -175,8 +175,8 @@ async def test_search_is_owner_scoped(client, new_client, session_factory):
 
 async def test_ui_conversation_section_stays_title_only(client, session_factory):
     """GET /v1/search conversation 段仍只搜标题；正文命中只出现在 message 段。"""
-    await register_and_login(client, "searchuser_titleonly")
-    conv = await _new_conversation(client, "unrelated sidebar title")
+    user_id = await register_and_login(client, "searchuser_titleonly")
+    conv = await _new_conversation(session_factory, user_id, "unrelated sidebar title")
     await _seed_message(session_factory, conv, "uniquebodytokenxyz")
 
     body = (await client.get("/v1/search", params={"q": "uniquebodytokenxyz"})).json()
@@ -187,45 +187,39 @@ async def test_ui_conversation_section_stays_title_only(client, session_factory)
 
 async def test_log_search_matches_message_body(client, session_factory):
     """search_with_projections（日志工具 / account 窄票）标题或正文均可命中。"""
-    from agentcore.db.repositories import ConversationRepository
+    from agentcore.db.repositories import AgentRepository
 
-    await register_and_login(client, "logsearch_body")
-    conv = await _new_conversation(client, "unrelated sidebar title")
+    user_id = await register_and_login(client, "logsearch_body")
+    conv = await _new_conversation(session_factory, user_id, "unrelated sidebar title")
     await _seed_message(session_factory, conv, "uniquebodytokenxyz")
 
     async with session_factory() as session:
-        row = await ConversationRepository(session).get_by_id_unscoped(conv)
-        assert row is not None
-        hits = await ConversationRepository(session).search_with_projections(
-            row.user_id, "uniquebodytokenxyz", limit=10
+        repo = AgentRepository(session)
+        assert await repo.get_by_id_unscoped(conv) is not None
+        hits = await repo.search_with_projections(
+            user_id, "uniquebodytokenxyz", limit=10
         )
-        assert {h["conversation_id"] for h in hits} == {conv}
-        title_only = await ConversationRepository(session).search(
-            row.user_id, "uniquebodytokenxyz", limit=10
-        )
+        assert {h["agent_id"] for h in hits} == {conv}
+        title_only = await repo.search(user_id, "uniquebodytokenxyz", limit=10)
         assert [c.id for c in title_only] == []
 
 
 async def test_log_search_and_requires_all_terms(client, session_factory):
     """未加引号的词须同场都出现；只命中一词的对话不进结果。"""
-    from agentcore.db.repositories import ConversationRepository
+    from agentcore.db.repositories import AgentRepository
 
-    await register_and_login(client, "logsearch_and")
-    both = await _new_conversation(client, "oauth notes")
+    user_id = await register_and_login(client, "logsearch_and")
+    both = await _new_conversation(session_factory, user_id, "oauth notes")
     await _seed_message(session_factory, both, "登录流程")
-    only = await _new_conversation(client, "oauth only")
+    only = await _new_conversation(session_factory, user_id, "oauth only")
     await _seed_message(session_factory, only, "unrelated")
 
     async with session_factory() as session:
-        row = await ConversationRepository(session).get_by_id_unscoped(both)
-        assert row is not None
-        hits = await ConversationRepository(session).search_with_projections(
-            row.user_id, "oauth 登录", limit=10
-        )
-        ids = {h["conversation_id"] for h in hits}
+        repo = AgentRepository(session)
+        assert await repo.get_by_id_unscoped(both) is not None
+        hits = await repo.search_with_projections(user_id, "oauth 登录", limit=10)
+        ids = {h["agent_id"] for h in hits}
         assert both in ids
         assert only not in ids
-        empty = await ConversationRepository(session).search_with_projections(
-            row.user_id, "", limit=10
-        )
+        empty = await repo.search_with_projections(user_id, "", limit=10)
         assert empty == []

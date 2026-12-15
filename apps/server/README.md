@@ -11,11 +11,11 @@ FastAPI 后端：HTTP / SSE API、多 Agent **runtime 执行引擎**、LLM 网�
 
 | 主题 | 文档 |
 |------|------|
-| clone 后跑通（权威步骤） | [`docs/02-架构/本地开发.md`](../../docs/02-架构/本地开发.md) |
-| 分层与模块边界 | [`后端架构`](../../docs/02-架构/后端架构.md)、[`项目结构`](../../docs/02-架构/项目结构.md) |
-| REST / SSE / Store 契约 | [`核心接口定义`](../../docs/02-架构/核心接口定义.md) |
-| DAG / CEO / Run / SSE | [`运行时总览`](../../docs/03-AI核心/运行时总览.md) |
-| 任务路由总表 | [`docs/索引.md`](../../docs/索引.md) |
+| clone 后跑通（权威步骤） | [`docs/spec/本地开发.md`](../../docs/spec/本地开发.md) |
+| 分层、目录与核心接口契约 | [`系统架构与接口`](../../docs/spec/系统架构与接口.md) |
+| Agent 调度与执行引擎 | [`Agent调度与引擎`](../../docs/spec/Agent调度与引擎.md) |
+| 记忆上下文与工具系统 | [`记忆上下文与工具`](../../docs/spec/记忆上下文与工具.md) |
+| 文档总索引 | [`docs/README.md`](../../docs/README.md) |
 
 ## 目录速览
 
@@ -33,11 +33,11 @@ scripts/        # 开发与运维脚本（启动、seed、dump OpenAPI…）
 tests/          # pytest（含架构边界测试）
 ```
 
-硬约束（调用方向、路由不干执行层的活）→ [`项目结构` §二](../../docs/02-架构/项目结构.md)。实现细节以代码与专题文档为准。
+硬约束（单向分层、路由不干执行层的活）→ [`系统架构与接口`](../../docs/spec/系统架构与接口.md)。实现细节以代码与专题文档为准。
 
 ## 本地启动
 
-完整步骤 → [`本地开发` §1–§2](../../docs/02-架构/本地开发.md)。Windows 清树启动：`powershell -File apps/server/scripts/start-dev-server.ps1`。长时间真跑前 `.env` 设 `AGENTCORE_RELOAD=false`。
+完整步骤 → [`本地开发`](../../docs/spec/本地开发.md)。Windows 清树启动：`powershell -File apps/server/scripts/start-dev-server.ps1`。长时间真跑前 `.env` 设 `AGENTCORE_RELOAD=false`。
 
 ## 常用命令
 

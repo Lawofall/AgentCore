@@ -21,7 +21,7 @@ def resolve_database_url() -> str:
 
 @runtime_checkable
 class AgentStore(Protocol):
-    """Join target for message bodies + turn_metrics / cost_events (Postgres or export)."""
+    """Join target for message bodies + turn_metrics / cost_calls (Postgres or export)."""
 
     async def get_agent(self, agent_id: str) -> dict[str, Any] | None: ...
 
@@ -97,7 +97,7 @@ def _row_credential_source(row: dict[str, Any]) -> str | None:
     return str(raw) if raw else None
 
 
-def _billing_label(sources: set[str], billed: int, estimated: int) -> str | None:
+def _billing_label(sources: set[str], billed: int) -> str | None:
     """Spine-only display: BYOK / platform / mixed. Does not change quota semantics."""
     has_user = "user" in sources
     has_billed_src = bool(sources - {"user"})
@@ -107,57 +107,46 @@ def _billing_label(sources: set[str], billed: int, estimated: int) -> str | None
         return "BYOK"
     if has_billed_src:
         return "platform"
-    if estimated and billed:
-        return "mixed"
-    if estimated:
-        return "BYOK"
     if billed:
         return "platform"
     return None
 
 
 def _aggregate_cost_rows(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Fold call detail rows into one trace-level cost block.
+
+    Input is ``cost_calls`` (one row per LLM call), so runs and per-model run
+    counts are distinct ``run_id`` — not row counts.
+    """
     if not rows:
         return None
     total_nano = 0
-    estimated_nano = 0
-    models: dict[str, int] = {}
+    models: dict[str, set[str]] = {}
     currency: str | None = None
-    billed_currency: str | None = None
-    estimated_currency: str | None = None
     sources: set[str] = set()
-    for r in rows:
+    run_ids: set[str] = set()
+    for index, r in enumerate(rows):
         nano = r.get("cost_total_nano")
-        billed = 0
-        if nano is None and r.get("cost") is not None:
-            # Some legacy rows only carry float ``cost``; leave nano unset then.
-            pass
-        else:
-            billed = int(nano or 0)
-            total_nano += billed
-        estimated = int(r.get("cost_estimated_nano") or 0)
-        estimated_nano += estimated
+        if nano is not None:
+            total_nano += int(nano or 0)
+        # Older exports carry run-level rows (no run_id); fall back to a row key.
+        run_key = str(r.get("run_id") or r.get("call_id") or f"row{index}")
+        run_ids.add(run_key)
         model = r.get("model")
         if model:
-            models[str(model)] = models.get(str(model), 0) + 1
+            models.setdefault(str(model), set()).add(run_key)
         row_currency = str(r["currency"]) if r.get("currency") else None
         if currency is None and row_currency:
             currency = row_currency
-        if billed and billed_currency is None and row_currency:
-            billed_currency = row_currency
-        if estimated and estimated_currency is None and row_currency:
-            estimated_currency = row_currency
         src = _row_credential_source(r)
         if src:
             sources.add(src)
     return {
         "total_nano": total_nano,
-        "estimated_nano": estimated_nano,
-        "currency": billed_currency or currency,
-        "estimated_currency": estimated_currency,
-        "billing": _billing_label(sources, total_nano, estimated_nano),
-        "runs": len(rows),
-        "models": [{"model": m, "runs": n} for m, n in sorted(models.items())],
+        "currency": currency,
+        "billing": _billing_label(sources, total_nano),
+        "runs": len(run_ids),
+        "models": [{"model": m, "runs": len(keys)} for m, keys in sorted(models.items())],
     }
 
 
@@ -288,7 +277,7 @@ class ExportAgentStore:
     async def get_cost_by_trace(self, trace_id: str) -> dict[str, Any] | None:
         rows = [
             row
-            for row in _read_jsonl(self.export_dir / "cost_events.jsonl")
+            for row in _read_jsonl(self.export_dir / "cost_calls.jsonl")
             if str(row.get("trace_id") or "") == trace_id
         ]
         return _aggregate_cost_rows(rows)
@@ -450,9 +439,9 @@ class PostgresAgentStore:
             rows = (
                 await conn.execute(
                     text(
-                        "SELECT model, cost_total_nano, cost_estimated_nano, "
+                        "SELECT run_id, model, cost_total_nano, "
                         "currency, cost "
-                        "FROM cost_events WHERE trace_id = :tid"
+                        "FROM cost_calls WHERE trace_id = :tid"
                     ),
                     {"tid": trace_id},
                 )

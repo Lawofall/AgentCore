@@ -4,7 +4,7 @@
  * 桌面渲染层跑在两种运行时：Electron 外壳（完整原生能力）与纯浏览器（生产 web 客户端
  * `main.webapp.tsx`、离线预览 `main.web.tsx`）。两个浏览器入口都给那四个 preload 全局装了
  * 无害桩并置 `window.__WEB__`，所以「全局是否存在」不再是「我是不是桌面」的真信号。一律经
- * 这些帮手读能力，别再直接嗅探 `window.fsApi` / `window.sidecarApi` 判端。
+ * 这些帮手读能力，别再直接嗅探 `window.fsApi` 判端。
  */
 
 /** 当前是否跑在浏览器 web 运行时（生产 web 客户端或离线预览），而非 Electron 外壳。 */
@@ -43,13 +43,6 @@ export function hasLocalFiles(): boolean {
 export function hasNativeSave(): boolean {
   return (
     typeof window !== "undefined" && !!window.fsApi?.saveFile && !isWebRuntime()
-  );
-}
-
-/** 本地引擎（sidecar，在用户机器上跑回合）——仅桌面，web 恒走云端 SSE。 */
-export function hasLocalEngine(): boolean {
-  return (
-    typeof window !== "undefined" && !!window.sidecarApi && !isWebRuntime()
   );
 }
 

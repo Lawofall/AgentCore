@@ -10,13 +10,9 @@
 /** Cached auth user (subset needed to render the shell offline). */
 export interface LocalStoreUser {
   id: string;
-  username: string;
+  email: string;
   displayName: string;
-  email: string | null;
-  /** Absent on pre-email-verify caches; readers treat missing as unverified. */
-  emailVerifiedAt?: string | null;
   role: string;
-  avatarUrl: string | null;
 }
 
 /** Conversation list row kept for the offline sidebar. */

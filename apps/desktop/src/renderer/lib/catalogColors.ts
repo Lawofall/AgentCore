@@ -1,4 +1,3 @@
-import type { ToolFace } from "@/services/capabilities";
 import type { CSSProperties } from "react";
 
 /** Stable toolbox / creation-tool identity keys → `--artifact-*` tokens. */
@@ -20,11 +19,6 @@ export function artifactColorVar(kind: ArtifactKind): string {
   if (kind === "tools") return "var(--primary)";
   if (kind === "guidelines") return "var(--catalog-orchestration)";
   return `var(--artifact-${kind})`;
-}
-
-/** CSS `var(...)` for an AI capability catalog tool face. */
-export function catalogCategoryColorVar(face: ToolFace): string {
-  return `var(--catalog-${face})`;
 }
 
 /** Tinted icon shell (inline only — tokens are not mapped to Tailwind classes). */

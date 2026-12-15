@@ -2,10 +2,16 @@
 
 Pins the money math: input is split by cache hit/miss, output includes
 reasoning, everything is integer nano-CNY, and an unknown model degrades to
-glm-5.2 instead of crashing. Curated CNY cards: glm-5.2 (bigmodel.cn) /
-glm-5.3 / glm-5.3-flash / kimi-k3 / doubao-seed turbo (火山 0–32K).
-Flash platform sell = official × 0.25; Claude × 0.3; GPT-6 × 0.18;
-GLM-5.3 / K3 platform sell = official × 2.
+glm-5.2 instead of crashing.
+
+**One model, one final price.** Each curated id's card IS the selling price —
+there is no official-vs-sell multiplier and no frozen FX. Cards: glm-5.2
+(bigmodel.cn) / glm-5.3 / glm-5.3-flash / kimi-k3 (列表价×2 写成终价) /
+doubao-seed turbo (火山 0–32K) / Flash (DeepSeek 官价×0.25 写成终价) /
+Claude (USD×7.2×0.3) / GPT-6 (USD×7.2×0.18).
+
+BYOK (``credential_source=user``) prices to 0: the user pays their vendor, so
+the platform records tokens and never invents a price for that call.
 """
 
 from datetime import UTC, datetime
@@ -13,7 +19,6 @@ from datetime import UTC, datetime
 import pytest
 from structlog.testing import capture_logs
 
-from agentcore.config import settings
 from agentcore.llm.pricing import (
     CLAUDE_FABLE_51,
     CLAUDE_OPUS_46,
@@ -38,7 +43,6 @@ from agentcore.llm.pricing import (
     project_cache_miss_tokens,
     quota_multiplier_for,
     reconcile_cache_miss_tokens,
-    sell_multiplier_for,
 )
 from agentcore.llm.profiles import (
     DEEPSEEK_V4_FLASH,
@@ -48,12 +52,6 @@ from agentcore.llm.profiles import (
     OPENCODE_GO_V41_FLASH,
 )
 from agentcore.llm.provider.protocol import TokenUsage
-
-
-@pytest.fixture(autouse=True)
-def _platform_billing(monkeypatch):
-    """Platform pricing table tests assume operator billing, not BYOK zero-cost."""
-    monkeypatch.setattr(settings, "billing_mode", "platform")
 
 
 def _usage(**kw: int) -> TokenUsage:
@@ -270,50 +268,32 @@ def test_zero_usage_is_zero_cost():
     assert (cost.input, cost.cached, cost.output, cost.total) == (0, 0, 0, 0)
 
 
-def test_byok_flash_keeps_official_card_not_community():
+# --- BYOK: the platform holds no price, so the call costs 0 ---
+
+
+def test_byok_prices_to_zero_and_never_falls_back():
     usage = _usage(input_tokens=1_000_000, cache_miss_tokens=1_000_000, output_tokens=1_000_000)
-    byok = calculate_cost(OPENCODE_GO_V41_FLASH, usage, billing_mode="byok")
-    platform = calculate_cost(OPENCODE_GO_V41_FLASH, usage, billing_mode="platform")
-    assert byok.pricing_source == "curated"
+    byok = calculate_cost(OPENCODE_GO_V41_FLASH, usage, credential_source="user")
+    assert byok.total == 0
+    assert byok.pricing_source == "unpriced"
     assert byok.credential_source == "user"
     assert byok.currency == "CNY"
-    assert byok.total == platform.total * 4
-    assert platform.pricing_source == "curated"
-    user = calculate_cost(OPENCODE_GO_V41_FLASH, usage, credential_source="user")
-    assert user.pricing_source == "curated"
-    assert user.total == byok.total
-    assert calculate_cost(
-        OPENCODE_GO_V41_FLASH, usage, credential_source="platform"
-    ).pricing_source == ("curated")
+    # A model with no curated card must not log a platform fallback on the user path.
+    with capture_logs() as logs:
+        assert calculate_cost("totally-unknown", usage, credential_source="user").total == 0
+    assert _fallback_logs(logs) == []
 
 
-def test_flash_sell_multiplier_platform_only():
-    assert sell_multiplier_for(DEEPSEEK_V4_FLASH, credential_source="platform") == (
-        sell_multiplier_for(OPENCODE_GO_V41_FLASH, credential_source="vendor")
-    )
-    assert str(sell_multiplier_for(DEEPSEEK_V4_FLASH, credential_source="platform")) == (
-        "0.25"
-    )
-    assert str(sell_multiplier_for(DEEPSEEK_V4_FLASH, credential_source="user")) == "1"
-    assert str(sell_multiplier_for(PLATFORM_RELAY_GLM_52, credential_source="platform")) == (
-        "1"
-    )
-    assert str(sell_multiplier_for(PLATFORM_RELAY_GLM_53, credential_source="platform")) == (
-        "2"
-    )
-    assert str(
-        sell_multiplier_for(PLATFORM_RELAY_GLM_53_FLASH, credential_source="vendor")
-    ) == "2"
-    assert str(sell_multiplier_for(PLATFORM_RELAY_KIMI_K3, credential_source="platform")) == (
-        "2"
-    )
-    assert str(sell_multiplier_for(PLATFORM_RELAY_GLM_53, credential_source="user")) == "1"
-    assert str(sell_multiplier_for(CLAUDE_OPUS_55, credential_source="platform")) == "0.3"
-    assert str(sell_multiplier_for(CLAUDE_OPUS_46, credential_source="platform")) == "0.3"
-    assert str(sell_multiplier_for(CLAUDE_FABLE_51, credential_source="platform")) == "0.3"
-    assert str(sell_multiplier_for(GPT_6_ASTRA, credential_source="platform")) == "0.18"
-    assert str(sell_multiplier_for(GPT_6_1_SOL, credential_source="platform")) == "0.18"
-    assert str(sell_multiplier_for(CLAUDE_OPUS_55, credential_source="user")) == "1"
+def test_platform_and_vendor_share_the_single_card():
+    usage = _usage(input_tokens=1_000_000, cache_miss_tokens=1_000_000, output_tokens=1_000_000)
+    platform = calculate_cost(OPENCODE_GO_V41_FLASH, usage, credential_source="platform")
+    vendor = calculate_cost(OPENCODE_GO_V41_FLASH, usage, credential_source="vendor")
+    # Only the credential tag differs — the money is one card for both.
+    assert platform.total == vendor.total
+    assert platform.pricing_source == vendor.pricing_source == "curated"
+    assert platform.credential_source == "platform"
+    assert vendor.credential_source == "vendor"
+    assert platform.total > 0
 
 
 def test_quota_multiplier_vs_flash_off_peak():
@@ -346,7 +326,7 @@ def test_quota_multiplier_vs_flash_off_peak():
     )
 
 
-def test_claude_gpt_platform_sell_cards():
+def test_claude_gpt_final_cny_cards():
     at = datetime(2026, 8, 18, 12, 0, tzinfo=UTC)
     usage = _usage(
         input_tokens=1_000_000,
@@ -359,10 +339,6 @@ def test_claude_gpt_platform_sell_cards():
     assert opus.input == 8_640_000_000  # ¥8.64
     assert opus.output == 43_200_000_000  # ¥43.2
     assert opus.pricing_source == "curated"
-    byok = calculate_cost(
-        CLAUDE_OPUS_55, usage, credential_source="user", at=at
-    )
-    assert byok.input == 28_800_000_000
     astra = calculate_cost(
         GPT_6_ASTRA, usage, credential_source="platform", at=at
     )
@@ -377,12 +353,11 @@ def test_claude_gpt_platform_sell_cards():
     assert fable_hit.input == 540_000_000  # ¥0.54 cache read
 
 
-def test_pricing_for_model_user_returns_curated_or_none():
-    assert pricing_for_model(DEEPSEEK_V4_FLASH, billing_mode="byok") is not None
-    assert pricing_for_model(PLATFORM_RELAY_GLM_52, billing_mode="platform") is not None
-    assert pricing_for_model(DEEPSEEK_V4_FLASH, credential_source="user") is not None
-    assert pricing_for_model("totally-unknown-xyz", credential_source="user") is None
+def test_pricing_for_model_user_is_always_unpriced():
+    assert pricing_for_model(DEEPSEEK_V4_FLASH, credential_source="user") is None
+    assert pricing_for_model(PLATFORM_RELAY_GLM_52, credential_source="user") is None
     assert pricing_for_model(PLATFORM_RELAY_GLM_52, credential_source="platform") is not None
+    assert pricing_for_model("totally-unknown-xyz", credential_source="user") is None
 
 
 def test_small_token_counts_round_half_up():
@@ -392,8 +367,8 @@ def test_small_token_counts_round_half_up():
     assert calculate_cost(PLATFORM_RELAY_GLM_52, _usage(output_tokens=1)).output == 28_000
 
 
-def test_deepseek_flash_official_cny():
-    """Flash 平台卖价 = 官网 × 0.25；BYOK 仍按官网。"""
+def test_deepseek_flash_final_sell_card():
+    """Flash 终价 = 官网 × 0.25，直接写在卡里；峰谷两档。"""
     at = datetime(2026, 8, 18, 12, 0, tzinfo=UTC)
     usage = _usage(
         input_tokens=1_000_000,
@@ -413,34 +388,24 @@ def test_deepseek_flash_official_cny():
         at=at,
     )
     assert hit.cached == 5_000_000  # 卖价 ¥0.005
-    # Zen free SKU meters at official Flash (upstream free; product quota anti-abuse).
+    # Zen free SKU meters at the same Flash card (upstream free; quota anti-abuse).
     free = calculate_cost(
         DEEPSEEK_V4_FLASH_FREE, usage, credential_source="platform", at=at
     )
     assert free.pricing_source == "curated"
-    assert free.input == flash.input
-    assert free.output == flash.output
     assert free.total == flash.total
     assert free.total > 0
     go_v41 = calculate_cost(
         OPENCODE_GO_V41_FLASH, usage, credential_source="platform", at=at
     )
-    assert go_v41.pricing_source == "curated"
     assert go_v41.total == flash.total
+    # BYOK never prices: the user pays DeepSeek directly.
     official = calculate_cost(
         DEEPSEEK_V41_FLASH, usage, credential_source="user", at=at
     )
-    assert official.pricing_source == "curated"
-    assert official.input == 1_000_000_000
-    assert official.output == 4_000_000_000
-    assert official.total == flash.total * 4
+    assert official.pricing_source == "unpriced"
+    assert official.total == 0
     assert official.credential_source == "user"
-    go_user = calculate_cost(
-        OPENCODE_GO_V41_FLASH, usage, credential_source="user", at=at
-    )
-    assert go_user.pricing_source == "curated"
-    assert go_user.total == official.total
-    assert go_user.credential_source == "user"
     # Retired Pro: no product card. Platform falls back to glm; user is unpriced.
     pro_platform = calculate_cost(DEEPSEEK_V4_PRO, usage, credential_source="platform")
     assert pro_platform.total == calculate_cost(PLATFORM_RELAY_GLM_52, usage).total
@@ -549,31 +514,31 @@ def test_kimi_k25_relay_vision_cny_list_price():
     assert cost.currency == "CNY"
 
 
-def test_glm_53_and_kimi_k3_platform_sell_double_official():
+def test_glm_53_and_kimi_k3_final_cards_bake_in_the_double():
+    """GLM-5.3 / K3 的 ×2 已写进终价，不再有倍率可乘。"""
     usage = _usage(
         input_tokens=1_000_000,
         cache_miss_tokens=1_000_000,
         output_tokens=1_000_000,
     )
     glm = calculate_cost(PLATFORM_RELAY_GLM_53, usage, credential_source="platform")
-    assert glm.input == 16_000_000_000  # 官网 ¥8 ×2
-    assert glm.output == 56_000_000_000  # 官网 ¥28 ×2
-    byok = calculate_cost(PLATFORM_RELAY_GLM_53, usage, credential_source="user")
-    assert byok.input == 8_000_000_000
-    assert byok.output == 28_000_000_000
-    assert glm.total == byok.total * 2
+    assert glm.input == 16_000_000_000  # ¥16
+    assert glm.output == 56_000_000_000  # ¥56
 
     flash = calculate_cost(
         PLATFORM_RELAY_GLM_53_FLASH, usage, credential_source="platform"
     )
-    assert flash.input == 1_600_000_000  # ¥0.8 ×2
-    assert flash.output == 5_600_000_000  # ¥2.8 ×2
+    assert flash.input == 1_600_000_000  # ¥1.6
+    assert flash.output == 5_600_000_000  # ¥5.6
 
     kimi = calculate_cost(PLATFORM_RELAY_KIMI_K3, usage, credential_source="platform")
-    assert kimi.input == 40_000_000_000  # ¥20 ×2
-    assert kimi.output == 200_000_000_000  # ¥100 ×2
-    kimi_user = calculate_cost(PLATFORM_RELAY_KIMI_K3, usage, credential_source="user")
-    assert kimi.total == kimi_user.total * 2
+    assert kimi.input == 40_000_000_000  # ¥40
+    assert kimi.output == 200_000_000_000  # ¥200
+    # Same card for a vendor-funded call — nobody gets a second price.
+    assert (
+        calculate_cost(PLATFORM_RELAY_KIMI_K3, usage, credential_source="vendor").total
+        == kimi.total
+    )
 
 
 def test_nano_per_cny_scale():
@@ -591,6 +556,13 @@ def test_cache_savings_is_hit_tokens_times_price_gap():
 
 def test_no_cache_hits_means_no_savings():
     assert cache_savings(PLATFORM_RELAY_GLM_52, _usage(cache_miss_tokens=1_000_000)) == 0
+
+
+def test_byok_has_no_savings_number():
+    """No price for a BYOK call ⇒ no「省了多少」to report."""
+    assert cache_savings(
+        PLATFORM_RELAY_GLM_52, _usage(cache_hit_tokens=1_000_000), credential_source="user"
+    ) == 0
 
 
 # --- nano_to_yuan: nano-CNY → 元展示 ---

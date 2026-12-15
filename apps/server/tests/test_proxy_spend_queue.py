@@ -41,11 +41,8 @@ async def test_enqueue_then_drain_records(monkeypatch, spend_queue):
             calls.append(kw)
             return 1
 
-        async def record_runs(self, **kw):
-            raise AssertionError("proxy path should materialize via record_calls")
-
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
     rid = spend_queue.enqueue(
         user_id="u1",
@@ -64,7 +61,6 @@ async def test_enqueue_then_drain_records(monkeypatch, spend_queue):
     assert calls[0]["calls"][0]["call_id"]
     assert calls[0]["calls"][0]["persona"] == "调研员"
     assert calls[0]["calls"][0]["run_id"] == "run-1"
-    assert calls[0]["materialize_runs"] is True
 
 
 async def test_drain_retry_same_call_id_no_double_bill(monkeypatch, spend_queue):
@@ -80,7 +76,7 @@ async def test_drain_retry_same_call_id_no_double_bill(monkeypatch, spend_queue)
             return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
 
     spend_queue.enqueue(
         user_id="u1",
@@ -117,7 +113,7 @@ async def test_survives_via_shared_outbox(monkeypatch, tmp_path):
             return 1
 
     monkeypatch.setattr("agentcore.db.base.telemetry_session_factory", lambda: _FakeSession())
-    monkeypatch.setattr("agentcore.db.repositories.CostEventRepository", Repo)
+    monkeypatch.setattr("agentcore.db.repositories.CostLedgerRepository", Repo)
     monkeypatch.setattr(ledger_mod.settings, "data_dir", str(tmp_path))
 
     first = queue_mod.ProxySpendQueue(

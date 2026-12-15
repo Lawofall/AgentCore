@@ -53,7 +53,6 @@ class WorkspaceSettings(BaseModel):
     # AI text read (5 MiB) and from channel extract IPC (25 MiB). Desktop
     # mirrors this literal — it cannot import server settings.
     workspace_upload_max_bytes: int = 50 * 1024 * 1024
-    avatar_upload_max_bytes: int = 5 * 1024 * 1024
     workspace_op_timeout_seconds: float = 60.0
     # Channel default when no outer tool deadline is bound (tests / handoff archive).
     # Inside ``tool_exec``, ``WorkspaceChannel`` **derives** its deadline from the

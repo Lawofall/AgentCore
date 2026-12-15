@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
-/** 6-digit email OTP. Matches the register / reset / catch-up verify contracts. */
+/** 6-digit email OTP. Matches the register / password-reset verify contracts. */
 export const EMAIL_CODE_LENGTH = 6;
 export const RESEND_COOLDOWN_SEC = 60;
 /** Fallback when send-code omits or returns an invalid `expires_in` (matches server default). */
 export const DEFAULT_EMAIL_CODE_TTL_SEC = 600;
-export const MIN_USERNAME_LENGTH = 3;
-export const MAX_USERNAME_LENGTH = 32;
 export const MIN_PASSWORD_LENGTH = 8;
-/** Server `generate_username_handle`: `user_` + 8 hex chars. */
-export const GENERATED_HANDLE_RE = /^user_[a-f0-9]{8}$/i;
-const RESERVED_USERNAMES = new Set([
-  "admin",
-  "official",
-  "agentcore",
-  "support",
-  "system",
-]);
 
 export function isLikelyEmail(value: string): boolean {
   const trimmed = value.trim();
@@ -25,18 +14,6 @@ export function isLikelyEmail(value: string): boolean {
 
 export function normalizeEmailCode(value: string): string {
   return value.replace(/\D/g, "").slice(0, EMAIL_CODE_LENGTH);
-}
-
-export function loginIdentifierError(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return "请输入邮箱或用户名";
-  if (trimmed.includes("@")) {
-    return isLikelyEmail(trimmed) ? null : "请输入有效邮箱";
-  }
-  if (trimmed.length < MIN_USERNAME_LENGTH) {
-    return `用户名至少 ${MIN_USERNAME_LENGTH} 个字符`;
-  }
-  return null;
 }
 
 export function emailFieldError(value: string): string | null {
@@ -58,42 +35,6 @@ export function passwordFieldError(
 export function emailCodeError(value: string): string | null {
   if (value.length === EMAIL_CODE_LENGTH) return null;
   return "请输入 6 位验证码";
-}
-
-export function isGeneratedHandle(
-  username: string,
-  displayName: string,
-): boolean {
-  const u = username.trim();
-  const d = displayName.trim();
-  return u.length > 0 && d === u && GENERATED_HANDLE_RE.test(u);
-}
-
-/** Whether the public handle is still the server-allocated `user_*` token. */
-export function isSystemUsername(username: string): boolean {
-  return GENERATED_HANDLE_RE.test(username.trim());
-}
-
-export function usernameFieldError(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return "请输入用户名";
-  if (trimmed.length < MIN_USERNAME_LENGTH) {
-    return `用户名至少 ${MIN_USERNAME_LENGTH} 个字符`;
-  }
-  if (trimmed.length > MAX_USERNAME_LENGTH) {
-    return `用户名最多 ${MAX_USERNAME_LENGTH} 个字符`;
-  }
-  if (trimmed.includes("@")) return "用户名不能包含 @";
-  const lower = trimmed.toLowerCase();
-  if (lower.startsWith("user_")) return "用户名不能以 user_ 开头";
-  if (!/^[a-z0-9._-]+$/i.test(trimmed)) {
-    return "用户名只能包含字母、数字、_ . -";
-  }
-  if (!/^[a-z0-9]/i.test(trimmed) || !/[a-z0-9]$/i.test(trimmed)) {
-    return "用户名首尾须为字母或数字";
-  }
-  if (RESERVED_USERNAMES.has(lower)) return "该用户名不可用";
-  return null;
 }
 
 export function normalizeEmailCodeExpiresIn(value: unknown): number {

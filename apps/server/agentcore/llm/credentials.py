@@ -8,7 +8,6 @@ rows and per-run aggregates stay isomorphic with in-process cloud turns.
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -25,9 +24,6 @@ INFERENCE_PERSONA_HEADER = "X-AgentCore-Persona"
 INFERENCE_CALL_HEADER = "X-AgentCore-Call"
 
 CredentialOrigin = Literal["user", "platform"]
-
-# Operator aliases for logs / cost_calls. Rejects key-shaped values (sk-… / last-4).
-_ALIAS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 
 
 @dataclass(frozen=True)
@@ -51,66 +47,22 @@ class LLMCredentials:
     # Saved vendor identity (``openai`` / ``opencode_go`` / ``custom`` …). Protocol
     # dispatch reads this, not whether ``base_url`` matches a preset URL.
     vendor_id: str = "custom"
-    # Which platform-pool member funded this call. Alias or stable hash of
-    # (api_key, base_url) — never key plaintext / last-4. Logs + cost_calls only;
+    # Stable non-secret id of the platform key that funded this call — hash of
+    # (api_key, base_url), never key plaintext / last-4. Logs + cost_calls only;
     # never SSE error context. None on BYOK / vendor.
     platform_credential_id: str | None = None
 
 
-def sanitize_platform_credential_alias(raw: str | None, *, api_key: str = "") -> str | None:
-    """Keep a configured alias only when it cannot be a key (or the key's last 4)."""
-    text = (raw or "").strip()
-    if not text or not _ALIAS_RE.fullmatch(text):
-        return None
-    lowered = text.lower()
-    if lowered.startswith("sk-") or lowered.startswith("sk_"):
-        return None
-    key = (api_key or "").strip()
-    if key and text == key:
-        return None
-    if len(key) >= 4 and text.endswith(key[-4:]):
-        return None
-    return text
-
-
-def hash_platform_credential_id(api_key: str, base_url: str = "") -> str:
-    """Stable non-secret id for a ``(api_key, base_url)`` pair (cooldown_gate posture)."""
-    material = f"{api_key}\0{base_url}".encode()
-    return "pk_" + hashlib.sha256(material).hexdigest()[:16]
-
-
 def derive_platform_credential_id(api_key: str, base_url: str = "") -> str:
-    """Resolve the log/ledger id for one platform credential.
+    """Stable non-secret id for a ``(api_key, base_url)`` pair (logs + cost_calls).
 
-    Precedence: matching ``PLATFORM_MODEL_CREDENTIALS`` entry ``id`` →
-    ``PLATFORM_CREDENTIAL_ID`` when this is the shared default pair → hash.
     Empty key → ``""`` (caller skips bind).
     """
     key = (api_key or "").strip()
-    url = (base_url or "").strip()
     if not key:
         return ""
-
-    from agentcore.config import settings
-    from agentcore.config.platform import parse_platform_model_credentials
-
-    default_key = settings.platform_api_key.strip()
-    default_url = (settings.platform_base_url or "").strip()
-    parsed = parse_platform_model_credentials(settings.platform_model_credentials)
-    for entry in parsed.values():
-        entry_key = (entry.get("api_key") or "").strip() or default_key
-        entry_url = (entry.get("base_url") or "").strip() or default_url
-        if entry_key != key or entry_url != url:
-            continue
-        alias = sanitize_platform_credential_alias(entry.get("id"), api_key=key)
-        if alias:
-            return alias
-
-    if key == default_key and url == default_url:
-        alias = sanitize_platform_credential_alias(settings.platform_credential_id, api_key=key)
-        if alias:
-            return alias
-    return hash_platform_credential_id(key, url)
+    material = f"{key}\0{(base_url or '').strip()}".encode()
+    return "pk_" + hashlib.sha256(material).hexdigest()[:16]
 
 
 def bind_platform_credential_id(credential_id: str | None) -> None:

@@ -77,7 +77,6 @@ function probeFailedFields(
   return {
     consecutive_failures: failures,
     failure_threshold: SERVER_HEALTH_FAILURE_THRESHOLD,
-    reason: diagnosis.reason,
     kind: diagnosis.kind,
     duration_ms: diagnosis.duration_ms,
     ...(diagnosis.http_status != null
@@ -116,6 +115,7 @@ export async function probeServerHealth(): Promise<boolean> {
     ) {
       store.markOffline(diagnosis.reason, "heartbeat", {
         consecutive_failures: failures,
+        kind: diagnosis.kind,
       });
       return false;
     }
@@ -139,15 +139,17 @@ export async function probeServerHealth(): Promise<boolean> {
  */
 export async function confirmMidSessionOutage(): Promise<boolean> {
   const before = useServerHealthStore.getState();
-  const reason = await diagnoseOutage();
-  if (reason === null) {
+  const outage = await diagnoseOutage();
+  if (outage === null) {
     logEvent("info", "server_health.api_outage_ignored", {
       status: before.status,
       last_ok_at: before.lastOkAt,
     });
     return false;
   }
-  useServerHealthStore.getState().markOffline(reason, "api_outage");
+  useServerHealthStore
+    .getState()
+    .markOffline(outage.reason, "api_outage", { kind: outage.kind });
   return true;
 }
 
@@ -175,7 +177,7 @@ export function startServerHealthMonitor(): () => void {
     consecutiveFailures = SERVER_HEALTH_FAILURE_THRESHOLD;
     useServerHealthStore
       .getState()
-      .markOffline("网络已断开，请检查网络连接", "browser_offline");
+      .markOffline("网络已断开", "browser_offline");
   };
 
   window.addEventListener("focus", probeNow);

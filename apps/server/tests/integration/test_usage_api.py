@@ -1,7 +1,7 @@
 """Integration tests for the cost & usage observability endpoints.
 
 Auto-skips (via the shared ``client`` fixture) when no PostgreSQL is reachable.
-Seeds the ``cost_events`` ledger directly (the write path is covered by
+Seeds the ``cost_calls`` ledger directly (the write path is covered by
 test_cost_ledger.py) and exercises the three reads end-to-end: the team payroll
 (``/messages/{id}/cost``), the conversation total (``/conversations/{id}/cost``),
 and the account dashboard (``/usage/summary``) — including auth + IDOR scoping.
@@ -10,8 +10,8 @@ and the account dashboard (``/usage/summary``) — including auth + IDOR scoping
 from datetime import UTC, datetime, timedelta
 
 from agentcore.core.types import new_id
-from agentcore.db.models import CostEvent
-from agentcore.db.repositories import ConversationRepository, CostEventRepository
+from agentcore.db.models import CostCall
+from agentcore.db.repositories import AgentRepository, CostLedgerRepository
 from tests.integration.conftest import register_and_login
 
 
@@ -39,6 +39,55 @@ def _run(
     }
 
 
+def _split_int(value: int, n: int, index: int) -> int:
+    """Integer split of ``value`` into ``n`` parts; remainder lands on the last."""
+    base = value // n
+    return base if index < n - 1 else value - base * (n - 1)
+
+
+def _calls(*runs: dict) -> list[dict]:
+    """Expand run-level payloads into call rows without changing any total.
+
+    ``rounds`` is how many times that run called the model, so it becomes that
+    many rows and every amount is split across them (remainder on the last). Sums
+    stay identical; on the read side ``rounds`` is now a real call count.
+    """
+    out: list[dict] = []
+    for run in runs:
+        n = max(1, int(run.get("rounds") or 1))
+        tokens = run.get("tokens") or {}
+        money = run.get("cost") or {}
+        total = int(run.get("cost_total_nano") or 0)
+        for index in range(n):
+            part_total = _split_int(total, n, index)
+            out.append(
+                {
+                    "call_id": f"{run['run_id']}#{index}",
+                    "run_id": run["run_id"],
+                    "parent_run_id": run.get("parent_run_id"),
+                    "agent_id": run.get("agent_id"),
+                    "role": run.get("role", "member"),
+                    "persona": run.get("persona"),
+                    "model": run.get("model", ""),
+                    "tokens": {
+                        key: _split_int(int(value), n, index)
+                        for key, value in tokens.items()
+                    },
+                    "cost": {
+                        **{
+                            key: _split_int(int(money.get(key, 0)), n, index)
+                            for key in ("input", "cached", "output")
+                        },
+                        "total": part_total,
+                    },
+                    "cost_total_nano": part_total,
+                    "currency": run.get("currency", "CNY"),
+                    "duration_ms": int(run.get("duration_ms", 0)),
+                }
+            )
+    return out
+
+
 async def test_usage_endpoints_require_auth(client):
     assert (await client.get("/v1/usage/summary")).status_code == 401
     assert (await client.get("/v1/usage/activity")).status_code == 401
@@ -52,14 +101,14 @@ async def test_message_cost_returns_payroll_and_turn_total(client, session_facto
     conv_id, msg_id = new_id(), new_id()
     cap_id, mem_id = new_id(), new_id()
     async with session_factory() as session:
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=msg_id,
-            runs=[
+            calls=_calls(
                 _run(cap_id, role="captain", model="deepseek-v4-flash", total=300),
                 _run(mem_id, parent=cap_id, total=1200),
-            ],
+            ),
         )
 
     r = await client.get(f"/v1/messages/{msg_id}/cost")
@@ -91,11 +140,11 @@ async def test_message_cost_is_user_scoped(client, session_factory, new_client):
 
     msg_id = new_id()
     async with session_factory() as session:
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=owner_id,
-            conversation_id=new_id(),
+            agent_id=new_id(),
             message_id=msg_id,
-            runs=[_run(new_id(), role="captain", total=500)],
+            calls=_calls(_run(new_id(), role="captain", total=500)),
         )
 
     async with new_client() as other:
@@ -115,19 +164,19 @@ async def test_conversation_cost_totals_and_ownership(
 
     # Own the conversation so the read passes the ownership gate.
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(user_id=user_id, title="t")
+        conv = await AgentRepository(session).create(user_id=user_id, name="t")
         conv_id = conv.id
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", total=300)],
+            calls=_calls(_run(new_id(), role="captain", total=300)),
         )
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv_id,
+            agent_id=conv_id,
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", total=700)],
+            calls=_calls(_run(new_id(), role="captain", total=700)),
         )
 
     r = await client.get(f"/v1/conversations/{conv_id}/cost")
@@ -148,11 +197,11 @@ async def test_usage_summary_windows_and_quota(client, session_factory):
     user_id = await register_and_login(client, "summaryuser")
 
     async with session_factory() as session:
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=new_id(),
+            agent_id=new_id(),
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", total=2500)],
+            calls=_calls(_run(new_id(), role="captain", total=2500)),
         )
 
     r = await client.get("/v1/usage/summary")
@@ -197,10 +246,11 @@ async def test_usage_summary_recent_daily_cost_buckets_by_utc_day(
             (thirty_one_ago, 9999),  # must be excluded
         ]:
             session.add(
-                CostEvent(
+                CostCall(
                     user_id=user_id,
-                    conversation_id=new_id(),
+                    agent_id=new_id(),
                     message_id=new_id(),
+                    call_id=new_id(),
                     run_id=new_id(),
                     role="captain",
                     model="deepseek-v4-pro",
@@ -266,7 +316,6 @@ def _call(
         },
         "cost": {"input": total // 2, "cached": 0, "output": total // 2, "total": total},
         "cost_total_nano": total,
-        "cost_estimated_nano": 0,
         "currency": "CNY",
         "duration_ms": 100,
     }
@@ -276,9 +325,9 @@ async def test_usage_summary_month_by_model_from_cost_calls(client, session_fact
     user_id = await register_and_login(client, "bymodeluser")
     run_id = new_id()
     async with session_factory() as session:
-        await CostEventRepository(session).record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=new_id(),
+            agent_id=new_id(),
             message_id=new_id(),
             calls=[
                 _call(new_id(), run_id=run_id, model="deepseek-v4-pro", total=5000),
@@ -306,27 +355,27 @@ async def test_usage_activity_groups_conversations_and_assist(
 ):
     user_id = await register_and_login(client, "activityuser")
     async with session_factory() as session:
-        repo = CostEventRepository(session)
-        conv_repo = ConversationRepository(session)
-        older = await conv_repo.create(user_id=user_id, title="旧对话", commit=False)
-        newer = await conv_repo.create(user_id=user_id, title="调研竞品", commit=False)
-        await repo.record_runs(
+        repo = CostLedgerRepository(session)
+        conv_repo = AgentRepository(session)
+        older = await conv_repo.create(user_id=user_id, name="旧对话", commit=False)
+        newer = await conv_repo.create(user_id=user_id, name="调研竞品", commit=False)
+        await repo.record_calls(
             user_id=user_id,
-            conversation_id=older.id,
+            agent_id=older.id,
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", model="deepseek-v4-flash", total=300)],
+            calls=_calls(_run(new_id(), role="captain", model="deepseek-v4-flash", total=300)),
         )
-        await repo.record_runs(
+        await repo.record_calls(
             user_id=user_id,
-            conversation_id=newer.id,
+            agent_id=newer.id,
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", model="deepseek-v4-pro", total=900)],
+            calls=_calls(_run(new_id(), role="captain", model="deepseek-v4-pro", total=900)),
         )
-        await repo.record_runs(
+        await repo.record_calls(
             user_id=user_id,
-            conversation_id=None,
+            agent_id=None,
             message_id=None,
-            runs=[_run(new_id(), role="assist", model="deepseek-v4-flash", total=150)],
+            calls=_calls(_run(new_id(), role="assist", model="deepseek-v4-flash", total=150)),
         )
         older_id, newer_id = older.id, newer.id
 
@@ -364,13 +413,13 @@ async def test_usage_activity_groups_conversations_and_assist(
 async def test_usage_activity_model_filter_slices_calls(client, session_factory):
     user_id = await register_and_login(client, "actmodeluser")
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=user_id, title="混用", commit=False
+        conv = await AgentRepository(session).create(
+            user_id=user_id, name="混用", commit=False
         )
         run_id = new_id()
-        await CostEventRepository(session).record_calls(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv.id,
+            agent_id=conv.id,
             message_id=new_id(),
             calls=[
                 _call(new_id(), run_id=run_id, model="deepseek-v4-pro", total=4000),
@@ -394,14 +443,14 @@ async def test_usage_activity_model_filter_slices_calls(client, session_factory)
 async def test_usage_activity_is_user_scoped(client, session_factory, new_client):
     owner_id = await register_and_login(client, "actowner")
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=owner_id, title="秘密", commit=False
+        conv = await AgentRepository(session).create(
+            user_id=owner_id, name="秘密", commit=False
         )
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=owner_id,
-            conversation_id=conv.id,
+            agent_id=conv.id,
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", total=800)],
+            calls=_calls(_run(new_id(), role="captain", total=800)),
         )
 
     async with new_client() as other:
@@ -421,20 +470,21 @@ async def test_usage_activity_window_today_excludes_older(client, session_factor
         days=1
     )
     async with session_factory() as session:
-        conv = await ConversationRepository(session).create(
-            user_id=user_id, title="今天", commit=False
+        conv = await AgentRepository(session).create(
+            user_id=user_id, name="今天", commit=False
         )
-        await CostEventRepository(session).record_runs(
+        await CostLedgerRepository(session).record_calls(
             user_id=user_id,
-            conversation_id=conv.id,
+            agent_id=conv.id,
             message_id=new_id(),
-            runs=[_run(new_id(), role="captain", total=200)],
+            calls=_calls(_run(new_id(), role="captain", total=200)),
         )
         session.add(
-            CostEvent(
+            CostCall(
                 user_id=user_id,
-                conversation_id=new_id(),
+                agent_id=new_id(),
                 message_id=new_id(),
+                call_id=new_id(),
                 run_id=new_id(),
                 role="captain",
                 model="deepseek-v4-pro",

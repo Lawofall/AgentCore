@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from agentcore.observability.query.store import ExportConversationStore
+from agentcore.observability.query.store import ExportAgentStore
 
 
 @pytest.mark.asyncio
@@ -62,7 +62,7 @@ async def test_export_store_joins_turn_metrics_and_cost(tmp_path: Path) -> None:
         + "\n",
         encoding="utf-8",
     )
-    store = ExportConversationStore(tmp_path)
+    store = ExportAgentStore(tmp_path)
     metrics = await store.get_turn_metrics_by_trace(tid)
     assert metrics is not None
     assert metrics["workers"] == 2
@@ -71,14 +71,13 @@ async def test_export_store_joins_turn_metrics_and_cost(tmp_path: Path) -> None:
     cost = await store.get_cost_by_trace(tid)
     assert cost is not None
     assert cost["total_nano"] == 75
-    assert cost["estimated_nano"] == 0
     assert cost["billing"] == "platform"
     assert cost["runs"] == 2
     assert await store.get_turn_metrics_by_trace("missing") is None
 
 
 @pytest.mark.asyncio
-async def test_export_store_cost_surfaces_byok_estimate(tmp_path: Path) -> None:
+async def test_export_store_cost_surfaces_byok_as_zero(tmp_path: Path) -> None:
     tid = "e" * 32
     (tmp_path / "cost_events.jsonl").write_text(
         json.dumps(
@@ -86,7 +85,6 @@ async def test_export_store_cost_surfaces_byok_estimate(tmp_path: Path) -> None:
                 "trace_id": tid,
                 "model": "demo",
                 "cost_total_nano": 0,
-                "cost_estimated_nano": 1_200,
                 "currency": "USD",
                 "cost": {"credential_source": "user"},
             }
@@ -97,7 +95,6 @@ async def test_export_store_cost_surfaces_byok_estimate(tmp_path: Path) -> None:
                 "trace_id": tid,
                 "model": "demo",
                 "cost_total_nano": 0,
-                "cost_estimated_nano": 300,
                 "currency": "USD",
                 "cost": {"credential_source": "user"},
             }
@@ -105,13 +102,12 @@ async def test_export_store_cost_surfaces_byok_estimate(tmp_path: Path) -> None:
         + "\n",
         encoding="utf-8",
     )
-    store = ExportConversationStore(tmp_path)
+    store = ExportAgentStore(tmp_path)
     cost = await store.get_cost_by_trace(tid)
     assert cost is not None
     assert cost["total_nano"] == 0
-    assert cost["estimated_nano"] == 1500
     assert cost["billing"] == "BYOK"
-    assert cost["estimated_currency"] == "USD"
+    assert "estimated_nano" not in cost
     assert cost["runs"] == 2
 
 
@@ -143,7 +139,7 @@ async def test_export_store_loads_journal_by_trace(tmp_path: Path) -> None:
         + "\n",
         encoding="utf-8",
     )
-    store = ExportConversationStore(tmp_path)
+    store = ExportAgentStore(tmp_path)
     rows = await store.get_journal_by_trace(tid)
     assert len(rows) == 1
     assert rows[0]["kind"] == "turn_started"

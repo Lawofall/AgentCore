@@ -10,7 +10,6 @@ Who to trust is message roles and injection fences.
 HOW lives in system Skills / tool descriptions.
 """
 
-import json
 import re
 
 from agentcore.runtime.context.consultable import ConsultDirectoryEntry

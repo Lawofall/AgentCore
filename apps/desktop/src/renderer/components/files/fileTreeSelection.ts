@@ -161,18 +161,13 @@ export function flattenVisibleRows(opts: {
   childrenOf: (dir: string) => FileNode[] | undefined;
   expanded: ReadonlySet<string>;
   filterVisible?: ReadonlySet<string> | null;
-  hideRootDirs?: readonly string[];
 }): SelectedItem[] {
-  const { childrenOf, expanded, filterVisible, hideRootDirs } = opts;
+  const { childrenOf, expanded, filterVisible } = opts;
   const out: SelectedItem[] = [];
   const walk = (dir: string, depth: number) => {
     if (depth > 64) return; // 防御异常数据造出的环
-    const loaded = childrenOf(dir);
-    if (!loaded) return;
-    const level =
-      dir === "" && hideRootDirs?.length
-        ? loaded.filter((n) => !(n.isDir && hideRootDirs.includes(n.name)))
-        : loaded;
+    const level = childrenOf(dir);
+    if (!level) return;
     for (const node of level) {
       if (filterVisible && !filterVisible.has(node.path)) continue;
       out.push(itemOf(node));

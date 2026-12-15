@@ -23,7 +23,6 @@ exercising the live loop + the live capture pins that. The棘轮: when a real pa
 breaks the fold, add it here FIRST, then fix the projection.
 """
 
-import json
 from pathlib import Path
 
 from agentcore.core.types import ToolFace  # noqa: F401 — parity with engine-facts harness
@@ -31,7 +30,6 @@ from agentcore.llm.provider.protocol import LLMChunk, LLMMessage, ToolCallDelta
 from agentcore.runtime.engine import react_loop
 from agentcore.runtime.events import EventSink
 from agentcore.runtime.facts import TurnFactLog, TurnStartedFact, current_fact_log
-from agentcore.runtime.interaction import InteractionRegistry
 from agentcore.runtime.journal import (
     runs_from_entries,
     window_from_journal,

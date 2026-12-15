@@ -188,7 +188,7 @@ apps/server/--trace/
 
 # Server local data (MVP long-term memory files, see apps/server/agentcore/memory/store.py)
 apps/server/data/
-# 仅仓根本地运行时。禁止写成无前缀 `data/`——会误伤 evals 夹具里也叫 data/ 的目录。
+# 仅仓根本地运行时。禁止写成无前缀 `data/`——会误伤子目录里也叫 data/ 的目录。
 /data/
 
 # AI Town permanently extracted from AgentCore (independent product later).
@@ -197,22 +197,6 @@ apps/server/data/
 /apps/server/agentcore/simulation/
 # Shared-spaces product dropped (tables gone, route 404); leftover pycache only.
 /apps/server/agentcore/shared_spaces/
-
-# Eval fixture workspaces may grow AgentCore/ trash when a probe mutates them
-apps/server/agentcore/evals/fixtures/**/.agentcore/
-evals/code-capability/workspaces/**/.agentcore/
-# LLM 烟感 copytree 副本（r_llm_smoke.py 每次重生，不入仓）
-evals/code-capability/workspaces/llm-smoke/
-
-# Code-capability LLM smoke / timestamped matrix dumps (regenerated locally).
-# Ratchet stays: reports/baselines/ + reports/*_baseline_latest.json
-evals/code-capability/reports/llm_smoke_*
-evals/code-capability/reports/*_baseline_2*.json
-evals/code-capability/reports/_ab_retest_stdout.txt
-evals/code-capability/reports/w5_cards45_run.log
-
-# 上游夹具目录名恰好叫 data/；禁止 git add。是否打进 vendor pin 另议。
-evals/code-capability/**/tests/legacy_tests/data/
 
 # 赞助收款码不进公开仓（维护者本机可自放）
 apps/desktop/src/renderer/assets/support/*.png

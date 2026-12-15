@@ -36,7 +36,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import StreamingResponse
 
 from agentcore.api.dependencies import AuthUser, get_db
-from agentcore.api.sse import release_request_db_before_sse
 from agentcore.core.logging import get_logger
 from agentcore.realtime.hub import EventHub, Subscription, default_event_hub
 
@@ -108,7 +107,7 @@ async def realtime_firehose(
     a primary-pool connection until the app closes.
     """
     # AuthUser already used the session; release before the indefinite SSE.
-    await release_request_db_before_sse(session)
+    await session.close()
 
     hub = default_event_hub()
     sub = hub.subscribe(

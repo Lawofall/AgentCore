@@ -15,4 +15,4 @@ SSH / CDN / 探活脚本清单 → [`scripts/README.md`](./scripts/README.md)。
 | `sandboxd-entrypoint.sh` | sandbox 容器入口 |
 | `scripts/` | 真正动生产的脚本 |
 
-拓扑与切流时序 → [部署拓扑与环境](../docs/05-平台与运维/部署拓扑与环境.md)。
+拓扑与切流时序 → [部署与发布门禁](../docs/spec/部署与发布门禁.md)。

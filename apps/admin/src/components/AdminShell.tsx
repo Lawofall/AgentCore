@@ -10,7 +10,6 @@ import {
   LogOut,
   type LucideIcon,
   Megaphone,
-  MessageSquare,
   Menu,
   ShieldCheck,
   Users,
@@ -58,12 +57,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         icon: Wallet,
         path: "/analytics/cost",
         match: ["/analytics"],
-      },
-      {
-        id: "conversations",
-        label: "对话",
-        icon: MessageSquare,
-        path: "/conversations",
       },
     ],
   },
@@ -169,7 +162,7 @@ export function AdminShell() {
     }
   };
 
-  const displayName = user?.displayName || user?.username;
+  const displayName = user?.displayName || user?.email;
   const accountActive = location.pathname.startsWith("/account");
 
   /** `onClose` is passed by the drawer copy only — the docked sidebar has nothing to close. */

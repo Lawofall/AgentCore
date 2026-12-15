@@ -1,4 +1,4 @@
-"""Regenerate the event catalog section in 对话日志分析指南.md from the registry.
+"""Regenerate the event catalog section in 日志与排障指南.md from the registry.
 
 Run after ``sync_log_event_registry.py`` (or anytime the catalog changes)::
 
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agentcore.observability.events import get_registry  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DOC = REPO_ROOT / "docs" / "05-平台与运维" / "对话日志分析指南.md"
+DOC = REPO_ROOT / "docs" / "spec" / "日志与排障指南.md"
 BEGIN = "<!-- BEGIN AUTO:log-event-catalog -->"
 END = "<!-- END AUTO:log-event-catalog -->"
 

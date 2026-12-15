@@ -8,7 +8,7 @@ hand-copied kind lists.
 from __future__ import annotations
 
 from agentcore.attention.signal import AttentionKind
-from agentcore.runtime.events import _JOURNAL_SURFACE_TYPES, EventType
+from agentcore.runtime.events import _JOURNAL_SURFACE_TYPES
 from agentcore.runtime.interaction import (
     ATTENTION_KINDS,
     DURABLE_INTERACTION_KINDS,
@@ -20,7 +20,6 @@ from agentcore.runtime.interaction import (
     is_hot_user_pending_kind,
     is_user_answerable,
 )
-from agentcore.runtime.settlement import SETTLEMENT_EVENT_KINDS
 from agentcore.runtime.suspension import DURABLE_INTERACTION_KINDS as SUSPENSION_DURABLE
 
 

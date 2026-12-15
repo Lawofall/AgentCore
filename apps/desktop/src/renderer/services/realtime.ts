@@ -1,28 +1,26 @@
+import { hasNativeNotification } from "@/lib/capabilities";
 import { clientHeaders } from "@/lib/clientBuildInfo";
+import {
+  isShellPresent,
+  showNativeNotification,
+} from "@/lib/nativeNotification";
 import { bearerAuthHeader, sessionCredentials } from "@/lib/sessionAuth";
-import { notifyInfo } from "@/lib/toast";
+import type { AgentLiveState } from "@/services/agents";
 import {
   BASE_URL,
   captureCsrf,
   notifyUnauthorized,
   tryRefresh,
 } from "@/services/api";
-import { toMemoryUpdate } from "@/services/messages";
-import {
-  type AiAttentionEvent,
-  applyAiAttention,
-  clearAiAttention,
-} from "@/stores/aiAttention";
-import { useConversationStore } from "@/stores/conversation";
-import type { components } from "@/types/api.generated";
+import { useAgentStore } from "@/stores/agents";
+import { useUIStore } from "@/stores/ui";
 
 /**
  * Per-user realtime firehose client (account-level signals).
  *
  * One long-lived `GET /v1/realtime` SSE stream carries every "something happened
- * to your account while you were elsewhere" signal: `ai_attention` (a turn is
- * waiting on you) and `memory_updated`. It runs at the app shell for the whole
- * authenticated session, not on any one page.
+ * to your account while you were elsewhere" signal. It runs at the app shell for
+ * the whole authenticated session, not on any one page.
  *
  * Payloads are signals only — never content. Every consumer re-reads the
  * authoritative state over REST, so a dropped frame costs a refresh, never data.
@@ -42,77 +40,71 @@ let attempts = 0;
 
 type StreamOutcome = "reconnect" | "stop";
 
-/** 记忆更新对话内可见 (§1.6): one offline-consolidation pass that changed a memory
- * file. `update` (the conversation-tail card payload) is present whenever the pass
- * recorded a row; its shape mirrors the REST `MemoryUpdateView` so {@link toMemoryUpdate}
- * maps it. Absent on older/edge passes — semantic / quota still fall back to a
- * heads-up toast. */
-interface MemoryUpdatedEvent {
-  type: "memory_updated";
-  conversation_id: string;
-  kind?: components["schemas"]["MemoryUpdateView"]["kind"];
-  update?: components["schemas"]["MemoryUpdateView"] & {
-    conversation_id?: string;
-  };
-}
-
-type MemoryUpdateKind = components["schemas"]["MemoryUpdateView"]["kind"];
-
-/** Cross-conversation heads-up for `memory_updated`. `null` = no toast.
- * Quota still nudges when the user is away from the source conversation;
- * semantic leftover writes stay quiet (the inline card covers the source chat). */
-export function memoryUpdatedToastCopy(
-  kind: MemoryUpdateKind,
-  cardShown: boolean,
-): string | null {
-  if (cardShown) return null;
-  if (kind === "quota") {
-    // Never claim a write that was refused (审计 CTX-A2).
-    return "常驻用户规则已满，有内容没能写入";
+function notifyBackgroundAgent(
+  agentId: string,
+  title: string,
+  body: string,
+): void {
+  if (!useUIStore.getState().osNotifications) return;
+  if (isShellPresent()) return;
+  if (hasNativeNotification()) {
+    void showNativeNotification(title, body, { conversationId: agentId });
+    return;
   }
-  return null;
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (Notification.permission === "granted") {
+    try {
+      new Notification(title, { body });
+    } catch {
+      /* ignore notification failure */
+    }
+  }
 }
 
-/** Parse one SSE frame (lines split by \n) and dispatch one account signal. */
 function handleFrame(frame: string): void {
   const dataLines: string[] = [];
   for (const line of frame.split("\n")) {
     if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
   }
   if (dataLines.length === 0) return; // heartbeat comment or event-only frame
+  let payload: Record<string, unknown>;
   try {
-    const event = JSON.parse(dataLines.join("\n")) as { type?: string };
-    if (event.type === "memory_updated") {
-      // Offline consolidation nudge (off the turn path). 记忆更新对话内可见 (§1.6):
-      // live-append the card to the source conversation (no-op if unloaded — fetched on
-      // next open). semantic = 偏好/画像/主题 rewrite; quota = always-pool refusal.
-      const e = event as MemoryUpdatedEvent;
-      const conv = useConversationStore.getState();
-      const kind = e.update?.kind ?? e.kind ?? "semantic";
-      if (e.update && e.conversation_id && kind === "quota") {
-        conv.addMemoryUpdate(
-          toMemoryUpdate({
-            ...e.update,
-            kind,
-          }),
-          e.conversation_id,
-        );
-      }
-      const cardShown =
-        kind === "quota" &&
-        !!(e.update && e.conversation_id) &&
-        conv.currentConversationId === e.conversation_id;
-      const toastCopy = memoryUpdatedToastCopy(kind, cardShown);
-      if (toastCopy) notifyInfo(toastCopy);
-    } else if (event.type === "ai_attention") {
-      // 「某个对话在等你」(云对话多端同权 B2 · L1)：AI 停在阻塞卡上时 required、任一端
-      // 放行后 resolved。只送信号不送内容——落进 AiAttentionStore 点亮侧栏「等你」灯，
-      // 协作感知（teamActivityNotifications）另订该 store 弹一条可跳转的提示。
-      applyAiAttention(event as AiAttentionEvent);
-    }
-    // "ready" and any other event types: no-op here.
+    payload = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
   } catch {
-    /* malformed frame — skip */
+    return; /* malformed frame — skip */
+  }
+  const type = payload.type;
+  if (type === "agents_changed") {
+    void useAgentStore.getState().fetchAgents();
+    return;
+  }
+  if (type === "agent_state") {
+    const agentId =
+      typeof payload.agent_id === "string" ? payload.agent_id : null;
+    const state = payload.state as AgentLiveState | undefined;
+    const hasUnread = Boolean(payload.has_unread);
+    if (!agentId || !state) return;
+    const store = useAgentStore.getState();
+    const known = store.agents[agentId];
+    if (!known) {
+      void store.fetchAgents();
+      return;
+    }
+    const prevState = known.state;
+    store.applyRealtimeState(agentId, state, hasUnread);
+    if (state === "waiting_user" && prevState !== "waiting_user") {
+      notifyBackgroundAgent(
+        agentId,
+        `${known.name} 需要你的确认`,
+        "点击回到应用查看待确认操作或提问。",
+      );
+    } else if (prevState === "running" && state === "idle" && hasUnread) {
+      notifyBackgroundAgent(
+        agentId,
+        `${known.name} 已完成任务`,
+        "点击回到应用查看最新产出。",
+      );
+    }
   }
 }
 
@@ -213,6 +205,4 @@ export function stopRealtime(): void {
   }
   controller?.abort();
   controller = null;
-  // 「等你」提醒是本账号会话内的东西：管子一关（登出 / 关窗）即作废，别留给下一个账号。
-  clearAiAttention();
 }

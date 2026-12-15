@@ -3,8 +3,8 @@
  * L3「团队浏览器」M0 活动卡的渲染 + fold 单测：
  * - 聚合判定：≥2 连续 browser_* 步聚合成一卡，混入他工具 / 单步不聚合。
  * - 卡渲染：折叠态只留「浏览器 · N 步」标题，展开态出步骤列表（action + 一行副文）。
- * - 含 frame 的回放重建：卡数据只来自随 tool_use_end 落 journal 的 display —— 给定重建后的
- *   process（display 带 frame），展开即按 conversationId + frame 懒拉原图、点击开 lightbox。
+ * Phase 1 拆除会话级 browser session 后，关键帧缩略图 / 灯箱用例随实现一并下线
+ * （帧是按会话工作区取 blob 的，通道已拆）；卡数据仍只来自随 tool_use_end 落 journal 的 display。
  * 块注释隔开 @vitest-environment 指令，让 organizeImports 保持它在文件首行。
  */
 
@@ -18,7 +18,6 @@ import {
 } from "@testing-library/react";
 import {
   afterEach,
-  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -26,19 +25,7 @@ import {
   vi,
 } from "vitest";
 
-vi.mock("@/services/workspace", () => ({
-  fetchWorkspaceFileBlob: vi.fn(),
-}));
-
-const hydrateConversation = vi.fn().mockResolvedValue(undefined);
-vi.mock("@/stores/browserSessions", () => ({
-  useBrowserSessionsStore: {
-    getState: () => ({ hydrateConversation }),
-  },
-}));
-
 import { isBrowserTool } from "@/lib/browserActivity";
-import { fetchWorkspaceFileBlob } from "@/services/workspace";
 import {
   BrowserActivityCard,
   BrowserResult,
@@ -52,23 +39,7 @@ import {
 } from "../BrowserActivityCard";
 import { ToolLineGroup } from "../ToolLine";
 
-const mockFetch = vi.mocked(fetchWorkspaceFileBlob);
-
 type ToolStep = Extract<ProcessStep, { kind: "tool" }>;
-
-beforeAll(() => {
-  // jsdom 不实现 createObjectURL/revoke —— 桩成稳定串，供 <img src> 渲染 + 卸载回收。
-  URL.createObjectURL = vi.fn(
-    () => "blob:mock-frame",
-  ) as unknown as typeof URL.createObjectURL;
-  URL.revokeObjectURL = vi.fn() as unknown as typeof URL.revokeObjectURL;
-});
-
-beforeEach(() => {
-  mockFetch.mockReset();
-  mockFetch.mockResolvedValue(new Blob(["jpeg-bytes"], { type: "image/jpeg" }));
-  hydrateConversation.mockClear();
-});
 
 afterEach(cleanup);
 
@@ -322,7 +293,6 @@ describe("BrowserActivityCard · 卡渲染", () => {
       <BrowserActivityCard
         tools={tools}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     expect(screen.getByText("浏览器 · 2 步")).toBeTruthy();
@@ -351,7 +321,6 @@ describe("BrowserActivityCard · 卡渲染", () => {
       <BrowserActivityCard
         tools={live}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     expect(screen.getByText("浏览器 · 2 步")).toBeTruthy();
@@ -364,7 +333,6 @@ describe("BrowserActivityCard · 卡渲染", () => {
       <BrowserActivityCard
         tools={tools}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     fireEvent.click(screen.getByText("浏览器 · 2 步"));
@@ -394,7 +362,6 @@ describe("BrowserActivityCard · 卡渲染", () => {
       <BrowserActivityCard
         tools={live}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     fireEvent.click(screen.getByText("浏览器 · 2 步"));
@@ -422,7 +389,6 @@ describe("BrowserActivityCard · 卡渲染", () => {
       <BrowserActivityCard
         tools={live}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     fireEvent.click(screen.getByText("浏览器 · 2 步"));
@@ -432,7 +398,7 @@ describe("BrowserActivityCard · 卡渲染", () => {
   });
 });
 
-describe("BrowserActivityCard · 含 frame 的回放重建", () => {
+describe("BrowserActivityCard · 回放重建", () => {
   const rebuilt = [
     browserStep("b1", {
       action: "navigate",
@@ -448,72 +414,18 @@ describe("BrowserActivityCard · 含 frame 的回放重建", () => {
     }),
   ];
 
-  it("lazy-loads each key-frame from the conversation workspace only on expand", async () => {
-    render(
-      <BrowserActivityCard
-        tools={rebuilt}
-        isStreaming={false}
-        conversationId="conv-1"
-      />,
-    );
-    // 折叠态不拉图（懒加载）。
-    expect(mockFetch).not.toHaveBeenCalled();
-
+  it("rebuilds the expanded step list from each step's display", async () => {
+    render(<BrowserActivityCard tools={rebuilt} isStreaming={false} />);
     fireEvent.click(screen.getByText("浏览器 · 2 步"));
-
     await waitFor(() => {
-      expect(
-        screen.getByAltText("Navigate · https://example.com"),
-      ).toBeTruthy();
-      expect(
-        screen.getByAltText("Screenshot · https://example.com"),
-      ).toBeTruthy();
+      expect(screen.getByText("Navigate")).toBeTruthy();
+      expect(screen.getByText("Screenshot")).toBeTruthy();
     });
-    expect(mockFetch).toHaveBeenCalledWith("conv-1", "browser/step-0001.jpg");
-    expect(mockFetch).toHaveBeenCalledWith("conv-1", "browser/step-0002.jpg");
-  });
-
-  it("opens a lightbox with the full frame on thumbnail click", async () => {
-    render(
-      <BrowserActivityCard
-        tools={rebuilt}
-        isStreaming={false}
-        conversationId="conv-1"
-      />,
-    );
-    fireEvent.click(screen.getByText("浏览器 · 2 步"));
-    const thumb = await screen.findByTitle("Navigate · https://example.com");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(thumb);
-    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
 
 describe("BrowserResult · 单步展开", () => {
-  it("renders the key-frame without restating the action header", async () => {
-    render(
-      <BrowserResult
-        display={{
-          kind: "browser",
-          action: "navigate",
-          url: "https://example.com",
-          title: "示例站",
-          detail: "打开示例站",
-          frame: "browser/step-0001.jpg",
-        }}
-        conversationId="conv-1"
-      />,
-    );
-    expect(screen.queryByText("Navigate")).toBeNull();
-    expect(screen.queryByText("打开示例站 · https://example.com")).toBeNull();
-    expect(screen.queryByText("打开浏览器")).toBeNull();
-    expect(screen.getByText("https://example.com")).toBeTruthy();
-    await waitFor(() =>
-      expect(mockFetch).toHaveBeenCalledWith("conv-1", "browser/step-0001.jpg"),
-    );
-  });
-
-  it("shows the destination url when navigate titled the page and there is no frame", () => {
+  it("shows the destination url when navigate titled the page", () => {
     render(
       <BrowserResult
         display={{
@@ -523,16 +435,14 @@ describe("BrowserResult · 单步展开", () => {
           title: "百度一下，你就知道",
           detail: "打开 https://www.baidu.com",
         }}
-        conversationId="conv-1"
       />,
     );
     expect(screen.getByText("https://www.baidu.com/")).toBeTruthy();
     expect(screen.queryByText("Navigate")).toBeNull();
     expect(screen.queryByText("打开浏览器")).toBeNull();
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("renders nothing when the title chip already is the url and there is no frame", () => {
+  it("renders nothing when the title chip already is the url", () => {
     const { container } = render(
       <BrowserResult
         display={{
@@ -541,11 +451,9 @@ describe("BrowserResult · 单步展开", () => {
           url: "https://example.com",
           detail: "打开 https://example.com",
         }}
-        conversationId="conv-1"
       />,
     );
     expect(container.textContent).toBe("");
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -558,7 +466,6 @@ describe("ToolLineGroup · browser 分派", () => {
           browserStep("b2", { action: "click", url: "https://ex.com" }),
         ]}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     expect(screen.getByText("浏览器 · 2 步")).toBeTruthy();
@@ -580,7 +487,6 @@ describe("ToolLineGroup · browser 分派", () => {
           }),
         ]}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     expect(screen.getByText("浏览器 · 2 步")).toBeTruthy();
@@ -594,7 +500,6 @@ describe("ToolLineGroup · browser 分派", () => {
           otherStep("f1"),
         ]}
         isStreaming={false}
-        conversationId="conv-1"
       />,
     );
     expect(screen.queryByText(/浏览器 · \d+ 步/)).toBeNull();

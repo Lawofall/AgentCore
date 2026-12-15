@@ -3,7 +3,7 @@ import {
   SettingsSection,
   SettingsStack,
 } from "@/components/settings";
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import {
   type PaletteCommand,
   buildPaletteCommands,
@@ -16,21 +16,13 @@ import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 
 /**
- * 快捷键设置（/more/shortcuts）— 快捷键与命令参考。
- *
- * Both sections render from the same sources the rest of the app uses, so this
- * page can never drift: 全局快捷键 from `lib/shortcuts.GLOBAL_SHORTCUTS` (the very
- * table the AppShell handler dispatches off), and 命令面板命令 from
- * `buildPaletteCommands` (the registry the palette renders). It is a read-only
- * reference — running happens via the chords or the palette itself.
+ * 快捷键设置（/more/shortcuts）— 零卡片平面参考表。
  */
 export function ShortcutsSettings() {
   const navigate = useNavigate();
   const theme = useUIStore((s) => s.theme);
   const sidebarCollapsed = useSidebarStore((s) => s.collapsed);
 
-  // Built only to read each command's title / icon / shortcut for display; the
-  // `run` closures are never invoked here.
   const commands = useMemo(
     () =>
       buildPaletteCommands({
@@ -46,44 +38,32 @@ export function ShortcutsSettings() {
       <PageHeader title="快捷键" />
 
       <SettingsStack>
-        <SettingsSection title="全局快捷键" titleSize="base">
-          <Card className="overflow-hidden">
-            {GLOBAL_SHORTCUTS.map((s, i) => (
-              <ShortcutRow
-                key={s.id}
-                divider={i > 0}
-                label={s.label}
-                chords={shortcutChords(s)}
-              />
-            ))}
-            {/* Esc is owned by the dialog (Radix), not the global handler — listed
-                here for completeness so the reference is whole. */}
-            <ShortcutRow divider label="关闭命令面板" chords={["Esc"]} />
-          </Card>
+        <SettingsSection title="全局快捷键" divided>
+          {GLOBAL_SHORTCUTS.map((s) => (
+            <ShortcutRow
+              key={s.id}
+              label={s.label}
+              chords={shortcutChords(s)}
+            />
+          ))}
+          <ShortcutRow label="关闭命令面板" chords={["Esc"]} />
         </SettingsSection>
 
-        <SettingsSection
-          title="命令面板命令"
-          titleSize="base"
-          contentClassName="space-y-4"
-        >
-          {paletteCategoryOrder().map((category) => {
-            const items = commands.filter((c) => c.category === category);
-            if (items.length === 0) return null;
-            return (
-              <div key={category}>
-                <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">
-                  {category}
-                </p>
-                <Card className="overflow-hidden">
-                  {items.map((c, i) => (
-                    <CommandRow key={c.id} divider={i > 0} cmd={c} />
-                  ))}
-                </Card>
-              </div>
-            );
-          })}
-        </SettingsSection>
+        {paletteCategoryOrder().map((category) => {
+          const items = commands.filter((c) => c.category === category);
+          if (items.length === 0) return null;
+          return (
+            <SettingsSection
+              key={category}
+              title={`命令面板 · ${category}`}
+              divided
+            >
+              {items.map((c) => (
+                <CommandRow key={c.id} cmd={c} />
+              ))}
+            </SettingsSection>
+          );
+        })}
       </SettingsStack>
     </div>
   );
@@ -92,26 +72,21 @@ export function ShortcutsSettings() {
 /** A small key-cap chip. */
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="rounded-lg border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+    <kbd className="rounded-lg border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
       {children}
     </kbd>
   );
 }
 
-/** One global-shortcut row: action label + its chord(s) (alternates joined by 或). */
 function ShortcutRow({
-  divider,
   label,
   chords,
 }: {
-  divider: boolean;
   label: string;
   chords: string[];
 }) {
   return (
     <SettingRow
-      surface="list"
-      divider={divider}
       label={label}
       control={
         <span className="flex shrink-0 items-center gap-1">
@@ -129,17 +104,11 @@ function ShortcutRow({
   );
 }
 
-/** One palette-command row: icon + title + its shortcut (or state hint). */
-function CommandRow({
-  divider,
-  cmd,
-}: { divider: boolean; cmd: PaletteCommand }) {
+function CommandRow({ cmd }: { cmd: PaletteCommand }) {
   const Icon = cmd.icon;
   return (
     <SettingRow
-      surface="list"
-      divider={divider}
-      leading={<Icon size={16} className="shrink-0 text-muted-foreground" />}
+      leading={<Icon size={15} className="shrink-0 text-muted-foreground" />}
       label={cmd.title}
       control={
         cmd.shortcut ? (

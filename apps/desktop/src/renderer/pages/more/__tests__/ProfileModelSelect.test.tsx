@@ -20,8 +20,6 @@ function render(ui: Parameters<typeof rtlRender>[0]) {
 import {
   ProfileModelSelect,
   canChooseFromGroups,
-  catalogOfficialRate,
-  catalogOptionRate,
   modelOptionCardFacts,
   modelOptionSecondary,
 } from "../ProfileModelSelect";
@@ -171,7 +169,6 @@ describe("ProfileModelSelect", () => {
                   cache_miss: "1",
                   output: "4",
                   currency: "CNY",
-                  multiplier: "1",
                 },
               }),
             ],
@@ -445,7 +442,6 @@ describe("ProfileModelSelect", () => {
         cache_miss: "1",
         output: "4",
         currency: "CNY",
-        multiplier: "1",
       },
     });
     expect(modelOptionSecondary(priced)).toBe("DeepSeek · ¥1 / ¥4");
@@ -461,7 +457,6 @@ describe("ProfileModelSelect", () => {
         cache_miss: "1",
         output: "4",
         currency: "CNY",
-        multiplier: "1",
       },
     });
     expect(modelOptionSecondary(flash)).toBe("1M · ¥1 / ¥4");
@@ -475,7 +470,6 @@ describe("ProfileModelSelect", () => {
         cache_miss: "2.5",
         output: "10",
         currency: "CNY",
-        multiplier: "1",
       },
     });
     expect(modelOptionSecondary(gpt)).toBe("OpenAI · 128K · ¥2.5 / ¥10");
@@ -491,7 +485,6 @@ describe("ProfileModelSelect", () => {
         cache_miss: "1",
         output: "4",
         currency: "CNY",
-        multiplier: "1",
       },
     });
     expect(modelOptionSecondary(flash)).toBe("1 / 4 积分");
@@ -499,7 +492,7 @@ describe("ProfileModelSelect", () => {
     expect(modelOptionCardFacts(flash)).toBe("");
   });
 
-  it("puts official rate after the catalog name; platform card has no spend copy", () => {
+  it("writes final platform prices on the row; card stays spend-free", () => {
     const flash = opt("deepseek-v4-flash", "DeepSeek V4 Flash", {
       origin: "platform",
       badge: "平台",
@@ -508,15 +501,11 @@ describe("ProfileModelSelect", () => {
         cache_miss: "0.25",
         output: "1",
         currency: "CNY",
-        multiplier: "0.25",
         quota_multiplier: "1",
       },
     });
-    expect(catalogOptionRate(flash)).toBe("0.25x");
-    expect(catalogOfficialRate(flash)).toBe("0.25x");
     expect(modelOptionSecondary(flash)).toBe("0.25 / 1 积分");
     expect(modelOptionCardFacts(flash)).toBe("");
-    expect(modelOptionSecondary(flash)).not.toContain("0.25x");
 
     const opus = opt("claude-opus-5-5", "Claude Opus 5.5", {
       origin: "platform",
@@ -525,45 +514,11 @@ describe("ProfileModelSelect", () => {
         cache_miss: "8.64",
         output: "43.2",
         currency: "CNY",
-        multiplier: "0.3",
         quota_multiplier: "41",
       },
     });
-    expect(catalogOptionRate(opus)).toBe("0.3x");
-    expect(catalogOfficialRate(opus)).toBe("0.3x");
-    expect(modelOptionSecondary(opus)).not.toContain("41x");
     expect(modelOptionCardFacts(opus)).toBe("");
 
-    const sol = opt("gpt-6.1-sol", "GPT-6.1 Sol", {
-      origin: "platform",
-      vendor: "OpenAI",
-      price: {
-        cache_miss: "2.592",
-        output: "12.96",
-        currency: "CNY",
-        multiplier: "0.18",
-        quota_multiplier: "12",
-      },
-    });
-    expect(catalogOptionRate(sol)).toBe("0.18x");
-    expect(modelOptionCardFacts(sol)).toBe("");
-
-    const astra = opt("gpt-6-astra", "GPT-6 Astra", {
-      origin: "platform",
-      vendor: "OpenAI",
-      price: {
-        cache_miss: "12.96",
-        output: "64.8",
-        currency: "CNY",
-        multiplier: "0.18",
-        quota_multiplier: "62",
-      },
-    });
-    expect(catalogOptionRate(astra)).toBe("0.18x");
-    expect(modelOptionCardFacts(astra)).toBe("");
-  });
-
-  it("puts GLM-5.3 official markup after the catalog name, not on the card", () => {
     const glm = opt("glm-5.3", "GLM-5.3", {
       origin: "platform",
       badge: "平台",
@@ -572,39 +527,14 @@ describe("ProfileModelSelect", () => {
         cache_miss: "16",
         output: "56",
         currency: "CNY",
-        multiplier: "2",
         quota_multiplier: "58",
       },
     });
-    expect(catalogOptionRate(glm)).toBe("2x");
-    expect(catalogOfficialRate(glm)).toBe("2x");
     expect(modelOptionSecondary(glm)).toBe("智谱 AI · 16 / 56 积分");
     expect(modelOptionCardFacts(glm)).toBe("");
   });
 
-  it("does not write ×1 or BYOK as a catalog rate", () => {
-    const listed = opt("glm-5.2", "GLM-5.2", {
-      origin: "platform",
-      price: {
-        cache_miss: "1",
-        output: "4",
-        currency: "CNY",
-        multiplier: "1",
-      },
-    });
-    const byok = opt("flash", "Flash", {
-      price: {
-        cache_miss: "1",
-        output: "4",
-        currency: "CNY",
-        multiplier: "0.5",
-      },
-    });
-    expect(catalogOptionRate(listed)).toBeNull();
-    expect(catalogOptionRate(byok)).toBeNull();
-  });
-
-  it("shows official rate after the name in the open list, not on the closed trigger", () => {
+  it("draws no multiplier chip on the open row or the closed trigger", () => {
     render(
       <ProfileModelSelect
         compactTrigger
@@ -620,7 +550,6 @@ describe("ProfileModelSelect", () => {
                   cache_miss: "8.64",
                   output: "43.2",
                   currency: "CNY",
-                  multiplier: "0.3",
                   quota_multiplier: "41",
                 },
               }),
@@ -636,9 +565,9 @@ describe("ProfileModelSelect", () => {
     expect(trigger.textContent).not.toContain("0.3x");
     fireEvent.click(trigger);
     const row = screen.getByRole("option", { name: /Claude Opus 5.5/ });
-    expect(row.textContent).toContain("0.3x");
+    expect(row.textContent).not.toContain("0.3x");
     expect(row.textContent).not.toContain("41x");
-    expect(screen.getByText("此倍率相对该模型官网价")).toBeTruthy();
+    expect(screen.getByText("表内为该模型的平台卖价")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "各模型积分价目" }));
     const table = screen.getByRole("table", { name: "各模型积分价目" });
     expect(table.textContent).toContain("41x");

@@ -8,14 +8,8 @@ import {
   setServiceUnavailableHandler,
   setUnauthorizedHandler,
 } from "@/services/api";
-import { bootstrapAuth, diagnoseOutage } from "@/services/auth";
+import { OUTAGE_FALLBACK_REASON, bootstrapAuth, diagnoseOutage } from "@/services/auth";
 import { ensureDefaultContainerRoot } from "@/services/defaultWorkspace";
-import {
-  cacheShellMeta,
-  clearOfflineCache,
-  hasOfflineCache,
-  hydrateOfflineShell,
-} from "@/services/offlineCache";
 import { disablePush, enablePush } from "@/services/push";
 import { confirmMidSessionOutage } from "@/services/serverHealth";
 import { useAuthStore } from "@/stores/auth";
@@ -58,18 +52,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const status = useAuthStore((s) => s.status);
   const reason = useAuthStore((s) => s.reason);
 
-  const enterOfflineReadonly = useCallback(
-    async (outageReason: string): Promise<boolean> => {
-      if (!(await hasOfflineCache())) return false;
-      const user = await hydrateOfflineShell();
-      if (!user) return false;
-      useAuthStore.getState().setOfflineSession(user);
-      useServerHealthStore.getState().markOffline(outageReason, "bootstrap");
-      return true;
-    },
-    [],
-  );
-
   const runBootstrap = useCallback(
     async (opts?: { showLoading?: boolean }) => {
       if (opts?.showLoading !== false) {
@@ -82,12 +64,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
           case "authenticated":
             store.setAuthenticated(result.user);
             useServerHealthStore.getState().markOnline();
-            void cacheShellMeta({ user: result.user });
             void enablePush();
             break;
           case "unavailable": {
-            const entered = await enterOfflineReadonly(result.reason);
-            if (!entered) store.setUnavailable(result.reason);
+            store.setUnavailable(result.reason);
             break;
           }
           case "unauthenticated":
@@ -96,12 +76,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         console.error("[auth] bootstrap failed", err);
-        const reason = "连不上 AgentCore 服务，请稍后重试。";
-        const entered = await enterOfflineReadonly(reason);
-        if (!entered) useAuthStore.getState().setUnavailable(reason);
+        useAuthStore
+          .getState()
+          .setUnavailable(OUTAGE_FALLBACK_REASON);
       }
     },
-    [enterOfflineReadonly],
+    [],
   );
 
   useEffect(() => {
@@ -112,7 +92,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       void disablePush().finally(() => {
         clearBearerTokens();
       });
-      void clearOfflineCache();
       useAuthStore.getState().setUnauthenticated();
     });
     // Mid-session outage (N4-A): stay inside the shell with a soft banner when
@@ -128,8 +107,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
         return;
       }
       void (async () => {
-        const reason = await diagnoseOutage();
-        if (reason) useAuthStore.getState().setUnavailable(reason);
+        const outage = await diagnoseOutage();
+        if (outage) useAuthStore.getState().setUnavailable(outage.reason);
       })();
     });
     void runBootstrap();
@@ -192,7 +171,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <PreAuthShell>
         <ServiceUnavailablePage
-          reason={reason ?? "连不上 AgentCore 服务，请稍后重试。"}
+          reason={reason ?? OUTAGE_FALLBACK_REASON}
           onRetry={() => void runBootstrap()}
         />
       </PreAuthShell>

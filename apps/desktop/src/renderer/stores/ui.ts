@@ -6,10 +6,18 @@ import {
   zoomStep,
 } from "@/lib/appearance";
 import { uiGet, uiSet } from "@/lib/uiStorage";
+import type { AgentConfigPatch } from "@/services/agents";
 import { create } from "zustand";
 
+export interface CreateAgentSeed {
+  name?: string;
+  agentMd?: string;
+  pinned?: boolean;
+  config?: AgentConfigPatch;
+  expandAdvanced?: boolean;
+}
+
 const THEME_KEY = "theme";
-const DEVELOPER_MODE_KEY = "developer-mode";
 const FONT_SIZE_KEY = "font-size";
 const ZOOM_KEY = "zoom";
 const SEND_ON_ENTER_KEY = "send-on-enter";
@@ -26,14 +34,6 @@ function loadTheme(): Theme {
 
 function persistTheme(v: Theme): void {
   uiSet(THEME_KEY, v);
-}
-
-function loadDeveloperMode(): boolean {
-  return uiGet<boolean>(DEVELOPER_MODE_KEY) === true;
-}
-
-function persistDeveloperMode(on: boolean): void {
-  uiSet(DEVELOPER_MODE_KEY, on);
 }
 
 function loadFontSize(): FontSize {
@@ -62,9 +62,9 @@ interface UIState {
   searchOpen: boolean;
   /** Prefill for the next palette open; consumed on open. */
   searchInitialQuery: string;
+  createAgentOpen: boolean;
+  createAgentSeed: CreateAgentSeed | null;
   theme: Theme;
-  /** Desktop developer mode. Off until the user turns it on in 设置 · 通用. */
-  developerMode: boolean;
   /** Reading type scale. Applied by `lib/appearance.ts`. */
   fontSize: FontSize;
   /** Whole-chrome zoom factor (1 = 100%). Applied by `lib/appearance.ts`. */
@@ -77,8 +77,9 @@ interface UIState {
   openSearch: (initialQuery?: string) => void;
   closeSearch: () => void;
   toggleSearch: () => void;
+  openCreateAgent: (seed?: CreateAgentSeed) => void;
+  closeCreateAgent: () => void;
   setTheme: (theme: UIState["theme"]) => void;
-  setDeveloperMode: (on: boolean) => void;
   setFontSize: (size: FontSize) => void;
   nudgeZoom: (direction: 1 | -1) => void;
   resetZoom: () => void;
@@ -97,8 +98,9 @@ export function turnDetailPath(
 export const useUIStore = create<UIState>((set, get) => ({
   searchOpen: false,
   searchInitialQuery: "",
+  createAgentOpen: false,
+  createAgentSeed: null,
   theme: loadTheme(),
-  developerMode: loadDeveloperMode(),
   fontSize: loadFontSize(),
   zoom: loadZoom(),
   sendOnEnter: loadBool(SEND_ON_ENTER_KEY, true),
@@ -118,13 +120,13 @@ export const useUIStore = create<UIState>((set, get) => ({
       searchInitialQuery: "",
     }),
   toggleSearch: () => set((s) => ({ searchOpen: !s.searchOpen })),
+  openCreateAgent: (seed) =>
+    set({ createAgentOpen: true, createAgentSeed: seed ?? null }),
+  closeCreateAgent: () =>
+    set({ createAgentOpen: false, createAgentSeed: null }),
   setTheme: (theme) => {
     persistTheme(theme);
     set({ theme });
-  },
-  setDeveloperMode: (on) => {
-    persistDeveloperMode(on);
-    set({ developerMode: on });
   },
   setFontSize: (fontSize) => {
     persistFontSize(fontSize);

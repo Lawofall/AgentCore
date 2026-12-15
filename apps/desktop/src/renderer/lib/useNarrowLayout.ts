@@ -37,10 +37,8 @@ export function shouldHideNarrowChrome(pathname: string): boolean {
   return false;
 }
 
-/** 草稿 `/`、会话 `/conversations/:id`。 */
+/** 主 Agent `/`、子 Agent `/agents/:agentId`。 */
 export function isNarrowChatRoute(pathname: string): boolean {
   if (pathname === "/") return true;
-  return (
-    /^\/conversations\/[^/]+$/.test(pathname) && !pathname.includes("/turn/")
-  );
+  return /^\/agents\/[^/]+$/.test(pathname);
 }

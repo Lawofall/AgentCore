@@ -55,21 +55,23 @@ def test_message_end_omits_zero_last_prompt():
     assert "last_prompt_tokens" not in ev.payload["usage"]
 
 
-def test_message_end_stamps_byok_nominal_as_estimated_slice():
+def test_message_end_keeps_one_money_number_for_byok():
+    """BYOK turn → ``total`` is 0 on the wire; the vendor's bill never rides along."""
     cost = {
-        "input": 1000,
+        "input": 0,
         "cached": 0,
-        "output": 200,
-        "total": 1200,
+        "output": 0,
+        "total": 0,
         "currency": "CNY",
-        "pricing_source": "curated",
+        "pricing_source": "unpriced",
         "credential_source": "user",
     }
     ev = message_end(FinishReason.END_TURN, cost=cost)
     wired = ev.payload["cost"]
-    assert wired["total"] == 1200
-    assert wired["estimated_total"] == 1200
-    assert wired["estimated_currency"] == "CNY"
+    assert wired["total"] == 0
+    assert wired["pricing_source"] == "unpriced"
+    assert "estimated_total" not in wired
+    assert "estimated_currency" not in wired
     assert "credential_source" not in wired
 
 

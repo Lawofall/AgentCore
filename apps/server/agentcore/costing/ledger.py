@@ -32,7 +32,7 @@ ROLE_ASSIST = "assist"
 PERSONA_CEO = "CEO"
 # Human-facing ``persona`` label for the account-level chrome path.
 PERSONA_REWRITE = "AI 改写"
-# The four money keys carried in cost_events.cost (integer nano-CNY). The Cost
+# The four money keys carried in cost_calls.cost (integer nano-CNY). The Cost
 # dataclass also exposes ``currency`` / ``pricing_source`` / ``credential_source``.
 COST_KEYS = ("input", "cached", "output", "total")
 # The five short-key token counts carried on RunState.usage / a tool's accumulated
@@ -42,7 +42,7 @@ USAGE_KEYS = ("input", "output", "reasoning", "cache_hit", "cache_miss")
 
 @dataclass(frozen=True)
 class RunCost:
-    """One per-run ledger row (``cost_events`` materialized view).
+    """One per-run ledger row — folded from ``cost_calls`` at read time.
 
     The user / conversation / message envelope is attached at persistence time by
     the conversation service (which owns the DB session), so this stays a pure
@@ -61,7 +61,6 @@ class RunCost:
     rounds: int
     duration_ms: int
     persona: str | None = None
-    cost_estimated_nano: int = 0
 
 
 @dataclass(frozen=True)
@@ -80,31 +79,25 @@ class CallCost:
     currency: str
     duration_ms: int
     persona: str | None = None
-    cost_estimated_nano: int = 0
     # Platform-pool member that funded this call. None on BYOK / vendor / legacy.
     platform_credential_id: str | None = None
 
 
-def split_cost(cost: dict) -> tuple[dict[str, int | str], int, int, str]:
-    """Normalise a cost dict into (JSONB body, billed nano, estimated nano, currency).
+def split_cost(cost: dict) -> tuple[dict[str, int | str], int, str]:
+    """Normalise a cost dict into (JSONB body, billed nano, currency).
 
-    Accepts the ``asdict(Cost)`` shape. User-sourced money always lands in
-    ``cost_estimated_nano`` with ``cost_total_nano == 0``; platform/vendor keep
-    billed ``cost_total_nano``.
+    Accepts the ``asdict(Cost)`` shape. There is one money column: a BYOK call
+    prices to 0 (``unpriced``) at its source, so nothing has to be re-routed here.
 
     ``currency`` comes off the priced ``Cost`` (curated CNY) and
     rides the row's scalar column — read it from there, not from the body.
     """
     body: dict[str, int | str] = {key: int(cost.get(key, 0)) for key in COST_KEYS}
-    pricing_source = str(cost.get("pricing_source") or "curated")
-    credential_source = str(cost.get("credential_source") or "platform")
-    body["pricing_source"] = pricing_source
-    body["credential_source"] = credential_source
+    body["pricing_source"] = str(cost.get("pricing_source") or "curated")
+    body["credential_source"] = str(cost.get("credential_source") or "platform")
     total = int(body["total"])
     currency = str(cost.get("currency", "CNY"))
-    if credential_source == "user":
-        return body, 0, total, currency
-    return body, total, 0, currency
+    return body, total, currency
 
 
 def run_cost_from_calls(calls: Sequence[CallCost | Mapping[str, Any]]) -> RunCost | None:
@@ -124,7 +117,6 @@ def run_cost_from_calls(calls: Sequence[CallCost | Mapping[str, Any]]) -> RunCos
     tokens = {key: 0 for key in USAGE_KEYS}
     cost_body: dict[str, int | str] = {key: 0 for key in COST_KEYS}
     billed = 0
-    estimated = 0
     duration = 0
     pricing_source = "curated"
     credential_source = "platform"
@@ -136,13 +128,12 @@ def run_cost_from_calls(calls: Sequence[CallCost | Mapping[str, Any]]) -> RunCos
         for key in ("input", "cached", "output"):
             cost_body[key] = int(cost_body[key]) + int(c.get(key, 0) or 0)
         billed += int(row.get("cost_total_nano", 0) or 0)
-        estimated += int(row.get("cost_estimated_nano", 0) or 0)
         duration += int(row.get("duration_ms", 0) or 0)
         if c.get("pricing_source"):
             pricing_source = str(c["pricing_source"])
         if c.get("credential_source"):
             credential_source = str(c["credential_source"])
-    cost_body["total"] = billed + estimated
+    cost_body["total"] = billed
     cost_body["pricing_source"] = pricing_source
     cost_body["credential_source"] = credential_source
     return RunCost(
@@ -155,7 +146,6 @@ def run_cost_from_calls(calls: Sequence[CallCost | Mapping[str, Any]]) -> RunCos
         tokens=tokens,
         cost=cost_body,
         cost_total_nano=billed,
-        cost_estimated_nano=estimated,
         currency=str(first_map.get("currency") or "CNY"),
         rounds=len(calls),
         duration_ms=duration,

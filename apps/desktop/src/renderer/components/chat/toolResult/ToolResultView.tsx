@@ -737,10 +737,7 @@ function renderRichToolResult(data: ToolResultData): ReactNode {
   }
   if (isBrowserDisplay(data.display)) {
     return (
-      <BrowserResult
-        display={data.display}
-        conversationId={data.conversationId ?? null}
-      />
+      <BrowserResult display={data.display} />
     );
   }
   if (isHostDisplay(data.display)) {
@@ -757,7 +754,6 @@ function renderRichToolResult(data: ToolResultData): ReactNode {
               title: data.display.title,
               frame,
             }}
-            conversationId={data.conversationId ?? null}
           />
         ) : null}
       </>

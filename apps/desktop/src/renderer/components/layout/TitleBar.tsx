@@ -6,25 +6,37 @@ import { clientReleaseChannel } from "@/lib/releaseChannel";
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarStore } from "@/stores/sidebar";
 import { PanelLeft, PanelLeftClose } from "lucide-react";
 
-// Shared frameless-window title-bar shell: fixed height, bottom border, sidebar
-// surface, full-width drag region (macOS adds a left inset for the traffic lights).
-const shellClass = `flex h-10 shrink-0 items-center border-b border-sidebar-border bg-sidebar [-webkit-app-region:drag] ${isMac ? macTitleBarInsetClass : ""}`;
+// Shared frameless-window title-bar shell: fixed height, full-width drag region
+// (macOS adds a left inset for the traffic lights). Left pane matches the sidebar
+// chrome; right pane blends directly into the main canvas without a full-width gray bar.
+const SETTINGS_SIDEBAR_WIDTH = 220;
 
-export function TitleBar() {
+export function TitleBar({
+  isSettingsRoute = false,
+}: {
+  isSettingsRoute?: boolean;
+} = {}) {
   const collapsed = useSidebarStore((s) => s.collapsed);
   const width = useSidebarStore((s) => s.width);
   const resizing = useSidebarStore((s) => s.resizing);
   const toggleCollapsed = useSidebarStore((s) => s.toggleCollapsed);
   const isBeta = clientReleaseChannel() === "beta";
+  const leftWidth = isSettingsRoute
+    ? SETTINGS_SIDEBAR_WIDTH
+    : collapsed
+      ? SIDEBAR_COLLAPSED_WIDTH
+      : width;
 
   return (
-    <header className={shellClass}>
-      {/* Left: brand + sidebar toggle — width syncs with sidebar */}
+    <header className="flex h-10 shrink-0 items-stretch bg-background [-webkit-app-region:drag]">
+      {/* Left: brand + sidebar toggle — seamlessly aligned with the active left sidebar */}
       <div
-        className={`flex items-center gap-2 px-3 ${resizing ? "" : "transition-[width] duration-200"}`}
-        style={{ width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : width }}
+        className={`flex shrink-0 items-center gap-2 border-r border-sidebar-border bg-sidebar px-3 ${
+          isMac ? macTitleBarInsetClass : ""
+        } ${resizing || isSettingsRoute ? "" : "transition-[width] duration-200"}`}
+        style={{ width: leftWidth }}
       >
-        {!collapsed && (
+        {(isSettingsRoute || !collapsed) && (
           <span className="flex flex-1 items-center gap-1.5 text-sidebar-foreground [-webkit-app-region:no-drag]">
             <BrandMarkIcon size={16} title="AgentCore" />
             {isBeta && (
@@ -34,21 +46,22 @@ export function TitleBar() {
             )}
           </span>
         )}
-        <IconButton
-          tone="sidebar"
-          onClick={toggleCollapsed}
-          className="[-webkit-app-region:no-drag]"
-        >
-          {collapsed ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}
-        </IconButton>
+        {!isSettingsRoute && (
+          <IconButton
+            tone="sidebar"
+            onClick={toggleCollapsed}
+            className="[-webkit-app-region:no-drag]"
+          >
+            {collapsed ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}
+          </IconButton>
+        )}
       </div>
 
-      {/* Drag spacer */}
-      <div className="flex-1" />
-
-      {/* Window controls (Win/Linux; macOS uses traffic lights) */}
-      <div className="flex items-center [-webkit-app-region:no-drag]">
-        <WindowControls />
+      {/* Right: seamless canvas drag region + window controls */}
+      <div className="flex min-w-0 flex-1 items-center justify-end">
+        <div className="flex items-center [-webkit-app-region:no-drag]">
+          <WindowControls />
+        </div>
       </div>
     </header>
   );
@@ -63,7 +76,9 @@ export function TitleBar() {
  */
 export function MinimalTitleBar() {
   return (
-    <header className={shellClass}>
+    <header
+      className={`flex h-10 shrink-0 items-center bg-background [-webkit-app-region:drag] ${isMac ? macTitleBarInsetClass : ""}`}
+    >
       <div className="flex-1" />
       <div className="flex items-center [-webkit-app-region:no-drag]">
         <WindowControls />

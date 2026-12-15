@@ -1,57 +1,40 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLang } from "@/components/LangProvider";
-import Reveal from "@/components/Reveal";
-import PaperFooter from "@/components/PaperFooter";
+import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import {
-  AUTO_UPDATE,
-  HERO,
-  INSTALL,
-  INSTALL_STEPS,
-  LABELS,
+  DOWNLOAD_HERO,
+  DOWNLOAD_LABELS,
+  FOOTNOTE_SPECS,
+  MAC_NOTE,
   PLATFORM_COPY,
-  PLATFORM_ORDER,
-  QUICK_ENTRIES,
-  RELEASE,
-  REQUIREMENTS,
+  PRIMARY_PLATFORMS,
 } from "@/content/download";
 import { useDesktopRelease } from "@/hooks/useDesktopRelease";
 import {
   RELEASES_LATEST,
   WEB_APP_URL,
+  detectPlatform,
   platformsFromArtifacts,
   type PlatformId,
 } from "@/lib/download";
 
-/** UA 嗅探只用于「把哪张卡标成当前设备」，不影响任何下载直链。 */
-function detectPlatform(): PlatformId {
-  if (typeof navigator === "undefined") return "win";
-  const ua = navigator.userAgent.toLowerCase();
-  // Android 的 UA 里也含 "linux"，必须先判 android。
-  if (ua.includes("android")) return "android";
-  if (ua.includes("mac")) return "mac";
-  if (ua.includes("linux")) return "linux";
-  return "win";
-}
-
 function DownloadIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
       <path
-        d="M8 1.8v8.2m0 0L4.6 6.6M8 10 11.4 6.6"
-        fill="none"
+        d="M8 2.25v7.5m0 0L4.75 6.5M8 9.75 11.25 6.5M2.75 11.5v1.25a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V11.5"
         stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M2.6 10.8v2.2a1 1 0 0 0 1 1h8.8a1 1 0 0 0 1-1v-2.2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -59,13 +42,145 @@ function DownloadIcon() {
   );
 }
 
+function PlatformIcon({ id, size = 18 }: { id: PlatformId; size?: number }) {
+  if (id === "win") {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 18 18"
+        fill="currentColor"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path d="M2.25 3.65 8.2 2.8v5.6H2.25V3.65Zm6.95-.98 6.55-.92v6.65H9.2V2.67ZM2.25 9.6H8.2v5.6l-5.95-.85V9.6Zm6.95 0h6.55v6.65l-6.55-.92V9.6Z" />
+      </svg>
+    );
+  }
+  if (id === "mac") {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 18 18"
+        fill="currentColor"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path d="M12.33 9.57c-.02-1.8 1.47-2.67 1.54-2.71-.84-1.23-2.15-1.39-2.61-1.41-1.1-.11-2.17.66-2.73.66-.57 0-1.43-.64-2.36-.62-1.2.02-2.32.7-2.94 1.78-1.27 2.2-.32 5.44.9 7.22.6.87 1.32 1.84 2.26 1.81.91-.04 1.26-.58 2.36-.58 1.09 0 1.41.58 2.37.56.98-.02 1.6-.88 2.19-1.75.7-1.01.98-2 1-2.05-.02-.01-1.96-.75-1.98-2.91ZM10.56 4.24c.5-.61.84-1.45.75-2.29-.72.03-1.61.48-2.12 1.08-.46.53-.87 1.4-.76 2.22.81.06 1.63-.41 2.13-1.01Z" />
+      </svg>
+    );
+  }
+  if (id === "android") {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 18 18"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path
+          d="M5.4 5.1 4.1 3.1m8.5 2 1.3-2M3.25 12.25a5.75 5.75 0 0 1 11.5 0v.75H3.25v-.75Z"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="6.85" cy="9.9" r="0.85" fill="currentColor" />
+        <circle cx="11.15" cy="9.9" r="0.85" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 18 18"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        x="2.25"
+        y="3.25"
+        width="13.5"
+        height="11.5"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="m5.5 7.25 2.25 1.75L5.5 10.75M9.5 10.75h3"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CopyCommandPill({ command }: { command: string }) {
+  const { t } = useLang();
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(command);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = command;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+    setCopied(true);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5">
+      <code className="min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground">
+        {command}
+      </code>
+      <button
+        type="button"
+        onClick={handleCopy}
+        className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-xs transition-colors ${
+          copied
+            ? "border-success/30 bg-success-soft text-success"
+            : "border-border bg-background text-muted-foreground hover:border-border-strong hover:text-foreground"
+        }`}
+      >
+        {copied ? "✓" : null}
+        <span>{t(copied ? DOWNLOAD_LABELS.copied : DOWNLOAD_LABELS.copy)}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function DownloadView() {
   const { t } = useLang();
   const { artifacts } = useDesktopRelease();
 
-  // 首屏一律按 win 渲染，挂载后再嗅探——静态导出没有服务端可协商。
   const [detected, setDetected] = useState<PlatformId | null>(null);
-  useEffect(() => setDetected(detectPlatform()), []);
+
+  useEffect(() => {
+    setDetected(detectPlatform());
+  }, []);
 
   const platforms = useMemo(
     () => platformsFromArtifacts(artifacts),
@@ -76,303 +191,233 @@ export default function DownloadView() {
     [platforms],
   ) as Record<PlatformId, (typeof platforms)[number]>;
 
-  const primary = byId[detected ?? "win"];
-  const primaryReady = Boolean(primary?.available && primary?.url);
+  const primary = detected ? byId[detected] : undefined;
+  const primaryCtaLabel = primary
+    ? t(DOWNLOAD_HERO.ctaForPlatform).replace(
+        "{platform}",
+        PLATFORM_COPY[primary.id].label,
+      )
+    : t(DOWNLOAD_HERO.allPlatforms);
 
   return (
     <>
       <SiteHeader home={false} />
 
-      {/* 与首页同一套：main 不给背景，各分区自带不透明底；
-          最后一张暗纸的下圆角要透出底下的白纸页脚。 */}
-      <main className="relative z-10">
-        {/* ── Hero ── */}
-        <section className="relative z-0 overflow-hidden bg-[var(--ink-deep)] pb-20 pt-24 sm:pb-28 sm:pt-28">
-          <div
-            aria-hidden="true"
-            className="starfield pointer-events-none absolute inset-0 opacity-80"
-          />
-          <div
-            aria-hidden="true"
-            className="aurora pointer-events-none absolute inset-0"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[12.5rem] bg-gradient-to-t from-background via-background/70 to-transparent"
-          />
-          <div className="container-x relative z-[2]">
-            <p className="float-in mb-5 inline-flex items-center gap-3 font-mono text-[0.6875rem] uppercase tracking-[0.2em] text-dim sm:mb-6">
+      <main className="relative overflow-hidden bg-surface pb-16 pt-10 sm:pb-20 sm:pt-14">
+        <div
+          aria-hidden="true"
+          className="paper-grid pointer-events-none absolute inset-x-0 top-0 h-80 opacity-80"
+        />
+
+        <div className="relative mx-auto w-[min(60rem,100%-2rem)] sm:w-[min(60rem,100%-3rem)]">
+          {/* ── 精简页头 ── */}
+          <div className="mx-auto max-w-xl text-center">
+            <a
+              href={artifacts.releaseNotesUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="fade-up inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
+            >
               <span
                 aria-hidden="true"
-                className="block h-px w-5 shrink-0"
-                style={{ background: "var(--blue-gradient)" }}
+                className="h-1.5 w-1.5 rounded-full bg-primary"
               />
-              {t(HERO.eyebrow)}
-            </p>
+              <span>v{artifacts.version}</span>
+              <span aria-hidden="true" className="text-border-strong">
+                ·
+              </span>
+              <span>{t(DOWNLOAD_HERO.releaseNotesLink)} ↗</span>
+            </a>
+
             <h1
-              className="display-title float-in m-0 max-w-[47.5rem]"
-              style={{ animationDelay: "80ms" }}
+              className="fade-up m-0 mt-4 text-[clamp(2rem,3.6vw,2.85rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-foreground"
+              style={{ animationDelay: "50ms" }}
             >
-              {t(HERO.title)}
+              {t(DOWNLOAD_HERO.title)}
             </h1>
+
             <p
-              className="float-in display-lead mt-6 max-w-[36rem] text-muted-foreground"
-              style={{ animationDelay: "160ms" }}
+              className="fade-up m-0 mt-2.5 text-base text-muted-foreground"
+              style={{ animationDelay: "90ms" }}
             >
-              {t(HERO.lead)}
+              {t(DOWNLOAD_HERO.lead)}
             </p>
 
             <div
-              className="float-in mt-8 flex flex-col items-start gap-3.5 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center"
-              style={{ animationDelay: "240ms" }}
+              className="fade-up mt-6 flex flex-wrap items-center justify-center gap-3"
+              style={{ animationDelay: "130ms" }}
             >
-              {primaryReady ? (
+              {primary?.available && primary.url ? (
                 <a
                   href={primary.url}
-                  className="btn-grad max-sm:min-h-[3.25rem] max-sm:w-full sm:px-7 sm:py-4"
+                  className="site-cta min-h-11 px-6 py-2.5 text-sm"
                 >
                   <DownloadIcon />
-                  {t(HERO.cta)}
-                  {/* 只印平台，不印版本：同一次发布里各平台产物版本可能不一致
-                      （例如 mac 落后一版），旁边的真实文件名才是准确版本。 */}
-                  <span className="font-mono text-[0.6875rem] opacity-60">
-                    {detected
-                      ? PLATFORM_COPY[detected].label.toUpperCase()
-                      : t(HERO.detecting)}
-                  </span>
+                  <span>{primaryCtaLabel}</span>
                 </a>
               ) : (
                 <a
                   href="#platforms"
-                  className="btn-outline max-sm:min-h-[3.25rem] max-sm:w-full sm:px-7 sm:py-4"
-                  style={{
-                    background:
-                      "linear-gradient(var(--ink-deep), var(--ink-deep)) padding-box, var(--blue-gradient) border-box",
-                  }}
+                  className="site-cta min-h-11 px-6 py-2.5 text-sm"
                 >
-                  {t(LABELS.allPlatforms)}
+                  <span>{t(DOWNLOAD_HERO.allPlatforms)}</span>
                 </a>
               )}
-              <span className="font-mono text-[0.6875rem] tracking-[0.08em] text-ghost">
-                {primaryReady && primary.fileLabel
-                  ? primary.fileLabel
-                  : `v${artifacts.version}`}
-              </span>
+
+              <a
+                href={WEB_APP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-paper min-h-11 px-5 text-sm"
+              >
+                <span>{t(DOWNLOAD_HERO.openWebApp)}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
             </div>
           </div>
-        </section>
 
-        {/* ── 平台卡 ── */}
-        <section
-          id="platforms"
-          className="panel panel-top noise panel-pad relative z-20 scroll-mt-28 bg-background"
-        >
-          <div className="container-x grid gap-4 sm:gap-5 lg:grid-cols-2">
-            {PLATFORM_ORDER.map((id, i) => {
-              const p = byId[id];
-              const copy = PLATFORM_COPY[id];
-              const isCurrent = detected === id;
-              const ready = Boolean(p?.available && p?.url);
+          {/* ── 一体化发丝线三联平台栏 ── */}
+          <section
+            id="platforms"
+            className="fade-up mt-10 scroll-mt-20 overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-card)] sm:mt-12"
+            style={{ animationDelay: "170ms" }}
+          >
+            <div className="grid divide-y divide-border-subtle md:grid-cols-3 md:divide-x md:divide-y-0">
+              {PRIMARY_PLATFORMS.map((id) => {
+                const p = byId[id];
+                const copy = PLATFORM_COPY[id];
+                const isCurrent = detected === id;
+                const ready = Boolean(p?.available && p?.url);
 
-              return (
-                <Reveal key={id} delay={i * 70} className="h-full">
+                return (
                   <div
-                    className={`dl-card flex h-full flex-col ${
-                      isCurrent ? "is-current" : ""
+                    key={id}
+                    className={`relative flex flex-col justify-between gap-5 p-5 sm:p-6 ${
+                      isCurrent ? "bg-primary-soft/25" : "bg-surface"
                     }`}
                   >
-                    <div className="mb-6 flex items-center justify-between gap-3 sm:mb-[1.875rem]">
-                      <span className="font-mono text-[0.6875rem] uppercase tracking-[0.18em] text-dim">
-                        {copy.label}
-                      </span>
-                      {isCurrent ? (
-                        <span className="dl-badge">
-                          {t(LABELS.currentDevice)}
-                        </span>
-                      ) : !p?.available ? (
-                        <span className="rounded-[1.25rem] border border-border px-2.5 py-1 font-mono text-[0.625rem] tracking-[0.14em] text-ghost">
-                          {t(LABELS.comingSoon)}
-                        </span>
-                      ) : null}
+                    {isCurrent ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 top-0 h-0.5 bg-primary"
+                      />
+                    ) : null}
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 text-foreground">
+                          <PlatformIcon id={id} />
+                          <span className="text-base font-semibold">
+                            {copy.label}
+                          </span>
+                        </div>
+
+                        {isCurrent ? (
+                          <span className="rounded-full bg-primary-soft px-2.5 py-0.5 font-mono text-xs font-medium text-primary">
+                            {t(DOWNLOAD_LABELS.currentDevice)}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <p className="m-0 mt-2.5 font-mono text-xs text-muted-foreground">
+                        {t(copy.spec)}
+                      </p>
                     </div>
 
-                    <p className="m-0 mb-2 text-[1.3125rem] font-semibold tracking-[-0.02em] sm:text-2xl">
-                      {t(copy.subtitle)}
-                    </p>
-                    <p className="m-0 mb-7 text-sm leading-[1.7] text-faint sm:mb-[1.875rem]">
-                      {t(copy.meta)}
-                    </p>
-
-                    <div className="mt-auto">
-                      {ready ? (
+                    <div>
+                      {ready && p?.url ? (
                         <a
                           href={p.url}
-                          className="dl-file"
+                          className={`group flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 transition-colors ${
+                            isCurrent
+                              ? "border-primary/35 bg-surface hover:border-primary/60 hover:bg-primary-soft/30"
+                              : "border-border bg-background hover:border-border-strong hover:bg-surface-subtle"
+                          }`}
                         >
-                          <span className="min-w-0 truncate">
+                          <span className="min-w-0 truncate font-mono text-xs text-ink-secondary">
                             {p.fileLabel}
                           </span>
-                          <span className="dl-file-action">
-                            {t(LABELS.download)} ↓
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium ${
+                              isCurrent ? "text-primary" : "text-foreground"
+                            }`}
+                          >
+                            <span>{t(DOWNLOAD_LABELS.download)}</span>
+                            <span
+                              aria-hidden="true"
+                              className="transition-transform group-hover:translate-y-0.5"
+                            >
+                              ↓
+                            </span>
                           </span>
                         </a>
                       ) : (
-                        <p className="m-0 rounded-[0.6875rem] border border-border px-[1.125rem] py-[0.9375rem] text-[0.84375rem] text-ghost">
-                          {t(
-                            p?.id === "linux"
-                              ? LABELS.comingSoon
-                              : LABELS.notReleased,
-                          )}
-                        </p>
+                        <div className="rounded-lg border border-border-subtle bg-surface-subtle/60 px-3.5 py-2.5 font-mono text-xs text-ink-faint">
+                          {t(DOWNLOAD_LABELS.notReleased)}
+                        </div>
                       )}
                     </div>
                   </div>
-                </Reveal>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            {/* 底部附注条：Linux + 历史版本 */}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border-subtle bg-background/70 px-5 py-3 text-xs sm:px-6">
+              <div className="flex items-center gap-2 text-ink-faint">
+                <PlatformIcon id="linux" size={14} />
+                <span className="font-medium text-muted-foreground">
+                  {PLATFORM_COPY.linux.label}
+                </span>
+                <span className="font-mono">
+                  {t(PLATFORM_COPY.linux.spec)} ·{" "}
+                  {t(DOWNLOAD_LABELS.comingSoon)}
+                </span>
+              </div>
+
+              <a
+                href={RELEASES_LATEST}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <span>{t(DOWNLOAD_LABELS.history)}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </section>
+
+          {/* ── 唯一必要实操提示：macOS 未签名解除隔离 ── */}
+          <div className="mt-5 flex flex-col justify-between gap-3 rounded-xl border border-border-subtle bg-background px-5 py-3.5 sm:flex-row sm:items-center sm:px-6">
+            <div className="text-xs leading-relaxed text-muted-foreground">
+              <span className="font-medium text-foreground">
+                {t(MAC_NOTE.label)}
+              </span>
+              <span aria-hidden="true" className="mx-2 text-border-strong">
+                ·
+              </span>
+              <span>{t(MAC_NOTE.text)}</span>
+            </div>
+            <CopyCommandPill command={MAC_NOTE.command} />
           </div>
 
-          {/* 免安装入口 */}
-          <div className="container-x mt-4 grid gap-4 sm:mt-5 sm:gap-5">
-            {QUICK_ENTRIES.map((entry, i) => (
-              <Reveal key={entry.key} delay={i * 70}>
-                <a
-                  href={WEB_APP_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="dl-quick"
-                >
-                  <span>
-                    <span className="mb-1.5 block text-[1.0625rem] font-semibold">
-                      {t(entry.title)}
-                    </span>
-                    <span className="block text-[0.84375rem] text-faint">
-                      {t(entry.body)}
-                    </span>
+          {/* ── 极简规格注脚 ── */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-center font-mono text-xs text-ink-faint">
+            {FOOTNOTE_SPECS.map((item, idx) => (
+              <span key={item.zh} className="inline-flex items-center gap-4">
+                {idx > 0 ? (
+                  <span aria-hidden="true" className="hidden sm:inline">
+                    ·
                   </span>
-                  <span className="dl-file-action">OPEN →</span>
-                </a>
-              </Reveal>
+                ) : null}
+                <span>{t(item)}</span>
+              </span>
             ))}
           </div>
-        </section>
-
-        {/* ── 安装步骤 + 系统要求 ── */}
-        <section className="panel panel-top panel-foot noise panel-pad relative z-40 bg-[var(--ink-deep)] pb-32 sm:pb-40">
-          <div
-            aria-hidden="true"
-            className="starfield pointer-events-none absolute inset-0 opacity-40"
-          />
-          <div aria-hidden="true" className="aurora-wash panel-wash z-[3]" />
-          <div aria-hidden="true" className="aurora-grain panel-wash z-[4]" />
-          <div className="container-x relative z-[2] grid gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-[4.5rem]">
-            <div>
-              <Reveal>
-                <p className="dl-kicker mb-7 sm:mb-9">
-                  <span
-                    aria-hidden="true"
-                    className="block h-px w-5 shrink-0"
-                    style={{ background: "var(--blue-gradient)" }}
-                  />
-                  {t(INSTALL.eyebrow)}
-                </p>
-              </Reveal>
-
-              {PLATFORM_ORDER.filter(
-                (id) => INSTALL_STEPS[id] && byId[id]?.available,
-              ).map((id) => (
-                <Reveal key={id}>
-                  <div className="mb-8 last:mb-0">
-                    <p className="mb-3.5 flex items-baseline gap-3 text-[1.0625rem] font-semibold">
-                      {PLATFORM_COPY[id].label}
-                      <span className="font-mono text-[0.6875rem] font-normal text-ghost">
-                        {t(PLATFORM_COPY[id].subtitle)}
-                      </span>
-                    </p>
-                    <ol className="m-0 list-none p-0">
-                      {INSTALL_STEPS[id]?.map((step, i) => (
-                        <li
-                          key={step.zh}
-                          className="flex gap-[1.125rem] border-t border-border-soft py-[1.125rem] last:border-b"
-                        >
-                          <span className="shrink-0 basis-6 pt-0.5 font-mono text-[0.625rem] tracking-[0.12em] text-primary">
-                            {String(i + 1).padStart(2, "0")}
-                          </span>
-                          <span className="text-[0.90625rem] leading-[1.7] text-muted-foreground">
-                            {t(step)}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
-
-            <div>
-              <Reveal>
-                <div className="dl-panel">
-                  <p className="mb-6 font-mono text-[0.65625rem] uppercase tracking-[0.18em] text-ghost">
-                    {t(REQUIREMENTS.eyebrow)}
-                  </p>
-                  <dl className="m-0 flex flex-col gap-4 text-sm leading-[1.6]">
-                    {REQUIREMENTS.rows.map((row) => (
-                      <div
-                        key={row.k.zh}
-                        className="flex justify-between gap-4"
-                      >
-                        <dt className="text-faint">{t(row.k)}</dt>
-                        <dd className="m-0 text-right text-foreground/85">
-                          {t(row.v)}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              </Reveal>
-
-              <Reveal delay={80}>
-                <div className="dl-panel mt-5">
-                  <p className="mb-3.5 font-mono text-[0.65625rem] uppercase tracking-[0.18em] text-ghost">
-                    {t(AUTO_UPDATE.eyebrow)}
-                  </p>
-                  <p className="m-0 text-sm leading-[1.75] text-dim">
-                    {t(AUTO_UPDATE.body)}
-                  </p>
-                </div>
-              </Reveal>
-
-              <Reveal delay={160}>
-                <div className="dl-panel mt-5">
-                  <p className="mb-3.5 font-mono text-[0.65625rem] uppercase tracking-[0.18em] text-ghost">
-                    {t(RELEASE.eyebrow)}
-                  </p>
-                  <div className="flex flex-col gap-2.5 text-sm">
-                    <a
-                      href={artifacts.releaseNotesUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {t(RELEASE.notes)} · v{artifacts.version} →
-                    </a>
-                    <a
-                      href={RELEASES_LATEST}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {t(RELEASE.history)} →
-                    </a>
-                  </div>
-                </div>
-              </Reveal>
-            </div>
-          </div>
-        </section>
+        </div>
       </main>
 
-      <PaperFooter home={false} />
+      <SiteFooter home={false} />
     </>
   );
 }

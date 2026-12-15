@@ -9,7 +9,7 @@ import {
   isAgentCoreRootDir,
 } from "@/lib/stageDirs";
 import { cn } from "@/lib/utils";
-import { ChevronDown, ChevronRight, FilePlus, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import type React from "react";
 import { InlineCreateRow, InlineInput, InlineRow } from "./FileTreeInline";
 import { FileTreeRowMenu } from "./FileTreeRowMenu";
@@ -21,7 +21,7 @@ import {
   isSelectionOnlyClick,
 } from "./fileTreeSelection";
 import type { BatchMenuActions } from "./fileTreeTypes";
-import { FileRowMeta, IconButton, TruncatedNotice } from "./parts";
+import { FileRowMeta, TruncatedNotice } from "./parts";
 import type { useFileTreeData } from "./useFileTreeData";
 
 export interface FileTreeRowProps {
@@ -80,16 +80,6 @@ export interface FileTreeRowProps {
   onDropTarget: (path: string | null) => void;
   /** Reload a directory after a mutation that adds siblings (e.g. export docx). */
   onReloadDir: (dir: string) => void;
-  /**
-   * Bound-folder entries, rendered inside the expanded ``.agentcore`` row
-   * (indent = this dir's file children).
-   */
-  renderWorkroomLead?: (indent: number) => React.ReactNode;
-  /**
-   * 「新建条目」on the ``.agentcore`` header — sibling of the title, always
-   * visible. Returning `false` skips expanding the drawer after a failed create.
-   */
-  onCreateWorkroomEntry?: () => boolean | Promise<boolean>;
 }
 
 export function FileTreeRow(props: FileTreeRowProps) {
@@ -269,22 +259,6 @@ export function FileTreeRow(props: FileTreeRowProps) {
                   {!isWorkroom && <FileRowMeta node={node} />}
                 </Button>
               </SimpleTooltip>
-              {isWorkroom && props.onCreateWorkroomEntry ? (
-                <IconButton
-                  title="新建条目"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    void (async () => {
-                      const result = await props.onCreateWorkroomEntry?.();
-                      if (result === false) return;
-                      if (!open) props.onToggle(node.path);
-                    })();
-                  }}
-                >
-                  <FilePlus size={14} />
-                </IconButton>
-              ) : null}
             </SurfaceRow>
           </ContextMenuTrigger>
           <FileTreeRowMenu {...props} batch={rowBatch} />
@@ -302,9 +276,6 @@ export function FileTreeRow(props: FileTreeRowProps) {
               onCancel={props.onCancelCreate}
             />
           )}
-          {isWorkroom && props.renderWorkroomLead
-            ? props.renderWorkroomLead((depth + 1) * 14 + indentBase)
-            : null}
           {status !== "error" && children === undefined && (
             <li
               className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground"
@@ -335,16 +306,14 @@ export function FileTreeRow(props: FileTreeRowProps) {
               </Button>
             </li>
           )}
-          {children?.length === 0 &&
-            !props.creating &&
-            !(isWorkroom && props.renderWorkroomLead) && (
-              <li
-                className="py-1 text-xs text-muted-foreground/60"
-                style={{ paddingLeft: (depth + 1) * 14 + 8 + indentBase }}
-              >
-                空文件夹
-              </li>
-            )}
+          {children?.length === 0 && !props.creating && (
+            <li
+              className="py-1 text-xs text-muted-foreground/60"
+              style={{ paddingLeft: (depth + 1) * 14 + 8 + indentBase }}
+            >
+              空文件夹
+            </li>
+          )}
           {children
             ?.filter(
               (child) =>

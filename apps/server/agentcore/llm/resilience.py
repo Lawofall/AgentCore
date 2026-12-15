@@ -2,12 +2,11 @@
 
 Authoritative **429 decision order** (not wrap order: stall wraps fence wraps
 leaf). Implementations stay split (``call_fence`` / ``cooldown_gate`` /
-platform pool / ``openai_compatible`` / ``runtime.engine.stream``); this
-module does not retry, swap credentials, or change success/failure semantics.
+``openai_compatible`` / ``runtime.engine.stream``); this module does not
+retry, swap credentials, or change success/failure semantics.
 
-On HTTP 429 the leaf records pool cooling, **fails over first**, then arms
-the shared cooldown / fail-fast / sleep. Stall idle is orthogonal (TimeoutError
-only) and listed last as a separate failure class.
+On HTTP 429 the leaf arms the shared cooldown / fail-fast / sleep. Stall idle
+is orthogonal (TimeoutError only) and listed last as a separate failure class.
 
 ``decision_spine`` uses :func:`summarize_degradation` so one line can answer
 「这回合经历了哪些降级」. Mapping uses **existing** log event names only —
@@ -24,7 +23,6 @@ from typing import Any, Literal
 
 ResilienceLayer = Literal[
     "admission",
-    "credential_pool",
     "cooldown",
     "leaf_retry",
     "stream_stall_precommit",
@@ -32,7 +30,6 @@ ResilienceLayer = Literal[
 
 LAYER_ORDER: tuple[ResilienceLayer, ...] = (
     "admission",
-    "credential_pool",
     "cooldown",
     "leaf_retry",
     "stream_stall_precommit",
@@ -53,7 +50,6 @@ STREAM_STALL_RETRY_REASON = "stream_stall"
 _EVENT_LAYER: dict[str, ResilienceLayer] = {
     "llm.turn_auth_dead": "admission",
     "llm.rate_limit_no_retry": "cooldown",
-    "platform_pool.failover": "credential_pool",
 }
 
 _EVENT_EXTRA: dict[str, str] = {

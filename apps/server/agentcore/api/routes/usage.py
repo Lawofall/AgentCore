@@ -3,23 +3,28 @@
 组团时单回合花销按 Agent/角色拆开（工资单）；账户仪表盘给窗口总额 / 趋势 /
 按模型构成；活动列表按对话一行。
 
-All reads are scoped to the authenticated user via ``cost_events.user_id`` /
-``cost_calls.user_id``, so a non-owner can never read another user's spend
-(IDOR-safe) — the message / conversation endpoints additionally 404 or return
-empty rather than leaking existence. The ledger (``cost_calls`` +
-``cost_events``) is the truth source for real money spent (不变量 #1);
-``Message.usage`` is only a display snapshot.
+All reads are scoped to the authenticated user via ``cost_calls.user_id``, so a
+non-owner can never read another user's spend (IDOR-safe) — the message /
+conversation endpoints additionally 404 or return empty rather than leaking
+existence. The ledger (``cost_calls``, folded per run on read) is the truth
+source for real money spent (不变量 #1); ``Message.usage`` is only a display
+snapshot.
+
+There is one money number per turn / window. A BYOK call prices to 0 at its
+source, so an account that only ran BYOK reports tokens and no money — no
+second "estimate" column and no deployment-level billing flag are needed.
 """
 
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 
-from agentcore.api.cost_view import cost_breakdown, estimated_cost_breakdown, usage_breakdown
+from agentcore.agents.repository import AgentRepository
+from agentcore.api.cost_view import cost_breakdown, usage_breakdown
 from agentcore.api.dependencies import (
     AuthUser,
-    get_conversation_repo,
-    get_cost_event_repo,
+    get_agent_repo,
+    get_cost_ledger_repo,
 )
 from agentcore.api.schemas import (
     AgentCostLine,
@@ -33,14 +38,11 @@ from agentcore.api.schemas import (
     UsageSummary,
     UsageWindow,
 )
-from agentcore.config import settings
 from agentcore.core.errors import NotFoundError
-from agentcore.db.models import CostEvent
+from agentcore.costing import RunCost
 from agentcore.db.repositories import (
-    ConversationRepository,
-    CostEventRepository,
+    CostLedgerRepository,
 )
-from agentcore.llm.pricing import CURRENCY_CNY
 
 router = APIRouter(tags=["usage"])
 
@@ -50,54 +52,37 @@ _TREND_DAYS = 30
 _ACTIVITY_PAGE_MAX = 50
 
 
-def _sum_rows(rows: list[CostEvent]) -> tuple[dict, dict, dict, int]:
-    """Roll up a turn's payroll rows into (usage, cost, estimated_cost, rounds).
+def _sum_rows(rows: list[RunCost]) -> tuple[dict, dict, int]:
+    """Roll up a turn's payroll rows into (usage, cost, rounds).
 
     Summed in Python from the rows already fetched for the payroll (no second
-    query). Display ``cost.total`` is billed + BYOK nominal (same CNY card).
-    ``estimated_cost`` stays the BYOK slice（不扣额度）.
+    query). Unbilled (BYOK) rows carry zero money in the JSONB, so they add
+    tokens and no money.
     """
     usage = {"input": 0, "output": 0, "reasoning": 0, "cache_hit": 0, "cache_miss": 0}
     cost = {"input": 0, "cached": 0, "output": 0, "total": 0, "pricing_source": "curated"}
-    estimated = {
-        "input": 0,
-        "cached": 0,
-        "output": 0,
-        "total": 0,
-        "pricing_source": "estimated",
-    }
     rounds = 0
     for row in rows:
         for key in usage:
             usage[key] += int((row.tokens or {}).get(key, 0))
         row_cost = row.cost or {}
-        billed_nano = int(row.cost_total_nano or 0)
-        estimated_nano = int(getattr(row, "cost_estimated_nano", 0) or 0)
-        row_currency = str(row.currency or row_cost.get("currency") or CURRENCY_CNY)
-        display = billed_nano + estimated_nano
-        if display:
+        billed = int(row.cost_total_nano or 0)
+        if billed:
             for key in ("input", "cached", "output"):
                 cost[key] += int(row_cost.get(key, 0))
-            cost["total"] += display
-            cost.setdefault("currency", row_currency)
+            cost["total"] += billed
+            cost.setdefault("currency", str(row.currency or row_cost.get("currency") or "CNY"))
             if row_cost.get("pricing_source"):
                 cost["pricing_source"] = str(row_cost["pricing_source"])
-        if estimated_nano:
-            for key in ("input", "cached", "output"):
-                estimated[key] += int(row_cost.get(key, 0))
-            estimated["total"] += estimated_nano
-            estimated.setdefault("currency", row_currency)
-            if row_cost.get("pricing_source"):
-                estimated["pricing_source"] = str(row_cost["pricing_source"])
         rounds += int(row.rounds or 0)
-    return usage, cost, estimated, rounds
+    return usage, cost, rounds
 
 
 @router.get("/messages/{message_id}/cost", response_model=TurnCost)
 async def get_message_cost(
     message_id: str,
     user: AuthUser,
-    repo: CostEventRepository = Depends(get_cost_event_repo),
+    repo: CostLedgerRepository = Depends(get_cost_ledger_repo),
 ) -> TurnCost:
     """The team payroll for one assistant turn (per-Agent cost + the turn total).
 
@@ -110,11 +95,9 @@ async def get_message_cost(
     for row in rows:
         row_cost = row.cost or {}
         billed = int(row.cost_total_nano or 0)
-        estimated_nano = int(getattr(row, "cost_estimated_nano", 0) or 0)
         # Currency lives on the ledger's scalar column, not in the JSONB body
-        # (``split_cost`` keeps the body to money keys + sources), so stamp it on
-        # both breakdowns here. BYOK uses the same CNY card as billed.
-        row_currency = str(row.currency or row_cost.get("currency") or CURRENCY_CNY)
+        # (``split_cost`` keeps the body to money keys + sources), so stamp it here.
+        row_currency = str(row.currency or row_cost.get("currency") or "CNY")
         agents.append(
             AgentCostLine(
                 run_id=row.run_id,
@@ -124,28 +107,22 @@ async def get_message_cost(
                 usage=usage_breakdown(row.tokens or {}),
                 cost=cost_breakdown(
                     {
-                        **({} if estimated_nano and not billed else row_cost),
                         "total": billed,
-                        "input": int(row_cost.get("input", 0)) if billed else 0,
-                        "cached": int(row_cost.get("cached", 0)) if billed else 0,
-                        "output": int(row_cost.get("output", 0)) if billed else 0,
-                        "currency": row_currency if billed else CURRENCY_CNY,
+                        "input": int(row_cost.get("input", 0)),
+                        "cached": int(row_cost.get("cached", 0)),
+                        "output": int(row_cost.get("output", 0)),
+                        "currency": row_currency,
                         "pricing_source": str(row_cost.get("pricing_source") or "curated"),
                     }
-                ),
-                estimated_cost=estimated_cost_breakdown(
-                    estimated_nano=estimated_nano,
-                    cost={**row_cost, "currency": row_currency} if estimated_nano else None,
                 ),
                 duration_ms=int(row.duration_ms or 0),
             )
         )
-    usage, cost, estimated, rounds = _sum_rows(rows)
+    usage, cost, rounds = _sum_rows(rows)
     return TurnCost(
         message_id=message_id,
         usage=usage_breakdown(usage),
         cost=cost_breakdown(cost),
-        estimated_cost=estimated_cost_breakdown(cost=estimated),
         rounds=rounds,
         agents=agents,
     )
@@ -155,8 +132,8 @@ async def get_message_cost(
 async def get_conversation_cost(
     conversation_id: str,
     user: AuthUser,
-    conv_repo: ConversationRepository = Depends(get_conversation_repo),
-    repo: CostEventRepository = Depends(get_cost_event_repo),
+    conv_repo: AgentRepository = Depends(get_agent_repo),
+    repo: CostLedgerRepository = Depends(get_cost_ledger_repo),
 ) -> ConversationCost:
     """A conversation's cumulative spend (对话累计 — the conversation-header chip).
 
@@ -165,12 +142,11 @@ async def get_conversation_cost(
     conv = await conv_repo.get_by_id(conversation_id, user_id=user.user_id)
     if not conv:
         raise NotFoundError("对话不存在")
-    agg = await repo.aggregate_for_conversation(conversation_id, user_id=user.user_id)
+    agg = await repo.aggregate_for_agent(conversation_id, user_id=user.user_id)
     return ConversationCost(
         conversation_id=conversation_id,
         usage=usage_breakdown(agg["usage"]),
         cost=cost_breakdown(agg["cost"]),
-        estimated_cost=estimated_cost_breakdown(cost=agg.get("estimated_cost") or {}),
         turns=agg["turns"],
     )
 
@@ -178,7 +154,7 @@ async def get_conversation_cost(
 @router.get("/usage/summary", response_model=UsageSummary)
 async def get_usage_summary(
     user: AuthUser,
-    repo: CostEventRepository = Depends(get_cost_event_repo),
+    repo: CostLedgerRepository = Depends(get_cost_ledger_repo),
 ) -> UsageSummary:
     """Account dashboard: today's tokens/cost, the month's cost, the 30-day
     daily-cost trend, and this month's by-model mix.
@@ -222,13 +198,11 @@ async def get_usage_summary(
         today=UsageWindow(
             usage=usage_breakdown(today["usage"]),
             cost=cost_breakdown(today["cost"]),
-            estimated_cost=estimated_cost_breakdown(cost=today.get("estimated_cost") or {}),
             requests=today["turns"],
         ),
         month=UsageWindow(
             usage=usage_breakdown(month["usage"]),
             cost=cost_breakdown(month["cost"]),
-            estimated_cost=estimated_cost_breakdown(cost=month.get("estimated_cost") or {}),
             requests=month["turns"],
         ),
         recent_daily_cost=recent_daily_cost,
@@ -238,11 +212,9 @@ async def get_usage_summary(
                 calls=int(row["calls"]),
                 tokens_total=int(row["tokens_total"]),
                 cost_total=int(row["cost_total"]),
-                cost_estimated_total=int(row.get("cost_estimated_total", 0) or 0),
             )
             for row in month_by_model
         ],
-        billing_mode=settings.billing_mode,
     )
 
 
@@ -262,7 +234,7 @@ async def get_usage_activity(
     model: str | None = Query(None, max_length=50),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=_ACTIVITY_PAGE_MAX),
-    repo: CostEventRepository = Depends(get_cost_event_repo),
+    repo: CostLedgerRepository = Depends(get_cost_ledger_repo),
 ) -> UsageActivityPage:
     """Recent spend grouped by conversation (用量活动表).
 
@@ -282,14 +254,16 @@ async def get_usage_activity(
     return UsageActivityPage(
         data=[
             UsageActivityLine(
-                conversation_id=row["conversation_id"],
-                kind=row["kind"],
+                # Repo keys rows by ``agent_id`` (the storage rename); the
+                # activity view keeps the product word — one row per 对话,
+                # NULL = account-level AI 改写.
+                conversation_id=row["agent_id"],
+                kind="assist" if row["agent_id"] is None else "conversation",
                 title=row["title"],
                 deleted=bool(row["deleted"]),
                 models=list(row["models"]),
                 usage=usage_breakdown(row["usage"]),
                 cost=cost_breakdown(row["cost"]),
-                estimated_cost=estimated_cost_breakdown(cost=row.get("estimated_cost") or {}),
                 last_at=row["last_at"],
                 turns=int(row["turns"]),
             )
@@ -298,7 +272,6 @@ async def get_usage_activity(
         total=int(agg["total"]),
         usage=usage_breakdown(agg["usage"]),
         cost=cost_breakdown(agg["cost"]),
-        estimated_cost=estimated_cost_breakdown(cost=agg.get("estimated_cost") or {}),
         page=page,
         page_size=page_size,
         window=window,

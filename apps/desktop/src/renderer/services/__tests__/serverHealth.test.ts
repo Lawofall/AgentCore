@@ -24,7 +24,9 @@ const logEventMock = vi.mocked(logEvent);
 const diagnoseOutageMock = vi.mocked(diagnoseOutage);
 const probeReadyzMock = vi.mocked(probeReadyz);
 
-const OUTAGE_REASON = "连不上 AgentCore 服务，请稍后重试。";
+const OUTAGE_REASON = "连不上服务";
+/** diagnoseOutage 的返回值：文案进 UI，kind 进日志。 */
+const OUTAGE = { reason: OUTAGE_REASON, kind: "network" } as const;
 
 function unreachableDiagnosis(
   extras: Partial<Extract<ReadyzDiagnosis, { ok: false }>> = {},
@@ -65,7 +67,6 @@ describe("serverHealth probe hysteresis + api outage confirm", () => {
         expect.objectContaining({
           consecutive_failures: i,
           failure_threshold: SERVER_HEALTH_FAILURE_THRESHOLD,
-          reason: OUTAGE_REASON,
           kind: "network",
           duration_ms: 8,
         }),
@@ -92,7 +93,7 @@ describe("serverHealth probe hysteresis + api outage confirm", () => {
       expect.objectContaining({
         source: "heartbeat",
         consecutive_failures: SERVER_HEALTH_FAILURE_THRESHOLD,
-        reason: OUTAGE_REASON,
+        kind: "network",
       }),
     );
   });
@@ -149,7 +150,7 @@ describe("serverHealth probe hysteresis + api outage confirm", () => {
       justRecovered: false,
       offlineSince: null,
     });
-    diagnoseOutageMock.mockResolvedValue(OUTAGE_REASON);
+    diagnoseOutageMock.mockResolvedValue(OUTAGE);
 
     await expect(confirmMidSessionOutage()).resolves.toBe(true);
     expect(useServerHealthStore.getState().status).toBe("offline");
@@ -158,7 +159,7 @@ describe("serverHealth probe hysteresis + api outage confirm", () => {
       "server_health.offline",
       expect.objectContaining({
         source: "api_outage",
-        reason: OUTAGE_REASON,
+        kind: "network",
       }),
     );
   });

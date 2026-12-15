@@ -2,14 +2,11 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Spinner } from "@/components/ui/Spinner";
 import {
-  loginIdentifierError,
+  emailFieldError,
   passwordFieldError,
 } from "@/lib/emailAuth";
 import { lockButtonLabel, lockUntilFromApiError, useUnlockCountdown } from "@/lib/loginLockout";
-import {
-  loadRememberedUsername,
-  saveRememberedUsername,
-} from "@/lib/rememberedUsername";
+import { loadRememberedEmail, saveRememberedEmail } from "@/lib/rememberedEmail";
 import { LoginLockNotice } from "@/pages/LoginLockNotice";
 import { errorMessage } from "@/services/api";
 import { login, loginMfa } from "@/services/auth";
@@ -33,12 +30,10 @@ export function LoginPage() {
   const setPendingMfaToken = useAuthStore((s) => s.setPendingMfaToken);
 
   const [step, setStep] = useState<Step>(pendingMfaToken ? "mfa" : "credentials");
-  const [username, setUsername] = useState(() => loadRememberedUsername());
+  const [email, setEmail] = useState(() => loadRememberedEmail());
   const [password, setPassword] = useState("");
   const [revealPassword, setRevealPassword] = useState(false);
   const [attempted, setAttempted] = useState(false);
-  /** Default off — session persistence is opt-in via「保持登录」. */
-  const [persistSession, setPersistSession] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [mfaMode, setMfaMode] = useState<MfaMode>("totp");
   const [submitting, setSubmitting] = useState(false);
@@ -50,12 +45,12 @@ export function LoginPage() {
   const mfaReady = totpCode.length === mfaLength;
 
   const lockUntil =
-    lock != null && lock.identifier === username.trim() ? lock.until : null;
+    lock != null && lock.identifier === email.trim() ? lock.until : null;
   const lockLeft = useUnlockCountdown(lockUntil);
   const loginHeld = lockLeft > 0;
-  const identifierErr = loginIdentifierError(username);
+  const identifierErr = emailFieldError(email);
   const passwordErr = passwordFieldError(password);
-  const identifierDirty = attempted || username.length > 0;
+  const identifierDirty = attempted || email.length > 0;
   const passwordDirty = attempted || password.length > 0;
   const credentialsReady = !identifierErr && !passwordErr;
 
@@ -63,12 +58,12 @@ export function LoginPage() {
     e.preventDefault();
     setAttempted(true);
     if (!credentialsReady || submitting || loginHeld) return;
-    const trimmed = username.trim();
+    const trimmed = email.trim();
     setSubmitting(true);
     setLock(null);
     try {
-      const outcome = await login(trimmed, password, persistSession);
-      saveRememberedUsername(trimmed);
+      const outcome = await login(trimmed, password);
+      saveRememberedEmail(trimmed);
       if (outcome.kind === "mfa_required") {
         setPendingMfaToken(outcome.pendingToken);
         setStep("mfa");
@@ -109,7 +104,7 @@ export function LoginPage() {
         setSubmitting(false);
         return;
       }
-      saveRememberedUsername(username.trim());
+      saveRememberedEmail(email.trim());
       if (outcome.user.role === "admin") setAuthenticated(outcome.user);
       else setForbidden(outcome.user);
     } catch (err) {
@@ -160,11 +155,11 @@ export function LoginPage() {
           >
             <div className="flex flex-col gap-1">
               <Input
-                type="text"
-                autoComplete="username"
-                placeholder="邮箱或用户名"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                type="email"
+                autoComplete="email"
+                placeholder="邮箱"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
                 aria-invalid={
                   Boolean(identifierDirty && identifierErr) || undefined
@@ -207,16 +202,6 @@ export function LoginPage() {
                 </p>
               )}
             </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                className="size-4 rounded border-input accent-primary"
-                checked={persistSession}
-                onChange={(e) => setPersistSession(e.target.checked)}
-                disabled={submitting}
-              />
-              保持登录
-            </label>
             {lockUntil != null && (
               <LoginLockNotice key={lockUntil} left={lockLeft} />
             )}
@@ -306,7 +291,7 @@ export function LoginPage() {
 
         {step === "credentials" && (
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            忘记密码？请联系其他平台管理员在用户管理中重置，或联系运维。
+            忘记密码？请联系其他平台管理员在用户管理中为你设置新密码。
           </p>
         )}
       </div>

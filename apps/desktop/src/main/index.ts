@@ -27,13 +27,6 @@ import { installAuthCookieFlushOnQuit } from "./auth-client";
 import { registerBrowserIpc, startDesktopBrowserBridge } from "./browser";
 import { WORKSPACE_SCHEME } from "./browser/workspace-paths";
 import { registerDeviceIdentityIpc } from "./device-identity";
-import {
-  buildFloatHashRoute,
-  destroyAllFloatWindows,
-  listFloatEntries,
-  minimizeBrowserWindow,
-  registerFloatWindowIpc,
-} from "./float-window";
 import { registerFsIpc, sweepOpenTempOrphans } from "./fs-service";
 import { registerHostIpc } from "./host-service";
 import {
@@ -46,7 +39,7 @@ import {
   configureNotificationService,
   registerNotificationIpc,
 } from "./notification-service";
-import { registerOutboxIpc } from "./outbox-writeback";
+import { registerAuthBridgeIpc } from "./auth-bridge-ipc";
 // 主进程安全网须最先加载：拦截 updater/net 层未捕获的网络瞬态，避免 Electron 默认错误框。
 // （模块加载时已自注册；此处再调一次幂等，保证入口显式依赖。）
 import { installProcessSafetyNet } from "./process-safety-net";
@@ -57,10 +50,8 @@ import {
   registerShellPresenceIpc,
   watchWindowForShellPresence,
 } from "./shell-presence";
-import { registerSidecarIpc } from "./sidecar-service";
 import { registerTerminalIpc } from "./terminal-service";
 import { initUpdater } from "./updater";
-import { registerWindowFrameIpc } from "./window-frame";
 import { loadWindowState, manageWindowState } from "./window-state";
 
 /** 主 BrowserWindow（真窗 closed 事件目标；窗控按 sender 路由后不再闭包绑死它）。 */
@@ -91,7 +82,7 @@ function registerWindowChromeIpc(): void {
   windowChromeIpcRegistered = true;
   ipcMain.on(WINDOW_CHANNELS.minimize, (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    if (win) minimizeBrowserWindow(win);
+    if (win) win.minimize();
   });
   ipcMain.on(WINDOW_CHANNELS.maximize, (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -288,12 +279,9 @@ function createWindow(): BrowserWindow {
   watchWindowForShellPresence(mainWindow);
   mainWindow.on("closed", () => {
     if (mainWindowRef === mainWindow) mainWindowRef = null;
-    // 关主窗 ≈ 收应用：收尽真窗，避免只剩浮窗挂起进程。
-    destroyAllFloatWindows();
   });
   if (windowState.isMaximized) mainWindow.maximize();
   manageWindowState(mainWindow);
-  registerWindowFrameIpc(mainWindow);
   registerWindowChromeIpc();
 
   // Dev-only: forward the renderer's console warnings/errors to this process's
@@ -363,8 +351,7 @@ app.whenReady().then(async () => {
   registerLogIpc();
   registerDeviceIdentityIpc();
   registerFsIpc();
-  registerSidecarIpc();
-  registerOutboxIpc();
+  registerAuthBridgeIpc();
   installAuthCookieFlushOnQuit();
   registerLocalStoreIpc();
   registerTerminalIpc();
@@ -372,7 +359,6 @@ app.whenReady().then(async () => {
   registerPtyIpc();
   configureShellPresence({
     getMainWindow: () => mainWindowRef,
-    listFloatEntries,
   });
   configureNotificationService({
     getMainWindow: () => mainWindowRef,
@@ -382,14 +368,6 @@ app.whenReady().then(async () => {
   registerHostIpc();
   registerMcpIpc();
   registerBrowserIpc();
-  registerFloatWindowIpc({
-    getMainWindow: () => mainWindowRef,
-    buildFloatUrl: (conversationId, tabId) =>
-      `${rendererLoadBase()}${buildFloatHashRoute(conversationId, tabId)}`,
-    allowedNavigationBase: allowedNavigationBase(),
-    preloadPath: preloadPath(),
-    icon,
-  });
   // B-Arch-1: Bridge Ready is part of the control plane — await listen before
   // window/sidecar work so initialize/startTurn can hand out live credentials.
   try {
@@ -416,7 +394,6 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
-  destroyAllFloatWindows();
   void shutdownAllMcpSessions();
 });
 

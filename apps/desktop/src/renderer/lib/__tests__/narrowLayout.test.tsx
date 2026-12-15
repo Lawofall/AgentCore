@@ -26,14 +26,6 @@ function renderBlocked(path: string) {
           <Route path="/" element={<div>home</div>} />
           <Route path="/more" element={<div>more</div>} />
           <Route
-            path="/toolbox"
-            element={
-              <NarrowBlockedPage>
-                <div>toolbox</div>
-              </NarrowBlockedPage>
-            }
-          />
-          <Route
             path="/more/shortcuts"
             element={
               <NarrowBlockedPage>
@@ -50,15 +42,8 @@ function renderBlocked(path: string) {
 describe("NarrowBlockedPage", () => {
   it("renders children on a wide viewport", () => {
     stubViewport(false);
-    renderBlocked("/toolbox");
-    expect(screen.getByText("toolbox")).toBeTruthy();
-  });
-
-  it("sends blocked toolbox home on a narrow viewport", () => {
-    stubViewport(true);
-    renderBlocked("/toolbox");
-    expect(screen.getByText("home")).toBeTruthy();
-    expect(screen.queryByText("toolbox")).toBeNull();
+    renderBlocked("/more/shortcuts");
+    expect(screen.getByText("shortcuts")).toBeTruthy();
   });
 
   it("sends hidden settings to /more on a narrow viewport", () => {

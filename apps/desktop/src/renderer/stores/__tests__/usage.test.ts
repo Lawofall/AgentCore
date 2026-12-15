@@ -34,7 +34,6 @@ const summaryBody = {
     requests: 0,
   },
   month_by_model: [],
-  billing_mode: "platform",
   recent_daily_cost: [],
 };
 
@@ -83,7 +82,6 @@ describe("fetchSummary", () => {
 
     const s = useUsageStore.getState();
     expect(s.summary?.month.cost.total).toBe(0);
-    expect(s.summary?.billing_mode).toBe("platform");
     expect(s.error).toBeNull();
   });
 

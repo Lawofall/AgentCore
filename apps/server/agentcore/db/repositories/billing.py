@@ -1,23 +1,27 @@
-"""Cost ledger data access: per-call details + per-run aggregates.
+"""Cost ledger data access — one table, reads that aggregate it.
 
-``cost_calls`` is the authority; ``cost_events`` is the per-run materialized view
-product surfaces read (工资单 / 仪表盘 / 配额). Writes go through the shared
-Postgres ``cost_ledger_outbox`` (:class:`~agentcore.billing.cost_ledger_queue.CostLedgerQueue`)
-for at-least-once durability.
+``cost_calls`` is both the billing authority and the only ledger table. The
+per-run product view (工资单 / 仪表盘 / 配额) is a ``GROUP BY run_id`` over those
+rows, computed at read time — there is no second copy to keep in sync, so no
+materialization step and no "details landed but the rollup didn't" window.
+
+Writes go through the shared Postgres ``cost_ledger_outbox``
+(:class:`~agentcore.billing.cost_ledger_queue.CostLedgerQueue`) for at-least-once
+durability; the outbox sinks straight into ``cost_calls``.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import case, distinct, func, or_, select
+from sqlalchemy import distinct, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from agentcore.core.types import new_id
-from agentcore.costing import run_cost_from_calls
-from agentcore.db.models import Agent, CostCall, CostEvent, User
+from agentcore.costing import RunCost, run_cost_from_calls
+from agentcore.db.models import Agent, CostCall, User
 from agentcore.llm.pricing import CURRENCY_CNY
 
 from ._base import _json_int, _sum_int
@@ -27,6 +31,12 @@ CredentialSourceApi = Literal["user", "platform"]
 _ASSIST_TITLE = "AI 改写"
 _UNNAMED_AGENT = "未命名 Agent"
 _DELETED_AGENT = "已删除的 Agent"
+
+# Suffix that marks a summary row — a run billed as one lump with no per-call
+# detail (e.g. ``role=vision`` 读图, priced onto the turn sink instead of through
+# ``log_llm_call`` metering). Distinct from a real ``call_id`` so a run can never
+# carry both a summary and details (``reconcile`` skips runs that already do).
+_SUMMARY_CALL_SUFFIX = "#summary"
 
 
 def _activity_title(
@@ -44,15 +54,59 @@ def _activity_title(
     return name or _UNNAMED_AGENT
 
 
-def _platform_prepaid_call() -> ColumnElement:
-    """``cost_calls`` that hit the platform key — not BYOK, not vendor extras.
+def _call_payload(row: CostCall) -> dict:
+    """Map a ``CostCall`` ORM row to the dict ``run_cost_from_calls`` folds."""
+    return {
+        "call_id": row.call_id,
+        "run_id": row.run_id,
+        "parent_run_id": row.parent_run_id,
+        "agent_id": row.agent_id,
+        "role": row.role,
+        "persona": row.persona,
+        "model": row.model,
+        "tokens": row.tokens or {},
+        "cost": row.cost or {},
+        "cost_total_nano": int(row.cost_total_nano or 0),
+        "currency": row.currency or CURRENCY_CNY,
+        "duration_ms": int(row.duration_ms or 0),
+    }
 
-    Missing ``credential_source`` follows ledger ``split_cost`` (defaults to
-    platform). This is「平台付的钱」, not「走了 Go」. Go-window reads further
-    restrict to pool members whose persisted ``base_url`` is the Go endpoint.
-    """
-    src = func.coalesce(CostCall.cost["credential_source"].astext, "platform")
-    return src == "platform"
+
+def _call_row_values(
+    *,
+    user_id: str,
+    agent_id: str | None,
+    message_id: str | None,
+    calls: Sequence[dict],
+    trace_id: str | None,
+) -> list[dict]:
+    return [
+        {
+            "id": new_id(),
+            "user_id": user_id,
+            "agent_id": agent_id or None,
+            "message_id": message_id,
+            "call_id": c["call_id"],
+            "run_id": c["run_id"],
+            "parent_run_id": c.get("parent_run_id"),
+            "actor_id": c.get("actor_id"),
+            "role": c.get("role", "member"),
+            "persona": (str(c["persona"]).strip() if c.get("persona") else None),
+            "model": c.get("model", ""),
+            "tokens": c.get("tokens") or {},
+            "cost": c.get("cost") or {},
+            "cost_total_nano": int(c.get("cost_total_nano", 0)),
+            "currency": c.get("currency", CURRENCY_CNY),
+            "duration_ms": int(c.get("duration_ms", 0)),
+            "trace_id": trace_id,
+            "platform_credential_id": (
+                str(c["platform_credential_id"]).strip()
+                if c.get("platform_credential_id")
+                else None
+            ),
+        }
+        for c in calls
+    ]
 
 
 def _fold_call_models_and_source(
@@ -81,45 +135,12 @@ def _fold_call_models_and_source(
     return models, ("user" if any_user else "platform")
 
 
-def _run_row_values(
-    *,
-    user_id: str,
-    agent_id: str | None,
-    message_id: str | None,
-    runs: Sequence[dict],
-    trace_id: str | None,
-) -> list[dict]:
-    return [
-        {
-            "id": new_id(),
-            "user_id": user_id,
-            "agent_id": agent_id or None,
-            "message_id": message_id,
-            "run_id": r["run_id"],
-            "parent_run_id": r.get("parent_run_id"),
-            "actor_id": r.get("actor_id"),
-            "role": r.get("role", "member"),
-            "persona": (str(r["persona"]).strip() if r.get("persona") else None),
-            "model": r.get("model", ""),
-            "tokens": r.get("tokens") or {},
-            "cost": r.get("cost") or {},
-            "cost_total_nano": int(r.get("cost_total_nano", 0)),
-            "cost_estimated_nano": int(r.get("cost_estimated_nano", 0)),
-            "currency": r.get("currency", "CNY"),
-            "rounds": int(r.get("rounds", 0)),
-            "duration_ms": int(r.get("duration_ms", 0)),
-            "trace_id": trace_id,
-        }
-        for r in runs
-    ]
+class CostLedgerRepository:
+    """Append-only call ledger — the single source for spend and tokens.
 
-
-class CostEventRepository:
-    """Append-only cost ledger (per-call details + per-run aggregates).
-
-    Product reads (payroll / dashboard / quota) hit ``cost_events``. Call details
-    live in ``cost_calls`` and are the authority for proxy metering; per-run rows
-    may be dual-written at finalize or materialized from calls.
+    Every product read (payroll / dashboard / quota / admin) aggregates
+    ``cost_calls``: per-run rows are folded in Python (:func:`run_cost_from_calls`)
+    or in SQL (window SUMs). There is no materialized rollup table.
 
     ``agent_id`` is optional on every write: an account-level chrome call
     (AI 改写, ``role=assist``) belongs to no agent and is
@@ -131,35 +152,6 @@ class CostEventRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def record_runs(
-        self,
-        *,
-        user_id: str,
-        agent_id: str | None,
-        message_id: str | None,
-        runs: Sequence[dict],
-        trace_id: str | None = None,
-    ) -> int:
-        """Append per-run aggregate rows; idempotent by ``run_id`` (DO NOTHING).
-
-        Used by cloud finalize / handoff when the run aggregate is already known.
-        Proxy materialization uses :meth:`upsert_runs_from_calls` instead so
-        growing call counts replace the aggregate.
-        """
-        if not runs:
-            return 0
-        rows = _run_row_values(
-            user_id=user_id,
-            agent_id=agent_id,
-            message_id=message_id,
-            runs=runs,
-            trace_id=trace_id,
-        )
-        stmt = pg_insert(CostEvent).values(rows).on_conflict_do_nothing(index_elements=["run_id"])
-        result = await self._session.execute(stmt)
-        await self._session.commit()
-        return result.rowcount or 0
-
     async def record_calls(
         self,
         *,
@@ -168,336 +160,137 @@ class CostEventRepository:
         message_id: str | None,
         calls: Sequence[dict],
         trace_id: str | None = None,
-        materialize_runs: bool = False,
     ) -> int:
-        """Append per-call detail rows; idempotent by ``call_id``.
-
-        When ``materialize_runs`` is true (proxy path), also upserts ``cost_events``
-        by re-aggregating all calls for each touched ``run_id`` so the product
-        view stays in sync without a separate finalize write.
-        """
+        """Append per-call detail rows; idempotent by ``call_id``."""
         if not calls:
             return 0
-        rows = [
-            {
-                "id": new_id(),
-                "user_id": user_id,
-                "agent_id": agent_id or None,
-                "message_id": message_id,
-                "call_id": c["call_id"],
-                "run_id": c["run_id"],
-                "parent_run_id": c.get("parent_run_id"),
-                "actor_id": c.get("actor_id"),
-                "role": c.get("role", "member"),
-                "persona": (str(c["persona"]).strip() if c.get("persona") else None),
-                "model": c.get("model", ""),
-                "tokens": c.get("tokens") or {},
-                "cost": c.get("cost") or {},
-                "cost_total_nano": int(c.get("cost_total_nano", 0)),
-                "cost_estimated_nano": int(c.get("cost_estimated_nano", 0)),
-                "currency": c.get("currency", "CNY"),
-                "duration_ms": int(c.get("duration_ms", 0)),
-                "trace_id": trace_id,
-                "platform_credential_id": (
-                    str(c["platform_credential_id"]).strip()
-                    if c.get("platform_credential_id")
-                    else None
-                ),
-            }
-            for c in calls
-        ]
-        stmt = pg_insert(CostCall).values(rows).on_conflict_do_nothing(index_elements=["call_id"])
+        rows = _call_row_values(
+            user_id=user_id,
+            agent_id=agent_id,
+            message_id=message_id,
+            calls=calls,
+            trace_id=trace_id,
+        )
+        stmt = pg_insert(CostCall).values(rows).on_conflict_do_nothing(
+            index_elements=["call_id"]
+        )
         result = await self._session.execute(stmt)
         written = result.rowcount or 0
-        if materialize_runs:
-            run_ids = sorted({str(c["run_id"]) for c in calls if c.get("run_id")})
-            await self._materialize_runs_for(
-                user_id=user_id,
-                agent_id=agent_id,
-                message_id=message_id,
-                run_ids=run_ids,
-                trace_id=trace_id,
-            )
         await self._session.commit()
         return written
 
-    async def _materialize_runs_for(
+    async def record_run_summaries(
         self,
         *,
         user_id: str,
         agent_id: str | None,
         message_id: str | None,
-        run_ids: Sequence[str],
-        trace_id: str | None,
-    ) -> None:
-        """Recompute ``cost_events`` for ``run_ids`` from ``cost_calls`` (upsert)."""
-        if not run_ids:
-            return
-        result = await self._session.execute(
-            select(CostCall).where(
-                CostCall.user_id == user_id,
-                CostCall.run_id.in_(list(run_ids)),
-            )
-        )
-        by_run: dict[str, list[CostCall]] = {}
-        for row in result.scalars().all():
-            by_run.setdefault(row.run_id, []).append(row)
+        runs: Sequence[dict],
+        trace_id: str | None = None,
+    ) -> int:
+        """Append one summary line per run that has no per-call detail.
 
-        aggregates: list[dict] = []
-        for run_id in run_ids:
-            call_rows = by_run.get(run_id) or []
-            if not call_rows:
-                continue
-            # Stable order for first-call attribution.
-            call_rows.sort(key=lambda r: (r.created_at, r.call_id))
-            payloads = [
-                {
-                    "call_id": r.call_id,
-                    "run_id": r.run_id,
-                    "parent_run_id": r.parent_run_id,
-                    "actor_id": r.actor_id,
-                    "role": r.role,
-                    "persona": r.persona,
-                    "model": r.model,
-                    "tokens": r.tokens or {},
-                    "cost": r.cost or {},
-                    "cost_total_nano": int(r.cost_total_nano or 0),
-                    "cost_estimated_nano": int(getattr(r, "cost_estimated_nano", 0) or 0),
-                    "currency": r.currency or "CNY",
-                    "duration_ms": int(r.duration_ms or 0),
-                }
-                for r in call_rows
-            ]
-            agg = run_cost_from_calls(payloads)
-            if agg is None:
-                continue
-            aggregates.append(
-                {
-                    "run_id": agg.run_id,
-                    "parent_run_id": agg.parent_run_id,
-                    "actor_id": agg.actor_id,
-                    "role": agg.role,
-                    "persona": agg.persona,
-                    "model": agg.model,
-                    "tokens": agg.tokens,
-                    "cost": agg.cost,
-                    "cost_total_nano": agg.cost_total_nano,
-                    "cost_estimated_nano": agg.cost_estimated_nano,
-                    "currency": agg.currency,
-                    "rounds": agg.rounds,
-                    "duration_ms": agg.duration_ms,
-                }
-            )
-        if not aggregates:
-            return
-        rows = _run_row_values(
+        Vision 读图 / any run priced as a single lump by the turn fold never
+        passes through ``log_llm_call`` metering, so without this its spend would
+        vanish. It lands as a ``call_id`` ending in ``#summary`` — the caller
+        (``reconcile``) only passes run ids with no rows, so the two can never
+        double-count the same run.
+        """
+        if not runs:
+            return 0
+        calls = [
+            {
+                "call_id": f"{r['run_id']}{_SUMMARY_CALL_SUFFIX}",
+                "run_id": r["run_id"],
+                "parent_run_id": r.get("parent_run_id"),
+                "actor_id": r.get("actor_id"),
+                "role": r.get("role", "member"),
+                "persona": r.get("persona"),
+                "model": r.get("model", ""),
+                "tokens": r.get("tokens") or {},
+                "cost": r.get("cost") or {},
+                "cost_total_nano": int(r.get("cost_total_nano", 0)),
+                "currency": r.get("currency", CURRENCY_CNY),
+                "duration_ms": int(r.get("duration_ms", 0)),
+            }
+            for r in runs
+            if r.get("run_id")
+        ]
+        if not calls:
+            return 0
+        rows = _call_row_values(
             user_id=user_id,
             agent_id=agent_id,
             message_id=message_id,
-            runs=aggregates,
+            calls=calls,
             trace_id=trace_id,
         )
-        insert_stmt = pg_insert(CostEvent).values(rows)
-        upsert = insert_stmt.on_conflict_do_update(
-            index_elements=["run_id"],
-            set_={
-                "parent_run_id": insert_stmt.excluded.parent_run_id,
-                "actor_id": insert_stmt.excluded.actor_id,
-                "role": insert_stmt.excluded.role,
-                "persona": insert_stmt.excluded.persona,
-                "model": insert_stmt.excluded.model,
-                "tokens": insert_stmt.excluded.tokens,
-                "cost": insert_stmt.excluded.cost,
-                "cost_total_nano": insert_stmt.excluded.cost_total_nano,
-                "cost_estimated_nano": insert_stmt.excluded.cost_estimated_nano,
-                "currency": insert_stmt.excluded.currency,
-                "rounds": insert_stmt.excluded.rounds,
-                "duration_ms": insert_stmt.excluded.duration_ms,
-                "message_id": insert_stmt.excluded.message_id,
-                "trace_id": insert_stmt.excluded.trace_id,
-            },
+        stmt = pg_insert(CostCall).values(rows).on_conflict_do_nothing(
+            index_elements=["call_id"]
         )
-        await self._session.execute(upsert)
-
-    async def materialize_message_runs(
-        self,
-        *,
-        user_id: str,
-        agent_id: str | None,
-        message_id: str,
-        trace_id: str | None = None,
-    ) -> set[str]:
-        """Upsert ``cost_events`` for every ``run_id`` that has ``cost_calls`` on this message.
-
-        Cloud finalize uses this so worker / captain / debate spend metered onto
-        ``cost_calls`` (call authority) always lands in the product view — even when
-        the in-memory ``cost_runs`` fold missed members (pause/resume / coordination).
-        Returns the set of run ids that had at least one call row.
-        """
-        result = await self._session.execute(
-            select(CostCall.run_id).where(
-                CostCall.user_id == user_id,
-                CostCall.message_id == message_id,
-            )
-        )
-        run_ids = sorted({str(rid) for rid in result.scalars().all() if rid})
-        if not run_ids:
-            await self._session.commit()
-            return set()
-        # Prefer message-scoped calls when aggregating so a reused run_id cannot
-        # pull another turn's tokens into this payroll (defensive; run_ids are
-        # normally unique).
-        calls = (
-            (
-                await self._session.execute(
-                    select(CostCall).where(
-                        CostCall.user_id == user_id,
-                        CostCall.message_id == message_id,
-                        CostCall.run_id.in_(run_ids),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        by_run: dict[str, list[CostCall]] = {}
-        for row in calls:
-            by_run.setdefault(row.run_id, []).append(row)
-
-        aggregates: list[dict] = []
-        for run_id in run_ids:
-            call_rows = by_run.get(run_id) or []
-            if not call_rows:
-                continue
-            call_rows.sort(key=lambda r: (r.created_at, r.call_id))
-            payloads = [
-                {
-                    "call_id": r.call_id,
-                    "run_id": r.run_id,
-                    "parent_run_id": r.parent_run_id,
-                    "actor_id": r.actor_id,
-                    "role": r.role,
-                    "persona": r.persona,
-                    "model": r.model,
-                    "tokens": r.tokens or {},
-                    "cost": r.cost or {},
-                    "cost_total_nano": int(r.cost_total_nano or 0),
-                    "cost_estimated_nano": int(getattr(r, "cost_estimated_nano", 0) or 0),
-                    "currency": r.currency or "CNY",
-                    "duration_ms": int(r.duration_ms or 0),
-                }
-                for r in call_rows
-            ]
-            agg = run_cost_from_calls(payloads)
-            if agg is None:
-                continue
-            aggregates.append(
-                {
-                    "run_id": agg.run_id,
-                    "parent_run_id": agg.parent_run_id,
-                    "actor_id": agg.actor_id,
-                    "role": agg.role,
-                    "persona": agg.persona,
-                    "model": agg.model,
-                    "tokens": agg.tokens,
-                    "cost": agg.cost,
-                    "cost_total_nano": agg.cost_total_nano,
-                    "cost_estimated_nano": agg.cost_estimated_nano,
-                    "currency": agg.currency,
-                    "rounds": agg.rounds,
-                    "duration_ms": agg.duration_ms,
-                }
-            )
-        if aggregates:
-            rows = _run_row_values(
-                user_id=user_id,
-                agent_id=agent_id,
-                message_id=message_id,
-                runs=aggregates,
-                trace_id=trace_id,
-            )
-            insert_stmt = pg_insert(CostEvent).values(rows)
-            upsert = insert_stmt.on_conflict_do_update(
-                index_elements=["run_id"],
-                set_={
-                    "parent_run_id": insert_stmt.excluded.parent_run_id,
-                    "actor_id": insert_stmt.excluded.actor_id,
-                    "role": insert_stmt.excluded.role,
-                    "persona": insert_stmt.excluded.persona,
-                    "model": insert_stmt.excluded.model,
-                    "tokens": insert_stmt.excluded.tokens,
-                    "cost": insert_stmt.excluded.cost,
-                    "cost_total_nano": insert_stmt.excluded.cost_total_nano,
-                    "cost_estimated_nano": insert_stmt.excluded.cost_estimated_nano,
-                    "currency": insert_stmt.excluded.currency,
-                    "rounds": insert_stmt.excluded.rounds,
-                    "duration_ms": insert_stmt.excluded.duration_ms,
-                    "message_id": insert_stmt.excluded.message_id,
-                    "trace_id": insert_stmt.excluded.trace_id,
-                },
-            )
-            await self._session.execute(upsert)
+        result = await self._session.execute(stmt)
+        written = result.rowcount or 0
         await self._session.commit()
-        return set(run_ids)
+        return written
 
-    async def list_for_message(self, message_id: str, *, user_id: str) -> Sequence[CostEvent]:
+    async def list_for_message(self, message_id: str, *, user_id: str) -> list[RunCost]:
         """The per-run rows for one assistant turn — the team payroll (工资单).
 
+        Reads the turn's call details and folds each ``run_id`` into one row.
         Scoped by ``user_id`` so a non-owner gets an empty list (never another
-        user's spend, and no message-existence leak). Ordered oldest-first so the
-        captain root (written first) heads the payroll. Off-turn and account-level
+        user's spend, and no message-existence leak). Off-turn and account-level
         rows carry ``message_id = NULL`` and so never land on any payroll.
+
+        Root runs head the list (their ``parent_run_id`` is NULL), then the rest
+        keep call-time order — so the captain opens the payroll and workers /
+        revisions follow in the order they started.
         """
         result = await self._session.execute(
-            select(CostEvent)
-            .where(CostEvent.message_id == message_id, CostEvent.user_id == user_id)
-            .order_by(CostEvent.created_at.asc())
+            select(CostCall)
+            .where(CostCall.message_id == message_id, CostCall.user_id == user_id)
+            .order_by(CostCall.created_at.asc(), CostCall.call_id.asc())
         )
-        return result.scalars().all()
+        by_run: dict[str, list[dict]] = {}
+        for row in result.scalars().all():
+            by_run.setdefault(row.run_id, []).append(_call_payload(row))
+        runs: list[RunCost] = []
+        for calls in by_run.values():
+            agg = run_cost_from_calls(calls)
+            if agg is not None:
+                runs.append(agg)
+        # Stable: roots first, everything else keeps its first-call order.
+        runs.sort(key=lambda r: r.parent_run_id is not None)
+        return runs
 
     async def _aggregate(self, *conditions: ColumnElement) -> dict:
-        """SUM tokens/cost/rounds + distinct-turn count over the given filter.
+        """SUM tokens/cost/calls + distinct-turn count over the given filter.
 
         One round-trip returns the whole rollup the cost endpoints need. Token
-        and cost-breakdown components live in JSONB (summed via cast); the turn
-        total uses the redundant ``cost_total_nano`` scalar column (precise, and
-        index-friendly for the account window). ``turns`` counts distinct
-        ``message_id`` — the「请求/回合」proxy for the conversation total + quota;
-        NULL is ignored, so off-turn and account-level rows add their money and
-        tokens without inflating the request count.
+        and cost-breakdown components live in JSONB (summed via cast); the total
+        uses the redundant ``cost_total_nano`` scalar column (precise, and
+        index-friendly for the account window). ``calls`` is a plain ``COUNT(*)``
+        — one row per LLM call, which is what the per-run ``rounds`` used to sum
+        to. ``turns`` counts distinct ``message_id`` — the「请求/回合」proxy for the
+        conversation total + quota; NULL is ignored, so off-turn and account-level
+        rows add their money and tokens without inflating the request count.
+
+        Unbilled (BYOK) rows price to zero at their source, so they add their
+        tokens here and no money — no per-row case() needed.
         """
-        billed = CostEvent.cost_total_nano > 0
-        estimated = CostEvent.cost_estimated_nano > 0
         stmt = select(
-            _sum_int(_json_int(CostEvent.tokens, "input")).label("t_input"),
-            _sum_int(_json_int(CostEvent.tokens, "output")).label("t_output"),
-            _sum_int(_json_int(CostEvent.tokens, "reasoning")).label("t_reasoning"),
-            _sum_int(_json_int(CostEvent.tokens, "cache_hit")).label("t_cache_hit"),
-            _sum_int(_json_int(CostEvent.tokens, "cache_miss")).label("t_cache_miss"),
-            _sum_int(case((billed, _json_int(CostEvent.cost, "input")), else_=0)).label("c_input"),
-            _sum_int(case((billed, _json_int(CostEvent.cost, "cached")), else_=0)).label(
-                "c_cached"
-            ),
-            _sum_int(case((billed, _json_int(CostEvent.cost, "output")), else_=0)).label(
-                "c_output"
-            ),
-            _sum_int(CostEvent.cost_total_nano).label("c_total"),
-            _sum_int(case((estimated, _json_int(CostEvent.cost, "input")), else_=0)).label(
-                "e_input"
-            ),
-            _sum_int(case((estimated, _json_int(CostEvent.cost, "cached")), else_=0)).label(
-                "e_cached"
-            ),
-            _sum_int(case((estimated, _json_int(CostEvent.cost, "output")), else_=0)).label(
-                "e_output"
-            ),
-            _sum_int(CostEvent.cost_estimated_nano).label("c_estimated"),
-            # Each bucket's currency, read off the rows. Both columns are CNY
-            # (same curated card); they stay unmerged so quota SUM only sees billed.
-            func.max(case((billed, CostEvent.currency))).label("c_currency"),
-            func.max(case((estimated, CostEvent.currency))).label("e_currency"),
-            _sum_int(CostEvent.rounds).label("rounds"),
-            func.count(distinct(CostEvent.message_id)).label("turns"),
+            _sum_int(_json_int(CostCall.tokens, "input")).label("t_input"),
+            _sum_int(_json_int(CostCall.tokens, "output")).label("t_output"),
+            _sum_int(_json_int(CostCall.tokens, "reasoning")).label("t_reasoning"),
+            _sum_int(_json_int(CostCall.tokens, "cache_hit")).label("t_cache_hit"),
+            _sum_int(_json_int(CostCall.tokens, "cache_miss")).label("t_cache_miss"),
+            _sum_int(_json_int(CostCall.cost, "input")).label("c_input"),
+            _sum_int(_json_int(CostCall.cost, "cached")).label("c_cached"),
+            _sum_int(_json_int(CostCall.cost, "output")).label("c_output"),
+            _sum_int(CostCall.cost_total_nano).label("c_total"),
+            # The bucket's currency, read off the rows. One price book → one currency.
+            func.max(CostCall.currency).label("c_currency"),
+            func.count().label("calls"),
+            func.count(distinct(CostCall.message_id)).label("turns"),
         ).where(*conditions)
         row = (await self._session.execute(stmt)).one()
         return {
@@ -516,15 +309,7 @@ class CostEventRepository:
                 "currency": str(row.c_currency or CURRENCY_CNY),
                 "pricing_source": "curated",
             },
-            "estimated_cost": {
-                "input": int(row.e_input),
-                "cached": int(row.e_cached),
-                "output": int(row.e_output),
-                "total": int(row.c_estimated),
-                "currency": str(row.e_currency or CURRENCY_CNY),
-                "pricing_source": "estimated",
-            },
-            "rounds": int(row.rounds),
+            "rounds": int(row.calls),
             "turns": int(row.turns),
         }
 
@@ -536,13 +321,13 @@ class CostEventRepository:
         them. Their money shows on the account windows below instead.
         """
         return await self._aggregate(
-            CostEvent.agent_id == agent_id,
-            CostEvent.user_id == user_id,
+            CostCall.agent_id == agent_id,
+            CostCall.user_id == user_id,
         )
 
     async def aggregate_for_window(self, *, user_id: str | None = None, since: datetime) -> dict:
         """Spend since a cutoff. ``user_id`` scopes to one account (account dashboard
-        today / month window, hits ``ix_cost_events_user_created``); ``None``
+        today / month window, hits ``ix_cost_calls_user_created``); ``None``
         aggregates platform-wide (admin 全站用量看板 — every account).
 
         Deliberately unfiltered on ``agent_id``: this is the account's
@@ -550,9 +335,9 @@ class CostEventRepository:
         as well as every agent's. Same query backs the 用量页 window, so
         the meter and the ledger never diverge.
         """
-        conditions: list[ColumnElement] = [CostEvent.created_at >= since]
+        conditions: list[ColumnElement] = [CostCall.created_at >= since]
         if user_id is not None:
-            conditions.append(CostEvent.user_id == user_id)
+            conditions.append(CostCall.user_id == user_id)
         return await self._aggregate(*conditions)
 
     async def aggregate_by_model_for_window(
@@ -560,14 +345,12 @@ class CostEventRepository:
     ) -> list[dict]:
         """Per-model call spend since a cutoff (各模型调用次数 / tokens / 成本).
 
-        **Must** scan ``cost_calls`` (``GROUP BY model``). Do **not** aggregate
-        ``cost_events.model`` — that column only records the run's first call, so
-        multi-model runs would mis-attribute spend. ``user_id`` scopes to one
+        ``GROUP BY model`` over the call rows, so a multi-model run attributes
+        each call to its own model. ``user_id`` scopes to one
         account; ``None`` is platform-wide (admin 全站看板). Account-level calls
         are included (a window total, not a conversation one).
         """
         total = _sum_int(CostCall.cost_total_nano)
-        estimated = _sum_int(CostCall.cost_estimated_nano)
         tokens_per_call = (
             func.coalesce(_json_int(CostCall.tokens, "input"), 0)
             + func.coalesce(_json_int(CostCall.tokens, "output"), 0)
@@ -583,11 +366,10 @@ class CostEventRepository:
                 calls,
                 _sum_int(tokens_per_call).label("tokens_total"),
                 total.label("c_total"),
-                estimated.label("c_estimated"),
             )
             .where(*conditions)
             .group_by(CostCall.model)
-            .order_by(total.desc(), estimated.desc(), calls.desc())
+            .order_by(total.desc(), calls.desc())
         )
         rows = (await self._session.execute(stmt)).all()
         return [
@@ -596,7 +378,6 @@ class CostEventRepository:
                 "calls": int(row.calls),
                 "tokens_total": int(row.tokens_total),
                 "cost_total": int(row.c_total),
-                "cost_estimated_total": int(row.c_estimated),
             }
             for row in rows
         ]
@@ -613,58 +394,37 @@ class CostEventRepository:
         """Agent-level spend in a window — the account usage activity list.
 
         One row per ``agent_id`` (NULL = account-level AI 改写, grouped
-        together). Default money/tokens come from ``cost_events`` so a multi-agent
-        turn stays one line. ``model`` filters to agents that used that
-        model and slices tokens/cost from ``cost_calls`` (the call-level authority).
+        together). A multi-agent turn stays one line per agent and a
+        ``model`` filter slices both counts and money the same way.
         Ordered by last spend descending. Names join ``agents`` on
         ``(id, user_id)`` so a stray id cannot leak another account's name.
         """
-        table = CostCall if model else CostEvent
         conditions: list[ColumnElement] = [
-            table.user_id == user_id,
-            table.created_at >= since,
+            CostCall.user_id == user_id,
+            CostCall.created_at >= since,
         ]
         if model:
             conditions.append(CostCall.model == model)
 
-        billed = table.cost_total_nano > 0
-        estimated = table.cost_estimated_nano > 0
         grouped = (
             select(
-                table.agent_id.label("agent_id"),
-                _sum_int(_json_int(table.tokens, "input")).label("t_input"),
-                _sum_int(_json_int(table.tokens, "output")).label("t_output"),
-                _sum_int(_json_int(table.tokens, "reasoning")).label("t_reasoning"),
-                _sum_int(_json_int(table.tokens, "cache_hit")).label("t_cache_hit"),
-                _sum_int(_json_int(table.tokens, "cache_miss")).label("t_cache_miss"),
-                _sum_int(case((billed, _json_int(table.cost, "input")), else_=0)).label(
-                    "c_input"
-                ),
-                _sum_int(case((billed, _json_int(table.cost, "cached")), else_=0)).label(
-                    "c_cached"
-                ),
-                _sum_int(case((billed, _json_int(table.cost, "output")), else_=0)).label(
-                    "c_output"
-                ),
-                _sum_int(table.cost_total_nano).label("c_total"),
-                _sum_int(case((estimated, _json_int(table.cost, "input")), else_=0)).label(
-                    "e_input"
-                ),
-                _sum_int(case((estimated, _json_int(table.cost, "cached")), else_=0)).label(
-                    "e_cached"
-                ),
-                _sum_int(case((estimated, _json_int(table.cost, "output")), else_=0)).label(
-                    "e_output"
-                ),
-                _sum_int(table.cost_estimated_nano).label("c_estimated"),
-                func.max(case((billed, table.currency))).label("c_currency"),
-                func.max(case((estimated, table.currency))).label("e_currency"),
-                func.count(distinct(table.message_id)).label("turns"),
-                func.max(table.created_at).label("last_at"),
-                func.max(table.persona).label("persona"),
+                CostCall.agent_id.label("agent_id"),
+                _sum_int(_json_int(CostCall.tokens, "input")).label("t_input"),
+                _sum_int(_json_int(CostCall.tokens, "output")).label("t_output"),
+                _sum_int(_json_int(CostCall.tokens, "reasoning")).label("t_reasoning"),
+                _sum_int(_json_int(CostCall.tokens, "cache_hit")).label("t_cache_hit"),
+                _sum_int(_json_int(CostCall.tokens, "cache_miss")).label("t_cache_miss"),
+                _sum_int(_json_int(CostCall.cost, "input")).label("c_input"),
+                _sum_int(_json_int(CostCall.cost, "cached")).label("c_cached"),
+                _sum_int(_json_int(CostCall.cost, "output")).label("c_output"),
+                _sum_int(CostCall.cost_total_nano).label("c_total"),
+                func.max(CostCall.currency).label("c_currency"),
+                func.count(distinct(CostCall.message_id)).label("turns"),
+                func.max(CostCall.created_at).label("last_at"),
+                func.max(CostCall.persona).label("persona"),
             )
             .where(*conditions)
-            .group_by(table.agent_id)
+            .group_by(CostCall.agent_id)
         )
         grouped_sq = grouped.subquery()
         totals_row = (
@@ -680,20 +440,15 @@ class CostEventRepository:
                     _sum_int(grouped_sq.c.c_cached).label("c_cached"),
                     _sum_int(grouped_sq.c.c_output).label("c_output"),
                     _sum_int(grouped_sq.c.c_total).label("c_total"),
-                    _sum_int(grouped_sq.c.e_input).label("e_input"),
-                    _sum_int(grouped_sq.c.e_cached).label("e_cached"),
-                    _sum_int(grouped_sq.c.e_output).label("e_output"),
-                    _sum_int(grouped_sq.c.c_estimated).label("c_estimated"),
                     func.max(grouped_sq.c.c_currency).label("c_currency"),
-                    func.max(grouped_sq.c.e_currency).label("e_currency"),
                 ).select_from(grouped_sq)
             )
         ).one()
         total = int(totals_row.n)
         page_stmt = (
             grouped.order_by(
-                func.max(table.created_at).desc(),
-                table.agent_id.desc().nulls_last(),
+                func.max(CostCall.created_at).desc(),
+                CostCall.agent_id.desc().nulls_last(),
             )
             .limit(limit)
             .offset(offset)
@@ -738,14 +493,6 @@ class CostEventRepository:
                     "currency": str(row.c_currency or CURRENCY_CNY),
                     "pricing_source": "curated",
                 },
-                "estimated_cost": {
-                    "input": int(row.e_input),
-                    "cached": int(row.e_cached),
-                    "output": int(row.e_output),
-                    "total": int(row.c_estimated),
-                    "currency": str(row.e_currency or CURRENCY_CNY),
-                    "pricing_source": "estimated",
-                },
                 "last_at": row.last_at,
                 "turns": int(row.turns),
             }
@@ -768,14 +515,6 @@ class CostEventRepository:
                 "total": int(totals_row.c_total),
                 "currency": str(totals_row.c_currency or CURRENCY_CNY),
                 "pricing_source": "curated",
-            },
-            "estimated_cost": {
-                "input": int(totals_row.e_input),
-                "cached": int(totals_row.e_cached),
-                "output": int(totals_row.e_output),
-                "total": int(totals_row.c_estimated),
-                "currency": str(totals_row.e_currency or CURRENCY_CNY),
-                "pricing_source": "estimated",
             },
         }
 
@@ -847,16 +586,16 @@ class CostEventRepository:
         (account dashboard 30 days; admin 看板 7). The day key is computed in UTC
         (``created_at AT TIME ZONE 'UTC'``) to match the account window
         boundaries. ``user_id`` scopes to one account (hits
-        ``ix_cost_events_user_created``); ``None`` is platform-wide (admin 看板).
+        ``ix_cost_calls_user_created``); ``None`` is platform-wide (admin 看板).
         """
-        day = func.date_trunc("day", func.timezone("UTC", CostEvent.created_at))
-        conditions: list[ColumnElement] = [CostEvent.created_at >= since]
+        day = func.date_trunc("day", func.timezone("UTC", CostCall.created_at))
+        conditions: list[ColumnElement] = [CostCall.created_at >= since]
         if user_id is not None:
-            conditions.append(CostEvent.user_id == user_id)
+            conditions.append(CostCall.user_id == user_id)
         stmt = (
             select(
                 day.label("day"),
-                _sum_int(CostEvent.cost_total_nano).label("c_total"),
+                _sum_int(CostCall.cost_total_nano).label("c_total"),
             )
             .where(*conditions)
             .group_by(day)
@@ -877,18 +616,18 @@ class CostEventRepository:
         The ``users`` join is on ``user_id``, which every ledger row carries, so
         account-level rows count toward their owner's total here too.
         """
-        total = _sum_int(CostEvent.cost_total_nano)
+        total = _sum_int(CostCall.cost_total_nano)
         stmt = (
             select(
-                CostEvent.user_id.label("user_id"),
-                User.username.label("username"),
+                CostCall.user_id.label("user_id"),
+                User.email.label("email"),
                 User.display_name.label("display_name"),
                 total.label("c_total"),
-                func.count(distinct(CostEvent.message_id)).label("turns"),
+                func.count(distinct(CostCall.message_id)).label("turns"),
             )
-            .join(User, User.user_id == CostEvent.user_id)
-            .where(CostEvent.created_at >= since)
-            .group_by(CostEvent.user_id, User.username, User.display_name)
+            .join(User, User.user_id == CostCall.user_id)
+            .where(CostCall.created_at >= since)
+            .group_by(CostCall.user_id, User.email, User.display_name)
             .having(total > 0)
             .order_by(total.desc())
             .limit(limit)
@@ -897,7 +636,7 @@ class CostEventRepository:
         return [
             {
                 "user_id": row.user_id,
-                "username": row.username,
+                "email": row.email,
                 "display_name": row.display_name,
                 "cost_total": int(row.c_total),
                 "turns": int(row.turns),
@@ -910,21 +649,21 @@ class CostEventRepository:
     ) -> dict[str, int]:
         """Per-turn spend for one agent, keyed by ``message_id`` (会话复盘).
 
-        Groups the agent's ledger rows by the assistant turn they belong to
+        Groups the agent's call rows by the assistant turn they belong to
         (``message_id``) and SUMs the scalar ``cost_total_nano``. Off-turn rows
         (标题/记忆, ``message_id`` NULL) are excluded — they belong to no turn. The
         admin 复盘 view attaches each turn's ¥ from this map (``nano / 1e9``; no FX).
         """
         stmt = (
             select(
-                CostEvent.message_id.label("message_id"),
-                _sum_int(CostEvent.cost_total_nano).label("c_total"),
+                CostCall.message_id.label("message_id"),
+                _sum_int(CostCall.cost_total_nano).label("c_total"),
             )
             .where(
-                CostEvent.agent_id == agent_id,
-                CostEvent.message_id.is_not(None),
+                CostCall.agent_id == agent_id,
+                CostCall.message_id.is_not(None),
             )
-            .group_by(CostEvent.message_id)
+            .group_by(CostCall.message_id)
         )
         rows = (await self._session.execute(stmt)).all()
         return {row.message_id: int(row.c_total) for row in rows}
@@ -932,7 +671,7 @@ class CostEventRepository:
     async def models_and_source_by_message_for_agent(
         self, agent_id: str
     ) -> dict[str, tuple[list[str], CredentialSourceApi | None]]:
-        """Per-message models + credential_source from ``cost_calls`` (会话复盘).
+        """Per-message models + credential_source (会话复盘).
 
         Groups call rows by ``message_id`` (NULL / off-turn excluded). Models are
         distinct first-seen; credential_source folds per ``_fold_call_models_and_source``.
@@ -956,7 +695,7 @@ class CostEventRepository:
     async def models_and_source_by_trace(
         self, trace_ids: Sequence[str]
     ) -> dict[str, tuple[list[str], CredentialSourceApi | None]]:
-        """Per-``trace_id`` models + credential_source from ``cost_calls`` (回合列表).
+        """Per-``trace_id`` models + credential_source (回合列表).
 
         ``turn_metrics.turn_id`` ≠ assistant ``message_id`` — join cost by trace only.
         """
@@ -987,59 +726,11 @@ class CostEventRepository:
             return {}
         stmt = (
             select(
-                CostEvent.agent_id.label("agent_id"),
-                _sum_int(CostEvent.cost_total_nano).label("c_total"),
+                CostCall.agent_id.label("agent_id"),
+                _sum_int(CostCall.cost_total_nano).label("c_total"),
             )
-            .where(CostEvent.agent_id.in_(agent_ids))
-            .group_by(CostEvent.agent_id)
+            .where(CostCall.agent_id.in_(agent_ids))
+            .group_by(CostCall.agent_id)
         )
         rows = (await self._session.execute(stmt)).all()
         return {row.agent_id: int(row.c_total) for row in rows}
-
-    async def list_platform_prepaid_call_spend(
-        self, *, platform_credential_ids: Collection[str]
-    ) -> list[tuple[datetime, int]]:
-        """Go-window ``(created_at, cost_total_nano)`` oldest-first.
-
-        ``platform_credential_ids`` must already be the Go-endpoint pool
-        members (exact preset match). Empty → no rows. Admin-only full scan.
-        """
-        tagged = await self.list_platform_prepaid_call_spend_tagged(
-            platform_credential_ids=platform_credential_ids
-        )
-        return [(ts, amount) for ts, amount, _cid, _tokens, _model in tagged]
-
-    async def list_platform_prepaid_call_spend_tagged(
-        self, *, platform_credential_ids: Collection[str]
-    ) -> list[tuple[datetime, int, str | None, dict, str]]:
-        """Go-window series plus credential id, ``tokens``, and ``model``.
-
-        Only platform-prepaid rows whose ``platform_credential_id`` is in
-        ``platform_credential_ids``. Caller supplies the Go-endpoint set —
-        this method does not guess by model name or URL prefix.
-        """
-        if not platform_credential_ids:
-            return []
-        stmt = (
-            select(
-                CostCall.created_at,
-                CostCall.cost_total_nano,
-                CostCall.platform_credential_id,
-                CostCall.tokens,
-                CostCall.model,
-            )
-            .where(_platform_prepaid_call())
-            .where(CostCall.platform_credential_id.in_(platform_credential_ids))
-            .order_by(CostCall.created_at.asc())
-        )
-        rows = (await self._session.execute(stmt)).all()
-        return [
-            (
-                row.created_at,
-                int(row.cost_total_nano or 0),
-                (str(row.platform_credential_id).strip() if row.platform_credential_id else None),
-                dict(row.tokens or {}),
-                str(row.model or ""),
-            )
-            for row in rows
-        ]

@@ -82,7 +82,7 @@ describe("renderAgentCoreMarkdown", () => {
       md,
       /^paths: apps\/desktop\/src\/renderer\/\*\*\/\*\.tsx, packages\/design-tokens\/\*\*$/m,
     );
-    assert.match(md, /generated from docs\/06-工程规则\/color-tokens\.md/);
+    assert.match(md, /generated from docs\/rules\/color-tokens\.md/);
     assert.match(md, /^只用语义 token。$/m);
   });
 });
@@ -97,7 +97,7 @@ describe("transformAll", () => {
       Object.keys(files).every((name) => name.endsWith(".md")),
       true,
     );
-    assert.equal(Object.keys(files).length, 11);
+    assert.equal(Object.keys(files).length, 9);
   });
 
   it("strips sibling rule refs to bare stems", () => {

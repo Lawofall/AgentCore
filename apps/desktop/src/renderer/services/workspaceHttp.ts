@@ -170,9 +170,12 @@ export interface WorkspaceFile {
 }
 
 /** Wire entry → {@link WorkspaceFile} (会话 / ws-id 两个客户端同一口径)。 */
-export function toWorkspaceFile(
-  e: Schemas["WorkspaceFileEntry"],
-): WorkspaceFile {
+export function toWorkspaceFile(e: {
+  path: string;
+  is_dir: boolean;
+  size_bytes?: number | null;
+  mtime_ms?: number | null;
+}): WorkspaceFile {
   return {
     path: e.path,
     isDir: e.is_dir,
@@ -409,9 +412,13 @@ export interface WorkspaceTrashEntry {
   deletedAt: string;
 }
 
-export function toTrashEntry(
-  e: Schemas["TrashEntrySummary"],
-): WorkspaceTrashEntry {
+export function toTrashEntry(e: {
+  entry_id: string;
+  original_path: string;
+  name: string;
+  is_dir: boolean;
+  deleted_at: string;
+}): WorkspaceTrashEntry {
   return {
     entryId: e.entry_id,
     originalPath: e.original_path,

@@ -1,0 +1,147 @@
+.memory-layers {
+  width: min(100%, 35rem);
+  justify-self: center;
+  isolation: isolate;
+  position: relative;
+}
+.memory-layers::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -23% -24%;
+  background: radial-gradient(ellipse closest-side,
+    color-mix(in oklab, var(--primary) 19%, var(--surface)),
+    var(--primary-soft) 53%, transparent);
+}
+.memory-deck {
+  --rise: 4.25rem;
+  --dx: 0;
+  --dy: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: calc(2 * var(--rise) + .75rem) 16% 0 2%;
+}
+.memory-sheet {
+  --travel: 1rem;
+  --inset: clamp(1.25rem, 2.4vw, 2rem);
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  z-index: 3;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  border: 1px solid var(--surface);
+  border-radius: var(--radius-xl);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--primary) 7%, transparent),
+    0 .5rem 1.5rem -.75rem color-mix(in srgb, var(--foreground) 12%, transparent),
+    0 2rem 3.5rem -1.5rem color-mix(in srgb, var(--primary) 25%, transparent);
+  translate: calc(var(--dx) * var(--travel)) calc(var(--dy) * var(--travel));
+  transition: transform .85s cubic-bezier(.22,.8,.24,1), translate .35s ease-out,
+    background-color .65s, color .65s;
+}
+.memory-sheet[data-depth="1"] {
+  --travel: .25rem;
+  z-index: 2;
+  transform: translate(8%, calc(-1 * var(--rise))) rotate(2deg);
+  color: var(--ink-secondary);
+  background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+}
+.memory-sheet[data-depth="2"] {
+  --travel: -.5rem;
+  z-index: 1;
+  transform: translate(16%, calc(-2 * var(--rise))) rotate(4deg);
+  color: var(--muted-foreground);
+  background-color: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.memory-sheet header {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: var(--rise);
+  padding-inline: var(--inset);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.memory-sheet header svg { flex: none; color: var(--primary); }
+.memory-sheet h3 { font-weight: 600; font-size: 1.25rem; letter-spacing: -.025em; }
+.memory-sheet header span {
+  margin-left: auto;
+  font: 500 .75rem var(--font-mono);
+  color: var(--ink-faint);
+  letter-spacing: .08em;
+}
+.memory-sheet ul {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  gap: 1rem;
+  padding: 2rem var(--inset);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+.memory-sheet li {
+  display: flex;
+  gap: .875rem;
+  text-wrap: pretty;
+}
+.memory-sheet li::before {
+  content: "";
+  flex: none;
+  width: .375rem;
+  height: .375rem;
+  margin-top: .64em;
+  background: var(--primary);
+  border-radius: 50%;
+}
+.memory-sheet code {
+  padding: 0 var(--inset) 1.5rem;
+  font: 500 .75rem var(--font-mono);
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.memory-sheet ul, .memory-sheet code { transition: opacity .5s ease-out .2s; }
+.memory-sheet[aria-hidden="true"] :is(ul, code) {
+  opacity: 0;
+  transition: none;
+}
+.memory-controls {
+  display: flex;
+  margin-top: 1.5rem;
+  justify-content: center;
+  color: var(--muted-foreground);
+}
+.memory-controls button {
+  width: 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.memory-controls button span {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 9999px;
+  background: var(--border-strong);
+  transition: width .4s, background-color .3s;
+}
+.memory-controls button:hover, .memory-controls button[aria-pressed="true"] {
+  color: var(--primary);
+}
+.memory-controls button:hover span,
+.memory-controls button[aria-pressed="true"] span { background: currentColor; }
+.memory-controls button[aria-pressed="true"] span { width: 1.625rem; }
+@media (max-width: 30rem) {
+  .memory-deck { --rise: 3.5rem; padding-inline: 0 12%; }
+  .memory-sheet { --inset: 1rem; font-size: .875rem; }
+  .memory-sheet h3 { font-size: 1rem; }
+  .memory-sheet[data-depth="1"] { transform: translate(6%, calc(-1 * var(--rise))) rotate(1deg); }
+  .memory-sheet[data-depth="2"] { transform: translate(12%, calc(-2 * var(--rise))) rotate(2deg); }
+  .memory-sheet ul { padding-block: 1.5rem; gap: .75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memory-sheet, .memory-sheet ul, .memory-sheet code, .memory-controls button span {
+    transition: none;
+    translate: none;
+  }
+}

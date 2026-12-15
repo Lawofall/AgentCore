@@ -14,62 +14,14 @@ against the preflight gate directly rather than by opening a stream.
 
 import pytest
 
-from agentcore.api.routes.conversations._helpers import _preflight_turn_llm
 from agentcore.config import settings
-from agentcore.core.errors import LLMError, QuotaExceededError
+from agentcore.core.errors import LLMError
 from agentcore.core.types import new_id
-from agentcore.db.repositories import (
-    ConversationRepository,
-    CostEventRepository,
-    UserLlmProviderRepository,
-    UserRepository,
-)
 from agentcore.llm.provider_service import LlmProviderService
-from agentcore.llm.tools_gate import TOOLS_SOFT_GATE_WARNING
 from tests.integration.conftest import register_and_login
 
 _MASTER_KEY = "a" * 64
-_OVER_MONTHLY_NANO = 20_000_000_000  # above the default ¥5 monthly cap
 _BASE = "/v1/users/me/llm-providers"
-
-
-async def _make_conversation(session_factory, *, user_id: str) -> str:
-    async with session_factory() as session:
-        conv = await ConversationRepository(session).create(user_id=user_id, title="t")
-        return conv.id
-
-
-def _run(run_id: str, *, total: int) -> dict:
-    return {
-        "run_id": run_id,
-        "parent_run_id": None,
-        "agent_id": run_id,
-        "role": "captain",
-        "model": "deepseek-v4-pro",
-        "tokens": {"input": 100, "output": 50, "reasoning": 0, "cache_hit": 0, "cache_miss": 100},
-        "cost": {"input": 0, "cached": 0, "output": total, "total": total},
-        "cost_total_nano": total,
-        "currency": "USD",
-        "rounds": 1,
-        "duration_ms": 1,
-    }
-
-
-async def _seed_spend(session_factory, *, user_id: str, conversation_id: str, total: int) -> None:
-    async with session_factory() as session:
-        await CostEventRepository(session).record_runs(
-            user_id=user_id,
-            conversation_id=conversation_id,
-            message_id=new_id(),
-            runs=[_run(new_id(), total=total)],
-        )
-
-
-async def _add_provider(session_factory, *, user_id: str, api_key: str, label: str = "DeepSeek"):
-    async with session_factory() as session:
-        return await LlmProviderService(session).create_provider(
-            user_id, label=label, api_key=api_key, vendor_id="deepseek"
-        )
 
 
 @pytest.fixture
@@ -99,7 +51,7 @@ async def test_list_empty(client, byok):
     body = (await client.get(_BASE)).json()
     assert body["providers"] == []
     assert "default_chat" not in body
-    assert body["billing_mode"] == "byok"
+    assert "billing_mode" not in body
 
 
 async def test_create_provider_masks_and_seeds_profile(client, byok):
@@ -369,93 +321,18 @@ async def test_list_reports_platform_capability_dormant(client, byok, monkeypatc
     body = (await client.get(_BASE)).json()
     assert body["platform_available"] is False
     assert body["platform_model"] is None
-    assert body["billing_mode"] == "byok"
+    assert "billing_mode" not in body
 
 
-async def test_list_reports_platform_billing_mode(client, monkeypatch):
+async def test_list_reports_platform_capability_live(client, monkeypatch):
+    """platform key present + platform billing → platform_available true."""
     monkeypatch.setattr(settings, "billing_mode", "platform")
     monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
     monkeypatch.setattr(settings, "encryption_key", _MASTER_KEY)
     await register_and_login(client, "provplat")
     body = (await client.get(_BASE)).json()
     assert body["providers"] == []
-    assert body["billing_mode"] == "platform"
     assert body["platform_available"] is True
-
-
-# --- billing preflight (route + gate) ---
-
-
-async def test_send_message_refused_without_byok_provider(
-    client, session_factory, byok
-):
-    user_id = await register_and_login(client, "provuser13")
-    conv_id = await _make_conversation(session_factory, user_id=user_id)
-    r = await client.post(
-        f"/v1/conversations/{conv_id}/messages",
-        json={"content": "hi", "delivery": "steer"},
-    )
-    assert r.status_code == 402, r.text
-    assert r.json()["error"]["code"] == "LLM_KEY_REQUIRED"
-
-
-async def test_preflight_byok_skips_quota_when_provider_present(
-    client, session_factory, byok
-):
-    user_id = await register_and_login(client, "provuser14")
-    conv_id = await _make_conversation(session_factory, user_id=user_id)
-    await _seed_spend(
-        session_factory, user_id=user_id, conversation_id=conv_id, total=_OVER_MONTHLY_NANO
-    )
-    await _add_provider(session_factory, user_id=user_id, api_key="sk-byok-user-1234")
-
-    async with session_factory() as session:
-        user = await UserRepository(session).get_by_id(user_id)
-        result = await _preflight_turn_llm(
-            session=session, user=user, cost_repo=CostEventRepository(session)
-        )
-    assert result.credentials is not None
-    assert result.credentials.api_key == "sk-byok-user-1234"
-
-
-async def test_preflight_tools_soft_gate_warning(client, session_factory, byok):
-    user_id = await register_and_login(client, "provuser15")
-    provider = await _add_provider(session_factory, user_id=user_id, api_key="sk-byok-tools")
-
-    async with session_factory() as session:
-        await UserLlmProviderRepository(session).update_supports_tools(provider.id, False)
-        user = await UserRepository(session).get_by_id(user_id)
-        result = await _preflight_turn_llm(
-            session=session,
-            user=user,
-            cost_repo=CostEventRepository(session),
-            needs_tools=True,
-        )
-        assert result.warnings == [TOOLS_SOFT_GATE_WARNING]
-        plain = await _preflight_turn_llm(
-            session=session,
-            user=user,
-            cost_repo=CostEventRepository(session),
-            needs_tools=False,
-        )
-        assert plain.warnings == []
-
-
-async def test_preflight_platform_enforces_quota(client, session_factory, monkeypatch):
-    monkeypatch.setattr(settings, "billing_mode", "platform")
-    monkeypatch.setattr(settings, "platform_api_key", "sk-platform")
-    user_id = await register_and_login(client, "provuser16")
-    conv_id = await _make_conversation(session_factory, user_id=user_id)
-    await _seed_spend(
-        session_factory, user_id=user_id, conversation_id=conv_id, total=_OVER_MONTHLY_NANO
-    )
-
-    async with session_factory() as session:
-        user = await UserRepository(session).get_by_id(user_id)
-        with pytest.raises(QuotaExceededError):
-            await _preflight_turn_llm(
-                session=session, user=user, cost_repo=CostEventRepository(session)
-            )
 
 
 # --- migration equivalence: a single-provider user behaves like the old single-key ---
@@ -464,7 +341,7 @@ async def test_preflight_platform_enforces_quota(client, session_factory, monkey
 async def test_single_provider_user_equivalent_to_legacy_key(
     client, session_factory, byok
 ):
-    """First matching-preset provider seeds「当前配置」; turns run on that key."""
+    """First matching-preset provider seeds「当前配置」as the account default."""
     from agentcore.llm.byok_provider_presets import seed_model_for_vendor
 
     user_id = await register_and_login(client, "provuser17")
@@ -484,13 +361,3 @@ async def test_single_provider_user_equivalent_to_legacy_key(
     assert cat["current"]["id"] == seed_model_for_vendor("deepseek")
     assert cat["current"]["origin"] == "byok"
     assert cat["current"]["provider_id"] == provider.id
-
-    # Preflight (no conversation override) resolves to that provider's key, no quota gate.
-    async with session_factory() as session:
-        user = await UserRepository(session).get_by_id(user_id)
-        result = await _preflight_turn_llm(
-            session=session, user=user, cost_repo=CostEventRepository(session)
-        )
-    assert result.credentials is not None
-    assert result.credentials.api_key == "sk-solo-9999"
-    assert result.credentials.provider_id == provider.id

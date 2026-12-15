@@ -126,7 +126,6 @@ def to_model_catalog_response(
                         cache_hit=item.price.get("cache_hit"),
                         cache_miss=item.price.get("cache_miss"),
                         output=item.price.get("output"),
-                        multiplier=item.price.get("multiplier") or "1",
                         quota_multiplier=item.price.get("quota_multiplier"),
                     )
                     if item.price

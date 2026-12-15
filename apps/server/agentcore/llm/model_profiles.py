@@ -364,9 +364,7 @@ class LlmModelProfileService:
         return [replace(v, is_default=(v.id == effective)) for v in views]
 
     async def _skill_maps(self, assembly_ids: list[str]) -> dict[str, dict[str, str]]:
-        from agentcore.assembly.membership import skill_maps
-
-        return await skill_maps(self._session, assembly_ids)
+        return {}
 
     async def _owned_view(self, row: LlmModelProfile, *, is_default: bool) -> ModelProfileView:
         maps = await self._skill_maps([row.id])
@@ -553,9 +551,6 @@ class LlmModelProfileService:
             main_model=model_id,
             disabled_tools=list(surface.disabled_tools),
         )
-        from agentcore.assembly.membership import seed_assembly_skills_from_account
-
-        await seed_assembly_skills_from_account(self._session, user_id, row.id)
         if set_as_default:
             await self._users.set_default_model_profile(user_id, row.id)
         return await self._owned_view(row, is_default=set_as_default)
@@ -592,12 +587,8 @@ class LlmModelProfileService:
         if "enabled_mcp_server_ids" in fields_set:
             kwargs["enabled_mcp_server_ids"] = list(_mcp_server_ids(enabled_mcp_server_ids))
         if "omitted_factory_skills" in fields_set and omitted_factory_skills is not None:
-            from agentcore.runtime.skills.factory_switches import (
-                normalize_omitted_factory_skills,
-            )
-
-            kwargs["omitted_factory_skills"] = list(
-                normalize_omitted_factory_skills(omitted_factory_skills)
+            kwargs["omitted_factory_skills"] = sorted(
+                {s.strip() for s in omitted_factory_skills if isinstance(s, str) and s.strip()}
             )
         if fields_set & {"enabled_mcp_server_ids", "omitted_factory_skills"}:
             kwargs["recipe"] = None
@@ -684,22 +675,11 @@ class LlmModelProfileService:
         return None
 
     async def _repoint_pins(self, user_id: str, profile_id: str) -> None:
-        """Move the star off ``profile_id`` when it is the star, then retarget chats."""
-        from agentcore.db.repositories import ConversationRepository
-
+        """Move the star off ``profile_id`` when it is the star."""
         default_id = await self._default_id(user_id)
         if default_id == profile_id:
             fallback = await self._replacement_star(user_id, excluding=profile_id)
             await self._users.set_default_model_profile(user_id, fallback)
-        else:
-            fallback = default_id
-            if fallback is None:
-                fallback = await self._replacement_star(user_id, excluding=profile_id)
-        if fallback == profile_id:
-            fallback = None
-        await ConversationRepository(self._session).reassign_model_profile_refs(
-            user_id, profile_id, to_profile_id=fallback
-        )
 
     async def set_default(self, user_id: str, profile_id: str) -> ModelProfileView:
         if is_system_profile_id(profile_id):
@@ -840,9 +820,9 @@ class LlmModelProfileService:
         import ``agentcore.db``.
         """
         if conversation_id:
-            from agentcore.db.repositories import ConversationRepository
+            from agentcore.db.repositories import AgentRepository
 
-            conv = await ConversationRepository(self._session).get_by_id_unscoped(conversation_id)
+            conv = await AgentRepository(self._session).get_by_id_unscoped(conversation_id)
             if conv is not None and getattr(conv, "user_id", None) == user_id:
                 return await self.expand_for_conversation(user_id, conv)
         return await self.expand(user_id, None)

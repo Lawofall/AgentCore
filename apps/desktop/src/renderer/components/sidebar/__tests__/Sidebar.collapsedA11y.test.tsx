@@ -13,10 +13,6 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../Sidebar";
 
-vi.mock("@/lib/newConversation", () => ({
-  startNewConversation: vi.fn(),
-}));
-
 vi.mock("../UserMenu", () => ({
   UserMenu: () => <div data-testid="user-menu" />,
 }));
@@ -49,9 +45,8 @@ describe("Sidebar · 折叠导航可达性", () => {
     useSidebarStore.setState({ collapsed: true });
     renderSidebar();
 
-    expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "文件" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "工具箱" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "主 Agent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "事务列表" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "通知" })).toBeNull();
   });
 
@@ -80,6 +75,18 @@ describe("Sidebar · 桌面搜索假入口", () => {
     expect(
       within(nav).getByRole("button", { name: /搜索或运行命令/ }),
     ).toBeTruthy();
-    expect(within(nav).getByRole("button", { name: "新对话" })).toBeTruthy();
+    expect(within(nav).getByRole("button", { name: "主 Agent" })).toBeTruthy();
+  });
+
+  it("搜索下方只剩主 Agent 与事务列表（文件 / 工具箱一级导航已退休）", () => {
+    renderSidebar();
+
+    const nav = screen.getByRole("navigation");
+    const names = within(nav)
+      .getAllByRole("button")
+      .map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    expect(names[1]).toBe("主 Agent");
+    expect(names).not.toContain("文件");
+    expect(names).not.toContain("工具箱");
   });
 });

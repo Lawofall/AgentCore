@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Input, fieldSurfaceClass } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
+import { APP_PATHS } from "@/lib/appPaths";
 import {
   type DefaultModelOption,
   type DefaultProviderGroup,
@@ -39,10 +40,10 @@ import { CatalogRateLegend } from "./CatalogRateGuide";
 /**
  * 模型组合槽位选择器 — 一条可筛选的平铺名单。
  *
- * 点一行钉 `@platform/{id}` / `@byok/{provider_id}/{id}`。名单在设置 · 模型：
+ * 点一行钉 `@platform/{id}` / `@byok/{provider_id}/{id}`。名单在设置 · 模型与服务商：
  * 平台默认开，接入服务商的目录默认关、打开后才进弹层。
- * BYOK 随时可以手填：目录为空时选择器主体就是输入框；有目录时到设置 · 模型
- * 该渠道节底「使用其他模型」加进名单。正在用的手填 id 是被勾上的一行，点它再改。
+ * 目录为空时选择器主体就是输入框。有目录时到服务商分组底部「手动添加模型」。
+ * 正在用的手填 id 是被勾上的一行，点它再改。
  * 平台档不手填。筛选无命中仍写「无匹配模型」。弹层底栏只留「管理模型」。
  * 可选槽（组队 / 后台）传入 `followLabel` 时，目录最上钉这一项，筛选滤不掉，点它写回空槽。
  * `wideMenu` 把目录固定为 24rem 并右缘对齐触发器，给收窄的槽用；主模型仍跟触发器同宽。
@@ -63,29 +64,12 @@ function unitPriceSymbol(currency: string | null | undefined): string {
   return `${code} `;
 }
 
-/** 行尾只留不可用原因。官网倍率贴在目录行名字后。平台单价在对照表；BYOK 单价在右侧卡片。 */
+/** 行尾只留不可用原因。平台单价在对照表；BYOK 单价在右侧卡片。 */
 export function catalogOptionTrailing(opt: DefaultModelOption): string | null {
   if (opt.available === false) {
     return unavailableReasonCopy(opt.unavailableReason);
   }
   return null;
-}
-
-function formatCatalogRate(raw: string | null | undefined): string | null {
-  const value = raw?.trim();
-  if (!value || value === "1") return null;
-  return `${value}x`;
-}
-
-/** 相对该模型官网的卖价倍率。×1 和 BYOK 不写。 */
-export function catalogOfficialRate(opt: DefaultModelOption): string | null {
-  if (opt.origin !== "platform") return null;
-  return formatCatalogRate(opt.price?.multiplier);
-}
-
-/** 目录行名字后的主倍率 = 官网倍率。 */
-export function catalogOptionRate(opt: DefaultModelOption): string | null {
-  return catalogOfficialRate(opt);
 }
 
 function formatPrice(opt: DefaultModelOption): string | null {
@@ -206,7 +190,7 @@ export function PickerCatalogFooter({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-2.5 py-1.5">
       <Link
-        to="/more/models"
+        to={APP_PATHS.more.models}
         className="text-xs text-primary underline-offset-2 hover:underline"
         onClick={onNavigate}
       >
@@ -828,7 +812,6 @@ function ModelOptionRow({
     ? unavailableReasonCopy(option.unavailableReason)
     : null;
   const secondary = reason ?? modelOptionSecondary(option);
-  const rate = catalogOptionRate(option);
   return (
     <button
       type="button"
@@ -859,11 +842,6 @@ function ModelOptionRow({
           >
             {option.label}
           </span>
-          {rate ? (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {rate}
-            </span>
-          ) : null}
           {option.badge ? <Badge tone="muted">{option.badge}</Badge> : null}
           {isHandFilledOption(option) ? (
             <Badge tone="muted">自定义</Badge>

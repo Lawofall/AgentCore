@@ -15,7 +15,6 @@ import { HelpCircle } from "lucide-react";
 export type CatalogRateGuideRow = {
   key: string;
   label: string;
-  officialRate: string;
   input: string;
   output: string;
   vsDefault: string;
@@ -54,7 +53,7 @@ export function catalogShowsRateLegend(
     enabledRefs?: Iterable<string>;
   } = {},
 ): boolean {
-  return catalogRateGuideOptions(groups, opts).some(hasNonIdentityOfficialRate);
+  return catalogRateGuideOptions(groups, opts).length > 0;
 }
 
 export function catalogRateGuideRows(
@@ -63,7 +62,6 @@ export function catalogRateGuideRows(
   return options.map((opt) => ({
     key: opt.model,
     label: opt.label,
-    officialRate: officialRateCell(opt),
     input: opt.price?.cache_miss?.trim() || "—",
     output: opt.price?.output?.trim() || "—",
     vsDefault: quotaVsDefaultCell(opt),
@@ -80,18 +78,6 @@ export function catalogRateGuideShowsPeakNote(
   });
 }
 
-function hasNonIdentityOfficialRate(opt: DefaultModelOption): boolean {
-  if (opt.origin !== "platform") return false;
-  const value = opt.price?.multiplier?.trim();
-  return Boolean(value && value !== "1");
-}
-
-function officialRateCell(opt: DefaultModelOption): string {
-  const raw = opt.price?.multiplier?.trim();
-  if (!raw) return "—";
-  return `${raw}x`;
-}
-
 function quotaVsDefaultCell(opt: DefaultModelOption): string {
   const raw = opt.price?.quota_multiplier?.trim();
   if (!raw || raw === "1") return "以此为 1";
@@ -99,8 +85,8 @@ function quotaVsDefaultCell(opt: DefaultModelOption): string {
 }
 
 /**
- * Search 下横线后再一行：行上倍率相对官网价；`?` 打开平台对照表（每百万输入 / 输出）。
- * 名单没有非 1 官网倍率时不画。
+ * Search 下横线后再一行：每百万 token 的平台卖价（一模型一终价，无倍率可乘）。
+ * 名单里没有平台在售价的模型时不画。
  */
 export function CatalogRateLegend({
   groups,
@@ -112,7 +98,7 @@ export function CatalogRateLegend({
   enabledRefs?: Iterable<string>;
 }) {
   const options = catalogRateGuideOptions(groups, { hiddenRefs, enabledRefs });
-  if (!options.some(hasNonIdentityOfficialRate)) return null;
+  if (options.length === 0) return null;
   const rows = catalogRateGuideRows(options);
   const peak = catalogRateGuideShowsPeakNote(options);
   return (
@@ -121,7 +107,7 @@ export function CatalogRateLegend({
       className="flex items-center gap-1 px-2.5 py-1"
     >
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-        此倍率相对该模型官网价
+        表内为该模型的平台卖价
       </span>
       <Popover>
         <PopoverTrigger asChild>
@@ -152,9 +138,6 @@ export function CatalogRateLegend({
                       模型
                     </th>
                     <th className="whitespace-nowrap px-1 py-1 text-right font-normal">
-                      相对官网
-                    </th>
-                    <th className="whitespace-nowrap px-1 py-1 text-right font-normal">
                       每百万输入
                     </th>
                     <th className="whitespace-nowrap px-1 py-1 text-right font-normal">
@@ -175,9 +158,6 @@ export function CatalogRateLegend({
                         {row.label}
                       </td>
                       <td className="whitespace-nowrap px-1 py-1 text-right tabular-nums text-foreground">
-                        {row.officialRate}
-                      </td>
-                      <td className="whitespace-nowrap px-1 py-1 text-right tabular-nums text-foreground">
                         {row.input}
                       </td>
                       <td className="whitespace-nowrap px-1 py-1 text-right tabular-nums text-foreground">
@@ -193,7 +173,7 @@ export function CatalogRateLegend({
             </div>
             {peak ? (
               <p className="text-xs text-muted-foreground">
-                DeepSeek 高峰时段按官网再 ×2，平台倍率仍按行上。
+                DeepSeek Flash 表内为谷时价，高峰时段卖价 ×2。
               </p>
             ) : null}
           </div>
